@@ -492,7 +492,7 @@ func assistantRespond(w http.ResponseWriter, value any, err error) {
 			label string
 		}{{access.ErrInvalid, 400, "ASSISTANT_INVALID_REQUEST"}, {access.ErrUnauthorized, 401, "ASSISTANT_SESSION_REQUIRED"},
 			{access.ErrForbidden, 403, "ASSISTANT_ACCESS_DENIED"}, {access.ErrNotFound, 404, "ASSISTANT_HISTORY_NOT_FOUND"},
-			{access.ErrConflict, 409, "ASSISTANT_HISTORY_CONFLICT"}, {access.ErrLimit, 429, "ASSISTANT_LIMIT_REACHED"}} {
+			{access.ErrConflict, 409, "ASSISTANT_HISTORY_CONFLICT"}, {access.ErrLimit, 429, "ASSISTANT_LIMIT_REACHED"}, {access.ErrContextLimit, 413, "ASSISTANT_CONTEXT_LIMIT_REACHED"}, {assistant.ErrDelegationBudget, 402, "ASSISTANT_BUDGET_UNAVAILABLE"}} {
 			if errors.Is(err, pair.err) {
 				code, label = pair.code, pair.label
 				break

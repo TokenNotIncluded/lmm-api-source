@@ -780,6 +780,16 @@ function assistantFailureMessage(
     return `${translate('Maximum input bytes')}: ${error.maximumBytes}`
   }
   const { code } = getAssistantErrorInfo(error)
+  if (code === 'ASSISTANT_CONTEXT_LIMIT_REACHED') {
+    return translate(
+      'This conversation reached its context limit. Start a new conversation to continue.'
+    )
+  }
+  if (code === 'ASSISTANT_BUDGET_UNAVAILABLE') {
+    return translate(
+      'The balance or assistant budget is too low for this request.'
+    )
+  }
   if (code === 'ASSISTANT_HUMAN_SUPPORT_PENDING') {
     return translate('Waiting for an administrator to join')
   }
@@ -1287,6 +1297,11 @@ function AssistantPanelSession(props: AssistantPanelProps) {
   const conversationGenerationRef = useRef(0)
   const [entries, setEntries] = useState<ConversationEntry[]>([])
   const [conversationId, setConversationId] = useState<number | null>(null)
+  const [contextFullIds, setContextFullIds] = useState<ReadonlySet<number>>(
+    () => new Set()
+  )
+  const contextFull =
+    conversationId !== null && contextFullIds.has(conversationId)
   const [conversationResetRevision, setConversationResetRevision] = useState(0)
   const support = useAssistantSupport(
     conversationId,
@@ -1701,6 +1716,7 @@ function AssistantPanelSession(props: AssistantPanelProps) {
   ) => {
     if (
       assistantAbortControllerRef.current ||
+      contextFull ||
       support.aiPaused ||
       support.busy
     ) {
@@ -2069,6 +2085,12 @@ function AssistantPanelSession(props: AssistantPanelProps) {
         )
         return
       }
+      const failureCode = getAssistantErrorInfo(error).code
+      const contextRejected = failureCode === 'ASSISTANT_CONTEXT_LIMIT_REACHED'
+      const budgetRejected = failureCode === 'ASSISTANT_BUDGET_UNAVAILABLE'
+      if (contextRejected && conversationId !== null) {
+        setContextFullIds((current) => new Set(current).add(conversationId))
+      }
       const humanSupportPending =
         error instanceof AssistantTurnContinuationError &&
         error.code === 'ASSISTANT_HUMAN_SUPPORT_PENDING'
@@ -2079,6 +2101,8 @@ function AssistantPanelSession(props: AssistantPanelProps) {
       if (
         (streaming || acceptedText) &&
         !humanSupportPending &&
+        !contextRejected &&
+        !budgetRejected &&
         !isAssistantTurnUnavailable(error) &&
         !(error instanceof AssistantSubmissionRejectedError) &&
         !(error instanceof AssistantTurnTerminalError)
@@ -2142,7 +2166,7 @@ function AssistantPanelSession(props: AssistantPanelProps) {
         return
       }
       let errorAction: AssistantAction | undefined
-      if (accountAccessConfirmed) {
+      if (accountAccessConfirmed && !contextRejected && !budgetRejected) {
         errorAction = {
           kind: 'tool',
           label: t('Contact support'),
@@ -2162,6 +2186,8 @@ function AssistantPanelSession(props: AssistantPanelProps) {
         retry:
           isAssistantTurnUnavailable(error) ||
           humanSupportPending ||
+          contextRejected ||
+          budgetRejected ||
           error instanceof AssistantTurnTerminalError ||
           error instanceof AssistantSubmissionRejectedError
             ? undefined
@@ -2216,6 +2242,7 @@ function AssistantPanelSession(props: AssistantPanelProps) {
     if (
       assistantAbortControllerRef.current ||
       entries.some((entry) => entry.pending) ||
+      contextFull ||
       conversationCancelled ||
       conversationRestricted ||
       support.busy ||
@@ -2322,6 +2349,7 @@ function AssistantPanelSession(props: AssistantPanelProps) {
       support.aiPaused ||
       support.busy ||
       assistantAbortControllerRef.current ||
+      contextFull ||
       conversationRestricted
     ) {
       return
@@ -2991,6 +3019,11 @@ function AssistantPanelSession(props: AssistantPanelProps) {
                     }}
                   />
                 ) : null}
+                {!support.aiPaused && contextFull && (
+                  <Button type='button' onClick={resetConversation}>
+                    {t('New conversation')}
+                  </Button>
+                )}
                 <AssistantPromptComposer
                   footerStatus={
                     support.aiPaused
@@ -3008,7 +3041,8 @@ function AssistantPanelSession(props: AssistantPanelProps) {
                   }
                   terminated={
                     conversationCancelled ||
-                    (conversationRestricted && !support.aiPaused)
+                    ((conversationRestricted || contextFull) &&
+                      !support.aiPaused)
                   }
                   routeUnavailable={assistantRouteUnavailable && !authUser}
                   pending={entries.some((entry) => entry.pending === true)}
@@ -3019,6 +3053,7 @@ function AssistantPanelSession(props: AssistantPanelProps) {
                   canRetry={
                     entries.some((entry) => entry.retry !== undefined) &&
                     !conversationRestricted &&
+                    !contextFull &&
                     !support.aiPaused
                   }
                   onRetry={() => {

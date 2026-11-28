@@ -2764,7 +2764,10 @@ async function toggleChannelGroup(form: Element, name: string) {
   )
   const checked = checkbox.getAttribute('aria-checked')
   await act(async () => checkbox.click())
-  assert.equal(checkbox.getAttribute('aria-checked'), checked === 'true' ? 'false' : 'true')
+  assert.equal(
+    checkbox.getAttribute('aria-checked'),
+    checked === 'true' ? 'false' : 'true'
+  )
 }
 
 test('channel bindings add, map and remove models through one reviewed channel draft', async () => {

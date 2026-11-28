@@ -1,4 +1,4 @@
-//! Explicit additive administrator corrections through the canonical ledger.
+//! Administrator wallet corrections through the canonical ledger.
 //! Positive corrections are gifts, never claims of an external payment.
 use super::{AdminUsersStore, ProfileError};
 use crate::{
@@ -29,6 +29,45 @@ pub struct AdjustmentRequest {
     pub delta_units: String,
     pub reason: String,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverwriteRequest {
+    adjustment: AdjustmentRequest,
+    expected: WalletOverwrite,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WalletOverwrite {
+    wallet_units: String,
+    debt_units: String,
+    target_units: String,
+}
+
+impl WalletOverwrite {
+    fn validate(&self, delta: i64) -> Result<(i64, i64)> {
+        fn units(value: &str) -> Result<i64> {
+            let amount = value.parse::<i64>().map_err(|_| ProfileError::Invalid)?;
+            if amount < 0 || amount.to_string() != value {
+                return Err(ProfileError::Invalid);
+            }
+            Ok(amount)
+        }
+        let wallet = units(&self.wallet_units)?;
+        let debt = units(&self.debt_units)?;
+        let target = units(&self.target_units)?;
+        let expected_delta = if target > wallet {
+            i128::from(target) - i128::from(wallet) + i128::from(debt)
+        } else {
+            i128::from(target) - i128::from(wallet)
+        };
+        if i128::from(delta) != expected_delta {
+            return Err(ProfileError::Invalid);
+        }
+        Ok((wallet, debt))
+    }
+}
+
 fn valid_operation_key(value: &str) -> bool {
     (32..=64).contains(&value.len())
         && value
@@ -131,8 +170,26 @@ impl AdminUsersStore {
         user_id: i64,
         input: &AdjustmentRequest,
     ) -> Result<AdjustmentReceipt> {
+        self.post_balance_adjustment(secret, user_id, input, None)
+            .await
+    }
+
+    async fn post_balance_adjustment(
+        &self,
+        secret: &str,
+        user_id: i64,
+        input: &AdjustmentRequest,
+        overwrite: Option<&WalletOverwrite>,
+    ) -> Result<AdjustmentReceipt> {
         let delta = input.validate()?;
+        let expected = overwrite.map(|value| value.validate(delta)).transpose()?;
         let mut tx = self.identity.pool.begin().await?;
+        if expected.is_some() {
+            // Recheck the preview against the same serializable ledger write.
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *tx)
+                .await?;
+        }
         for statement in [
             "SET LOCAL statement_timeout='10s'",
             "SET LOCAL lock_timeout='500ms'",
@@ -179,9 +236,14 @@ impl AdminUsersStore {
         }
         // This existing reader verifies native zero provenance or an established
         // four-bucket wallet. An absent historical opening never becomes zero.
-        crate::financial_profile::read_wallet(&mut tx, user_id)
+        let wallet = crate::financial_profile::read_wallet(&mut tx, user_id)
             .await
             .map_err(|_| ProfileError::Unavailable)?;
+        if let Some((spendable, debt)) = expected {
+            if wallet.wallet_spendable_quota != spendable || wallet.wallet_debt != debt {
+                return Err(ProfileError::Conflict);
+            }
+        }
         let _: SqlJson<Wallet> = sqlx::query_scalar("SELECT core_billing.open_ledger_wallet($1)")
             .bind(account_id)
             .fetch_one(&mut *tx)
@@ -198,6 +260,7 @@ impl AdminUsersStore {
             serde_json::json!({
                 "user_id":user_id,"account_id":account_id,"operation_key":input.operation_key,
                 "delta_units":input.delta_units,"reason":input.reason,"outcome":outcome,
+                "target_wallet_units":overwrite.map(|value| value.target_units.as_str()),
             }),
         )
         .await?;
@@ -238,6 +301,10 @@ pub(super) fn routes() -> Router<AdminUsersStore> {
             post(adjust),
         )
         .route(
+            "/core/v1/admin/user-balances/{id}/adjustments/overwrite",
+            post(overwrite),
+        )
+        .route(
             "/core/v1/admin/user-balances/{id}/adjustments/{key}",
             get(read),
         )
@@ -256,6 +323,25 @@ async fn adjust(
             .await?,
     ))
 }
+async fn overwrite(
+    State(store): State<AdminUsersStore>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    input: std::result::Result<Json<OverwriteRequest>, JsonRejection>,
+) -> Result<Json<AdjustmentReceipt>> {
+    let Json(input) = input.map_err(|_| ProfileError::Invalid)?;
+    Ok(Json(
+        store
+            .post_balance_adjustment(
+                super::security::bearer(&headers)?,
+                id,
+                &input.adjustment,
+                Some(&input.expected),
+            )
+            .await?,
+    ))
+}
+
 async fn read(
     State(store): State<AdminUsersStore>,
     headers: HeaderMap,
