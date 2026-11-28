@@ -154,7 +154,8 @@ export function NativeKeyManageDialog({
       }}
       title={t('Multi-Key Management')}
       description={`${channelName} · ${t('Manage multi-key status and configuration for this channel')}`}
-      contentClassName='max-w-3xl'
+      contentClassName='sm:max-w-3xl'
+      descriptionClassName='[overflow-wrap:anywhere]'
       bodyClassName='space-y-4'
     >
       {!writable && (
@@ -233,8 +234,14 @@ export function NativeKeyManageDialog({
                     />
                     <p className='text-muted-foreground text-xs'>
                       {key.reference.id} / {key.reference.revision} ·{' '}
-                      {key.enabled ? t('Enabled') : t('Disabled')}
-                      {active && ` · ${t('Active')}`}
+                      {keys.polling
+                        ? key.enabled
+                          ? t('Enabled')
+                          : t('Disabled')
+                        : active
+                          ? t('Active')
+                          : t('Standby')}
+                      {keys.polling && active && ` · ${t('Active')}`}
                     </p>
                   </div>
                   <div className='flex flex-wrap gap-2'>
@@ -262,7 +269,11 @@ export function NativeKeyManageDialog({
                         )
                       }
                     >
-                      {keys.polling && key.enabled ? t('Disable') : t('Enable')}
+                      {keys.polling
+                        ? key.enabled
+                          ? t('Disable')
+                          : t('Enable')
+                        : t('Set as active key')}
                     </Button>
                     <Button
                       type='button'

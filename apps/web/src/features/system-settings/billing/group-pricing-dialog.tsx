@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
@@ -126,6 +126,7 @@ export function GroupPricingDialog({
     editor.operation === 'create' ? '' : editor.displayName
   )
   const [amount, setAmount] = useState('1')
+  const multiplierHelpId = useId()
   const [error, setError] = useState<string | null>(null)
   const [readbackFailed, setReadbackFailed] = useState(false)
   const title =
@@ -134,7 +135,8 @@ export function GroupPricingDialog({
       : editor.operation === 'rename'
         ? t('Rename group')
         : t('Delete group')
-  const multiplier = usdToMicros(amount.trim())
+  const multiplier = usdToMicros(amount.trim().replace(/^\./, '0.'))
+  const invalidMultiplier = multiplier === null || multiplier > 1_000_000_000
 
   function describeError(cause: unknown) {
     if (cause instanceof GroupPreviewError || cause instanceof z.ZodError) {
@@ -165,15 +167,15 @@ export function GroupPricingDialog({
   }
 
   const value = name.trim()
+  const displayNameTooLong = new TextEncoder().encode(value).length > 128
   const invalid =
     editor.operation === 'create'
       ? !value ||
         [...value].length > 64 ||
         /\s/u.test(value) ||
-        multiplier === null ||
-        multiplier > 1_000_000_000
+        invalidMultiplier
       : editor.operation === 'rename' &&
-        (!value || value === editor.displayName)
+        (!value || value === editor.displayName || displayNameTooLong)
 
   async function submit() {
     if (invalid || busy || readbackFailed) return
@@ -242,9 +244,15 @@ export function GroupPricingDialog({
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={128}
+              aria-invalid={editor.operation === 'rename' && displayNameTooLong}
               disabled={busy}
               required
             />
+            {editor.operation === 'rename' && displayNameTooLong && (
+              <span className='text-destructive'>
+                {t('Display name must fit within 128 UTF-8 bytes.')}
+              </span>
+            )}
           </label>
         )}
         {editor.operation === 'create' && (
@@ -252,11 +260,22 @@ export function GroupPricingDialog({
             <span>{t('Group multiplier')}</span>
             <Input
               inputMode='decimal'
+              aria-label={t('Group multiplier')}
+              aria-describedby={multiplierHelpId}
+              aria-invalid={invalidMultiplier}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               disabled={busy}
               required
             />
+            <span
+              id={multiplierHelpId}
+              className={
+                invalidMultiplier ? 'text-destructive' : 'text-muted-foreground'
+              }
+            >
+              {t('Enter 0 to 1000 with up to six decimal places.')}
+            </span>
           </label>
         )}
         {error && (
