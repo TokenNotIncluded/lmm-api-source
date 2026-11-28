@@ -142,6 +142,33 @@ class NativeManagementRoutes(unittest.TestCase):
                 self.assertEqual(actual['body'], body or '')
                 self.assertEqual(actual['authorization'], 'Bearer synthetic-native-route-session')
 
+    def test_checkin_routes_preserve_credentials_queries_and_method_boundary(self):
+        for method, path, body in (
+            ('GET', '/api/checkin/capabilities', None),
+            ('GET', '/api/user/checkin?month=2026-11', None),
+            ('POST', '/api/user/checkin', '{"challenge_id":"fixture"}'),
+            ('POST', '/api/user/checkin/challenges', '{"operation_key":"fixture"}'),
+        ):
+            with self.subTest(method=method, path=path):
+                status, raw = self.request(method, path, body)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(raw), {
+                    'backend': 'go', 'method': method, 'path': path,
+                    'authorization': 'Bearer synthetic-native-route-session',
+                    'body': body or '', 'policy_path': path.split('?')[0],
+                })
+        before = len(self.go.calls)
+        for method, path, status in (
+            ('POST', '/api/checkin/capabilities', 405),
+            ('PUT', '/api/user/checkin', 405),
+            ('GET', '/api/user/checkin/challenges', 405),
+            ('OPTIONS', '/api/user/checkin/challenges', 418),
+            ('POST', '/api/user/checkin/challenges/unowned', 418),
+        ):
+            with self.subTest(method=method, path=path):
+                self.assertEqual(self.request(method, path)[0], status)
+        self.assertEqual(len(self.go.calls), before)
+
     def test_console_reads_reach_their_extensions_with_original_uri(self):
         routes = (
             ('GET', '/api/assistant/support/self?conversation_id=0', None),
