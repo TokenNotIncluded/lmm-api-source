@@ -4,6 +4,8 @@ import { after, afterEach, test } from 'node:test'
 
 import { Window } from 'happy-dom'
 
+import type { NativeKeyList } from '../../native-api'
+
 const dom = new Window({
   settings: { device: { prefersReducedMotion: 'reduce' } },
 })
@@ -96,7 +98,7 @@ async function changeInput(
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
-function keyResponses() {
+function keyResponses(overrides: Partial<NativeKeyList> = {}) {
   const writes: Array<Record<string, unknown>> = []
   let version = 1
   api.request = (async (options: {
@@ -122,6 +124,7 @@ function keyResponses() {
               },
             ],
             plaintext_available: false,
+            ...overrides,
           },
         },
       }
@@ -195,6 +198,54 @@ async function mount(bulkImportAllowed?: boolean) {
     render,
   }
 }
+
+test('shows masked upstream keys separately from the empty add form', async () => {
+  keyResponses({
+    active_reference: { id: 1, revision: 1 },
+    active_key_preview: 'orig…abcd',
+    keys: [
+      {
+        reference: { id: 7, revision: 1 },
+        label: 'Primary',
+        created_at: '2026-11-16T00:00:00Z',
+        enabled: true,
+        key_preview: 'next…efgh',
+      },
+    ],
+  })
+  const { dialog } = await mount()
+  const list = required(dialog.querySelector('section[aria-label="API Keys"]'))
+  const previews = [...list.querySelectorAll('code')]
+  assert.deepEqual(
+    previews.map((code) => code.textContent),
+    ['orig…abcd', 'next…efgh']
+  )
+  assert.match(list.textContent ?? '', /Configured API key.*1 \/ 1.*Active/)
+  const form = required(
+    dialog.querySelector('section[aria-label="Add API keys"] form')
+  )
+  const label = required(
+    form.querySelector<HTMLInputElement>('input[name="channel-key-label"]')
+  )
+  const secret = required(
+    form.querySelector<HTMLInputElement>('input[name="channel-api-key"]')
+  )
+  assert.equal(form.getAttribute('autocomplete'), 'off')
+  assert.equal(label.getAttribute('autocomplete'), 'off')
+  assert.equal(secret.getAttribute('autocomplete'), 'new-password')
+  assert.equal(label.value, '')
+  assert.equal(secret.value, '')
+})
+
+test('shows the active preview once when its key is already listed', async () => {
+  keyResponses({ active_key_preview: 'orig…abcd' })
+  const { dialog } = await mount()
+  assert.deepEqual(
+    [...dialog.querySelectorAll('code')].map((code) => code.textContent),
+    ['orig…abcd']
+  )
+  assert.doesNotMatch(dialog.textContent ?? '', /Configured API key/)
+})
 
 for (const capability of [undefined, false]) {
   test(`single-key addition remains available when bulk import is ${capability === undefined ? 'unadvertised' : 'disabled'}`, async () => {

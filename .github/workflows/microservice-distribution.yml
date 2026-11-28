@@ -181,6 +181,9 @@ jobs:
             require_test "$name" --lib
           done
           require_test billing::charging::tests::legacy_wallet_tests::dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit --lib
+          require_test channel_http::recovery_tests::routing_group_lifecycle_preserves_ids_prices_and_active_references --lib
+          require_test channel_http::recovery_tests::vault_keys_persist_encrypt_rotate_retire_and_recover_into_real_transport --lib
+          require_test channel_http::control::observations::tests::catalogue_loopback_failure_binding_copy_retirement_and_no_publication --lib
           require_test relay::tests::anthropic_stream_start_forwards_observed_usage --lib
           require_test relay::zconv_compatibility_tests::native_anthropic_stream_preserves_direct_tool_and_final_usage --lib
           if [[ -f src/billing/charging/operator_writeoff.rs ]]; then
@@ -270,6 +273,8 @@ jobs:
         run: |
           bun install --frozen-lockfile
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/components/ai-elements/openui/library.test.tsx)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/native-pricing-section.test.tsx ./src/features/channels/components/dialogs/native-key-manage-dialog.test.tsx ./src/lib/server-error-message.test.ts)
+          bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
           mkdir -p out/web

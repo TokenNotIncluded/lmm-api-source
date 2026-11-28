@@ -150,6 +150,14 @@ fn routes(state: ChannelState) -> Router {
             get(control::configuration::read).put(control::configuration::publish),
         )
         .route(
+            "/core/v1/admin/routing/groups",
+            axum::routing::put(control::groups::publish),
+        )
+        .route(
+            "/core/v1/admin/routing/groups/preview",
+            axum::routing::post(control::groups::preview),
+        )
+        .route(
             "/core/v1/admin/routing/configuration/preview",
             axum::routing::post(control::configuration::preview),
         )

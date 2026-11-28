@@ -12,6 +12,10 @@ impl CredentialRegistry {
     pub(super) fn get(&self, reference: &(u64, u64)) -> Option<String> {
         self.0.read().ok()?.get(reference).cloned()
     }
+    pub(super) fn preview(&self, reference: &(u64, u64)) -> Option<String> {
+        let values = self.0.read().ok()?;
+        super::channel_operations::mask_channel_key(values.get(reference)?)
+    }
     pub(super) fn contains_key(&self, reference: &(u64, u64)) -> bool {
         self.0
             .read()

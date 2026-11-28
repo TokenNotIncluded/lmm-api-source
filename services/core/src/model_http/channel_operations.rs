@@ -36,6 +36,15 @@ struct ChannelPriceLookup<'a> {
     explicit_format: bool,
 }
 
+pub(crate) fn mask_channel_key(secret: &str) -> Option<String> {
+    if secret.len() < 12 || !secret.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return None;
+    }
+    let prefix = &secret[..4];
+    let suffix = &secret[secret.len() - 4..];
+    Some(format!("{prefix}…{suffix}"))
+}
+
 impl ChannelPriceSelection {
     pub(crate) fn valid(&self) -> bool {
         let valid = |id: &str| {

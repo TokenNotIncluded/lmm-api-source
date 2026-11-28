@@ -45,6 +45,8 @@ pub(in crate::channel_http) struct Bindings {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub channel_groups: BTreeMap<u64, BTreeSet<String>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_labels: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub channel_target_defaults: BTreeMap<u64, ChannelTargetDefaults>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub channel_providers: BTreeMap<u64, String>,
@@ -125,6 +127,13 @@ impl Bindings {
             .channel_target_defaults
             .keys()
             .any(|id| !upstream_ids.contains(id))
+        {
+            return Err(ManagementError::Invalid);
+        }
+        if self
+            .group_labels
+            .iter()
+            .any(|(group, label)| !groups.contains(group.as_str()) || !valid_label(label))
         {
             return Err(ManagementError::Invalid);
         }
@@ -263,6 +272,16 @@ impl ConfigurationInput {
         {
             return Err(ManagementError::Invalid);
         }
+        // Group removal must check current references in the dedicated operation.
+        if current.routing.groups.iter().any(|old| {
+            !self
+                .routing
+                .groups
+                .iter()
+                .any(|group| group.name == old.name)
+        }) {
+            return Err(ManagementError::Invalid);
+        }
         let previous = management.current_bindings()?;
         // Only the versioned channel update edits labels; older full-document
         // clients must preserve labels for every channel that survives the edit.
@@ -293,6 +312,10 @@ impl ConfigurationInput {
         {
             return Err(ManagementError::Conflict);
         }
+        // Group labels are versioned through the group-specific endpoint.
+        self.bindings
+            .group_labels
+            .clone_from(&previous.group_labels);
         self.bindings.assistant_group = previous.assistant_group;
         self.bindings.assistant_model = previous.assistant_model;
 
@@ -1103,24 +1126,44 @@ pub(in crate::channel_http) async fn keys(
     let bindings = management.current_bindings()?;
     let pool = bindings.key_pools.get(&id);
     let polling = pool.is_some_and(|pool| pool.polling);
-    let mut list: Value = sqlx::query_scalar("SELECT public.routing_control_secret_list($1)")
-        .bind(id as i64)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(ManagementError::from)?;
-    for key in list.as_array_mut().into_iter().flatten() {
+    let entries: Vec<(Value, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT entry, public.routing_control_secret_read(\
+           (entry#>>'{reference,id}')::bigint, (entry#>>'{reference,revision}')::bigint) \
+         FROM jsonb_array_elements(public.routing_control_secret_list($1)) AS stored(entry)",
+    )
+    .bind(id as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ManagementError::from)?;
+    let gateway = management.gateway.as_ref();
+    let vault_key = gateway.and_then(|gateway| gateway.channel_secret_key());
+    let mut list = Vec::with_capacity(entries.len());
+    for (mut key, ciphertext) in entries {
         let reference = serde_json::from_value::<CredentialRef>(key["reference"].clone())
             .map_err(|_| ManagementError::Invalid)?;
+        let preview = gateway
+            .and_then(|gateway| gateway.channel_key_preview(reference))
+            .or_else(|| {
+                let secret = zeroize::Zeroizing::new(
+                    vault::decrypt(vault_key?, reference, ciphertext.as_deref()?).ok()?,
+                );
+                crate::model_http::channel_operations::mask_channel_key(&secret)
+            });
+        key["key_preview"] = json!(preview);
         key["enabled"] = json!(if polling {
             !pool.is_some_and(|pool| pool.disabled.contains(&reference))
         } else {
             reference == upstream.credential
         });
+        list.push(key);
     }
+    let active_key_preview =
+        gateway.and_then(|gateway| gateway.channel_key_preview(upstream.credential));
     tx.commit().await.map_err(ManagementError::from)?;
-    Ok(Json(
-        json!({"success":true,"data":{"version":Version::of(&document),"active_reference":upstream.credential,"polling":polling,"keys":list,"plaintext_available":false}}),
-    ))
+    Ok(Json(json!({"success":true,"data":{
+        "version":Version::of(&document),"active_reference":upstream.credential,
+        "active_key_preview":active_key_preview,"polling":polling,"keys":list,"plaintext_available":false
+    }})))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

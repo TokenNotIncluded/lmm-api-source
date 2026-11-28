@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import i18next from 'i18next'
+
 import { getRequestErrorToastId } from './request-error-toast'
 import { isRateLimitedError } from './request-rate-limit'
 
@@ -75,6 +77,28 @@ export function getServerErrorMessage(value: unknown): string | null {
   const payload = serverErrorPayload(value)
   if (!payload) return null
   const nested = isRecord(payload.error) ? payload.error : null
+  const code = typeof payload.code === 'string' ? payload.code : nested?.code
+  switch (code) {
+    case 'CHANNEL_CATALOG_UPSTREAM_ERROR': {
+      const status = isRecord(payload.data) ? payload.data.upstream_status : null
+      if (
+        typeof status === 'number' &&
+        Number.isInteger(status) &&
+        status >= 100 &&
+        status <= 599
+      ) {
+        return i18next.t(
+          'The upstream model catalog request failed (HTTP {{status}}).',
+          { status }
+        )
+      }
+      return i18next.t('Failed to fetch models')
+    }
+    case 'CHANNEL_CATALOG_TIMEOUT':
+      return i18next.t('The upstream model catalog request timed out.')
+    case 'CHANNEL_CATALOG_UNAVAILABLE':
+      return i18next.t('The upstream model catalog is unavailable.')
+  }
   for (const message of [
     nested?.message,
     payload.message,

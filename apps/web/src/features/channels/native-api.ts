@@ -108,6 +108,7 @@ export type NativeConfiguration = {
     names: Record<string, string>
     tags?: Record<string, string>
     channel_groups?: Record<string, string[]>
+    group_labels?: Record<string, string>
     channel_target_defaults?: Record<
       string,
       { priority?: number; weight?: number }
@@ -136,12 +137,14 @@ export type NativePriceDraft = {
 export type NativeKeyList = {
   version: NativeVersion
   active_reference: NativeCredentialRef
+  active_key_preview?: string | null
   polling: boolean
   keys: Array<{
     reference: NativeCredentialRef
     label: string
     created_at: string
     enabled: boolean
+    key_preview?: string | null
   }>
   plaintext_available: false
 }
@@ -606,6 +609,7 @@ const configurationSchema = z.object({
     names: z.record(z.string(), z.string()),
     tags: z.record(z.string(), z.string()).optional(),
     channel_groups: z.record(z.string(), z.array(z.string()).min(1)).optional(),
+    group_labels: z.record(z.string(), z.string()).optional(),
     channel_target_defaults: z
       .record(
         z.string(),
@@ -694,6 +698,7 @@ const credentialRefSchema = z.object({
 const keyListSchema = z.object({
   version: versionSchema,
   active_reference: credentialRefSchema,
+  active_key_preview: z.string().nullish(),
   polling: z.boolean(),
   keys: z.array(
     z.object({
@@ -701,6 +706,7 @@ const keyListSchema = z.object({
       label: z.string(),
       created_at: z.string(),
       enabled: z.boolean(),
+      key_preview: z.string().nullish(),
     })
   ),
   plaintext_available: z.literal(false),

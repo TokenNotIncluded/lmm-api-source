@@ -8,6 +8,7 @@ pub(super) mod batch;
 pub(super) mod catalog;
 pub(super) mod configuration;
 pub(super) mod copy;
+pub(super) mod groups;
 pub(super) mod observations;
 mod official_prices;
 mod opening;
@@ -49,6 +50,9 @@ pub enum ManagementError {
     },
     Conflict,
     BindingChanged,
+    RoutingGroupExists,
+    RoutingGroupMissing,
+    RoutingGroupInUse(&'static str),
     TargetTimeoutTooShort {
         required_min_timeout_ms: u64,
     },
@@ -660,6 +664,7 @@ impl ManagedChannels {
 pub(super) enum Failure {
     Auth(HistoryError),
     Management(ManagementError),
+    Catalog(crate::relay::RelayError),
     NotFound,
     Disabled,
     AccountingUnavailable,
@@ -683,6 +688,23 @@ impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let (status, code, message) = match self {
             Self::Auth(error) => return auth_error(error),
+            Self::Catalog(crate::relay::RelayError::UpstreamStatus(status)) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({
+                        "success": false,
+                        "code": "CHANNEL_CATALOG_UPSTREAM_ERROR",
+                        "message": format!("Upstream model catalog returned HTTP {status}"),
+                        "data": {"upstream_status": status}
+                    })),
+                ).into_response();
+            }
+            Self::Catalog(crate::relay::RelayError::Timeout(_)) => (
+                StatusCode::GATEWAY_TIMEOUT, "CHANNEL_CATALOG_TIMEOUT", "Upstream model catalog timed out"
+            ),
+            Self::Catalog(_) => (
+                StatusCode::BAD_GATEWAY, "CHANNEL_CATALOG_UNAVAILABLE", "Unable to read the upstream model catalog"
+            ),
             Self::BalanceUnitRequired(units) => return (StatusCode::BAD_REQUEST, Json(json!({"success":false,"code":"CHANNEL_BALANCE_UNIT_REQUIRED","message":"Select a balance unit","data":{"balance_units":units}}))).into_response(),
             Self::SnapshotChanged => (StatusCode::CONFLICT, "CHANNEL_SNAPSHOT_CHANGED", "Channel observations changed; refresh from the first page"),
             Self::AccountingUnavailable => (
@@ -737,6 +759,24 @@ impl IntoResponse for Failure {
                     })),
                 ).into_response();
             },
+            Self::Management(ManagementError::RoutingGroupExists) => (
+                StatusCode::CONFLICT,
+                "ROUTING_GROUP_EXISTS",
+                "A routing group with this ID already exists",
+            ),
+            Self::Management(ManagementError::RoutingGroupMissing) => (
+                StatusCode::NOT_FOUND,
+                "ROUTING_GROUP_MISSING",
+                "The routing group no longer exists",
+            ),
+            Self::Management(ManagementError::RoutingGroupInUse(reference)) => {
+                return (StatusCode::CONFLICT, Json(json!({
+                    "success": false,
+                    "code": "ROUTING_GROUP_IN_USE",
+                    "message": "Remove current references before deleting this routing group",
+                    "data": { "reference": reference }
+                }))).into_response();
+            }
             Self::Management(ManagementError::BindingChanged) => (
                 StatusCode::CONFLICT,
                 "CHANNEL_BINDING_NOT_CONFIGURED",

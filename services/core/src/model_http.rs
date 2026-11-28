@@ -411,6 +411,15 @@ impl ModelGateway {
         self.channel_secret_key.as_deref().map(|key| key.as_slice())
     }
 
+    pub(crate) fn channel_key_preview(
+        &self,
+        reference: crate::routing::CredentialRef,
+    ) -> Option<String> {
+        self.bridge
+            .credentials
+            .preview(&(reference.id, reference.revision))
+    }
+
     /// The read-only OAuth issuer receives this server-created opaque surface.
     /// A disabled or stale surface returns unavailable without changing traffic.
     pub fn oauth_catalog_surface(&self) -> Arc<CatalogSurface> {

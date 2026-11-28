@@ -50,6 +50,11 @@ export function NativeKeyManageDialog({
   const [batchSecrets, setBatchSecrets] = useState('')
   const [imported, setImported] = useState<number | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
+  const listedActiveKey = keys?.keys.find(
+    ({ reference }) =>
+      reference.id === keys.active_reference.id &&
+      reference.revision === keys.active_reference.revision
+  )
 
   async function load() {
     setError(null)
@@ -198,15 +203,20 @@ export function NativeKeyManageDialog({
               {t('Polling')}
             </Label>
           </div>
-          <p className='text-muted-foreground text-sm'>
-            {t('Active')}: {keys.active_reference.id} /{' '}
-            {keys.active_reference.revision}
-          </p>
-          <div className='space-y-2'>
+          <section aria-label={t('API Keys')}>
+            <h3 className='text-sm font-medium'>{t('API Keys')}</h3>
+            {!listedActiveKey && (
+              <div className='border-b py-4 last:border-b-0'>
+                <p>{t('Configured API key')}</p>
+                <KeyPreview preview={keys.active_key_preview} />
+                <p className='text-muted-foreground text-xs'>
+                  {keys.active_reference.id} / {keys.active_reference.revision} ·{' '}
+                  {t('Active')}
+                </p>
+              </div>
+            )}
             {keys.keys.map((key) => {
-              const active =
-                key.reference.id === keys.active_reference.id &&
-                key.reference.revision === keys.active_reference.revision
+              const active = key === listedActiveKey
               const id = `key-${key.reference.id}-${key.reference.revision}`
               return (
                 <div
@@ -215,6 +225,12 @@ export function NativeKeyManageDialog({
                 >
                   <div className='min-w-0'>
                     <p className='[overflow-wrap:anywhere]'>{key.label}</p>
+                    <KeyPreview
+                      preview={
+                        key.key_preview ??
+                        (active ? keys.active_key_preview : null)
+                      }
+                    />
                     <p className='text-muted-foreground text-xs'>
                       {key.reference.id} / {key.reference.revision} ·{' '}
                       {key.enabled ? t('Enabled') : t('Disabled')}
@@ -270,15 +286,16 @@ export function NativeKeyManageDialog({
                 </div>
               )
             })}
-          </div>
+          </section>
           <section
             className='space-y-4 border-t pt-5'
             aria-label={t('Add API keys')}
           >
+            <h3 className='text-sm font-medium'>{t('Add API keys')}</h3>
             <div
               className='flex flex-wrap gap-2'
               role='group'
-              aria-label={t('Add API keys')}
+              aria-label={t('API key creation mode')}
             >
               <Button
                 type='button'
@@ -317,6 +334,7 @@ export function NativeKeyManageDialog({
               </p>
             )}
             <form
+              autoComplete='off'
               className='grid min-w-0 gap-4 sm:grid-cols-2'
               onSubmit={(event) => {
                 event.preventDefault()
@@ -356,10 +374,12 @@ export function NativeKeyManageDialog({
             >
               <label className='block min-w-0 space-y-2'>
                 <span className='text-sm'>
-                  {batch ? t('Name prefix') : t('Name')}
+                  {batch ? t('Name prefix') : t('Key label')}
                 </span>
                 <Input
                   className='dark:bg-background min-h-11'
+                  name='channel-key-label'
+                  autoComplete='off'
                   value={label}
                   maxLength={batch ? 124 : 128}
                   required
@@ -372,6 +392,7 @@ export function NativeKeyManageDialog({
                   <span className='text-sm'>{t('API Keys')}</span>
                   <Textarea
                     className='dark:bg-background min-h-40 font-mono text-sm'
+                    name='channel-api-keys'
                     autoComplete='off'
                     spellCheck={false}
                     value={batchSecrets}
@@ -389,7 +410,10 @@ export function NativeKeyManageDialog({
                   <Input
                     className='dark:bg-background min-h-11'
                     type='password'
-                    autoComplete='off'
+                    name='channel-api-key'
+                    autoComplete='new-password'
+                    autoCapitalize='none'
+                    spellCheck={false}
                     value={secret}
                     required
                     disabled={busy}
@@ -425,5 +449,16 @@ export function NativeKeyManageDialog({
         </>
       )}
     </Dialog>
+  )
+}
+
+function KeyPreview({ preview }: { preview?: string | null }) {
+  const { t } = useTranslation()
+  return preview ? (
+    <code dir='ltr' className='block font-mono text-sm [overflow-wrap:anywhere]'>
+      {preview}
+    </code>
+  ) : (
+    <p className='text-muted-foreground text-sm'>{t('Key preview unavailable')}</p>
   )
 }

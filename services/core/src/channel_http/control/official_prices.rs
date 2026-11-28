@@ -246,6 +246,56 @@ impl OfficialPrice {
     }
 }
 impl OfficialPrices {
+    pub(super) fn from_existing_multipliers(prices: &PriceConfig) -> Self {
+        let mut groups = BTreeMap::new();
+        let mut speeds = BTreeMap::new();
+        fn remember<K: Ord>(entries: &mut BTreeMap<K, Option<u32>>, key: K, value: u32) {
+            entries
+                .entry(key)
+                .and_modify(|old| {
+                    if *old != Some(value) {
+                        *old = None;
+                    }
+                })
+                .or_insert(Some(value));
+        }
+        for rule in &prices.rules {
+            remember(&mut groups, rule.group.clone(), rule.group_multiplier_ppm);
+            remember(&mut speeds, rule.speed, rule.speed_multiplier_ppm);
+        }
+        let speed = |kind| {
+            speeds
+                .get(&kind)
+                .copied()
+                .flatten()
+                .filter(|ppm| *ppm > 0)
+                .unwrap_or(MULTIPLIER_ONE)
+        };
+        Self {
+            models: BTreeMap::new(),
+            group_multipliers_ppm: groups
+                .into_iter()
+                .filter_map(|(g, ppm)| ppm.map(|value| (g, value)))
+                .collect(),
+            speed_multipliers_ppm: SpeedMultipliers {
+                fast: speed(Speed::Fast),
+                ultrafast: speed(Speed::Ultrafast),
+            },
+        }
+    }
+
+    pub(super) fn insert_group(&mut self, group: &str, ppm: u32) -> bool {
+        if self.group_multipliers_ppm.contains_key(group) {
+            return false;
+        }
+        self.group_multipliers_ppm.insert(group.to_owned(), ppm);
+        true
+    }
+
+    pub(super) fn remove_group(&mut self, group: &str) {
+        self.group_multipliers_ppm.remove(group);
+    }
+
     fn validate(&self) -> Result<(), ManagementError> {
         if self.models.len() > 100_000
             || self.group_multipliers_ppm.len() > 100_000

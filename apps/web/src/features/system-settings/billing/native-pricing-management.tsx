@@ -49,6 +49,12 @@ import { getServerErrorMessage } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
+  GroupPricingDialog,
+  routingGroupDisplayName,
+  saveRoutingGroup,
+  type GroupEditor,
+} from './group-pricing-dialog'
+import {
   priceSelectorKey,
   routingPriceCoverage,
   type PriceSelector,
@@ -130,13 +136,14 @@ function PricingWorkspace({
 }) {
   const { t } = useTranslation()
   const client = useQueryClient()
+  const configurationQueryKey = [
+    'native-routing-configuration',
+    scope.userId,
+    scope.sessionId,
+    scope.role,
+  ]
   const query = useQuery({
-    queryKey: [
-      'native-routing-configuration',
-      scope.userId,
-      scope.sessionId,
-      scope.role,
-    ],
+    queryKey: configurationQueryKey,
     queryFn: () => getNativeConfiguration(scope),
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -176,6 +183,7 @@ function PricingWorkspace({
   const [modelInput, setModelInput] = useState('')
   const [json, setJson] = useState<string | null>(null)
   const [batchMultiplier, setBatchMultiplier] = useState('1')
+  const [groupEditor, setGroupEditor] = useState<GroupEditor | null>(null)
   const [groupEdits, setGroupEdits] = useState(() => new Map<string, string>())
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -652,82 +660,168 @@ function PricingWorkspace({
     values.add(rule.group_multiplier_ppm)
     groupedMultipliers.set(rule.group, values)
   }
+  const groupManagementDisabled = busy || !!draft || query.isError
   const groupPrices = (
-    <div className='rounded-lg border p-4'>
+    <div className='space-y-3 rounded-lg border p-4'>
+      <div className='flex justify-end'>
+        <Button
+          type='button'
+          disabled={groupManagementDisabled}
+          onClick={() => setGroupEditor({ operation: 'create' })}
+        >
+          {t('Add group')}
+        </Button>
+      </div>
       <Table aria-busy={busy}>
         <TableHeader>
           <TableRow>
-            <TableHead>{t('Group')}</TableHead>
+            <TableHead>{t('Display name')}</TableHead>
+            <TableHead>{t('Group ID')}</TableHead>
             <TableHead>{t('Original group description')}</TableHead>
             <TableHead>{t('Group multiplier')}</TableHead>
-            <TableHead className='w-28 text-right'>{t('Actions')}</TableHead>
+            <TableHead className='min-w-36 text-right'>
+              {t('Actions')}
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {groups.map((name) => {
-            const values = groupedMultipliers.get(name)
-            const official =
-              !!officialGroupMultipliers &&
-              Object.hasOwn(officialGroupMultipliers, name)
-            const uniform = official
-              ? officialGroupMultipliers[name]
-              : values?.size === 1
-                ? values.values().next().value
-                : undefined
-            const value =
-              groupEdits.get(name) ??
-              (uniform === undefined ? '' : microsToUsd(uniform))
-            const multiplier = usdToMicros(value.trim())
-            const changed = value.trim() !== '' && multiplier !== uniform
-            const disabled =
-              busy || !!draft || query.isError || (!official && !values?.size)
-            return (
-              <TableRow key={name}>
-                <TableCell className='font-medium'>{name}</TableCell>
-                <TableCell className='whitespace-normal'>
-                  {groupDescriptions.get(name) ?? '—'}
-                </TableCell>
-                <TableCell>
-                  <Input
-                    className='w-32 tabular-nums'
-                    aria-label={`${t('Group multiplier')} · ${name}`}
-                    inputMode='decimal'
-                    value={value}
-                    placeholder={
-                      uniform !== undefined
-                        ? undefined
-                        : values?.size
-                          ? t('Mixed price multipliers')
-                          : t('Unset price')
-                    }
-                    disabled={disabled}
-                    onChange={(event) => {
-                      const nextValue = event.target.value
-                      setGroupEdits((edits) =>
-                        new Map(edits).set(name, nextValue)
-                      )
-                    }}
-                  />
-                </TableCell>
-                <TableCell className='text-right'>
-                  {changed && (
-                    <Button
-                      type='button'
-                      size='sm'
-                      disabled={disabled}
-                      onClick={() =>
-                        saveGroupMultiplier(name, multiplier, official)
+          {[...configuration.routing.groups]
+            .sort((left, right) => left.name.localeCompare(right.name))
+            .map(({ name }) => {
+              const displayName = routingGroupDisplayName(configuration, name)
+              const values = groupedMultipliers.get(name)
+              const official =
+                !!officialGroupMultipliers &&
+                Object.hasOwn(officialGroupMultipliers, name)
+              const uniform = official
+                ? officialGroupMultipliers[name]
+                : values?.size === 1
+                  ? values.values().next().value
+                  : undefined
+              const value =
+                groupEdits.get(name) ??
+                (uniform === undefined ? '' : microsToUsd(uniform))
+              const multiplier = usdToMicros(value.trim())
+              const changed = value.trim() !== '' && multiplier !== uniform
+              const disabled =
+                busy || !!draft || query.isError || (!official && !values?.size)
+              return (
+                <TableRow key={name}>
+                  <TableCell className='font-medium'>{displayName}</TableCell>
+                  <TableCell className='font-mono'>{name}</TableCell>
+                  <TableCell className='whitespace-normal'>
+                    {groupDescriptions.get(name) ?? '—'}
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      className='w-32 tabular-nums'
+                      aria-label={`${t('Group multiplier')} · ${name}`}
+                      inputMode='decimal'
+                      value={value}
+                      placeholder={
+                        uniform !== undefined
+                          ? undefined
+                          : values?.size
+                            ? t('Mixed price multipliers')
+                            : t('Unset price')
                       }
-                    >
-                      {t('Confirm')}
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          })}
+                      disabled={disabled}
+                      onChange={(event) => {
+                        const nextValue = event.target.value
+                        setGroupEdits((edits) =>
+                          new Map(edits).set(name, nextValue)
+                        )
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell className='text-right'>
+                    <div className='flex flex-wrap justify-end gap-1'>
+                      {changed && (
+                        <Button
+                          type='button'
+                          size='sm'
+                          disabled={disabled}
+                          onClick={() =>
+                            saveGroupMultiplier(name, multiplier, official)
+                          }
+                        >
+                          {t('Confirm')}
+                        </Button>
+                      )}
+                      <Button
+                        type='button'
+                        variant='ghost'
+                        size='sm'
+                        disabled={groupManagementDisabled}
+                        aria-label={`${t('Rename group')} · ${name}`}
+                        onClick={() =>
+                          setGroupEditor({
+                            operation: 'rename',
+                            group: name,
+                            displayName,
+                          })
+                        }
+                      >
+                        {t('Rename')}
+                      </Button>
+                      {name !== 'default' && name !== 'auto' && (
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='sm'
+                          disabled={groupManagementDisabled}
+                          aria-label={`${t('Delete group')} · ${name}`}
+                          onClick={() =>
+                            setGroupEditor({
+                              operation: 'delete',
+                              group: name,
+                              displayName,
+                            })
+                          }
+                        >
+                          {t('Delete')}
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
         </TableBody>
       </Table>
+      {groupEditor && (
+        <GroupPricingDialog
+          editor={groupEditor}
+          busy={busy}
+          onClose={() => setGroupEditor(null)}
+          onSave={async (change) => {
+            if (pending.current) return
+            pending.current = true
+            setBusy(true)
+            try {
+              const latest = await saveRoutingGroup(
+                scope,
+                configuration.version,
+                change
+              )
+              client.setQueryData(configurationQueryKey, latest)
+              if (change.operation === 'delete') {
+                setGroupEdits((edits) => {
+                  const next = new Map(edits)
+                  next.delete(change.group)
+                  return next
+                })
+              }
+              setGroupEditor(null)
+              await client.invalidateQueries({ queryKey: ['pricing'] })
+              toast.success(t('Group updated.'))
+            } finally {
+              pending.current = false
+              setBusy(false)
+            }
+          }}
+        />
+      )}
     </div>
   )
   const officialCatalog = (

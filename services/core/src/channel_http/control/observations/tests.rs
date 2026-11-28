@@ -296,7 +296,15 @@ async fn catalogue_loopback_failure_binding_copy_retirement_and_no_publication(p
         "/v1/models",
         axum::routing::get(move || {
             let body = body.clone();
-            async move { axum::Json(body.read().await.clone()) }
+            async move {
+                let value = body.read().await.clone();
+                let status = if value.get("rejected").is_some() {
+                    StatusCode::FORBIDDEN
+                } else {
+                    StatusCode::OK
+                };
+                (status, axum::Json(value))
+            }
         }),
     );
     let server = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
@@ -368,13 +376,16 @@ async fn catalogue_loopback_failure_binding_copy_retirement_and_no_publication(p
             .catalog_observation
             .is_none()
     );
+    *response.write().await = json!({"rejected":true});
+    let (status, rejected) = request(app.clone(), "GET", probe, &admin.secret, Value::Null).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(rejected["code"], "CHANNEL_CATALOG_UPSTREAM_ERROR");
+    assert_eq!(rejected["data"]["upstream_status"], 403);
+
     *response.write().await = json!({"not_models":true});
-    assert!(
-        !request(app.clone(), "GET", probe, &admin.secret, Value::Null)
-            .await
-            .0
-            .is_success()
-    );
+    let (status, invalid) = request(app.clone(), "GET", probe, &admin.secret, Value::Null).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(invalid["code"], "CHANNEL_CATALOG_UNAVAILABLE");
     let failed = batch(&mut c, &routing)
         .await
         .unwrap_or_else(|_| panic!("failed observation"));

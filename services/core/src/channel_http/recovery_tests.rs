@@ -164,7 +164,10 @@ async fn vault_keys_persist_encrypt_rotate_retire_and_recover_into_real_transpor
         Value::Null,
     )
     .await;
-    assert_eq!(listed["keys"].as_array().unwrap().len(), 2);
+    let keys = listed["keys"].as_array().unwrap();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(listed["active_key_preview"], "synt…-key");
+    assert!(keys.iter().all(|row| row["key_preview"] == "synt…-key"));
     assert!(!listed.to_string().contains("synthetic-vault"));
     success(&app,"POST","/core/v1/admin/routing/channels/2/keys",&admin,
         json!({"operation":"activate","expected_version":Version::of(&document),"reference":secondary})).await;
@@ -987,3 +990,96 @@ async fn pending_models_survive_recovery_and_require_confirmed_priced_routes(poo
 
 #[path = "browser_settlement_test.rs"]
 mod browser_settlement_test;
+
+#[sqlx::test(migrations = false)]
+async fn routing_group_lifecycle_preserves_ids_prices_and_active_references(pool: PgPool) {
+    const CONFIG: &str = "/core/v1/admin/routing/configuration";
+    const GROUPS: &str = "/core/v1/admin/routing/groups";
+    const PREVIEW: &str = "/core/v1/admin/routing/groups/preview";
+
+    async fn review_and_publish(
+        app: &Router,
+        admin: &str,
+        version: &Value,
+        change: Value,
+    ) -> Value {
+        let mut input = json!({"expected_version":version,"change":change});
+        let preview = success(app, "POST", PREVIEW, admin, input.clone()).await;
+        assert_eq!(preview["saved"], false);
+        input["confirmation_digest"] = preview["confirmation_digest"].clone();
+        success(app, "PUT", GROUPS, admin, input).await
+    }
+
+    let (app, _, admin, ordinary) = vault_app(&pool).await;
+    let original = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    let create = json!({"operation":"create","group":"测试/组","multiplier_ppm":250000});
+    let attempt = json!({"expected_version":original["version"],"change":create});
+    assert_eq!(
+        request(app.clone(), "POST", PREVIEW, &ordinary, attempt.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        request(app.clone(), "PUT", GROUPS, &admin, attempt).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let created = review_and_publish(&app, &admin, &original["version"], create).await;
+    let after = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    assert_eq!(after["version"], created["version"]);
+    assert_eq!(after["prices"]["rules"], original["prices"]["rules"]);
+    assert_eq!(
+        after["bindings"]["official_prices"]["group_multipliers_ppm"]["测试/组"],
+        250000
+    );
+
+    sqlx::query("INSERT INTO core_identity.user_routing_groups(user_id,group_name,enabled,source_reference) VALUES(7,'测试/组',TRUE,'routing-group-test')")
+        .execute(&pool).await.unwrap();
+    let rename = json!({"operation":"rename","group":"测试/组","display_name":"test group"});
+    let renamed = review_and_publish(&app, &admin, &created["version"], rename).await;
+    let after = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    assert_eq!(after["bindings"]["group_labels"]["测试/组"], "test group");
+    assert_eq!(after["version"]["pricing"], created["version"]["pricing"]);
+    assert_eq!(after["prices"]["rules"], original["prices"]["rules"]);
+    assert!(
+        after["routing"]["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["name"] == "测试/组")
+    );
+
+    let delete = json!({"operation":"delete","group":"测试/组"});
+    let delete_input = json!({"expected_version":renamed["version"],"change":delete});
+    let (status, result) =
+        request(app.clone(), "POST", PREVIEW, &admin, delete_input.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(result["data"]["reference"], "users");
+    sqlx::query("UPDATE core_identity.user_routing_groups SET enabled=FALSE WHERE user_id=7 AND group_name='测试/组'")
+        .execute(&pool).await.unwrap();
+    let preview = success(&app, "POST", PREVIEW, &admin, delete_input.clone()).await;
+    sqlx::query("UPDATE core_identity.user_routing_groups SET enabled=TRUE WHERE user_id=7 AND group_name='测试/组'")
+        .execute(&pool).await.unwrap();
+    let mut confirmed = delete_input.clone();
+    confirmed["confirmation_digest"] = preview["confirmation_digest"].clone();
+    assert_eq!(
+        request(app.clone(), "PUT", GROUPS, &admin, confirmed.clone())
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    sqlx::query("UPDATE core_identity.user_routing_groups SET enabled=FALSE WHERE user_id=7 AND group_name='测试/组'")
+        .execute(&pool).await.unwrap();
+    success(&app, "PUT", GROUPS, &admin, confirmed).await;
+    let after = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    assert!(
+        after["routing"]["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|g| g["name"] != "测试/组")
+    );
+    assert!(after["bindings"]["group_labels"]["测试/组"].is_null());
+    assert!(after["bindings"]["official_prices"]["group_multipliers_ppm"]["测试/组"].is_null());
+    assert_eq!(after["prices"]["rules"], original["prices"]["rules"]);
+}

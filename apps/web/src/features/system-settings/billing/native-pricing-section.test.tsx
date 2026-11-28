@@ -201,6 +201,8 @@ async function mount(
   const requests: string[] = []
   const writes: Array<{ path: string; body: Record<string, unknown> }> = []
   let current = configuration()
+  const labels: Record<string, string> = {}
+  const multipliers: Record<string, number> = {}
   prepare?.(current)
   api.defaults.adapter = async (config) => {
     requests.push(config.url ?? '')
@@ -208,9 +210,52 @@ async function mount(
       const body =
         typeof config.data === 'string' ? JSON.parse(config.data) : config.data
       writes.push({ path: config.url ?? '', body })
-      assert.deepEqual(body.expected_version, { routing: 3, pricing: 2 })
+      assert.deepEqual(body.expected_version, current.version)
       let data: unknown
-      if (config.url === '/core/v1/admin/routing/prices/preview') {
+      if (config.url === '/core/v1/admin/routing/groups/preview') {
+        assert.equal(config.method, 'post')
+        data = {
+          saved: false,
+          expected_version: current.version,
+          confirmation_digest: 'b'.repeat(64),
+        }
+      } else if (config.url === '/core/v1/admin/routing/groups') {
+        assert.equal(config.method, 'put')
+        assert.equal(body.confirmation_digest, 'b'.repeat(64))
+        const { operation, group, display_name, multiplier_ppm } = body.change
+        let groups = current.routing.groups
+        if (operation === 'create') {
+          groups = [...groups, { name: group, enabled: true }]
+          multipliers[group] = multiplier_ppm
+        } else if (operation === 'rename') {
+          labels[group] = display_name
+        } else if (operation === 'delete') {
+          groups = groups.filter(({ name }) => name !== group)
+          delete labels[group]
+          delete multipliers[group]
+        } else assert.fail(`Unexpected group operation: ${operation}`)
+        const version = {
+          routing: current.version.routing + 1,
+          pricing: current.version.pricing + (operation === 'rename' ? 0 : 1),
+        }
+        const bindings = {
+          ...current.bindings,
+          group_labels: { ...labels },
+          official_prices: {
+            models: {},
+            group_multipliers_ppm: { ...multipliers },
+            speed_multipliers_ppm: { fast: 1000000, ultrafast: 1000000 },
+          },
+        }
+        current = {
+          ...current,
+          version,
+          routing: { ...current.routing, groups, version: version.routing },
+          prices: { ...current.prices, version: version.pricing },
+          bindings,
+        }
+        data = { version }
+      } else if (config.url === '/core/v1/admin/routing/prices/preview') {
         assert.equal(config.method, 'post')
         data = {
           confirmation_digest: 'a'.repeat(64),
@@ -403,7 +448,11 @@ test('group pricing shows one group row with old description and editable multip
   )
   assert.ok(field)
   assert.equal(field.value, '0.75')
-  assert.equal(row.querySelector('button'), null)
+  const confirm = () =>
+    Array.from(row.querySelectorAll('button')).find(
+      ({ textContent }) => textContent === 'Confirm'
+    )
+  assert.equal(confirm(), undefined)
   const setValue = Object.getOwnPropertyDescriptor(
     dom.HTMLInputElement.prototype,
     'value'
@@ -416,7 +465,7 @@ test('group pricing shows one group row with old description and editable multip
   assert.ok(requests.includes('/core/v1/admin/routing/pricing-source-snapshot'))
   assert.equal(writes.length, 0)
   await clickButton('Confirm', row)
-  await until(() => row.querySelector('button') === null)
+  await until(() => confirm() === undefined)
   assert.deepEqual(
     writes.map(({ path }) => path),
     ['/core/v1/admin/routing/prices/preview', '/core/v1/admin/routing/prices']
@@ -426,6 +475,78 @@ test('group pricing shows one group row with old description and editable multip
   >['prices']
   assert.equal(after.rules[0].group_multiplier_ppm, 1250000)
   assert.equal(field.value, '1.25')
+})
+
+test('group pricing creates a group, renames its display name and deletes it with readback', async () => {
+  section = 'group-pricing'
+  const { container, writes } = await mount()
+  await until(() => container.textContent?.includes('Add group') === true)
+  const dialog = () => document.querySelector('[role="dialog"]')
+  const groupRow = () =>
+    Array.from(container.querySelectorAll('tbody tr')).find(
+      (row) =>
+        row.querySelector('td:nth-child(2)')?.textContent === 'routing-team'
+    )
+  async function typeInto(field: HTMLInputElement, value: string) {
+    const setValue = Object.getOwnPropertyDescriptor(
+      dom.HTMLInputElement.prototype,
+      'value'
+    )?.set
+    assert.ok(setValue)
+    await act(async () => {
+      setValue.call(field, value)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  await clickButton('Add group', container)
+  await until(() => !!dialog()?.querySelector('input'))
+  const create = dialog()
+  assert.ok(create)
+  const [id, multiplier] = create.querySelectorAll('input')
+  await typeInto(id, 'routing-team')
+  await typeInto(multiplier, '0.25')
+  await clickButton('Save', create)
+  await until(() => !!groupRow() && !dialog())
+  assert.equal(groupRow()?.querySelector('input')?.value, '0.25')
+
+  await clickButton('Rename', groupRow())
+  await until(() => !!dialog()?.querySelector('input'))
+  const rename = dialog()
+  assert.ok(rename)
+  const displayName = rename.querySelector('input')
+  assert.ok(displayName)
+  await typeInto(displayName, 'Routing team')
+  await clickButton('Save', rename)
+  await until(
+    () =>
+      groupRow()?.querySelector('td')?.textContent === 'Routing team' &&
+      !dialog()
+  )
+
+  await clickButton('Delete', groupRow())
+  await until(
+    () => dialog()?.textContent?.includes('Past charges are kept.') === true
+  )
+  const remove = dialog()
+  assert.ok(remove)
+  await clickButton('Delete', remove)
+  await until(() => !groupRow() && !dialog())
+  assert.deepEqual(
+    writes
+      .filter(({ path }) => path.endsWith('/preview'))
+      .map(({ body }) => body.change),
+    [
+      { operation: 'create', group: 'routing-team', multiplier_ppm: 250000 },
+      {
+        operation: 'rename',
+        group: 'routing-team',
+        display_name: 'Routing team',
+      },
+      { operation: 'delete', group: 'routing-team' },
+    ]
+  )
+  assert.equal(writes.length, 6)
 })
 
 test('router pricing stages only eligible upstream-cost rules and preserves ordinary prices through publication', async () => {

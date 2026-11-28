@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
+import i18next from 'i18next'
+
 import {
   getServerErrorMessage,
   getSafeOAuthAccessDeniedMessage,
@@ -51,6 +53,51 @@ describe('server error message mapping', () => {
       'network failure'
     )
     assert.equal(getServerErrorMessage({ success: false }), null)
+  })
+
+  test('distinguishes catalog probe failures from storage and draft conflicts', async () => {
+    await i18next.init({ lng: 'en', resources: { en: { translation: {} } } })
+    assert.equal(
+      getServerErrorMessage({
+        response: {
+          status: 502,
+          data: {
+            code: 'CHANNEL_CATALOG_UPSTREAM_ERROR',
+            data: { upstream_status: 403 },
+          },
+        },
+      }),
+      'The upstream model catalog request failed (HTTP 403).'
+    )
+    assert.equal(
+      getServerErrorMessage({
+        code: 'CHANNEL_CATALOG_UPSTREAM_ERROR',
+        data: { upstream_status: 'invalid' },
+      }),
+      'Failed to fetch models'
+    )
+    assert.equal(
+      getServerErrorMessage({ code: 'CHANNEL_CATALOG_TIMEOUT' }),
+      'The upstream model catalog request timed out.'
+    )
+    assert.equal(
+      getServerErrorMessage({ code: 'CHANNEL_CATALOG_UNAVAILABLE' }),
+      'The upstream model catalog is unavailable.'
+    )
+    assert.equal(
+      getServerErrorMessage({
+        code: 'CHANNEL_CONTROL_UNAVAILABLE',
+        message: 'Channel configuration storage is unavailable',
+      }),
+      'Channel configuration storage is unavailable'
+    )
+    assert.equal(
+      getServerErrorMessage({
+        code: 'CHANNEL_VERSION_CONFLICT',
+        message: 'Configuration changed; reload before saving',
+      }),
+      'Configuration changed; reload before saving'
+    )
   })
 
   test('maps nested edge outage responses without claiming a save failed', () => {
