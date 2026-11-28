@@ -38,6 +38,7 @@ import {
   NATIVE_ROOT,
   readNativeRoutingScope,
   stringifyNativeDocument,
+  type NativeConfiguration,
   type NativePriceDraft,
   type NativePrices,
   type NativeRoutingScope,
@@ -161,7 +162,7 @@ function PricingWorkspace({
   })
   const groupDescriptions = originalGroupDescriptions(snapshot.data)
   const [search, setSearch] = useState('')
-  const [groupFilter, setGroup] = useState('')
+  const [group, setGroup] = useState('')
   const [mode, setMode] = useState(initialMode)
   const [page, setPage] = useState(1)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -175,6 +176,7 @@ function PricingWorkspace({
   const [modelInput, setModelInput] = useState('')
   const [json, setJson] = useState<string | null>(null)
   const [batchMultiplier, setBatchMultiplier] = useState('1')
+  const [groupEdits, setGroupEdits] = useState(() => new Map<string, string>())
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -182,11 +184,6 @@ function PricingWorkspace({
   const [deleteDraft, setDeleteDraft] = useState<number | null>(null)
   const pending = useRef(false)
   const configuration = query.data
-  const group =
-    groupFilter ||
-    (groupWorkspace
-      ? configuration?.routing.groups.find((item) => item.enabled)?.name || ''
-      : '')
   const prices = draft?.prices ?? configuration?.prices
   const fail = (cause: unknown) =>
     setError(
@@ -332,56 +329,68 @@ function PricingWorkspace({
       fail(cause)
     }
   }
-  async function previewChanges(saved?: NativePriceDraft) {
-    if (!configuration) return
-    const expected = saved ? configuration.version : draft?.expected
-    const after = saved?.prices ?? draft?.prices
-    if (!expected || !after) return
+  async function preparePricePreview(
+    before: NativePrices,
+    after: NativePrices,
+    expected: NativeVersion,
+    saved?: NativePriceDraft
+  ): Promise<Preview> {
+    requireSupportedTierChanges(before, after)
     const body = saved
       ? { expected_version: expected }
       : { expected_version: expected, prices: after }
     const path = saved
       ? `${NATIVE_ROOT}/prices/drafts/${saved.id}`
       : `${NATIVE_ROOT}/prices`
+    const response = await nativeRequest<{ confirmation_digest: string }>(
+      scope,
+      'POST',
+      `${path}/preview`,
+      body
+    )
+    if (!/^[0-9a-f]{64}$/.test(response.confirmation_digest)) {
+      throw new Error(t('The preview did not return a confirmation digest.'))
+    }
+    return {
+      path: saved ? `${path}/publish` : path,
+      method: saved ? 'POST' : 'PUT',
+      body,
+      digest: response.confirmation_digest,
+      before,
+      after,
+    }
+  }
+  async function previewChanges(saved?: NativePriceDraft) {
+    if (!configuration) return
+    const expected = saved ? configuration.version : draft?.expected
+    const after = saved?.prices ?? draft?.prices
+    if (!expected || !after) return
     await run(async () => {
-      requireSupportedTierChanges(configuration.prices, after)
-      const response = await nativeRequest<{ confirmation_digest: string }>(
-        scope,
-        'POST',
-        `${path}/preview`,
-        body
+      setPreview(
+        await preparePricePreview(configuration.prices, after, expected, saved)
       )
-      if (!/^[0-9a-f]{64}$/.test(response.confirmation_digest)) {
-        throw new Error(t('The preview did not return a confirmation digest.'))
-      }
-      setPreview({
-        path: saved ? `${path}/publish` : path,
-        method: saved ? 'POST' : 'PUT',
-        body,
-        digest: response.confirmation_digest,
-        before: configuration.prices,
-        after,
-      })
     })
+  }
+  async function publishPricePreview(confirmed: Preview) {
+    const receipt = await nativeRequest<{ version: NativeVersion }>(
+      scope,
+      confirmed.method,
+      confirmed.path,
+      { ...confirmed.body, confirmation_digest: confirmed.digest }
+    )
+    if (receipt.version.pricing !== confirmed.after.version) {
+      throw new Error(
+        t('The save result is unknown. Reload before continuing.')
+      )
+    }
+    toast.success(t('Prices published successfully'))
   }
   async function publish() {
     if (!preview) return
-    const confirmed = preview
     await run(async () => {
-      const receipt = await nativeRequest<{ version: NativeVersion }>(
-        scope,
-        confirmed.method,
-        confirmed.path,
-        { ...confirmed.body, confirmation_digest: confirmed.digest }
-      )
-      if (receipt.version.pricing !== confirmed.after.version) {
-        throw new Error(
-          t('The save result is unknown. Reload before continuing.')
-        )
-      }
+      await publishPricePreview(preview)
       setPreview(null)
       setDraft(null)
-      toast.success(t('Prices published successfully'))
       await refresh()
     })
   }
@@ -516,16 +525,20 @@ function PricingWorkspace({
     anchor.click()
     URL.revokeObjectURL(url)
   }
-  function applyGroupMultiplier() {
-    if (!prices || !configuration) return
-    const multiplier = usdToMicros(batchMultiplier)
+  const officialGroupMultipliers =
+    configuration.bindings.official_prices?.group_multipliers_ppm
+
+  function validateGroupMultiplier(
+    name: string,
+    multiplier: number | null
+  ): multiplier is number {
     if (
       multiplier === null ||
       multiplier > 1_000_000_000 ||
       (multiplier === 0 &&
         rules.some(
           (rule) =>
-            rule.group === group && rule.billing_mode === 'upstream_cost'
+            rule.group === name && rule.billing_mode === 'upstream_cost'
         ))
     ) {
       setError(
@@ -533,41 +546,88 @@ function PricingWorkspace({
           'Enter a valid multiplier from 0 to 1000. Upstream-cost rules require a value above zero.'
         )
       )
-      return
+      return false
     }
-    const officialMultipliers =
-      configuration.bindings.official_prices?.group_multipliers_ppm
-    if (officialMultipliers && Object.hasOwn(officialMultipliers, group)) {
+    return true
+  }
+  async function prepareOfficialGroupPreview(
+    current: NativeConfiguration,
+    name: string,
+    multiplier: number
+  ): Promise<Preview> {
+    const result = await previewOfficialGroupMultiplier(
+      scope,
+      current,
+      name,
+      multiplier
+    )
+    if (!result?.prepared) {
+      throw new Error(
+        t('The routing snapshot changed. Reload before continuing.')
+      )
+    }
+    return {
+      path: `${NATIVE_ROOT}/configuration`,
+      method: 'PUT',
+      body: result.body,
+      digest: result.digest,
+      before: current.prices,
+      after: result.prepared.prices,
+    }
+  }
+  function withGroupMultiplier(name: string, multiplier: number) {
+    return rules.map((rule) =>
+      rule.group === name &&
+      rule.speed === 'standard' &&
+      rule.billing_mode !== 'official_flat'
+        ? { ...rule, group_multiplier_ppm: multiplier }
+        : rule
+    )
+  }
+  function applyGroupMultiplier() {
+    if (!configuration || !prices) return
+    const multiplier = usdToMicros(batchMultiplier)
+    if (!validateGroupMultiplier(group, multiplier)) return
+    if (
+      officialGroupMultipliers &&
+      Object.hasOwn(officialGroupMultipliers, group)
+    ) {
       void run(async () => {
-        const result = await previewOfficialGroupMultiplier(
-          scope,
-          configuration,
-          group,
-          multiplier
+        setPreview(
+          await prepareOfficialGroupPreview(configuration, group, multiplier)
         )
-        if (!result?.prepared) {
-          throw new Error(t('The routing snapshot changed. Reload before continuing.'))
-        }
-        setPreview({
-          path: `${NATIVE_ROOT}/configuration`,
-          method: 'PUT',
-          body: result.body,
-          digest: result.digest,
-          before: configuration.prices,
-          after: result.prepared.prices,
-        })
       })
       return
     }
-    updatePrices({
-      ...prices,
-      rules: rules.map((rule) =>
-        rule.group === group &&
-        rule.speed === 'standard' &&
-        rule.billing_mode !== 'official_flat'
-          ? { ...rule, group_multiplier_ppm: multiplier }
-          : rule
-      ),
+    updatePrices({ ...prices, rules: withGroupMultiplier(group, multiplier) })
+  }
+  function saveGroupMultiplier(
+    name: string,
+    multiplier: number | null,
+    official: boolean
+  ) {
+    if (!configuration || draft || !validateGroupMultiplier(name, multiplier)) {
+      return
+    }
+    void run(async () => {
+      const confirmed = official
+        ? await prepareOfficialGroupPreview(configuration, name, multiplier)
+        : await preparePricePreview(
+            configuration.prices,
+            {
+              ...configuration.prices,
+              version: configuration.version.pricing + 1,
+              rules: withGroupMultiplier(name, multiplier),
+            },
+            configuration.version
+          )
+      await publishPricePreview(confirmed)
+      await refresh()
+      setGroupEdits((edits) => {
+        const next = new Map(edits)
+        next.delete(name)
+        return next
+      })
     })
   }
 
@@ -592,20 +652,15 @@ function PricingWorkspace({
     values.add(rule.group_multiplier_ppm)
     groupedMultipliers.set(rule.group, values)
   }
-  const officialGroupMultipliers =
-    configuration.bindings.official_prices?.group_multipliers_ppm
-  const editingOfficialGroup =
-    !!officialGroupMultipliers &&
-    Object.hasOwn(officialGroupMultipliers, groupFilter)
   const groupPrices = (
-    <div className='space-y-5 rounded-lg border p-4'>
-      <Table>
+    <div className='rounded-lg border p-4'>
+      <Table aria-busy={busy}>
         <TableHeader>
           <TableRow>
             <TableHead>{t('Group')}</TableHead>
             <TableHead>{t('Original group description')}</TableHead>
             <TableHead>{t('Group multiplier')}</TableHead>
-            <TableHead className='text-right'>{t('Actions')}</TableHead>
+            <TableHead className='w-28 text-right'>{t('Actions')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -619,82 +674,60 @@ function PricingWorkspace({
               : values?.size === 1
                 ? values.values().next().value
                 : undefined
+            const value =
+              groupEdits.get(name) ??
+              (uniform === undefined ? '' : microsToUsd(uniform))
+            const multiplier = usdToMicros(value.trim())
+            const changed = value.trim() !== '' && multiplier !== uniform
+            const disabled =
+              busy || !!draft || query.isError || (!official && !values?.size)
             return (
               <TableRow key={name}>
                 <TableCell className='font-medium'>{name}</TableCell>
                 <TableCell className='whitespace-normal'>
                   {groupDescriptions.get(name) ?? '—'}
                 </TableCell>
-                <TableCell className='tabular-nums'>
-                  {uniform !== undefined
-                    ? `${microsToUsd(uniform)}×`
-                    : values?.size
-                      ? t('Mixed price multipliers')
-                      : t('Unset price')}
-                </TableCell>
-                <TableCell className='text-right'>
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    disabled={
-                      busy || stale || query.isError ||
-                      (!official && !values?.size) ||
-                      (official && !!draft)
+                <TableCell>
+                  <Input
+                    className='w-32 tabular-nums'
+                    aria-label={`${t('Group multiplier')} · ${name}`}
+                    inputMode='decimal'
+                    value={value}
+                    placeholder={
+                      uniform !== undefined
+                        ? undefined
+                        : values?.size
+                          ? t('Mixed price multipliers')
+                          : t('Unset price')
                     }
-                    onClick={() => {
-                      setGroup(name)
-                      setBatchMultiplier(
-                        uniform === undefined ? '' : microsToUsd(uniform)
+                    disabled={disabled}
+                    onChange={(event) => {
+                      const nextValue = event.target.value
+                      setGroupEdits((edits) =>
+                        new Map(edits).set(name, nextValue)
                       )
                     }}
-                  >
-                    {t('Edit')}
-                  </Button>
+                  />
+                </TableCell>
+                <TableCell className='text-right'>
+                  {changed && (
+                    <Button
+                      type='button'
+                      size='sm'
+                      disabled={disabled}
+                      onClick={() =>
+                        saveGroupMultiplier(name, multiplier, official)
+                      }
+                    >
+                      {t('Confirm')}
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             )
           })}
         </TableBody>
       </Table>
-      {groupFilter && (
-        <div className='space-y-2'>
-          <div className='flex flex-wrap items-end gap-3'>
-            <label className='min-w-0 space-y-2 text-sm'>
-              <span>
-                {groupFilter} · {t('Group multiplier')}
-              </span>
-              <Input
-                className='w-40 tabular-nums'
-                inputMode='decimal'
-                value={batchMultiplier}
-                onChange={(event) => setBatchMultiplier(event.target.value)}
-              />
-            </label>
-            <Button
-              type='button'
-              variant='outline'
-              disabled={
-                busy || stale || query.isError || !batchMultiplier.trim()
-              }
-              onClick={applyGroupMultiplier}
-            >
-              {editingOfficialGroup ? t('Preview changes') : t('Apply to group')}
-            </Button>
-            <Button type='button' variant='ghost' onClick={() => setGroup('')}>
-              {t('Cancel')}
-            </Button>
-          </div>
-          <p className='text-muted-foreground text-sm'>
-            {editingOfficialGroup
-              ? t(
-                  'The configured unit rate is the official base price multiplied by the group multiplier.'
-                )
-              : t(
-                  'Changes stay in your draft until you preview and publish them.'
-                )}
-          </p>
-        </div>
-      )}
     </div>
   )
   const officialCatalog = (

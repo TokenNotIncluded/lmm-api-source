@@ -388,7 +388,7 @@ test('group pricing shows one group row with old description and editable multip
   )
   const row = container.querySelector('tbody tr')
   assert.ok(row)
-  assert.match(row.textContent ?? '', /default.*Original description.*0\.75×/)
+  assert.match(row.textContent ?? '', /default.*Original description/)
   assert.doesNotMatch(
     container.textContent ?? '',
     /Original configuration|Official base price/
@@ -398,12 +398,12 @@ test('group pricing shows one group row with old description and editable multip
     /imported-model/
   )
   assert.equal(container.querySelector('[role="tab"]'), null)
-  await clickButton('Edit')
-  const field = container.querySelector<HTMLInputElement>(
+  const field = row.querySelector<HTMLInputElement>(
     'input[inputmode="decimal"]'
   )
   assert.ok(field)
   assert.equal(field.value, '0.75')
+  assert.equal(row.querySelector('button'), null)
   const setValue = Object.getOwnPropertyDescriptor(
     dom.HTMLInputElement.prototype,
     'value'
@@ -413,15 +413,19 @@ test('group pricing shows one group row with old description and editable multip
     setValue.call(field, '1.25')
     field.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await clickButton('Apply to group')
   assert.ok(requests.includes('/core/v1/admin/routing/pricing-source-snapshot'))
   assert.equal(writes.length, 0)
-  await clickButton('Preview changes')
-  await until(() => writes.length === 1)
-  const after = writes[0].body.prices as ReturnType<
+  await clickButton('Confirm', row)
+  await until(() => row.querySelector('button') === null)
+  assert.deepEqual(
+    writes.map(({ path }) => path),
+    ['/core/v1/admin/routing/prices/preview', '/core/v1/admin/routing/prices']
+  )
+  const after = writes[1].body.prices as ReturnType<
     typeof configuration
   >['prices']
   assert.equal(after.rules[0].group_multiplier_ppm, 1250000)
+  assert.equal(field.value, '1.25')
 })
 
 test('router pricing stages only eligible upstream-cost rules and preserves ordinary prices through publication', async () => {
