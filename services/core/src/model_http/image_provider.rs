@@ -227,7 +227,7 @@ impl ImageProvider {
         prompt: &str,
         response_format: &str,
     ) -> Result<PreparedImageCall, RelayError> {
-        validate_quote_response_format(quote, response_format)?;
+        let response_format = upstream_response_format(quote, response_format)?;
         let deadline = Instant::now() + self.limits.total_timeout;
         self.validate_binding(quote, prompt, ImageEndpoint::Generations)?;
         let b = quote.binding();
@@ -270,7 +270,7 @@ impl ImageProvider {
         input: ImageMultipartInput,
         response_format: &str,
     ) -> Result<PreparedImageCall, RelayError> {
-        validate_quote_response_format(quote, response_format)?;
+        let response_format = upstream_response_format(quote, response_format)?;
         let deadline = Instant::now() + self.limits.total_timeout;
         self.validate_binding(quote, prompt, ImageEndpoint::Edits)?;
         if let Some(model) = self.huawei_edit {
@@ -410,8 +410,15 @@ impl PreparedImageCall {
         .await
         .map_err(|_| RelayError::SettlementPending)?
         .map_err(|_| RelayError::SettlementPending)?;
-        if !self.connection.matches_peer(response.remote_addr()) || !response.status().is_success()
-        {
+        if !self.connection.matches_peer(response.remote_addr()) {
+            return Err(RelayError::SettlementPending);
+        }
+        if !response.status().is_success() {
+            tracing::warn!(
+                upstream_id = self.quote.binding().upstream_id,
+                status = response.status().as_u16(),
+                "image upstream HTTP rejection"
+            );
             return Err(RelayError::SettlementPending);
         }
         if response.headers().get(header::CONTENT_ENCODING).is_some() {
@@ -446,14 +453,21 @@ impl PreparedImageCall {
             }
             raw.extend_from_slice(&chunk);
         }
-        observe_wire(
+        let observation = observe_wire(
             &raw,
             self.requested_n,
             &self.secret,
             self.quote.usage_contract(),
             self.huawei_edit
                 .map(|model| (model, self.quote.binding().size.as_str())),
-        )
+        );
+        if observation.is_err() {
+            tracing::warn!(
+                upstream_id = self.quote.binding().upstream_id,
+                "image upstream returned an invalid receipt"
+            );
+        }
+        observation
     }
 }
 
@@ -463,17 +477,24 @@ fn validate_response_format(format: &str) -> Result<(), RelayError> {
     }
     Ok(())
 }
-fn validate_quote_response_format(quote: &ImageQuote, format: &str) -> Result<(), RelayError> {
+fn upstream_response_format<'a>(
+    quote: &ImageQuote,
+    format: &'a str,
+) -> Result<&'a str, RelayError> {
     validate_response_format(format)?;
-    if format == "url"
-        && (quote.binding().semantic_model.starts_with("gpt-image-")
-            || quote.binding().semantic_model == "chatgpt-image-latest")
-    {
+    let binding = quote.binding();
+    let is_gpt_image =
+        |model: &str| model.starts_with("gpt-image-") || model == "chatgpt-image-latest";
+    if !is_gpt_image(&binding.semantic_model) && !is_gpt_image(&binding.upstream_model) {
+        return Ok(format);
+    }
+    if format == "url" {
         return Err(RelayError::Unsupported(
             "native GPT image models do not support URL response format",
         ));
     }
-    Ok(())
+    // The GPT Image protocol returns base64 by default and rejects this legacy field.
+    Ok("")
 }
 enum PreparedBody {
     Json(Vec<u8>),
@@ -1383,9 +1404,9 @@ mod tests {
     #[test]
     fn image_provider_native_gpt_url_is_rejected_without_guessing_token_usage() {
         let quote = quote_model(1, ImageEndpoint::Generations, "gpt-image-1");
-        assert!(validate_quote_response_format(&quote, "url").is_err());
-        assert!(validate_quote_response_format(&quote, "").is_ok());
-        assert!(validate_quote_response_format(&quote, "b64_json").is_ok());
+        assert!(upstream_response_format(&quote, "url").is_err());
+        assert_eq!(upstream_response_format(&quote, "").unwrap(), "");
+        assert_eq!(upstream_response_format(&quote, "b64_json").unwrap(), "");
         assert!(observe(br#"{"created":1,"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":3,"output_tokens":5}}"#,1,"synthetic-secret").is_err());
     }
     #[test]
@@ -1486,9 +1507,16 @@ mod tests {
             true,
         )
         .unwrap();
-        for format in ["", "url", "b64_json"] {
+        for (model, format, wire_format) in [
+            ("dall-e-2", "", ""),
+            ("dall-e-2", "url", "url"),
+            ("dall-e-2", "b64_json", "b64_json"),
+            ("gpt-image-current", "b64_json", ""),
+            ("chatgpt-image-latest", "b64_json", ""),
+        ] {
+            let generation = quote_model(1, ImageEndpoint::Generations, model);
             let prepared = provider
-                .prepare_with_response_format(&quote(1), "draw", format)
+                .prepare_with_response_format(&generation, "draw", format)
                 .await
                 .unwrap();
             let body: Value =
@@ -1499,12 +1527,12 @@ mod tests {
             assert_eq!(body["size"], "1024x1024");
             assert_eq!(body["quality"], "standard");
             assert_eq!(body["prompt"], "draw");
-            if format.is_empty() {
+            if wire_format.is_empty() {
                 assert!(body.get("response_format").is_none());
             } else {
-                assert_eq!(body["response_format"], format);
+                assert_eq!(body["response_format"], wire_format);
             }
-            let q = quote_endpoint(1, ImageEndpoint::Edits);
+            let q = quote_model(1, ImageEndpoint::Edits, model);
             let mut prepared = provider
                 .prepare_edits_with_response_format(
                     &q,
@@ -1539,10 +1567,10 @@ mod tests {
             assert_eq!(fields.get("n").unwrap(), "1");
             assert_eq!(fields.get("size").unwrap(), "1024x1024");
             assert_eq!(fields.get("quality").unwrap(), "standard");
-            if format.is_empty() {
+            if wire_format.is_empty() {
                 assert!(!fields.contains_key("response_format"));
             } else {
-                assert_eq!(fields.get("response_format").unwrap(), format);
+                assert_eq!(fields.get("response_format").unwrap(), wire_format);
             }
         }
         assert!(
@@ -1761,7 +1789,28 @@ mod tests {
     async fn image_provider_tcp_dispatch_matches_quote_and_yields_raw_receipt() {
         let count = Arc::new(AtomicUsize::new(0));
         let c = count.clone();
-        let app=Router::new().route("/v1/images/generations",post(move |headers:axum::http::HeaderMap,axum::Json(body):axum::Json<Value>| {let c=c.clone();async move {c.fetch_add(1,Ordering::SeqCst);assert_eq!(headers[header::AUTHORIZATION],"Bearer synthetic-secret");assert_eq!(body,json!({"prompt":"draw a tree","model":"supplier-image","n":2,"size":"1024x1024","quality":"standard","response_format":"b64_json"}));axum::Json(json!({"created":123,"data":[{"b64_json":"aW1hZ2U="}]}))}}));
+        let app = Router::new().route(
+            "/v1/images/generations",
+            post(
+                move |headers: axum::http::HeaderMap, axum::Json(body): axum::Json<Value>| {
+                    let c = c.clone();
+                    async move {
+                        let attempt = c.fetch_add(1, Ordering::SeqCst);
+                        assert_eq!(headers[header::AUTHORIZATION], "Bearer synthetic-secret");
+                        let mut expected = json!({
+                            "prompt": "draw a tree", "model": "supplier-image",
+                            "n": if attempt == 0 { 2 } else { 1 },
+                            "size": "1024x1024", "quality": "standard"
+                        });
+                        if attempt == 0 {
+                            expected["response_format"] = json!("b64_json");
+                        }
+                        assert_eq!(body, expected);
+                        axum::Json(json!({"created": 123, "data": [{"b64_json": "aW1hZ2U="}]}))
+                    }
+                },
+            ),
+        );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -1775,12 +1824,16 @@ mod tests {
             true,
         )
         .unwrap();
-        let quote = quote(2);
-        let prepared = provider.prepare(&quote, "draw a tree").await.unwrap();
-        assert_eq!(prepared.binding(), quote.binding());
-        let result = prepared.dispatch().await.unwrap();
-        assert_eq!(result.output_images, 1);
-        assert_eq!(count.load(Ordering::SeqCst), 1);
+        for quote in [
+            quote(2),
+            quote_model(1, ImageEndpoint::Generations, "gpt-image-current"),
+        ] {
+            let prepared = provider.prepare(&quote, "draw a tree").await.unwrap();
+            assert_eq!(prepared.binding(), quote.binding());
+            let result = prepared.dispatch().await.unwrap();
+            assert_eq!(result.output_images, 1);
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 2);
         server.abort();
         let _ = server.await;
     }
