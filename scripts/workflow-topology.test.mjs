@@ -190,7 +190,9 @@ test('distribution builds use the checked source and shipped TOML resources', ()
   const source = workflow('microservice-distribution');
   const [contracts, build] = source.split('  build:\n');
   assert.match(contracts, /source_revision: \$\{\{ steps\.source\.outputs\.revision \}\}/);
-  assert.match(contracts, /echo "revision=\$\(git rev-parse HEAD\)" >> "\$GITHUB_OUTPUT"/);
+  assert.match(contracts, /revision=\$\(git rev-parse HEAD\)/);
+  assert.match(contracts, /echo "revision=\$revision" >> "\$GITHUB_OUTPUT"/);
+  assert.match(contracts, /git merge-base --is-ancestor "\$revision" "\$GITHUB_SHA"/);
   assert.match(build, /ref: \$\{\{ needs\.contracts\.outputs\.source_revision \}\}/);
   assert.doesNotMatch(build, /ref: \$\{\{ inputs\.source_ref/);
   const dockerfile = read('deployment/docker/extensions.Dockerfile');
