@@ -4,13 +4,6 @@ import { after, afterEach, test } from 'node:test'
 
 import axios, { AxiosError, type AxiosAdapter } from 'axios'
 
-import { getChannelOps } from '@/features/channels/api'
-import {
-  nativeUsersOptions,
-  readNativeUsersScope,
-  type NativeUsersScope,
-} from '@/features/native-users/access'
-import { getPlugins } from '@/features/plugins/api'
 import { api } from '@/lib/api'
 import { getAuthCookieBlockedState } from '@/lib/auth-cookie'
 import {
@@ -18,7 +11,6 @@ import {
   clearAuthentication,
   setDevelopmentAuthRefreshAdapter,
 } from '@/lib/auth-session'
-import { ROLE } from '@/lib/roles'
 import { useAuthStore, type AuthBundle } from '@/stores/auth-store'
 
 const descriptors = new Map(
@@ -154,66 +146,6 @@ after(() => {
     else Reflect.deleteProperty(globalThis, key)
   }
 })
-
-for (const capability of [
-  {
-    path: '/api/extensions/plugins',
-    data: [],
-    read: (scope: NativeUsersScope) =>
-      getPlugins(scope, new AbortController().signal),
-  },
-  {
-    path: '/api/channel/ops',
-    data: { read_only: true },
-    read: (scope: NativeUsersScope) =>
-      getChannelOps(nativeUsersOptions(scope, new AbortController().signal)),
-  },
-]) {
-  for (const expired of [true, false]) {
-    test(`${capability.path} ${expired ? 'refreshes before dispatching an expired bearer' : 'recovers a rejected bearer'}`, async () => {
-      const old = bundle('old-admin')
-      old.user.role = ROLE.ADMIN
-      if (expired) old.access_expires_at = 1
-      const fresh = bundle('fresh-admin')
-      fresh.user.role = ROLE.ADMIN
-      applyAuthBundle(old, false)
-      const scope = readNativeUsersScope()
-      assert.ok(scope)
-      const trace: unknown[] = []
-      setDevelopmentAuthRefreshAdapter(async (config) => {
-        trace.push('refresh')
-        return response(config, 200, { success: true, data: fresh })
-      })
-      api.defaults.adapter = async (config) => {
-        assert.equal(config.url, capability.path)
-        assert.deepEqual(config.authScope, {
-          userId: scope.userId,
-          sessionId: scope.sessionId,
-        })
-        const bearer = config.headers.get('Authorization')
-        trace.push(bearer)
-        if (bearer !== 'Bearer fresh-admin') {
-          throw new AxiosError(
-            'rejected access',
-            'ERR_BAD_REQUEST',
-            config,
-            undefined,
-            response(config, 401, {})
-          )
-        }
-        return response(config, 200, { success: true, data: capability.data })
-      }
-      await capability.read(scope)
-      assert.deepEqual(
-        trace,
-        expired
-          ? ['refresh', 'Bearer fresh-admin']
-          : ['Bearer old-admin', 'refresh', 'Bearer fresh-admin']
-      )
-      assert.deepEqual(redirects, [])
-    })
-  }
-}
 
 test('refresh and protected retry GET must not lose its bearer to a foreign same-family rotation between them', async () => {
   applyAuthBundle(bundle('expired-server-access'), false)

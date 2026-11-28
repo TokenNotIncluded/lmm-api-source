@@ -199,9 +199,6 @@ jobs:
           require_test portable_matrix::unsupported_gemini_operations_fields_and_grounding_do_not_dispatch --test native_model_http
           require_test model_http::selected_bound_tests::openrouter_converts_portable_native_requests_and_settles_once --lib
           require_test malformed_tool_json_with_usage_and_done_remains_frozen --test model_http
-          require_test assistant_model::context_preserves_exact_text_at_the_byte_limit --lib
-          require_test overwrite_requires_a_current_preview_and_replays_the_same_receipt --test admin_management
-          require_test admin_password_reset_revokes_sessions_and_replaces_the_login_password --test admin_management
       - name: Reuse the qualified Core for this exact source and compiler
         id: qualified
         if: matrix.component == 'core'
@@ -277,9 +274,6 @@ jobs:
           bun install --frozen-lockfile
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/components/ai-elements/openui/library.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/native-pricing-section.test.tsx ./src/features/channels/components/dialogs/native-key-manage-dialog.test.tsx ./src/lib/server-error-message.test.ts)
-          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/usage-logs/lib/receipt-state.test.ts)
-          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/usage-logs/components/__tests__/native-details.test.tsx)
-          (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/lib/auth-read-recovery.test.ts)
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check

@@ -144,7 +144,7 @@ export async function getChannelOps(
 ): Promise<ChannelOpsResponse> {
   const res = await api.get<ChannelOpsResponse>(
     '/api/channel/ops',
-    channelActionConfig({ ...config, skipAuthRefresh: false })
+    channelActionConfig(config)
   )
   if (res.data?.success !== true || !res.data.data) {
     throw new Error(getServerErrorMessage(res.data) ?? 'Failed to load data')

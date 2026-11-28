@@ -106,46 +106,10 @@ pub enum Error {
     Forbidden,
     Conflict,
     NoFunds,
-    ContextLimit,
     RequestRateLimited(u64),
     Unavailable,
     NotFound,
 }
-const MAX_CONTEXT_TURNS: usize = 64;
-const MAX_CONTEXT_BYTES: usize = 64 * 1024;
-
-fn conversation_messages(history: Vec<PgRow>, text: &str) -> Result<Vec<Value>, Error> {
-    if history.len() >= MAX_CONTEXT_TURNS || text.len() > MAX_CONTEXT_BYTES {
-        return Err(Error::ContextLimit);
-    }
-    let mut bytes = text.len();
-    let mut messages = Vec::with_capacity(history.len() * 2 + 1);
-    for row in history {
-        let input: String = row.try_get("text")?;
-        let reply: String = row.try_get("answer_text")?;
-        bytes += input.len() + reply.len();
-        if bytes > MAX_CONTEXT_BYTES {
-            return Err(Error::ContextLimit);
-        }
-        messages.push(json!({"role":"user","content":input}));
-        messages.push(json!({"role":"assistant","content":reply}));
-    }
-    messages.push(json!({"role":"user","content":text}));
-    Ok(messages)
-}
-
-#[cfg(test)]
-#[test]
-fn context_preserves_exact_text_at_the_byte_limit() {
-    let text = "测".repeat(MAX_CONTEXT_BYTES / 3) + "x";
-    let messages = conversation_messages(Vec::new(), &text).unwrap();
-    assert_eq!(messages, [json!({"role":"user","content":text})]);
-    assert_eq!(
-        conversation_messages(Vec::new(), &(text + "x")),
-        Err(Error::ContextLimit)
-    );
-}
-
 impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {
         if e.as_database_error()
@@ -701,20 +665,17 @@ impl AssistantModel {
             tx.commit().await?;
             return Err(Error::Forbidden);
         }
-        let history=sqlx::query("SELECT o.text,o.answer_text FROM core_assistant.operations o JOIN core_assistant.grants g ON g.id=o.grant_id JOIN core_charging.requests r ON r.id=o.request_id WHERE g.conversation_id=$1 AND r.state='settled' AND o.answer_text IS NOT NULL ORDER BY o.position LIMIT $2").bind(&b.core_conversation_id).bind(MAX_CONTEXT_TURNS as i64).fetch_all(&mut *tx).await?;
-        let messages = match conversation_messages(history, text) {
-            Err(Error::ContextLimit) => {
-                sqlx::query(
-                    "UPDATE core_assistant.grants SET revoked=TRUE WHERE id=$1 AND NOT revoked",
-                )
-                .bind(&b.delegation_id)
-                .execute(&mut *tx)
-                .await?;
-                tx.commit().await?;
-                return Err(Error::ContextLimit);
-            }
-            other => other?,
-        };
+        let history=sqlx::query("SELECT o.text,o.answer_text FROM core_assistant.operations o JOIN core_assistant.grants g ON g.id=o.grant_id JOIN core_charging.requests r ON r.id=o.request_id WHERE g.conversation_id=$1 AND r.state='settled' AND o.answer_text IS NOT NULL ORDER BY o.position LIMIT 65").bind(&b.core_conversation_id).fetch_all(&mut *tx).await?;
+        if history.len() > 64 {
+            return Err(Error::Invalid);
+        }
+        let mut messages = Vec::new();
+        for h in history {
+            messages.push(json!({"role":"user","content":h.try_get::<String,_>("text")?}));
+            messages
+                .push(json!({"role":"assistant","content":h.try_get::<String,_>("answer_text")?}));
+        }
+        messages.push(json!({"role":"user","content":text}));
         let gift_cap = if policy.gift_tools {
             let cap: Option<i64> = sqlx::query_scalar(
                 "SELECT exclusive_cap FROM core_gift.policy WHERE singleton AND enabled",
