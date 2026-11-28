@@ -377,13 +377,16 @@ function setupNative() {
   const query = spyOn(marketAPI, 'result').mockResolvedValue(pendingReceipt())
   const lookup = spyOn(marketAPI, 'lookupRequest', async () => pendingReceipt())
   const resume = spyOn(marketAPI, 'resume').mockResolvedValue(settledReceipt())
+  const confirmation = spyOn(globalThis, 'fetch').mockImplementation(
+    async () => new Response(null, { status: 503 })
+  )
   const ensureKey = spyOn(api, 'post').mockImplementation(
     async (url: string) => {
       assert.equal(url, '/api/token/drawing')
       return { data: { success: true, data: { id: 100 } } }
     }
   )
-  return { grant, invoke, query, lookup, resume, ensureKey }
+  return { grant, invoke, query, lookup, resume, ensureKey, confirmation }
 }
 
 function button(container: HTMLElement, label: string): HTMLButtonElement {
@@ -446,34 +449,42 @@ test('uses the native session catalog and preserves full width controls and expl
   }
 })
 
-test('preview does not execute: links Core confirmation and resumes the original identity only after an explicit action', async () => {
+test('one Generate click confirms the listed cost, dispatches once, and creates a key after settlement', async () => {
   const calls = setupNative()
+  calls.confirmation.mockImplementation(
+    async (url: RequestInfo | URL, init?: RequestInit) => {
+      assert.equal(
+        String(url),
+        `https://console.example.test/api/user/auth/images/confirm/${imageID}`
+      )
+      assert.equal(init?.credentials, 'same-origin')
+      if (init?.method === 'POST') {
+        assert.equal(init.body, JSON.stringify({ csrf: digest }))
+        assert.equal(calls.resume.mock.calls.length, 0)
+        return new Response(null, { status: 200 })
+      }
+      assert.equal(calls.ensureKey.mock.calls.length, 0)
+      return Response.json({
+        operation_id: imageID,
+        reservation_credits: 5,
+        csrf: digest,
+      })
+    }
+  )
   const rendered = await renderDrawing()
   try {
     await ready(rendered)
-    await submit(rendered)
-    assert.equal(calls.invoke.mock.calls.length, 1)
-    assert.equal(calls.resume.mock.calls.length, 0)
-    assert.equal(calls.ensureKey.mock.calls.length, 0)
-    assert.equal(button(rendered.container, 'Generate image').disabled, true)
-    assert.equal(
-      rendered.container
-        .querySelector('a[href*="/api/user/auth/images/confirm/"]')
-        ?.getAttribute('target'),
-      '_blank'
-    )
-    await act(async () =>
-      button(rendered.container, 'Check the original request').click()
-    )
-    assert.equal(calls.query.mock.calls.length, 1)
-    assert.equal(calls.resume.mock.calls.length, 0)
-    await act(async () =>
-      button(rendered.container, 'Continue the original request').click()
-    )
+    const textarea = rendered.container.querySelector('textarea')
+    assert.ok(textarea)
+    await setTextareaValue(textarea, 'A mountain lake')
+    await act(async () => button(rendered.container, 'Generate image').click())
     await waitForDrawingState(
-      () => readDrawingOperation(1) === null,
+      () => calls.ensureKey.mock.calls.length === 1,
       'settled result not consumed'
     )
+    assert.equal(readDrawingOperation(1), null)
+    assert.equal(calls.confirmation.mock.calls.length, 2)
+    assert.equal(calls.query.mock.calls.length, 0)
     assert.equal(calls.resume.mock.calls.length, 1)
     assert.equal(calls.invoke.mock.calls.length, 1)
     assert.equal(calls.ensureKey.mock.calls.length, 1)
@@ -485,6 +496,28 @@ test('preview does not execute: links Core confirmation and resumes the original
       callID,
       { request_state: digest },
     ])
+  } finally {
+    await dispose(rendered)
+  }
+})
+
+test('an increased quote is left pending without confirming or dispatching', async () => {
+  const calls = setupNative()
+  calls.confirmation.mockImplementation(async () =>
+    Response.json({
+      operation_id: imageID,
+      reservation_credits: 6,
+      csrf: digest,
+    })
+  )
+  const rendered = await renderDrawing()
+  try {
+    await ready(rendered)
+    await submit(rendered)
+    assert.match(rendered.container.textContent ?? '', /Price changed/)
+    assert.equal(calls.confirmation.mock.calls.length, 1)
+    assert.equal(calls.resume.mock.calls.length, 0)
+    assert.equal(calls.ensureKey.mock.calls.length, 0)
   } finally {
     await dispose(rendered)
   }
@@ -630,6 +663,7 @@ test('UNKNOWN keeps the original request locked with query as the only action', 
 
 test('a mismatched receipt cannot unlock the original request or write history', async () => {
   const calls = setupNative()
+  calls.confirmation.mockResolvedValue(new Response(null, { status: 409 }))
   calls.resume.mockImplementation(async () => ({
     ...settledReceipt(),
     call: { ...settledReceipt().call, grant_id: 'different' },
@@ -638,9 +672,7 @@ test('a mismatched receipt cannot unlock the original request or write history',
   try {
     await ready(rendered)
     await submit(rendered)
-    await act(async () =>
-      button(rendered.container, 'Continue the original request').click()
-    )
+    assert.equal(calls.resume.mock.calls.length, 1)
     assert.ok(readDrawingOperation(1))
     const history = createDrawingHistoryStore()
     assert.equal((await history.load(1)).images.length, 0)

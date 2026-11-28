@@ -81,6 +81,7 @@ import { DRAWING_HISTORY_BYTES, DRAWING_HISTORY_LIMIT } from './history-storage'
 import { drawingSource } from './image-bytes'
 import {
   authorizeDrawingOnce,
+  confirmDrawingQuote,
   discoverDrawingTool,
   drawingMultipartBody,
   drawingStructuredContent,
@@ -196,15 +197,6 @@ function DrawingWorkbench({ userId }: { userId: number }) {
     readDrawingRecoveries(userId)
   )
   const [recovering, setRecovering] = useState(false)
-  const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000))
-  useEffect(() => {
-    if (!operation?.confirmationExpiresAt) return
-    const timer = setInterval(
-      () => setNowUnix(Math.floor(Date.now() / 1000)),
-      1000
-    )
-    return () => clearInterval(timer)
-  }, [operation?.confirmationExpiresAt])
   const activeRef = useRef(true)
   const requestPendingRef = useRef(false)
   const currentAbortRef = useRef<AbortController | null>(null)
@@ -423,9 +415,11 @@ function DrawingWorkbench({ userId }: { userId: number }) {
         return ((numerator + denominator - 1n) / denominator).toString()
       })()
     : null
+  const reservationCredits =
+    estimateCredits ?? selectedVariant?.reservation_credits_for_one.toString()
 
   const configurationReady = Boolean(
-    selectedGroup && selectedModel && variants.length
+    selectedGroup && selectedModel && reservationCredits !== undefined
   )
 
   useEffect(
@@ -669,7 +663,33 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       if (isCurrentUser()) {
         setError(t('Unable to generate the image'))
       }
+    } else {
+      return next
     }
+  }
+
+  const continueOperation = async (
+    current: DrawingOperation,
+    ticket: number
+  ) => {
+    if (!current.mayContinue || !current.callId || !current.requestState) return
+    if (current.maxReservationCredits !== undefined) {
+      if (!current.confirmationURL) throw new Error('Missing image quote')
+      const confirmed = await confirmDrawingQuote(
+        current.confirmationURL,
+        current.maxReservationCredits,
+        isCurrentUser
+      )
+      if (!isCurrentUser()) return
+      if (!confirmed) {
+        setError(t('Price changed'))
+        return
+      }
+    }
+    const receipt = await marketAPI.resume(current.callId, {
+      request_state: current.requestState,
+    })
+    if (isCurrentUser()) await acceptReceipt(receipt, current, ticket)
   }
 
   const recoverOperation = async (resume: boolean, recoveryId?: string) => {
@@ -688,23 +708,20 @@ function DrawingWorkbench({ userId }: { userId: number }) {
     const ticket = history.capture()
     setError(null)
     try {
-      const receipt =
-        resume && original.callId && original.requestState
-          ? await marketAPI.resume(original.callId, {
-              request_state: original.requestState,
-            })
-          : original.callId
-            ? await marketAPI.result(original.callId)
-            : await marketAPI.lookupRequest(original.requestId)
+      if (resume) {
+        await continueOperation(original, ticket)
+        return
+      }
+      const receipt = original.callId
+        ? await marketAPI.result(original.callId)
+        : await marketAPI.lookupRequest(original.requestId)
       if (isCurrentUser()) await acceptReceipt(receipt, original, ticket)
     } catch (cause: unknown) {
       if (isCurrentUser()) {
         setError(
           getDrawingRequestErrorMessage(
             cause,
-            t(
-              'The image request is not confirmed. Check this request before starting another.'
-            )
+            t('Unable to generate the image')
           )
         )
       }
@@ -738,7 +755,7 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       !drawingToolQuery.data ||
       history.clearing ||
       !cleanPrompt ||
-      !variants.length ||
+      reservationCredits === undefined ||
       !selectedGroup ||
       !selectedModel
     ) {
@@ -753,16 +770,16 @@ function DrawingWorkbench({ userId }: { userId: number }) {
     setStoppedMessage(null)
     const releaseHistory = history.retain()
     const ticket = history.capture()
-    let original: DrawingOperation | undefined
     try {
       const grant = await authorizeDrawingOnce(drawingToolQuery.data)
       if (!isCurrentUser()) return
-      original = {
+      const original: DrawingOperation = {
         requestId: crypto.randomUUID(),
         userId,
         toolId: drawingToolQuery.data.tool_id,
         versionId: drawingToolQuery.data.version_id,
         grantId: grant.id,
+        maxReservationCredits: reservationCredits,
         prompt: cleanPrompt,
         model: selectedModel,
         group: selectedGroup,
@@ -798,17 +815,15 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       const receipt = form
         ? await postDrawingMultipart(form)
         : await marketAPI.invoke(request)
-      if (isCurrentUser()) await acceptReceipt(receipt, original, ticket)
+      if (!isCurrentUser()) return
+      const next = await acceptReceipt(receipt, original, ticket)
+      if (next && isCurrentUser()) await continueOperation(next, ticket)
     } catch (cause: unknown) {
       if (isCurrentUser()) {
         setError(
           getDrawingRequestErrorMessage(
             cause,
-            original
-              ? t(
-                  'The image request is not confirmed. Check this request before starting another.'
-                )
-              : t('Unable to generate the image')
+            t('Unable to generate the image')
           )
         )
         setErrorStatus(getDrawingRequestStatus(cause))
@@ -957,21 +972,17 @@ function DrawingWorkbench({ userId }: { userId: number }) {
             </NativeSelect>
           </div>
         </div>
-        {estimateCredits !== null ? (
-          <p className='text-muted-foreground text-xs'>
-            {t(
-              'Estimated image cost: {{credits}} Credits. Final reservation is shown in the confirmation.',
-              { credits: estimateCredits }
-            )}
-          </p>
-        ) : selectedVariant &&
-          typeof selectedVariant.count_basis === 'object' ? (
-          <p className='text-muted-foreground text-xs'>
-            {t(
-              'Usage-based image pricing. Reservation per request: {{credits}} Credits. Confirm before submitting.',
-              { credits: selectedVariant.reservation_credits_for_one }
-            )}
-          </p>
+        {reservationCredits !== undefined ? (
+          <dl className='text-muted-foreground flex flex-wrap gap-2 text-xs'>
+            <dt>
+              {estimateCredits === null
+                ? t('Reservation per request')
+                : t('Estimated cost')}
+            </dt>
+            <dd className='font-medium tabular-nums'>
+              {reservationCredits} {t('Credits')}
+            </dd>
+          </dl>
         ) : null}
         <div className='grid max-w-40 gap-2'>
           <Label htmlFor='drawing-count'>{t('Images')}</Label>
@@ -1488,56 +1499,17 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       ) : null}
       <SectionPageLayout.Content>
         <div className='mx-auto w-full max-w-7xl pb-16'>
-          {operation ? (
+          {operation && !generating ? (
             <Alert className='mb-4' data-slot='drawing-operation'>
               <AlertTitle>
                 {operation.maySetAside
                   ? t(
                       'The result is unknown. Check this call instead of starting it again.'
                     )
-                  : t('Review the image quote, then return here to continue.')}
+                  : t('Pending')}
               </AlertTitle>
               <AlertDescription>
-                {!operation.maySetAside ? (
-                  <p>
-                    {t(
-                      'The image request is not confirmed. Check this request before starting another.'
-                    )}
-                  </p>
-                ) : null}
-                {operation.confirmationExpiresAt && !operation.maySetAside ? (
-                  <p>
-                    {operation.confirmationExpiresAt > nowUnix
-                      ? t(
-                          'Image confirmation expires in {{seconds}} seconds.',
-                          {
-                            seconds: operation.confirmationExpiresAt - nowUnix,
-                          }
-                        )
-                      : t(
-                          'Image confirmation expired. Check the original request.'
-                        )}
-                  </p>
-                ) : null}
                 <div className='flex flex-wrap gap-2'>
-                  {operation.confirmationURL ? (
-                    <a
-                      href={
-                        imageConfirmationURL(
-                          { confirmation_url: operation.confirmationURL },
-                          window.location.origin
-                        ) ?? undefined
-                      }
-                      target='_blank'
-                      rel='noopener noreferrer'
-                      className={buttonVariants({
-                        variant: 'outline',
-                        size: 'sm',
-                      })}
-                    >
-                      {t('Open image confirmation')}
-                    </a>
-                  ) : null}
                   <Button
                     size='sm'
                     variant='outline'
@@ -1587,24 +1559,6 @@ function DrawingWorkbench({ userId }: { userId: number }) {
                       {item.model} · {item.group}
                     </span>
                     <div className='flex flex-wrap gap-2'>
-                      {item.confirmationURL ? (
-                        <a
-                          href={
-                            imageConfirmationURL(
-                              { confirmation_url: item.confirmationURL },
-                              window.location.origin
-                            ) ?? undefined
-                          }
-                          target='_blank'
-                          rel='noopener noreferrer'
-                          className={buttonVariants({
-                            variant: 'outline',
-                            size: 'sm',
-                          })}
-                        >
-                          {t('Open image confirmation')}
-                        </a>
-                      ) : null}
                       <Button
                         size='sm'
                         variant='outline'

@@ -11,7 +11,10 @@ import {
   parseMarketCallResponse,
   type MarketTool,
 } from '../tool-market/api'
-import { referenceImageMetadata } from './native-operation'
+import {
+  imageConfirmationURL,
+  referenceImageMetadata,
+} from './native-operation'
 
 export async function discoverDrawingTool(): Promise<MarketTool> {
   const services = await marketAPI.list('', 0, 'builtin')
@@ -33,8 +36,7 @@ export async function discoverDrawingTool(): Promise<MarketTool> {
   return tools[0]
 }
 
-// The user grants one exact free outer call; the actual image price still needs
-// Core's separate browser confirmation before any provider request.
+// The free outer grant cannot authorize a paid provider request.
 export async function authorizeDrawingOnce(tool: MarketTool) {
   if (tool.name !== 'drawing.generate' || tool.price_quota !== 0) {
     throw new Error('Unexpected image tool pricing')
@@ -66,6 +68,55 @@ export function drawingStructuredContent(result: unknown): unknown {
     throw new Error('Missing image receipt')
   }
   return parsed.structuredContent
+}
+
+const confirmationQuote = z.object({
+  operation_id: z.string().regex(/^image:[a-f0-9]{64}$/),
+  reservation_credits: z.number().int().nonnegative().safe(),
+  csrf: z.string().regex(/^[a-f0-9]{64}$/),
+})
+
+export async function confirmDrawingQuote(
+  confirmationURL: string,
+  maxReservationCredits: string,
+  isCurrentUser: () => boolean
+) {
+  const href = imageConfirmationURL(
+    { confirmation_url: confirmationURL },
+    window.location.origin
+  )
+  if (!href) throw new Error('Invalid image confirmation URL')
+  const url = new URL(href)
+  const response = await fetch(url, {
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    redirect: 'error',
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000),
+  })
+  // An interrupted POST may already have confirmed this exact operation.
+  // Only Core's bound resume can dispatch it, and an expired quote cannot run.
+  if (response.status === 409) return true
+  if (!response.ok) throw new Error('Image quote is unavailable')
+  const quote = confirmationQuote.parse(await response.json())
+  if (!url.pathname.endsWith(`/${quote.operation_id}`)) {
+    throw new Error('Image quote identity did not match')
+  }
+  if (BigInt(quote.reservation_credits) > BigInt(maxReservationCredits)) {
+    return false
+  }
+  if (!isCurrentUser()) return false
+  const confirmation = await fetch(url, {
+    method: 'POST',
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ csrf: quote.csrf }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!confirmation.ok) throw new Error('Image quote could not be confirmed')
+  return true
 }
 
 export async function drawingMultipartBody(

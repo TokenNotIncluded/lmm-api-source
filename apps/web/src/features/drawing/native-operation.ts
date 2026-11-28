@@ -18,6 +18,10 @@ const operationSchema = z.object({
   requestState: digest.optional(),
   confirmationURL: z.string().max(2048).optional(),
   confirmationExpiresAt: z.number().int().nonnegative().optional(),
+  maxReservationCredits: z
+    .string()
+    .regex(/^\d{1,24}$/)
+    .optional(),
   mayContinue: z.boolean().optional(),
   maySetAside: z.boolean().optional(),
   prompt: z.string().max(2000),
