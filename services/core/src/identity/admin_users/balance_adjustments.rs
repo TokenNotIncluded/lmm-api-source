@@ -239,10 +239,10 @@ impl AdminUsersStore {
         let wallet = crate::financial_profile::read_wallet(&mut tx, user_id)
             .await
             .map_err(|_| ProfileError::Unavailable)?;
-        if let Some((spendable, debt)) = expected {
-            if wallet.wallet_spendable_quota != spendable || wallet.wallet_debt != debt {
-                return Err(ProfileError::Conflict);
-            }
+        if let Some((spendable, debt)) = expected
+            && (wallet.wallet_spendable_quota != spendable || wallet.wallet_debt != debt)
+        {
+            return Err(ProfileError::Conflict);
         }
         let _: SqlJson<Wallet> = sqlx::query_scalar("SELECT core_billing.open_ledger_wallet($1)")
             .bind(account_id)
