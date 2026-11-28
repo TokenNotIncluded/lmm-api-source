@@ -188,9 +188,6 @@ impl AdminUsersStore {
         sqlx::query("SET LOCAL lock_timeout='500ms'")
             .execute(&mut *tx)
             .await?;
-        sqlx::query("SET LOCAL lock_timeout='500ms'")
-            .execute(&mut *tx)
-            .await?;
         let actor = identity::authorize_in_transaction(&mut tx, secret).await?;
         if actor.credential_kind != CredentialKind::Session || actor.user_id == id {
             return Err(ProfileError::Forbidden);

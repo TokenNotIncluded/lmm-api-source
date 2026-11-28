@@ -148,7 +148,7 @@ test('opening a native log reads the current authorized receipt and its precise 
     assert.match(document.body.textContent ?? '', /500.25 ms/)
     assert.match(
       document.body.textContent ?? '',
-      /Generation speed \(estimated\).*100 t\/s/
+      /Request throughput.*66\.7 t\/s/
     )
     assert.ok(document.querySelector('[aria-label="Copy Request ID"]'))
   } finally {
