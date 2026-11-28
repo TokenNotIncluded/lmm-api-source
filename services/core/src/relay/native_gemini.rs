@@ -312,6 +312,7 @@ pub(crate) fn parse(
         return Err(RelayError::Limit("message count"));
     }
     let mut canonical = json!({"model":model,"stream":stream,"messages":messages});
+    let mut thinking = None;
     if let Some(g) = v.get("generationConfig") {
         keys(
             g,
@@ -321,8 +322,10 @@ pub(crate) fn parse(
                 "topP",
                 "stopSequences",
                 "candidateCount",
+                "thinkingConfig",
             ],
         )?;
+        thinking = g.get("thinkingConfig").map(thinking_config).transpose()?;
         for (native, chat) in [
             ("maxOutputTokens", "max_tokens"),
             ("temperature", "temperature"),
@@ -420,6 +423,7 @@ pub(crate) fn parse(
         }
     }
     request.client = ClientProtocol::Gemini;
+    request.gemini_thinking_config = thinking;
     request.set_body_tier(tier);
     request.google_search = google_search;
     request.continuation_token = continuation_token(v.get("continuationToken"), limits)?;
@@ -428,6 +432,38 @@ pub(crate) fn parse(
     }
     Ok(request)
 }
+fn thinking_config(value: &Value) -> Result<Value, RelayError> {
+    let mut config = keys(
+        value,
+        &["includeThoughts", "thinkingBudget", "thinkingLevel"],
+    )?
+    .clone();
+    if config
+        .get("includeThoughts")
+        .is_some_and(|v| !v.is_boolean())
+        || config.get("thinkingBudget").is_some_and(|v| {
+            v.as_i64()
+                .is_none_or(|n| n < -1 || i32::try_from(n).is_err())
+        })
+    {
+        return Err(RelayError::Invalid("invalid Gemini thinkingConfig"));
+    }
+    if let Some(level) = config.get_mut("thinkingLevel") {
+        let canonical = level
+            .as_str()
+            .ok_or(RelayError::Invalid("invalid Gemini thinkingLevel"))?
+            .to_ascii_uppercase();
+        if !matches!(
+            canonical.as_str(),
+            "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "XHIGH"
+        ) {
+            return Err(RelayError::Invalid("invalid Gemini thinkingLevel"));
+        }
+        *level = Value::String(canonical);
+    }
+    Ok(Value::Object(config))
+}
+
 fn continuation_token(v: Option<&Value>, limits: &Limits) -> Result<Option<String>, RelayError> {
     let Some(v) = v.filter(|v| !v.is_null()) else {
         return Ok(None);
@@ -831,6 +867,45 @@ impl NativeEncoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_gemini_preserves_validated_thinking_configuration() {
+        let fixture = |thinking| {
+            serde_json::to_vec(&json!({
+                "systemInstruction":{"parts":[{"text":"Be concise."}]},
+                "contents":[{"role":"user","parts":[{"text":"Reply READY."}]}],
+                "generationConfig":{"maxOutputTokens":256,"thinkingConfig":thinking}
+            }))
+            .unwrap()
+        };
+        let body = fixture(json!({"includeThoughts":true,"thinkingLevel":"high"}));
+        let parsed = parse("selected", true, &body, &Limits::default()).unwrap();
+        let wire = parsed
+            .upstream_body_to(UpstreamProtocol::Gemini, "selected")
+            .unwrap();
+        let wire: Value = serde_json::from_slice(&wire).unwrap();
+        assert_eq!(
+            wire["generationConfig"]["thinkingConfig"],
+            json!({"includeThoughts":true,"thinkingLevel":"HIGH"})
+        );
+        assert_eq!(wire["generationConfig"]["maxOutputTokens"], 256);
+        assert!(
+            parsed
+                .upstream_body_to(UpstreamProtocol::Anthropic, "selected")
+                .is_err()
+        );
+
+        let old = fixture(json!({"includeThoughts":false,"thinkingBudget":-1}));
+        assert!(parse("selected", false, &old, &Limits::default()).is_ok());
+        for invalid in [
+            json!({"includeThoughts":"true"}),
+            json!({"thinkingBudget":-2}),
+            json!({"thinkingLevel":"unbounded"}),
+            json!({"unrecognized":true}),
+        ] {
+            assert!(parse("selected", false, &fixture(invalid), &Limits::default()).is_err());
+        }
+    }
 
     #[test]
     fn case_sensitive_tool_keys_survive_native_round_trip() {

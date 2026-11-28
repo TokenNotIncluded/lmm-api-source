@@ -130,6 +130,7 @@ pub struct Request {
     pub(super) anthropic_controls: Map<String, Value>,
     pub(super) anthropic_ordered_messages: Option<Value>,
     pub(super) anthropic_native_tools: Option<Value>,
+    pub(super) gemini_thinking_config: Option<Value>,
     pub(super) anthropic_control_betas: Option<String>,
     /// Validated native prompt sections with cache breakpoints. Keep original
     /// block/message boundaries: normalization can change the cached prefix.
@@ -811,6 +812,7 @@ impl Request {
             || !self.anthropic_controls.is_empty()
             || self.anthropic_ordered_messages.is_some()
             || self.anthropic_native_tools.is_some()
+            || self.gemini_thinking_config.is_some()
             || self.reasoning_effort.is_some()
             || self.responses_summary.is_some()
             || self.requests_encrypted_output
@@ -1551,6 +1553,7 @@ impl Request {
             anthropic_controls: Map::new(),
             anthropic_ordered_messages: None,
             anthropic_native_tools: None,
+            gemini_thinking_config: None,
             anthropic_control_betas: None,
             anthropic_cached_prompt: None,
             image_config,
@@ -1972,6 +1975,11 @@ impl Request {
                 "Anthropic controls require an Anthropic route",
             ));
         }
+        if self.gemini_thinking_config.is_some() && protocol != UpstreamProtocol::Gemini {
+            return Err(RelayError::Unsupported(
+                "Gemini thinkingConfig requires a Gemini route",
+            ));
+        }
         if self.anthropic_cached_prompt.is_some() && protocol != UpstreamProtocol::Anthropic {
             return Err(RelayError::Unsupported(
                 "Anthropic cache_control requires an Anthropic route",
@@ -2213,6 +2221,9 @@ impl Request {
             }
         }
         if protocol == UpstreamProtocol::Gemini {
+            if let Some(thinking) = &self.gemini_thinking_config {
+                converted["generationConfig"]["thinkingConfig"] = thinking.clone();
+            }
             if let Some(image_config) = &self.image_config {
                 converted["generationConfig"]["imageConfig"] = image_config.to_gemini_value();
             }
