@@ -1506,7 +1506,7 @@ function DrawingWorkbench({ userId }: { userId: number }) {
                   ? t(
                       'The result is unknown. Check this call instead of starting it again.'
                     )
-                  : t('Pending')}
+                  : t('Waiting for image generation result...')}
               </AlertTitle>
               <AlertDescription>
                 <div className='flex flex-wrap gap-2'>
