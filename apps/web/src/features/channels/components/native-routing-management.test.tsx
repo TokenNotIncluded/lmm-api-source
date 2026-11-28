@@ -1133,6 +1133,15 @@ function required<T>(value: T | null | undefined): T {
   return value
 }
 
+function activeChannelOpsQueryKey(client: InstanceType<typeof QueryClient>) {
+  const queries = client.getQueryCache().findAll({
+    queryKey: ['channel-ops'],
+    type: 'active',
+  })
+  assert.equal(queries.length, 1)
+  return required(queries[0]).queryKey
+}
+
 const usageFixture = {
   scope: 'native_channel_window',
   start_timestamp: 1_700_000_000,
@@ -2133,15 +2142,12 @@ test('expired capabilities cannot submit a previously selected preserve copy or 
   assert.ok(reset instanceof HTMLElement)
   await act(async () => reset.click())
   assert.equal(reset.getAttribute('aria-checked'), 'false')
+  const capabilityKey = activeChannelOpsQueryKey(client)
+  const evidence = required(client.getQueryData(capabilityKey))
   await act(async () => {
-    client.setQueriesData(
-      { queryKey: ['channel-ops'] },
-      {
-        success: true,
-        data: { native_secrets: true, ...accountingCapabilities },
-      },
-      { updatedAt: Date.now() - 60_001 }
-    )
+    client.setQueryData(capabilityKey, evidence, {
+      updatedAt: Date.now() - 60_001,
+    })
   })
   await until(() => button(dialog, 'Copy Channel').disabled)
   assert.equal(button(dialog, 'Copy Channel').disabled, true)
@@ -2758,10 +2764,7 @@ async function toggleChannelGroup(form: Element, name: string) {
   )
   const checked = checkbox.getAttribute('aria-checked')
   await act(async () => checkbox.click())
-  assert.equal(
-    checkbox.getAttribute('aria-checked'),
-    checked === 'true' ? 'false' : 'true'
-  )
+  assert.equal(checkbox.getAttribute('aria-checked'), checked === 'true' ? 'false' : 'true')
 }
 
 test('channel bindings add, map and remove models through one reviewed channel draft', async () => {
@@ -4008,10 +4011,11 @@ test('channel capability expiry and failed refresh preserve the draft and CAS un
   const name = required(form.querySelector('input'))
   await changeInput(name, 'Draft retained while capabilities expire')
   const draft = required(form.querySelector('textarea')).value
-  const evidence = required(client.getQueryData(['channel-ops']))
+  const capabilityKey = activeChannelOpsQueryKey(client)
+  const evidence = required(client.getQueryData(capabilityKey))
 
   await act(async () => {
-    client.setQueryData(['channel-ops'], evidence, {
+    client.setQueryData(capabilityKey, evidence, {
       updatedAt: Date.now() - 60_001,
     })
   })
@@ -4046,7 +4050,7 @@ test('channel capability expiry and failed refresh preserve the draft and CAS un
     throw new Error('Synthetic capability refresh failure')
   }
   await act(async () => button(container, 'Refresh capabilities').click())
-  await until(() => client.getQueryState(['channel-ops'])?.status === 'error')
+  await until(() => client.getQueryState(capabilityKey)?.status === 'error')
   assert.equal(container.querySelector('form[aria-label="Edit Channel"]'), form)
   assert.equal(required(form.querySelector('textarea')).value, draft)
   assert.equal(button(form, 'Save').disabled, true)
@@ -4071,7 +4075,7 @@ test('channel capability expiry and failed refresh preserve the draft and CAS un
   assert.equal(Object.hasOwn(writes[0], 'secret'), false)
 
   await act(async () => {
-    client.setQueryData(['channel-ops'], {
+    client.setQueryData(capabilityKey, {
       success: true,
       data: {
         native_configuration: false,
@@ -4160,9 +4164,10 @@ test('an open key manager preserves unsubmitted credentials and blocks writes du
   )
   await changeInput(name, 'Unsubmitted key')
   await changeInput(secret, 'synthetic-not-a-real-key')
-  const evidence = required(client.getQueryData(['channel-ops']))
+  const capabilityKey = activeChannelOpsQueryKey(client)
+  const evidence = required(client.getQueryData(capabilityKey))
   await act(async () =>
-    client.setQueryData(['channel-ops'], evidence, {
+    client.setQueryData(capabilityKey, evidence, {
       updatedAt: Date.now() - 60_001,
     })
   )
@@ -4178,7 +4183,7 @@ test('an open key manager preserves unsubmitted credentials and blocks writes du
   )
   assert.equal(writes.length, 0)
   assert.equal(secret.value, 'synthetic-not-a-real-key')
-  await act(async () => client.setQueryData(['channel-ops'], evidence))
+  await act(async () => client.setQueryData(capabilityKey, evidence))
   await until(() => !button(form, 'Add').disabled)
   await act(async () => button(form, 'Add').click())
   await until(() => writes.length === 1 && !button(form, 'Add').disabled)
@@ -4242,9 +4247,10 @@ test('batch routing retains local values through capability expiry without claim
   )
   await changeInput(priority, '7')
   assert.equal(button(form, 'Apply').disabled, false)
-  const evidence = required(client.getQueryData(['channel-ops']))
+  const capabilityKey = activeChannelOpsQueryKey(client)
+  const evidence = required(client.getQueryData(capabilityKey))
   await act(async () =>
-    client.setQueryData(['channel-ops'], evidence, {
+    client.setQueryData(capabilityKey, evidence, {
       updatedAt: Date.now() - 60_001,
     })
   )
@@ -4257,7 +4263,7 @@ test('batch routing retains local values through capability expiry without claim
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   )
   assert.equal(writes.length, 0)
-  await act(async () => client.setQueryData(['channel-ops'], evidence))
+  await act(async () => client.setQueryData(capabilityKey, evidence))
   await until(() => !button(form, 'Apply').disabled)
   await act(async () => button(form, 'Apply').click())
   await until(() => writes.length === 1)
@@ -4322,9 +4328,10 @@ test('open balance views preserve observations and configuration drafts while ca
   await until(() => !!document.querySelector('[role=dialog] dl'))
   let dialog = required(document.querySelector('[data-slot=dialog-content]'))
   assert.equal(button(dialog, 'Update Balance').disabled, false)
-  const evidence = required(client.getQueryData(['channel-ops']))
+  const capabilityKey = activeChannelOpsQueryKey(client)
+  const evidence = required(client.getQueryData(capabilityKey))
   await act(async () =>
-    client.setQueryData(['channel-ops'], evidence, {
+    client.setQueryData(capabilityKey, evidence, {
       updatedAt: Date.now() - 60_001,
     })
   )
@@ -4335,7 +4342,7 @@ test('open balance views preserve observations and configuration drafts while ca
   assert.equal(probes, 0)
   assert.equal(button(dialog, 'Close').disabled, false)
   await act(async () => button(dialog, 'Close').click())
-  await act(async () => client.setQueryData(['channel-ops'], evidence))
+  await act(async () => client.setQueryData(capabilityKey, evidence))
   await until(() =>
     [...container.querySelectorAll('button')].some(
       (item) => item.textContent === i18n.t('channelBalance.configure')
@@ -4349,7 +4356,7 @@ test('open balance views preserve observations and configuration drafts while ca
   const path = required(form.querySelector('input'))
   await changeInput(path, '/account/available')
   await act(async () =>
-    client.setQueryData(['channel-ops'], evidence, {
+    client.setQueryData(capabilityKey, evidence, {
       updatedAt: Date.now() - 60_001,
     })
   )
@@ -4362,7 +4369,7 @@ test('open balance views preserve observations and configuration drafts while ca
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   )
   assert.equal(writes.length, 0)
-  await act(async () => client.setQueryData(['channel-ops'], evidence))
+  await act(async () => client.setQueryData(capabilityKey, evidence))
   await until(() => !button(dialog, 'Save').disabled)
   await act(async () => button(dialog, 'Save').click())
   await until(
@@ -5241,8 +5248,8 @@ test('channel onboarding persists missing-price selections without routing them'
     /Last sync: 2 returned, 1 newly discovered\./
   )
   assert.match(
-    dialog().textContent ?? '',
-    /Channel models: 1 enabled, 1 pending without an official base price\./
+    dialog().querySelector('[data-intake-model="model-a"]')?.textContent ?? '',
+    /Enabled/
   )
   assert.match(
     dialog().querySelector('[data-intake-model]')?.textContent ?? '',

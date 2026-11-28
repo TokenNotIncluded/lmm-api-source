@@ -32,7 +32,6 @@ export type SecurityAction =
   | 'disable'
   | 'enable'
   | 'reset_mfa'
-  | 'reset_password'
   | 'revoke_credentials'
 
 function current(scope: NativeUsersScope, signal?: AbortSignal) {
@@ -95,16 +94,12 @@ export async function manageUserSecurity(
   before: SecuritySnapshot,
   action: SecurityAction,
   reason: string,
-  publicReason?: string,
-  password?: string
+  publicReason?: string
 ) {
   current(scope)
   const reasons = publicReason === undefined ? [reason] : [reason, publicReason]
   if (
     (publicReason !== undefined && action !== 'disable') ||
-    (action === 'reset_password'
-      ? !password || [...password].length < 8 || [...password].length > 20
-      : password !== undefined) ||
     reasons.some(
       (value) =>
         !value.trim() ||
@@ -119,11 +114,11 @@ export async function manageUserSecurity(
   }
   try {
     const response = await api.post<unknown>(
-      `${path(before.user_id)}/${action === 'reset_password' ? 'password' : 'actions'}`,
+      `${path(before.user_id)}/actions`,
       {
         expected_auth_version: before.auth_version,
+        action,
         reason,
-        ...(action === 'reset_password' ? { password } : { action }),
         ...(publicReason === undefined ? {} : { public_reason: publicReason }),
       },
       nativeUsersOptions(scope)

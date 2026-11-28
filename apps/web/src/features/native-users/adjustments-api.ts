@@ -25,26 +25,10 @@ const delta = z
     const units = BigInt(value)
     return units >= -9223372036854775807n && units <= 9223372036854775807n
   })
-const walletAmount = z
-  .string()
-  .regex(/^(?:0|[1-9][0-9]{0,18})$/)
-  .refine(
-    (value) =>
-      /^(?:0|[1-9][0-9]{0,18})$/.test(value) &&
-      BigInt(value) <= 9223372036854775807n
-  )
 export const adjustmentDraftSchema = z
   .object({
     operation_key: z.string().regex(/^[a-zA-Z0-9_-]{32,64}$/),
     delta_units: delta,
-    overwrite: z
-      .object({
-        wallet_units: walletAmount,
-        debt_units: walletAmount,
-        target_units: walletAmount,
-      })
-      .strict()
-      .optional(),
     reason: z.string().refine(
       (value) =>
         value.trim().length > 0 &&
@@ -164,10 +148,9 @@ export async function adjustUserBalance(
     throw new NativeProfileFailure('invalid')
   }
   try {
-    const { overwrite, ...adjustment } = draft
     const result = await api.post<unknown>(
-      overwrite ? `${path(userId)}/overwrite` : path(userId),
-      overwrite ? { adjustment, expected: overwrite } : adjustment,
+      path(userId),
+      draft,
       nativeUsersOptions(scope)
     )
     current(scope)

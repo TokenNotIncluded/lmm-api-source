@@ -211,7 +211,7 @@ func checkedDelegationOutcome(expected DelegationBinding, response DelegationOut
 // transport failures (including cancellation/EOF after a possible commit) retain
 // the original operation. Wrapped dependency text never reaches the caller.
 func delegationBridgeError(err error) error {
-	for _, definite := range []error{access.ErrInvalid, access.ErrUnauthorized, access.ErrForbidden, access.ErrConflict, access.ErrLimit, access.ErrContextLimit, ErrDelegationBudget, ErrDelegationUnavailable} {
+	for _, definite := range []error{access.ErrInvalid, access.ErrUnauthorized, access.ErrForbidden, access.ErrConflict, access.ErrLimit, ErrDelegationBudget, ErrDelegationUnavailable} {
 		if errors.Is(err, definite) {
 			return definite
 		}
