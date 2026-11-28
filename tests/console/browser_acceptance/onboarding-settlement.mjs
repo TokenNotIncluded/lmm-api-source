@@ -255,8 +255,9 @@ async function onboard(browser) {
   }
   await priceButton('Apply').click()
   await publishModelPrice()
+  await modelPricing.getByText(baseModel, { exact: true }).waitFor()
   await addModelPrice(model)
-  await price.getByLabel('Official price for this model', { exact: true }).selectOption(baseModel)
+  await price.getByRole('combobox', { name: 'Official price for this model', exact: true }).selectOption(baseModel)
   const preview = await publishModelPrice()
   await page.goto(web + '/channels')
   await page.getByRole('button', { name: 'Model onboarding', exact: true }).click()

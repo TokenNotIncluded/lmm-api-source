@@ -239,6 +239,7 @@ function Editor({
           <span>{t('Official price for this model')}</span>
           <NativeSelect
             className='w-full'
+            aria-label={t('Official price for this model')}
             value={follow}
             disabled={!canEdit}
             onChange={(event) => {
@@ -605,8 +606,11 @@ function Editor({
                 void run(async () => {
                   await publishOfficialPrice(scope, preview)
                   setPreview(null)
-                  setNotice('published')
-                  await onPublished?.()
+                  try {
+                    await onPublished?.()
+                  } finally {
+                    setNotice('published')
+                  }
                 })
               }
             >
