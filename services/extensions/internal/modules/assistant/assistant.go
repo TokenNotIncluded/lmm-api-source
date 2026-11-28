@@ -286,7 +286,7 @@ func (s *Service) Invoke(ctx context.Context, token string, account access.Accou
 }
 func safeToolError(err error) error {
 	for _, allowed := range []error{access.ErrInvalid, access.ErrUnauthorized, access.ErrForbidden,
-		access.ErrNotFound, access.ErrConflict, access.ErrLimit, context.Canceled, context.DeadlineExceeded} {
+		access.ErrNotFound, access.ErrConflict, access.ErrLimit, access.ErrContextLimit, context.Canceled, context.DeadlineExceeded} {
 		if errors.Is(err, allowed) {
 			return allowed
 		}

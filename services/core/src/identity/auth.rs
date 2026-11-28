@@ -121,7 +121,7 @@ pub(super) fn password_change_error(error: sqlx::Error) -> IdentityError {
     }
 }
 
-fn password_policy(password: &str) -> Result<()> {
+pub(super) fn password_policy(password: &str) -> Result<()> {
     if !(8..=20).contains(&password.chars().count()) {
         return Err(IdentityError::Invalid);
     }
