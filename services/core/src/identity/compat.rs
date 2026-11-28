@@ -558,7 +558,20 @@ impl IdentityStore {
         {
             return Err(IdentityError::Invalid);
         }
+        for _ in 0..3 {
+            match self.ensure_drawing_key_once(secret, operation_id).await {
+                Err(IdentityError::Conflict) => continue,
+                result => return result,
+            }
+        }
+        Err(IdentityError::Conflict)
+    }
+
+    async fn ensure_drawing_key_once(&self, secret: &str, operation_id: &str) -> Result<Value> {
         let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await?;
         let actor = session(&mut tx, secret).await?;
         if key_management(&mut tx, &actor).await? {
             return Err(IdentityError::Forbidden);
@@ -588,8 +601,9 @@ impl IdentityStore {
         {
             return Err(IdentityError::Forbidden);
         }
-        // Read-committed after this lock lets another completed tab observe an
-        // existing key. A disabled key is respected, and is never re-enabled.
+        // Budget initialization requires serializable writes. The lock serializes
+        // issuance per scope; a conflicting snapshot retries the full transaction.
+        // A disabled key is reused without re-enabling it.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array('lmm-drawing-api-key', $1::bigint, $2::text, $3::text)::text, 0))")
             .bind(actor.user_id).bind(&group).bind(&model).execute(&mut *tx).await?;
         let existing: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
