@@ -180,6 +180,7 @@ jobs:
             routing::tiered::tests::frozen_tariff_keeps_exact_rates_and_rejects_unknown_fields; do
             require_test "$name" --lib
           done
+          require_test billing::charging::tests::legacy_wallet_tests::dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit --lib
           require_test relay::tests::anthropic_stream_start_forwards_observed_usage --lib
           require_test relay::zconv_compatibility_tests::native_anthropic_stream_preserves_direct_tool_and_final_usage --lib
           if [[ -f src/billing/charging/operator_writeoff.rs ]]; then

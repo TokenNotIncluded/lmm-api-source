@@ -1004,91 +1004,162 @@ async fn read_derived_attribution(pool: &PgPool, charge: &Charge) -> contract::R
 }
 
 #[sqlx::test(migrations = false)]
-async fn operator_writeoff_releases_unknown_wallet_holds_once(pool: PgPool) {
+async fn dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit(pool: PgPool) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request as HttpRequest, StatusCode, header},
+    };
+    use serde_json::json;
+    use tower::ServiceExt;
+
+    const WRITEOFF: &str = "operator-model-writeoff:v1";
+
     fixture(&pool).await;
-    let wallet = WalletLedger::from_pool(pool.clone());
-    wallet.open_wallet(102).await.unwrap();
-    credit_wallet(&wallet, "operator-writeoff", 1_000).await;
-    let engine = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
-    let ids = ["cd".repeat(32), "ef".repeat(32)];
-    for (id, (spec, basis, proof)) in ids
-        .iter()
-        .zip([prepared_expression(&ids[0]), prepared_legacy(&ids[1], 100)])
-    {
-        engine
-            .reserve_prepared_model_with_context(PERSONAL, &spec, &WORKER, None, None, basis, &proof)
-            .await
-            .unwrap();
-        engine.start(id, &WORKER).await.unwrap();
-        engine
-            .record_route_dispatch(id, &WORKER, 1, "legacy-route", "default", &"03".repeat(32))
-            .await
-            .unwrap();
-    }
-    let raw = serde_json::to_value(crate::relay::Usage {
-        input_tokens: Some(15),
-        output_tokens: Some(3),
-        ..Default::default()
-    })
-    .unwrap();
-    engine
-        .record_provider_observation(&ids[0], &WORKER, "legacy-route", &raw, 100, 20)
+    let admin = crate::identity::IdentityStore::from_pool(pool.clone())
+        .bootstrap_user(8, 5)
         .await
         .unwrap();
-    engine.mark_unknown(&ids[0], &WORKER).await.unwrap();
-    let input = |confirmation_digest| OperatorWriteoffRequest {
-        request_ids: ids.to_vec(),
-        reason: "Isolated owner waiver of unresolved supplier usage".into(),
-        confirmation_digest,
+    let wallet = WalletLedger::from_pool(pool.clone());
+    wallet.open_wallet(102).await.unwrap();
+    credit_wallet(&wallet, "writeoff-reader", 1_000).await;
+    let engine = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
+    let (spec, basis, proof) = prepared_expression("normal-dashboard-receipt");
+    engine
+        .reserve_prepared_model_with_context(PERSONAL, &spec, &WORKER, None, None, basis, &proof)
+        .await
+        .unwrap();
+    engine.start(&spec.id, &WORKER).await.unwrap();
+    let usage = Usage {
+        input: 4,
+        output: 3,
+        ..Default::default()
     };
+    terminal(&pool, &spec, usage).await;
+    let healthy = engine
+        .settle_legacy_wallet_terminal(&spec.id, &WORKER, usage, Outcome::Completed)
+        .await
+        .unwrap();
+    assert!(healthy.settled > 0);
 
-    let before = wallet.balance(102).await.unwrap();
-    assert_eq!(before.reserved_units, 50);
-    assert_eq!(engine.operator_writeoff(input(None)).await, Err(Error::WrongState));
-    engine.mark_unknown(&ids[1], &WORKER).await.unwrap();
-    let preview = engine.operator_writeoff(input(None)).await.unwrap();
-    assert_eq!(preview["mode"], "preview");
-    assert_eq!(preview["release_credits"], 50);
-    assert_eq!(preview["charge_credits"], 0);
-    assert_eq!(wallet.balance(102).await.unwrap(), before);
-
-    let digest = preview["confirmation_digest"].as_str().unwrap().to_owned();
-    let mut changed = input(Some(digest.clone()));
-    changed.reason = "A different authorization".into();
-    assert_eq!(engine.operator_writeoff(changed).await, Err(Error::Conflict));
-    assert_eq!(wallet.balance(102).await.unwrap(), before);
-    let applied = engine.operator_writeoff(input(Some(digest.clone()))).await.unwrap();
-    assert_eq!(applied["mode"], "applied");
-    let after = wallet.balance(102).await.unwrap();
-    assert_eq!(after.reserved_units, 0);
-    assert_eq!(after.spendable_units, before.spendable_units + 50);
-    assert_eq!(engine.operator_writeoff(input(Some(digest))).await.unwrap(), applied);
-    assert_eq!(wallet.balance(102).await.unwrap(), after);
-    for id in &ids {
-        let charge = engine.resolve(id).await.unwrap().unwrap();
-        assert_eq!(charge.state, "settled");
-        assert_eq!(
-            (charge.settled, charge.refunded, charge.outcome.as_deref()),
-            (0, 0, Some("failed"))
-        );
-    }
-    let evidence: Value = sqlx::query_scalar(
-        "SELECT detail->'raw_usage' FROM core_charging.usage_events \
-         WHERE request_id=$1 AND event_id='provider-observation:terminal'",
-    )
-    .bind(&ids[0])
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(evidence, raw);
-    let mut transaction = pool.begin().await.unwrap();
-    assert_eq!(
-        crate::usage::channel_projection::backfill_channel_usage(&mut transaction)
-            .await
-            .unwrap(),
-        2
+    let router = crate::usage::router(crate::usage::UsageStore::new(pool.clone())).merge(
+        crate::history_http::router(crate::history_read::HistoryStore::new(pool.clone())),
     );
-    transaction.rollback().await.unwrap();
+    for (id, revision_offset, expected_status) in [
+        ("cd", 0, StatusCode::OK),
+        ("ef", 1, StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        let (spec, basis, proof) = prepared_expression(&id.repeat(32));
+        engine
+            .reserve_prepared_model_with_context(
+                PERSONAL, &spec, &WORKER, None, None, basis, &proof,
+            )
+            .await
+            .unwrap();
+        engine.start(&spec.id, &WORKER).await.unwrap();
+        engine
+            .record_route_dispatch(
+                &spec.id,
+                &WORKER,
+                1,
+                "legacy-route",
+                "default",
+                &"03".repeat(32),
+            )
+            .await
+            .unwrap();
+        let raw = json!(crate::relay::Usage {
+            input_tokens: Some(15),
+            output_tokens: Some(3),
+            ..Default::default()
+        });
+        engine
+            .record_provider_observation(&spec.id, &WORKER, "legacy-route", &raw, 100, 20)
+            .await
+            .unwrap();
+        engine.mark_unknown(&spec.id, &WORKER).await.unwrap();
+        let pending = engine.resolve(&spec.id).await.unwrap().unwrap();
+
+        // Seed a historical owner-posted receipt in this disposable database.
+        let mut tx = owner_seed(&pool).await;
+        let mut command: sqlx::types::Json<LedgerCommand> = sqlx::query_scalar(
+            "SELECT command FROM core_charging.ledger_commands WHERE request_id=$1",
+        )
+        .bind(&spec.id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let key = serde_json::to_vec(&("core-charging-v1", &spec.id, "settle")).unwrap();
+        command.0.operation_id = crate::hex_codec::encode(Sha256::digest(key));
+        command.0.change = Change::Settle { amount: 0 };
+        TransactionalLedger.apply(&mut tx, command.0).await.unwrap();
+        sqlx::query(
+            "UPDATE core_charging.requests SET state='settled',outcome='failed',revision=revision+1 WHERE id=$1",
+        )
+        .bind(&spec.id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO core_charging.usage_events(request_id,event_id,detail) VALUES ($1,$2,$3), ($1,'final',$4)",
+        )
+        .bind(&spec.id)
+        .bind(WRITEOFF)
+        .bind(json!({
+            "kind": WRITEOFF,
+            "operator": "test-owner",
+            "reason": "Isolated historical usage receipt fixture",
+            "confirmation_digest": "ab".repeat(32),
+            "entry": {
+                "request_id": spec.id,
+                "model": pending.price.model,
+                "group": pending.price.group,
+                "payer_account_id": pending.payer_account_id,
+                "revision": pending.revision + revision_offset,
+                "release_credits": pending.reserved,
+            },
+        }))
+        .bind(json!({
+            "kind": "final",
+            "usage": Usage::default(),
+            "outcome": Outcome::Failed,
+            "evidence": WRITEOFF,
+            "counted_api_activity": false,
+        }))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        for path in ["/api/data", "/api/data/flow"] {
+            let response = router
+                .clone()
+                .oneshot(
+                    HttpRequest::builder()
+                        .uri(path)
+                        .header(header::AUTHORIZATION, format!("Bearer {}", admin.secret))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let body = to_bytes(response.into_body(), 16_384).await.unwrap();
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(status, expected_status, "{path}: {body}");
+            if status == StatusCode::OK {
+                let rows = body["data"].as_array().unwrap();
+                assert!(rows.iter().all(|row| row["model_name"] == "test-model"));
+                for (field, expected) in [
+                    ("count", 2),
+                    ("token_used", usage.input + usage.output),
+                    ("gross_settled_credits", healthy.settled),
+                ] {
+                    let total: i64 = rows.iter().map(|row| row[field].as_i64().unwrap()).sum();
+                    assert_eq!(total, expected, "{path}: {field}");
+                }
+            }
+        }
+    }
 }
 
 #[sqlx::test(migrations = false)]
