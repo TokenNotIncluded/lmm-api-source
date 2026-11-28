@@ -1,0 +1,89 @@
+name: Scoped Web preview
+on:
+  workflow_dispatch:
+    inputs:
+      installed_base:
+        description: Full SHA of the installed Web source
+        required: true
+        type: string
+      commits:
+        description: Space-separated full main commit SHAs, in application order
+        required: true
+        type: string
+      source_tree:
+        description: Expected full Git tree SHA after applying the Web changes
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reproduce the reviewed Web tree
+        env:
+          INSTALLED_BASE: ${{ inputs.installed_base }}
+          WEB_COMMITS: ${{ inputs.commits }}
+          EXPECTED_TREE: ${{ inputs.source_tree }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$INSTALLED_BASE" =~ ^[0-9a-f]{40}$ && "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ ]]
+          read -r -a changes <<< "$WEB_COMMITS"
+          [[ ${#changes[@]} -gt 0 && ${#changes[@]} -le 20 ]]
+          git merge-base --is-ancestor "$INSTALLED_BASE" "$GITHUB_SHA"
+          git read-tree --reset -u "$INSTALLED_BASE"
+          previous="$INSTALLED_BASE"
+          for change in "${changes[@]}"; do
+            [[ "$change" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$previous" "$change"
+            git merge-base --is-ancestor "$change" "$GITHUB_SHA"
+            git diff --binary "$change^" "$change" -- apps/web/ | git apply --index --3way
+            previous="$change"
+          done
+          git diff --cached --check "$INSTALLED_BASE"
+          tree=$(git write-tree)
+          [[ "$tree" == "$EXPECTED_TREE" ]]
+          export GIT_AUTHOR_NAME='LMM Web Builder' GIT_COMMITTER_NAME='LMM Web Builder'
+          export GIT_AUTHOR_EMAIL='build@lmm.best' GIT_COMMITTER_EMAIL='build@lmm.best'
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$previous")
+          export GIT_AUTHOR_DATE="@$SOURCE_DATE_EPOCH +0000" GIT_COMMITTER_DATE="@$SOURCE_DATE_EPOCH +0000"
+          revision=$(printf '%s\n' 'Assemble reviewed Web changes on the installed source' | git commit-tree "$tree" -p "$INSTALLED_BASE")
+          git update-ref --no-deref HEAD "$revision"
+          git status --porcelain --untracked-files=no | tee "$RUNNER_TEMP/source-status.txt"
+          [[ ! -s "$RUNNER_TEMP/source-status.txt" ]]
+          echo "SOURCE_REVISION=$revision" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+          mkdir -p out/distributions
+          git cat-file commit "$revision" > out/distributions/source-commit.txt
+          printf '%s\n' "${changes[@]}" > out/distributions/web-source-commits.txt
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.14'
+      - name: Build and verify the Web preview
+        env:
+          VITE_REACT_APP_VERSION: 0.1.0-preview
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run typecheck:web
+          bun run --filter @lmm/web build
+          bun run --filter @lmm/web bundle:check
+          archive=$(python3 -B scripts/build-distribution.py build --component web --version 0.1.0-preview \
+            --revision "$SOURCE_REVISION" --platform any --input apps/web/dist)
+          python3 -B scripts/build-distribution.py verify "$archive" --revision "$SOURCE_REVISION"
+          (cd out/distributions && sha256sum --check -- *.sha256)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lmm-web-scoped-preview-${{ env.SOURCE_REVISION }}
+          path: out/distributions/*
+          if-no-files-found: error
+          retention-days: 7
