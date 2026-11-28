@@ -157,6 +157,45 @@ test('opening a native log reads the current authorized receipt and its precise 
   }
 })
 
+test('shows a live native request as active without a missing-receipt error', async () => {
+  const adapter = api.defaults.adapter
+  api.defaults.adapter = async (config) => ({
+    config,
+    headers: {},
+    status: 200,
+    statusText: 'OK',
+    data: {
+      success: true,
+      data: {
+        ...currentLog,
+        type: 5,
+        billing_basis: 'incomplete',
+        state: 'streaming',
+        outcome: null,
+        request_result: null,
+        settlement_status: 'pending',
+        completion_tokens: null,
+        content: 'Model request streaming; no final usage receipt',
+      },
+    },
+  })
+  const cleanup = await mount()
+  try {
+    await settle(
+      () => document.body.textContent?.includes('In progress') === true
+    )
+    const details = document.body.textContent ?? ''
+    assert.match(details, /Log Details\s*In progress/)
+    assert.doesNotMatch(
+      details,
+      /Final usage receipt unavailable|no final usage receipt|Awaiting usage receipt|Upstream error/
+    )
+  } finally {
+    await cleanup()
+    api.defaults.adapter = adapter
+  }
+})
+
 test('shows a rejected upstream request and its still-pending settlement separately', async () => {
   const adapter = api.defaults.adapter
   api.defaults.adapter = async (config) => ({

@@ -2,20 +2,34 @@
 import type { UsageLog } from '../data/schema'
 import type { LogOtherData } from '../types'
 
-type ReceiptStateLog = Pick<UsageLog, 'billing_basis' | 'state'>
+type ReceiptStateLog = Pick<
+  UsageLog,
+  | 'billing_basis'
+  | 'state'
+  | 'outcome'
+  | 'request_result'
+  | 'settlement_status'
+  | 'refunded_credits'
+  | 'status_code'
+  | 'provider_http_status'
+>
 type ReceiptStateMetadata = Pick<
   LogOtherData,
-  'billing_basis' | 'request_state'
+  'billing_basis' | 'request_state' | 'status_code'
 >
-type IncompleteReceiptState =
+type ReceiptPresentation =
+  | { status: 'in_progress'; label: 'In progress'; variant: 'neutral' }
   | { status: 'reconcile'; label: 'Reconciling'; variant: 'warning' }
   | { status: 'incomplete'; label: 'Incomplete'; variant: 'warning' }
 
-/** Native incomplete receipts retain their state without changing legacy log types. */
+/** The request state determines the presentation of native receipts. */
 export function usageReceiptState(
   log: ReceiptStateLog,
   other: ReceiptStateMetadata | null = null
-): IncompleteReceiptState | undefined {
+): ReceiptPresentation | undefined {
+  if (nativeRequestStates(log, other)?.inProgress) {
+    return { status: 'in_progress', label: 'In progress', variant: 'neutral' }
+  }
   if (
     log.billing_basis !== 'incomplete' &&
     other?.billing_basis !== 'incomplete'
@@ -28,10 +42,12 @@ export function usageReceiptState(
 }
 
 export function missingFinalUsageReceipt(
-  log: ReceiptStateLog & Pick<UsageLog, 'outcome'>,
+  log: ReceiptStateLog,
   other: ReceiptStateMetadata | null
 ): boolean {
-  return log.outcome === null && usageReceiptState(log, other) !== undefined
+  if (log.outcome !== null) return false
+  const receipt = usageReceiptState(log, other)
+  return receipt?.status === 'reconcile' || receipt?.status === 'incomplete'
 }
 
 export function usageLogStatusCode(
@@ -61,7 +77,10 @@ export const settlementStatusLabels = {
   refunded: 'Refunded',
 } as const
 
-export function nativeRequestStates(log: UsageLog, other: LogOtherData | null) {
+export function nativeRequestStates(
+  log: ReceiptStateLog,
+  other: ReceiptStateMetadata | null
+) {
   const state = log.state ?? other?.request_state
   if (!state && !log.settlement_status) return
   const settlement: UsageLog['settlement_status'] =
@@ -76,9 +95,11 @@ export function nativeRequestStates(log: UsageLog, other: LogOtherData | null) {
           ? 'pending'
           : undefined)
   const status = usageLogStatusCode(log, other)
-  // Older Core versions project the recording fields without the two new labels.
+  const active = state === 'reserved' || state === 'streaming'
+  // Preserve recorded results. For an active row, concrete failure or outcome
+  // evidence can also establish a result when the explicit field is null.
   const result: UsageLog['request_result'] =
-    log.request_result !== undefined
+    log.request_result !== undefined && !(active && log.request_result === null)
       ? log.request_result
       : log.outcome === 'completed'
         ? 'success'
@@ -87,5 +108,8 @@ export function nativeRequestStates(log: UsageLog, other: LogOtherData | null) {
           : log.outcome === 'failed' || (status !== undefined && status >= 400)
             ? 'error'
             : null
-  return { result, settlement }
+  const inProgress =
+    active && settlement === 'pending' && log.outcome == null && result === null
+  const reconciling = state === 'reconcile' && settlement === 'pending'
+  return { result, settlement, inProgress, reconciling }
 }

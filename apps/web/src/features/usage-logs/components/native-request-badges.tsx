@@ -20,36 +20,52 @@ export function NativeRequestBadges({
   states: NonNullable<ReturnType<typeof nativeRequestStates>>
 }) {
   const { t } = useTranslation()
-  const { result, settlement } = states
+  const { result, settlement, inProgress, reconciling } = states
+  const settlementLabel = reconciling
+    ? 'Reconciling'
+    : settlement
+      ? settlementStatusLabels[settlement]
+      : 'Not recorded'
   const directions = new Set(
-    routeAttempts?.map(routeProtocolDirection).filter((direction) => direction != null)
+    routeAttempts
+      ?.map(routeProtocolDirection)
+      .filter((direction) => direction != null)
   )
   return (
     <div className='flex flex-wrap items-center gap-1 text-xs'>
-      <span title={t('Request result')}>
+      {inProgress ? (
         <StatusBadge
-          label={t(result ? requestResultLabels[result] : 'Not recorded')}
-          variant={
-            result === 'success'
-              ? 'success'
-              : result === 'error'
-                ? 'danger'
-                : 'warning'
-          }
+          label={t('In progress')}
+          variant='neutral'
           size='sm'
           copyable={false}
         />
-      </span>
-      <span title={t('Settlement status')}>
-        <StatusBadge
-          label={t(
-            settlement ? settlementStatusLabels[settlement] : 'Not recorded'
-          )}
-          variant={settlement === 'pending' ? 'warning' : 'neutral'}
-          size='sm'
-          copyable={false}
-        />
-      </span>
+      ) : (
+        <>
+          <span title={t('Request result')}>
+            <StatusBadge
+              label={t(result ? requestResultLabels[result] : 'Not recorded')}
+              variant={
+                result === 'success'
+                  ? 'success'
+                  : result === 'error'
+                    ? 'danger'
+                    : 'warning'
+              }
+              size='sm'
+              copyable={false}
+            />
+          </span>
+          <span title={t('Settlement status')}>
+            <StatusBadge
+              label={t(settlementLabel)}
+              variant={settlement === 'pending' ? 'warning' : 'neutral'}
+              size='sm'
+              copyable={false}
+            />
+          </span>
+        </>
+      )}
       {[...directions].map((direction) => (
         <span
           key={direction}

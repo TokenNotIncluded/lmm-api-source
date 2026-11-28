@@ -528,10 +528,11 @@ export function UsageLogsMobileList<TData extends RowData>({
           row.getVisibleCells().map((cell) => [cell.column.id, cell])
         )
 
-        const logType = (row.original as Record<string, unknown>).type as
-          | number
-          | undefined
-        const tintClass = logType != null ? (logTypeRowTint[logType] ?? '') : ''
+        const log = row.original as UsageLog
+        const inProgress =
+          logCategory === 'common' &&
+          nativeRequestStates(log, parseLogOther(log.other))?.inProgress
+        const tintClass = inProgress ? '' : (logTypeRowTint[log.type] ?? '')
 
         return (
           <div

@@ -850,9 +850,13 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
         )
         const primary = segments[0]
         const hasMore = segments.length > 1
-        const fallbackDetail = missingFinalUsageReceipt(log, other)
-          ? t('Final usage receipt unavailable')
-          : log.content
+        const receipt = usageReceiptState(log, other)
+        const fallbackDetail =
+          receipt?.status === 'in_progress'
+            ? undefined
+            : missingFinalUsageReceipt(log, other)
+              ? t('Final usage receipt unavailable')
+              : log.content
         let primaryTextClass = 'text-foreground'
         if (primary?.muted) {
           primaryTextClass = 'text-muted-foreground/60'

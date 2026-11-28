@@ -34,10 +34,12 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { LOG_TYPE_ALL_VALUE, LOG_TYPE_ENUM } from '../constants'
+import type { UsageLog } from '../data/schema'
 import { getAsyncLogRefreshInterval } from '../lib/async-task-logs'
 import { useColumnsByCategory } from '../lib/columns'
 import { parseLogOther } from '../lib/format'
 import { UsageHistoryUnavailableError } from '../lib/history-response'
+import { nativeRequestStates } from '../lib/receipt-state'
 import { readUsageStatisticsScope } from '../lib/statistics'
 import { useInitialUsageSource } from '../lib/use-initial-usage-source'
 import { fetchLogsByCategory } from '../lib/utils'
@@ -447,16 +449,14 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
         )
       }
       renderRow={(row) => {
-        const logType = (row.original as Record<string, unknown>).type as
-          | number
-          | undefined
-        let tintClass =
-          isCommon && logType != null ? (logTypeRowTint[logType] ?? '') : ''
-        if (isCommon && isAdmin) {
-          const other = parseLogOther(
-            ((row.original as Record<string, unknown>).other as string) ?? ''
-          )
-          if (other?.admin_info?.quota_saturation) {
+        let tintClass = ''
+        if (isCommon) {
+          const log = row.original as UsageLog
+          const other = parseLogOther(log.other)
+          if (!nativeRequestStates(log, other)?.inProgress) {
+            tintClass = logTypeRowTint[log.type] ?? ''
+          }
+          if (isAdmin && other?.admin_info?.quota_saturation) {
             tintClass = quotaSaturationRowTint
           }
         }

@@ -639,15 +639,18 @@ function DetailsDialogContent(props: DetailsDialogProps) {
     })
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
   const other = parseLogOther(props.log.other)
-  const details = missingFinalUsageReceipt(props.log, other)
-    ? t('Final usage receipt unavailable')
-    : props.log.type === 5
-      ? safeLogDiagnostic(props.log.content ?? '')
-      : (props.log.content ?? '')
+  const receipt = usageReceiptState(props.log, other)
+  const details =
+    receipt?.status === 'in_progress'
+      ? ''
+      : missingFinalUsageReceipt(props.log, other)
+        ? t('Final usage receipt unavailable')
+        : props.log.type === 5
+          ? safeLogDiagnostic(props.log.content ?? '')
+          : (props.log.content ?? '')
   const timing = getLogTiming(props.log, other)
   const modelInfo = formatModelName(props.log)
   const typeConfig = getLogTypeConfig(props.log.type)
-  const receipt = usageReceiptState(props.log, other)
   const statusCode = usageLogStatusCode(props.log, other)
 
   const isViolation = isViolationFeeLog(other)
