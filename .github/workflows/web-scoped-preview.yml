@@ -99,6 +99,12 @@ jobs:
           bun install --frozen-lockfile
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/native-operation.test.ts)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
+            ./src/features/wallet/index.test.tsx \
+            ./src/features/wallet/components/native-wallet-checkout.test.tsx \
+            ./src/features/wallet/components/native-wallet-projection.test.tsx \
+            ./src/features/keys/lib/__tests__/api-base-url.test.ts \
+            ./src/features/keys/components/created-api-key.test.tsx)
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
