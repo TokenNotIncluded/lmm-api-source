@@ -1,5 +1,10 @@
 //! Administrator mutations verified through the public Core stores and a
 //! restricted PostgreSQL runtime role. No production source is copied here.
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
 use lmm_core::{
     billing::ledger::Ledger,
     identity::{
@@ -9,7 +14,9 @@ use lmm_core::{
         },
     },
 };
+use serde_json::{Value, json};
 use sqlx::PgPool;
+use tower::ServiceExt;
 #[path = "common/runtime.rs"]
 mod runtime;
 use runtime::RuntimeRole;
@@ -302,5 +309,141 @@ async fn adjustments_deny_user_self_privileged_and_unestablished_historical_wall
             .await
             .unwrap();
     assert_eq!(operations, 0);
+    role.cleanup().await;
+}
+
+async fn post_admin(app: &Router, path: &str, secret: &str, body: Value) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header("authorization", format!("Bearer {secret}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 65536).await.unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[sqlx::test(migrations = false)]
+async fn overwrite_requires_a_current_preview_and_replays_the_same_receipt(pool: PgPool) {
+    lmm_core::core_schema::init(&pool).await.unwrap();
+    let owner = IdentityStore::from_pool(pool.clone());
+    let admin = owner.bootstrap_user(900, 5).await.unwrap();
+    let user = owner.bootstrap_user(10, 0).await.unwrap();
+    let role = RuntimeRole::create(&pool).await;
+    let store = AdminUsersStore::new(IdentityStore::from_pool(role.pool.clone()));
+    let app = identity::admin_users::router(store.clone());
+    let path = "/core/v1/admin/user-balances/10/adjustments/overwrite";
+    let preview = json!({
+        "adjustment": {
+            "operation_key": KEY,
+            "delta_units": "125",
+            "reason": "Synthetic absolute correction"
+        },
+        "expected": {"wallet_units": "0", "debt_units": "0", "target_units": "125"}
+    });
+    assert_eq!(
+        post_admin(&app, path, &user.secret, preview.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    store
+        .adjust_user_balance(
+            &admin.secret,
+            10,
+            &adjustment_request("25", "synthetic-adjustment-operation-0002"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        post_admin(&app, path, &admin.secret, preview.clone())
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let mut fresh = preview;
+    fresh["adjustment"]["delta_units"] = json!("100");
+    fresh["expected"]["wallet_units"] = json!("25");
+    let first = post_admin(&app, path, &admin.secret, fresh.clone()).await;
+    assert_eq!(first.0, StatusCode::OK);
+    assert_eq!(first.1["status"], "posted");
+    assert_eq!(post_admin(&app, path, &admin.secret, fresh).await, first);
+    let account: i64 =
+        sqlx::query_scalar("SELECT personal_account_id FROM core_identity.users WHERE id=10")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        Ledger::from_pool(role.pool.clone())
+            .balance(account)
+            .await
+            .unwrap()
+            .available_units,
+        125
+    );
+    role.cleanup().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn admin_password_reset_revokes_sessions_and_replaces_the_login_password(pool: PgPool) {
+    use identity::admin_users::CreateUserRequest;
+    use identity::{BrowserAuth, BrowserSessionMetadata};
+
+    lmm_core::core_schema::init(&pool).await.unwrap();
+    let owner = IdentityStore::from_pool(pool.clone());
+    let admin = owner.bootstrap_user(900, 5).await.unwrap();
+    let role = RuntimeRole::create(&pool).await;
+    let runtime = IdentityStore::from_pool(role.pool.clone());
+    let browser = BrowserAuth::new(runtime.clone(), &[8; 32]).unwrap();
+    let store = AdminUsersStore::new(runtime);
+    let app = identity::admin_users::router(store.clone());
+    let username = "synthetic_reset";
+    let old = "old-test-pass";
+    let new = "new-test-pass";
+    let created = store
+        .create_user(
+            &admin.secret,
+            &CreateUserRequest {
+                username: username.into(),
+                password: old.into(),
+                display_name: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+    let id = created.user_id.parse::<i64>().unwrap();
+    let metadata = BrowserSessionMetadata::default();
+    let session = browser.login(username, old, &metadata).await.unwrap();
+    let before = store.user_security(&admin.secret, id).await.unwrap();
+    let path = format!("/core/v1/admin/user-security/{id}/password");
+    let input = json!({
+        "expected_auth_version": before.auth_version,
+        "reason": "Synthetic password recovery",
+        "password": new
+    });
+    let (status, body) = post_admin(&app, &path, &admin.secret, input.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["changed"], true);
+    assert!(!body.to_string().contains(new));
+    assert_eq!(
+        post_admin(&app, &path, &admin.secret, input).await.0,
+        StatusCode::CONFLICT
+    );
+    assert!(browser.refresh(&session.refresh_token, None).await.is_err());
+    assert!(browser.login(username, old, &metadata).await.is_err());
+    assert!(browser.login(username, new, &metadata).await.is_ok());
+    let audit: Value = sqlx::query_scalar(
+        "SELECT target FROM core_identity.audit WHERE action='admin.user.password.reset'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!audit.to_string().contains(new));
     role.cleanup().await;
 }

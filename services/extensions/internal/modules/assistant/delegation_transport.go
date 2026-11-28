@@ -29,7 +29,14 @@ func personalTextRPCError(err error) error {
 	if err == nil {
 		return nil
 	}
-	switch status.Code(err) {
+	wire := status.Convert(err)
+	if wire.Code() == codes.FailedPrecondition && wire.Message() == "assistant conversation context limit reached" {
+		return access.ErrContextLimit
+	}
+	if wire.Code() == codes.ResourceExhausted && wire.Message() == "assistant funds or budget unavailable" {
+		return ErrDelegationBudget
+	}
+	switch wire.Code() {
 	case codes.InvalidArgument, codes.OutOfRange:
 		return access.ErrInvalid
 	case codes.Unauthenticated:
@@ -45,7 +52,7 @@ func personalTextRPCError(err error) error {
 	default:
 		// ResourceExhausted can be a local receive bound AFTER Core committed.
 		// Budget/no-funds need a future root-reviewed typed rejection reason;
-		// never parse arbitrary error text or blindly reserve another operation.
+		// match only fixed Core contract errors or blindly reserve another operation.
 		return ErrDelegationUnknown
 	}
 }

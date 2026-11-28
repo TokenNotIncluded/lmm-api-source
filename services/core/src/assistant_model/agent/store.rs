@@ -661,6 +661,7 @@ impl AgentService {
                 .revalidate(&mut tx)
                 .await
                 .map_err(super::context_error)?;
+            Self::conversation_history(&mut tx, conversation_id, text).await?;
             let turn_id = random("");
             let now = at(&mut tx).await?;
             let mut policy = (*self.policy).clone();
