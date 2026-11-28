@@ -98,7 +98,27 @@ impl fmt::Display for IdentityError {
 }
 impl std::error::Error for IdentityError {}
 impl From<sqlx::Error> for IdentityError {
+    #[track_caller]
     fn from(error: sqlx::Error) -> Self {
+        #[cfg(test)]
+        {
+            let location = std::panic::Location::caller();
+            match &error {
+                sqlx::Error::Database(db) => eprintln!(
+                    "identity PG at {location}: {code:?} {message}; constraint={constraint:?}",
+                    code = db.code(),
+                    message = db.message(),
+                    constraint = db.constraint()
+                ),
+                sqlx::Error::ColumnDecode { index, source } => {
+                    eprintln!("identity PG decode at {location}: field={index}, {source}");
+                }
+                _ => eprintln!(
+                    "identity PG at {location}: {:?}",
+                    std::mem::discriminant(&error)
+                ),
+            }
+        }
         if let Some(db) = error.as_database_error()
             && matches!(db.code().as_deref(), Some("23505" | "40001" | "40P01"))
         {
