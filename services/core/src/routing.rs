@@ -17,6 +17,7 @@ pub mod store;
 mod tiered;
 
 pub use calendar::{CalendarBranch, CalendarSchedule, FrozenCalendar};
+pub(crate) use config::valid_model;
 pub use config::{
     CredentialRef, Endpoint, FailoverPolicy, ModelAlias, ModelGroup, ModelRoute, PayloadPolicy,
     Protocol, RetryCause, RouteTarget, RoutingConfig, Speed, UpstreamConfig,

@@ -17,13 +17,16 @@ import type {
 } from '@/features/channels/native-api'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
+import { priceRateKeys, type PriceRateKey } from './native-price-rules'
 import {
   cacheWriteCoverageError,
   cacheWriteTariffTarget,
   officialPriceDestinations,
 } from './official-cache-write-coverage'
-import { priceRateKeys, type PriceRateKey } from './native-price-rules'
 import {
+  officialPriceFollowTargets,
+  officialPriceReference,
+  previewOfficialPriceFollow,
   previewOfficialPriceToml,
   publishOfficialPrice,
   readOfficialPriceToml,
@@ -42,6 +45,7 @@ type Props = {
   model: string
   channelId?: number
   upstreamModel?: string
+  officialOnly?: boolean
   onPublished?: () => void | Promise<void>
 }
 
@@ -68,13 +72,23 @@ function Editor({
   model,
   channelId,
   upstreamModel,
+  officialOnly = false,
   onPublished,
 }: Props) {
   const { t } = useTranslation()
   const [base, setBase] = useState(configuration)
+  const catalog = base.bindings.official_prices
+  const savedFollow = officialPriceReference(catalog, model) ?? ''
+  const [follow, setFollow] = useState(savedFollow)
+  const followTargets = useMemo(
+    () => officialPriceFollowTargets(catalog, model),
+    [catalog, model]
+  )
   const [draft, setDraft] = useState<string | null>(null)
   const [preview, setPreview] = useState<OfficialPricePreview | null>(null)
-  const [source, setSource] = useState(channelId ? 'channel' : 'models.dev')
+  const [source, setSource] = useState(
+    channelId && !officialOnly ? 'channel' : 'models.dev'
+  )
   const [channel, setChannel] = useState(channelId ? String(channelId) : '')
   const [provider, setProvider] = useState('')
   const [sourceModel, setSourceModel] = useState(upstreamModel ?? model)
@@ -153,6 +167,7 @@ function Editor({
     base.bindings.official_prices?.models ?? {},
     model
   )
+  const canEdit = !stale && !busy && notice !== 'published'
 
   function change(next: string) {
     setDraft(next)
@@ -219,264 +234,340 @@ function Editor({
       className='min-w-0 space-y-4'
     >
       <h3 className='font-medium break-all'>{model}</h3>
-      <div className='flex flex-wrap items-end gap-2'>
-        <label className='space-y-1 text-sm'>
-          <span>{t('Source')}</span>
+      {followTargets.length > 0 && (
+        <label className='block min-w-0 space-y-1 text-sm'>
+          <span>{t('Official price for this model')}</span>
           <NativeSelect
-            disabled={!editable}
-            value={source}
+            className='w-full'
+            value={follow}
+            disabled={!canEdit}
             onChange={(event) => {
-              setSource(event.target.value)
+              setFollow(event.target.value)
+              setPreview(null)
               setNotice(null)
+              setError('')
             }}
           >
-            <NativeSelectOption value='models.dev'>
-              models.dev
+            <NativeSelectOption value=''>
+              {t('Set rates directly')}
             </NativeSelectOption>
-            <NativeSelectOption value='channel'>
-              {t('Channel')}
-            </NativeSelectOption>
-            <NativeSelectOption value='openrouter'>
-              {t('OpenRouter-compatible channel (USD/token)')}
-            </NativeSelectOption>
+            {followTargets.map((id) => (
+              <NativeSelectOption key={id} value={id}>
+                {t('Follow prices from {{model}}', { model: id })}
+              </NativeSelectOption>
+            ))}
           </NativeSelect>
         </label>
-        {source === 'models.dev' ? (
-          <label className='space-y-1 text-sm'>
-            <span>{t('Provider')}</span>
-            <Input
-              value={provider}
-              disabled={!editable}
-              onChange={(event) => {
-                setProvider(event.target.value)
-                setNotice(null)
-              }}
-            />
-          </label>
-        ) : (
-          <label className='space-y-1 text-sm'>
-            <span>{t('Channel')}</span>
-            <NativeSelect
-              value={channel}
-              disabled={!editable || channelId !== undefined}
-              onChange={(event) => {
-                setChannel(event.target.value)
-                setNotice(null)
-              }}
-            >
-              <NativeSelectOption value=''>—</NativeSelectOption>
-              {base.routing.upstreams.map(({ id }) => (
-                <NativeSelectOption value={String(id)} key={id}>
-                  {base.bindings.names[String(id)] ||
-                    t('Channel {{id}}', { id })}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
-        )}
-        {source === 'models.dev' && (
-          <label className='space-y-1 text-sm'>
-            <span>{t('Model ID')}</span>
-            <Input
-              value={sourceModel}
-              disabled={!editable}
-              onChange={(event) => {
-                setSourceModel(event.target.value)
-                setNotice(null)
-              }}
-            />
-          </label>
-        )}
-        <Button
-          type='button'
-          variant='outline'
-          disabled={
-            !editable ||
-            (source === 'models.dev'
-              ? !provider.trim() || !sourceModel.trim()
-              : !channel)
-          }
-          onClick={() => void run(sync)}
-        >
-          {t('Fetch upstream prices')}
-        </Button>
-      </div>
-      {notice === 'missing' && (
-        <div role='status' className='flex flex-wrap items-center gap-2'>
-          <p>{t('No matching upstream prices')}</p>
-          {source !== 'models.dev' && (
-            <Button
-              type='button'
-              variant='outline'
-              onClick={() => {
-                setSource('models.dev')
-                setNotice(null)
-              }}
-            >
-              models.dev
-            </Button>
-          )}
-        </div>
       )}
-      {query.isPending && <p role='status'>{t('Loading...')}</p>}
-      {query.isError && (
-        <div role='alert' className='flex items-center gap-3'>
-          {getServerErrorMessage(query.error) ?? t('Failed to load data')}
-          <Button
-            type='button'
-            variant='outline'
-            onClick={() => void query.refetch()}
-          >
-            {t('Retry')}
-          </Button>
-        </div>
-      )}
-      {text !== undefined && (
-        <>
-          {flat && (
-            <form
-              key={text}
-              className='space-y-3'
-              onSubmit={(event) => {
-                event.preventDefault()
-                const fields = new FormData(event.currentTarget)
-                const rates: typeof flat.rates = {}
-                for (const key of priceRateKeys) {
-                  const field = String(fields.get(key) ?? '')
-                  if (!field) continue
-                  const value = usdToMicros(field)
-                  if (value === null) {
-                    setError(rateLabels[key] + ' · ' + t('Invalid amount'))
-                    return
-                  }
-                  rates[key] = value
-                }
-                change(writeOfficialToml(model, { ...flat, rates }))
-              }}
-            >
-              <div className='grid gap-x-4 gap-y-3 sm:grid-cols-2'>
-                {priceRateKeys.map((key) => (
-                  <label key={key} className='block min-w-0 space-y-1 text-sm'>
-                    <span>{rateLabels[key]}</span>
-                    <Input
-                      name={key}
-                      inputMode='decimal'
-                      pattern='[0-9]+([.][0-9]{1,6})?'
-                      defaultValue={
-                        flat.rates[key] === undefined
-                          ? ''
-                          : microsToUsd(flat.rates[key])
-                      }
-                      readOnly={!editable}
-                    />
-                  </label>
-                ))}
-              </div>
-              <Button type='submit' variant='outline' disabled={!editable}>
-                {t('Apply')}
-              </Button>
-            </form>
-          )}
-          <details className='space-y-2' open={!flat}>
-            <summary className='cursor-pointer text-sm font-medium'>
-              {t('Advanced')} · {t('Model price (TOML)')}
-            </summary>
-            <Textarea
-              aria-label={t('Model price (TOML)')}
-              className='min-h-48 font-mono'
-              spellCheck={false}
-              value={text}
-              readOnly={!editable}
-              onChange={(event) => change(event.target.value)}
-            />
-          </details>
-          {(missingRates.length > 0 || diagnostics?.coverage) && (
-            <div role='status' className='space-y-1 text-sm'>
-              {missingRates.length > 0 && (
-                <>
-                  <p>{t('Missing price fields')}</p>
-                  <ul className='max-h-48 list-disc overflow-y-auto ps-5'>
-                    {missingRates.slice(0, 64).map((path) => (
-                      <li key={path}>
-                        <code className='break-all'>{path}</code>
-                      </li>
-                    ))}
-                    {missingRates.length > 64 && (
-                      <li>+{missingRates.length - 64}</li>
-                    )}
-                  </ul>
-                </>
-              )}
-              {diagnostics?.coverage && <p>{t(diagnostics.coverage)}</p>}
-            </div>
-          )}
-          <div className='flex flex-wrap items-center gap-2'>
-            <input
-              ref={fileInput}
-              type='file'
-              accept='.toml'
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (file) void run(async () => change(await file.text()))
-              }}
-            />
+      {follow && (
+        <div className='flex flex-wrap items-center gap-2'>
+          {savedFollow === follow && (
             <Button
               type='button'
-              variant='outline'
-              disabled={!editable}
-              onClick={() => fileInput.current?.click()}
-            >
-              {t('Import file')}
-            </Button>
-            <Button type='button' variant='outline' onClick={download}>
-              {t('Download')}
-            </Button>
-            {existing && (
-              <Button
-                type='button'
-                variant='ghost'
-                disabled={!editable}
-                onClick={() =>
-                  void run(async () => {
-                    setPreview(null)
-                    setPreview(
-                      await previewOfficialPriceToml(scope, base, model, null)
-                    )
-                  })
-                }
-              >
-                {t('Preview price removal')}
-              </Button>
-            )}
-            <Button
-              type='button'
-              disabled={
-                !editable ||
-                text === query.data ||
-                missingRates.length > 0 ||
-                Boolean(diagnostics?.coverage)
-              }
+              variant='ghost'
+              disabled={!canEdit}
               onClick={() =>
                 void run(async () => {
                   setPreview(null)
                   setPreview(
-                    await previewOfficialPriceToml(
-                      scope,
-                      base,
-                      model,
-                      text,
-                      channelId,
-                      sourceChannel
-                    )
+                    await previewOfficialPriceToml(scope, base, model, null)
                   )
                 })
               }
             >
-              {t('Preview changes')}
+              {t('Preview price removal')}
+            </Button>
+          )}
+          <Button
+            type='button'
+            disabled={!canEdit || savedFollow === follow}
+            onClick={() =>
+              void run(async () => {
+                setPreview(null)
+                setPreview(
+                  await previewOfficialPriceFollow(scope, base, model, follow)
+                )
+              })
+            }
+          >
+            {t('Preview changes')}
+          </Button>
+        </div>
+      )}
+      {!follow && (
+        <>
+          <div className='flex flex-wrap items-end gap-2'>
+            {!officialOnly && (
+              <label className='space-y-1 text-sm'>
+                <span>{t('Source')}</span>
+                <NativeSelect
+                  disabled={!editable}
+                  value={source}
+                  onChange={(event) => {
+                    setSource(event.target.value)
+                    setNotice(null)
+                  }}
+                >
+                  <NativeSelectOption value='models.dev'>
+                    models.dev
+                  </NativeSelectOption>
+                  <NativeSelectOption value='channel'>
+                    {t('Channel')}
+                  </NativeSelectOption>
+                  <NativeSelectOption value='openrouter'>
+                    {t('OpenRouter-compatible channel (USD/token)')}
+                  </NativeSelectOption>
+                </NativeSelect>
+              </label>
+            )}
+            {source === 'models.dev' ? (
+              <label className='space-y-1 text-sm'>
+                <span>{t('Provider')}</span>
+                <Input
+                  value={provider}
+                  disabled={!editable}
+                  onChange={(event) => {
+                    setProvider(event.target.value)
+                    setNotice(null)
+                  }}
+                />
+              </label>
+            ) : (
+              <label className='space-y-1 text-sm'>
+                <span>{t('Channel')}</span>
+                <NativeSelect
+                  value={channel}
+                  disabled={!editable || channelId !== undefined}
+                  onChange={(event) => {
+                    setChannel(event.target.value)
+                    setNotice(null)
+                  }}
+                >
+                  <NativeSelectOption value=''>—</NativeSelectOption>
+                  {base.routing.upstreams.map(({ id }) => (
+                    <NativeSelectOption value={String(id)} key={id}>
+                      {base.bindings.names[String(id)] ||
+                        t('Channel {{id}}', { id })}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </label>
+            )}
+            {source === 'models.dev' && (
+              <label className='space-y-1 text-sm'>
+                <span>{t('Model ID')}</span>
+                <Input
+                  value={sourceModel}
+                  disabled={!editable}
+                  onChange={(event) => {
+                    setSourceModel(event.target.value)
+                    setNotice(null)
+                  }}
+                />
+              </label>
+            )}
+            <Button
+              type='button'
+              variant='outline'
+              disabled={
+                !editable ||
+                (source === 'models.dev'
+                  ? !provider.trim() || !sourceModel.trim()
+                  : !channel)
+              }
+              onClick={() => void run(sync)}
+            >
+              {officialOnly
+                ? t('Sync from models.dev')
+                : t('Fetch upstream prices')}
             </Button>
           </div>
+          {notice === 'missing' && (
+            <div role='status' className='flex flex-wrap items-center gap-2'>
+              <p>{t('No matching upstream prices')}</p>
+              {source !== 'models.dev' && (
+                <Button
+                  type='button'
+                  variant='outline'
+                  onClick={() => {
+                    setSource('models.dev')
+                    setNotice(null)
+                  }}
+                >
+                  models.dev
+                </Button>
+              )}
+            </div>
+          )}
+          {query.isPending && <p role='status'>{t('Loading...')}</p>}
+          {query.isError && (
+            <div role='alert' className='flex items-center gap-3'>
+              {getServerErrorMessage(query.error) ?? t('Failed to load data')}
+              <Button
+                type='button'
+                variant='outline'
+                onClick={() => void query.refetch()}
+              >
+                {t('Retry')}
+              </Button>
+            </div>
+          )}
+          {text !== undefined && (
+            <>
+              {flat && (
+                <form
+                  key={text}
+                  className='space-y-3'
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const fields = new FormData(event.currentTarget)
+                    const rates: typeof flat.rates = {}
+                    for (const key of priceRateKeys) {
+                      const field = String(fields.get(key) ?? '')
+                      if (!field) continue
+                      const value = usdToMicros(field)
+                      if (value === null) {
+                        setError(rateLabels[key] + ' · ' + t('Invalid amount'))
+                        return
+                      }
+                      rates[key] = value
+                    }
+                    change(writeOfficialToml(model, { ...flat, rates }))
+                  }}
+                >
+                  <div className='grid gap-x-4 gap-y-3 sm:grid-cols-2'>
+                    {priceRateKeys.map((key) => (
+                      <label
+                        key={key}
+                        className='block min-w-0 space-y-1 text-sm'
+                      >
+                        <span>{rateLabels[key]}</span>
+                        <Input
+                          name={key}
+                          inputMode='decimal'
+                          pattern='[0-9]+([.][0-9]{1,6})?'
+                          defaultValue={
+                            flat.rates[key] === undefined
+                              ? ''
+                              : microsToUsd(flat.rates[key])
+                          }
+                          readOnly={!editable}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <Button type='submit' variant='outline' disabled={!editable}>
+                    {t('Apply')}
+                  </Button>
+                </form>
+              )}
+              <details className='space-y-2' open={!flat}>
+                <summary className='cursor-pointer text-sm font-medium'>
+                  {t('Advanced')} · {t('Model price (TOML)')}
+                </summary>
+                <Textarea
+                  aria-label={t('Model price (TOML)')}
+                  className='min-h-48 font-mono'
+                  spellCheck={false}
+                  value={text}
+                  readOnly={!editable}
+                  onChange={(event) => change(event.target.value)}
+                />
+              </details>
+              {(missingRates.length > 0 || diagnostics?.coverage) && (
+                <div role='status' className='space-y-1 text-sm'>
+                  {missingRates.length > 0 && (
+                    <>
+                      <p>{t('Missing price fields')}</p>
+                      <ul className='max-h-48 list-disc overflow-y-auto ps-5'>
+                        {missingRates.slice(0, 64).map((path) => (
+                          <li key={path}>
+                            <code className='break-all'>{path}</code>
+                          </li>
+                        ))}
+                        {missingRates.length > 64 && (
+                          <li>+{missingRates.length - 64}</li>
+                        )}
+                      </ul>
+                    </>
+                  )}
+                  {diagnostics?.coverage && <p>{t(diagnostics.coverage)}</p>}
+                </div>
+              )}
+              <div className='flex flex-wrap items-center gap-2'>
+                <input
+                  ref={fileInput}
+                  type='file'
+                  accept='.toml'
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void run(async () => change(await file.text()))
+                  }}
+                />
+                <Button
+                  type='button'
+                  variant='outline'
+                  disabled={!editable}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  {t('Import file')}
+                </Button>
+                <Button type='button' variant='outline' onClick={download}>
+                  {t('Download')}
+                </Button>
+                {existing && (
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    disabled={!editable}
+                    onClick={() =>
+                      void run(async () => {
+                        setPreview(null)
+                        setPreview(
+                          await previewOfficialPriceToml(
+                            scope,
+                            base,
+                            model,
+                            null
+                          )
+                        )
+                      })
+                    }
+                  >
+                    {t('Preview price removal')}
+                  </Button>
+                )}
+                <Button
+                  type='button'
+                  disabled={
+                    !editable ||
+                    text === query.data ||
+                    missingRates.length > 0 ||
+                    Boolean(diagnostics?.coverage)
+                  }
+                  onClick={() =>
+                    void run(async () => {
+                      setPreview(null)
+                      setPreview(
+                        await previewOfficialPriceToml(
+                          scope,
+                          base,
+                          model,
+                          text,
+                          channelId,
+                          sourceChannel
+                        )
+                      )
+                    })
+                  }
+                >
+                  {t('Preview changes')}
+                </Button>
+              </div>
+            </>
+          )}
         </>
       )}
       {preview && !stale && (
@@ -540,6 +631,12 @@ function Editor({
             disabled={busy}
             onClick={() => {
               setBase(configuration)
+              setFollow(
+                officialPriceReference(
+                  configuration.bindings.official_prices,
+                  model
+                ) ?? ''
+              )
               setDraft(null)
               setPreview(null)
               setError('')

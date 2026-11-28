@@ -169,7 +169,7 @@ const accountingCapabilities = {
   copy_preserve_counters: true,
 }
 async function mount(
-  initialSection: 'channels' | 'prices',
+  initialSection: 'channels',
   nativeSecrets = true,
   accounting: Partial<typeof accountingCapabilities> = accountingCapabilities,
   client = new QueryClient({

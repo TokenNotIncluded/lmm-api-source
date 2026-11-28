@@ -61,7 +61,6 @@ import {
   updateNativeChannels,
   type NativeChannelBatchPatch,
   type NativeModelRoute,
-  type NativePriceDraft,
   type NativeUpstream,
   type NativeVendor,
   type NativeVersion,
@@ -99,12 +98,11 @@ import {
   replaceModelTargets,
 } from './native-model-draft'
 import { NativeModelFields } from './native-model-fields'
-import { NativePriceRuleList } from './native-price-rule-list'
 import { NativeProviderLogo } from './native-provider-logo'
 
 import './native-channel-list.css'
 
-type Section = 'channels' | 'models' | 'vendors' | 'prices' | 'unpriced'
+type Section = 'channels' | 'models' | 'vendors'
 type Editor = {
   title: string
   version: NativeVersion
@@ -114,7 +112,6 @@ type Editor = {
   previewPath?: string
   modelEditing?: boolean
   secret?: boolean
-  readOnly?: boolean
   channelId?: number
   fetchCatalogOnOpen?: boolean
   trigger?: HTMLButtonElement
@@ -125,10 +122,8 @@ type EditorDestination =
   | { close: true }
 const sections: Array<[Section, string]> = [
   ['channels', 'Channels'],
-  ['models', 'Models'],
+  ['models', 'Model routing'],
   ['vendors', 'Vendor'],
-  ['prices', 'Pricing'],
-  ['unpriced', 'Unpriced models'],
 ]
 const pretty = (value: unknown) => stringifyNativeDocument(value, 2)
 const nextId = (ids: number[]) =>
@@ -249,7 +244,6 @@ function NativeRoutingWorkspace({
   const copyPending = useRef(false)
   const [copyChannel, setCopyChannel] = useState<NativeUpstream | null>(null)
   const [onboardingId, setOnboardingId] = useState<number | null>(null)
-  const [onboardingModel, setOnboardingModel] = useState<string>()
   const [usageChannel, setUsageChannel] = useState<NativeUpstream | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
   const [section, setSection] = useState<Section>(initialSection)
@@ -684,7 +678,7 @@ function NativeRoutingWorkspace({
       'default'
     const model = route?.model ?? discoveredModel
     const next = {
-      title: route ? t('Edit') : t('Add Model'),
+      title: route ? t('Edit routing') : t('Add Model'),
       method: route ? 'PUT' : 'POST',
       path: `${NATIVE_ROOT}/models${route ? `/${id}` : ''}`,
       previewPath: `${NATIVE_ROOT}/models/preview`,
@@ -736,45 +730,6 @@ function NativeRoutingWorkspace({
       return
     }
     openEditor(next)
-  }
-  function priceEditor() {
-    if (!configuration) return
-    openEditor({
-      title: t('Pricing'),
-      method: 'PUT',
-      path: `${NATIVE_ROOT}/prices`,
-      previewPath: `${NATIVE_ROOT}/prices/preview`,
-      document: pretty({
-        expected_version: configuration.version,
-        prices: {
-          ...configuration.prices,
-          version: configuration.version.pricing + 1,
-        },
-      }),
-    })
-  }
-  function draftEditor(draft?: NativePriceDraft) {
-    if (!configuration) return
-    const id =
-      draft?.id ??
-      nextId(
-        Object.values(configuration.bindings.price_drafts).map(
-          (item) => item.id
-        )
-      )
-    openEditor({
-      title: t('Save draft'),
-      method: 'PUT',
-      path: `${NATIVE_ROOT}/prices/drafts/${id}`,
-      document: pretty({
-        expected_version: configuration.version,
-        name: draft?.name ?? '',
-        prices: draft?.prices ?? {
-          ...configuration.prices,
-          version: configuration.version.pricing + 1,
-        },
-      }),
-    })
   }
   function reloadEditor() {
     if (!editor || !configuration) return
@@ -996,34 +951,6 @@ function NativeRoutingWorkspace({
   const vendors = Object.values(configuration.bindings.vendors).filter(
     (vendor) => matches(vendor.id, vendor.name)
   )
-  const prices = configuration.prices.rules.filter((price) =>
-    matches(
-      String(price.id),
-      String(price.model),
-      String(price.group),
-      String(price.speed)
-    )
-  )
-  const priceModels = [...new Set(prices.map((rule) => String(rule.model)))]
-  const unpriced =
-    section === 'unpriced'
-      ? configuration.routing.upstreams
-          .flatMap((channel) => {
-            const name =
-              configuration.bindings.names[channel.id] ??
-              t('Channel {{id}}', { id: channel.id })
-            return (
-              configuration.bindings.discoveries[channel.id]?.pending_models ??
-              []
-            )
-              .filter((model) => matches(model, name, channel.id))
-              .map((model) => ({ channel, name, model }))
-          })
-          .sort(
-            (a, b) =>
-              a.model.localeCompare(b.model) || a.channel.id - b.channel.id
-          )
-      : []
   const total =
     section === 'channels'
       ? serverChannels
@@ -1031,18 +958,13 @@ function NativeRoutingWorkspace({
         : upstreams.length
       : section === 'models'
         ? models.length
-        : section === 'vendors'
-          ? vendors.length
-          : section === 'unpriced'
-            ? unpriced.length
-            : priceModels.length
+        : vendors.length
   const paginationKnown = !serverChannels || Boolean(verifiedChannelPage)
   const lastPage = Math.max(1, Math.ceil(total / 25))
   // Local lists can shrink while open; server channel pages are validated by digest.
   const shownPage =
     section === 'channels' && serverChannels ? page : Math.min(page, lastPage)
   const start = (shownPage - 1) * 25
-  const visiblePriceModels = new Set(priceModels.slice(start, start + 25))
   const visibleChannels = serverChannels
     ? upstreams
     : upstreams.slice(start, start + 25)
@@ -1122,7 +1044,6 @@ function NativeRoutingWorkspace({
       <Textarea
         className='min-h-72 font-mono text-xs'
         value={editor.document}
-        readOnly={editor.readOnly}
         disabled={busy}
         onChange={(event) => {
           setEditor({ ...editor, document: event.target.value })
@@ -2523,13 +2444,7 @@ function NativeRoutingWorkspace({
         <div role='status'>
           <EmptyState
             className='min-h-48'
-            title={
-              search.trim()
-                ? t('No results found')
-                : section === 'unpriced'
-                  ? t('No unpriced models')
-                  : t('No Data')
-            }
+            title={search.trim() ? t('No results found') : t('No Data')}
             description={
               search.trim()
                 ? t('Try a different search or clear the current filter.')
@@ -2537,13 +2452,7 @@ function NativeRoutingWorkspace({
                   ? t(
                       'Add a new model to the system by providing the necessary information.'
                     )
-                  : section === 'vendors'
-                    ? t('Add a new vendor to the system')
-                    : section === 'prices'
-                      ? t(
-                          'No price rules yet. Add a model price to get started.'
-                        )
-                      : undefined
+                  : t('Add a new vendor to the system')
             }
             action={
               search.trim() ? (
@@ -2562,121 +2471,6 @@ function NativeRoutingWorkspace({
             }
           />
         </div>
-      )}
-      {section === 'unpriced' && unpriced.length > 0 && (
-        <ul className='divide-y'>
-          {unpriced.slice(start, start + 25).map(({ channel, name, model }) => (
-            <li
-              key={JSON.stringify([channel.id, model])}
-              className='flex flex-wrap items-center justify-between gap-3 py-3'
-            >
-              <div className='min-w-0'>
-                <p className='font-medium [overflow-wrap:anywhere]'>{model}</p>
-                <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>
-                  {name} #{channel.id}
-                </p>
-              </div>
-              <Button
-                type='button'
-                variant='outline'
-                disabled={writeDisabled}
-                onClick={() => {
-                  setOnboardingModel(model)
-                  setOnboardingId(channel.id)
-                }}
-              >
-                {t('Model onboarding')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {section === 'prices' && (
-        <>
-          <div className='flex flex-wrap gap-2'>
-            <Button
-              type='button'
-              className='min-h-11'
-              disabled={writeDisabled}
-              onClick={() => priceEditor()}
-            >
-              {t('Edit')}
-            </Button>
-            <Button
-              type='button'
-              variant='outline'
-              className='min-h-11'
-              disabled={writeDisabled}
-              onClick={() => draftEditor()}
-            >
-              {t('Save draft')}
-            </Button>
-          </div>
-          <NativePriceRuleList
-            prices={{
-              ...configuration.prices,
-              rules: prices.filter((rule) =>
-                visiblePriceModels.has(String(rule.model))
-              ),
-            }}
-          />
-          <details className='min-w-0'>
-            <summary className='text-muted-foreground focus-visible:ring-ring w-fit cursor-pointer rounded-sm py-2 text-sm focus-visible:ring-2 focus-visible:outline-none'>
-              {t('Raw JSON')}
-            </summary>
-            <pre className='bg-muted/40 mt-2 max-h-80 overflow-auto rounded-lg p-4 text-xs'>
-              {pretty(configuration.prices)}
-            </pre>
-          </details>
-          <div className='divide-border divide-y'>
-            {Object.values(configuration.bindings.price_drafts).map((draft) => (
-              <div
-                key={draft.id}
-                className='flex min-w-0 flex-wrap items-center justify-between gap-4 py-5'
-              >
-                <span className='font-medium [overflow-wrap:anywhere]'>
-                  {draft.name}
-                </span>
-                <div className='flex flex-wrap gap-2'>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    className='min-h-11'
-                    disabled={writeDisabled}
-                    onClick={() => draftEditor(draft)}
-                  >
-                    {t('Edit')}
-                  </Button>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    className='min-h-11'
-                    disabled={
-                      writeDisabled ||
-                      draft.base_pricing_version !==
-                        configuration.version.pricing
-                    }
-                    onClick={() =>
-                      openEditor({
-                        title: draft.name,
-                        method: 'POST',
-                        path: `${NATIVE_ROOT}/prices/drafts/${draft.id}/publish`,
-                        previewPath: `${NATIVE_ROOT}/prices/drafts/${draft.id}/preview`,
-                        document: pretty({
-                          expected_version: configuration.version,
-                        }),
-                        readOnly: true,
-                      })
-                    }
-                  >
-                    {t('Preview')}
-                  </Button>
-                  {deleteButton(`${NATIVE_ROOT}/prices/drafts/${draft.id}`)}
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
       )}
       <div className='flex flex-wrap items-center justify-end gap-3'>
         {paginationKnown && (
@@ -2723,15 +2517,11 @@ function NativeRoutingWorkspace({
           scope={scope}
           configuration={configuration}
           channelId={onboardingId}
-          initialModel={onboardingModel}
           onRefresh={async () => {
             const result = await query.refetch({ throwOnError: true })
             if (!result.data) throw new Error(t('Failed to load data'))
           }}
-          onClose={() => {
-            setOnboardingId(null)
-            setOnboardingModel(undefined)
-          }}
+          onClose={() => setOnboardingId(null)}
         />
       )}
       {balanceChannel && (

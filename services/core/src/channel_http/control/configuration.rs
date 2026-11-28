@@ -358,12 +358,12 @@ impl ConfigurationInput {
                 return Err(ManagementError::Invalid);
             }
             if let Some(old) = &previous.official_prices {
-                self.prices.rules.retain(|rule| {
-                    !old.models.contains_key(&rule.model)
-                        || official.models.contains_key(&rule.model)
-                });
+                self.prices
+                    .rules
+                    .retain(|rule| !old.has_price(&rule.model) || official.has_price(&rule.model));
             }
             self.prices = official.compile(&self.routing, &self.prices)?;
+            official.validate_new_paid_activations(&current, &self.routing)?;
         }
         if self.prices.version == current.pricing.version && self.prices != current.pricing {
             return Err(ManagementError::Invalid);
@@ -523,6 +523,27 @@ pub(in crate::channel_http) async fn publish(
             let new = new_models.get(model);
             (old != new).then(|| json!({"model":model,"before":old.map(rate_fields),"after":new.map(rate_fields)}))
         }).collect::<Vec<_>>());
+        let empty = BTreeMap::new();
+        let old_follows = old_bindings
+            .official_prices
+            .as_ref()
+            .map_or(&empty, |o| &o.follows);
+        let new_follows = input
+            .bindings
+            .official_prices
+            .as_ref()
+            .map_or(&empty, |o| &o.follows);
+        let followers: BTreeSet<_> = old_follows.keys().chain(new_follows.keys()).collect();
+        audit["price_follow_changes"] = json!(
+            followers
+                .into_iter()
+                .filter_map(|model| {
+                    let old = old_follows.get(model);
+                    let new = new_follows.get(model);
+                    (old != new).then(|| json!({"model":model,"before":old,"after":new}))
+                })
+                .collect::<Vec<_>>()
+        );
         audit["reason"] = json!(reason);
         audit["protocol_changes"] = json!(
             document

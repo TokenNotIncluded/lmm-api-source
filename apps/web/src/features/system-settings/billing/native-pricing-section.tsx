@@ -16,10 +16,8 @@ import { NativePricingManagement } from './native-pricing-management'
 
 /** Prices belong to the published routing release, not the legacy options API. */
 export function NativePricingSection({
-  initialMode,
   groupWorkspace,
 }: {
-  initialMode?: string
   groupWorkspace?: boolean
 }) {
   const { t } = useTranslation()
@@ -78,10 +76,5 @@ export function NativePricingSection({
       </p>
     )
   }
-  return (
-    <NativePricingManagement
-      initialMode={initialMode}
-      groupWorkspace={groupWorkspace}
-    />
-  )
+  return <NativePricingManagement groupWorkspace={groupWorkspace} />
 }

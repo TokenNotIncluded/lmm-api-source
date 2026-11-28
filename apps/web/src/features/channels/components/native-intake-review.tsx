@@ -226,9 +226,6 @@ export function NativeIntakeReview({
           <p className='text-sm'>
             {t('Routing version')} {configuration.version.routing} →{' '}
             {review.body.routing.version}
-            {' · '}
-            {t('Pricing version')} {configuration.version.pricing} →{' '}
-            {review.body.prices.version}
           </p>
           <ul className='divide-y text-sm'>
             {review.summaries.map((row) => (

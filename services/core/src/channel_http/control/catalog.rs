@@ -97,7 +97,7 @@ pub(super) fn promote_pending(
             if !bindings
                 .official_prices
                 .as_ref()
-                .is_some_and(|official| official.models.contains_key(public_model))
+                .is_some_and(|official| official.has_price(public_model))
             {
                 return Err(ManagementError::Invalid);
             }
@@ -392,7 +392,7 @@ impl ModelInput {
         let official = bindings
             .official_prices
             .as_ref()
-            .filter(|prices| prices.models.contains_key(&self.route.model));
+            .filter(|prices| prices.has_price(&self.route.model));
         if previous.is_some() != editing
             || (official.is_none() && self.prices.is_empty())
             || self
@@ -451,6 +451,13 @@ impl ModelInput {
         }
         promote_pending(&document, &mut bindings)?;
         management.validate_bindings(&document, &bindings, &BTreeSet::new())?;
+        if let Some(official) = &bindings.official_prices {
+            let current = management
+                .routing
+                .catalog_document()
+                .map_err(|_| ManagementError::Storage)?;
+            official.validate_new_paid_activations(&current, &document.routing)?;
+        }
         Ok((document, bindings))
     }
 }

@@ -74,6 +74,54 @@ function own<T>(object: Record<string, T>, id: string): T | undefined {
   return Object.hasOwn(object, id) ? object[id] : undefined
 }
 
+export function officialPriceIds(catalog: OfficialCatalog | undefined) {
+  return [
+    ...new Set([
+      ...Object.keys(catalog?.models ?? {}),
+      ...Object.keys(catalog?.follows ?? {}),
+    ]),
+  ].sort()
+}
+
+export function officialPriceReference(
+  catalog: OfficialCatalog | undefined,
+  model: string
+) {
+  return own(catalog?.follows ?? {}, model)
+}
+
+function resolvePrice(
+  catalog: OfficialCatalog | undefined,
+  model: string,
+  excluded?: string
+) {
+  if (!catalog) return
+  const seen = new Set<string>()
+  let current: string | undefined = model
+  while (current !== undefined && current !== excluded && !seen.has(current)) {
+    const price = own(catalog.models, current)
+    if (price) return price
+    seen.add(current)
+    current = officialPriceReference(catalog, current)
+  }
+}
+
+export function effectiveOfficialPrice(
+  catalog: OfficialCatalog | undefined,
+  model: string
+) {
+  return resolvePrice(catalog, model)
+}
+
+export function officialPriceFollowTargets(
+  catalog: OfficialCatalog | undefined,
+  model: string
+) {
+  return officialPriceIds(catalog).filter((id) =>
+    resolvePrice(catalog, id, model)
+  )
+}
+
 export async function readOfficialPriceToml(
   _scope: NativeRoutingScope,
   configuration: NativeConfiguration,
@@ -156,6 +204,22 @@ type Publication = {
     official_prices: OfficialCatalog
   }
 }
+function withOfficialPrices(
+  config: NativeConfiguration,
+  catalog: OfficialCatalog,
+  models: OfficialCatalog['models'],
+  follows: NonNullable<OfficialCatalog['follows']>
+): Publication {
+  const official_prices: OfficialCatalog = { ...catalog, models, follows }
+  if (Object.keys(follows).length === 0) delete official_prices.follows
+  return {
+    expected_version: config.version,
+    routing: { ...config.routing, version: config.version.routing + 1 },
+    prices: { ...config.prices, version: config.version.pricing + 1 },
+    bindings: { ...config.bindings, official_prices },
+  }
+}
+
 export function proposedPublication(
   config: NativeConfiguration,
   model: string,
@@ -163,8 +227,9 @@ export function proposedPublication(
 ): Publication {
   const catalog = catalogOf(config) ?? initializeCatalog(config)
   const models = { ...catalog.models }
+  const follows = { ...catalog.follows }
   if (toml === null) {
-    if (!Object.hasOwn(models, model)) {
+    if (!Object.hasOwn(models, model) && !Object.hasOwn(follows, model)) {
       throw new Error('Model has no official price')
     }
     delete models[model]
@@ -176,12 +241,8 @@ export function proposedPublication(
       enumerable: true,
     })
   }
-  return {
-    expected_version: config.version,
-    routing: { ...config.routing, version: config.version.routing + 1 },
-    prices: { ...config.prices, version: config.version.pricing + 1 },
-    bindings: { ...config.bindings, official_prices: { ...catalog, models } },
-  }
+  delete follows[model]
+  return withOfficialPrices(config, catalog, models, follows)
 }
 export function officialModelChanges(
   before: OfficialCatalog['models'],
@@ -196,6 +257,28 @@ export function officialModelChanges(
     deleted: Object.keys(before)
       .filter((k) => !Object.hasOwn(after, k))
       .sort(),
+  }
+}
+
+function officialCatalogChanges(
+  before: OfficialCatalog | undefined,
+  after: OfficialCatalog
+) {
+  const oldIds = new Set(officialPriceIds(before))
+  const newIds = new Set(officialPriceIds(after))
+  return {
+    added: [...newIds].filter((model) => !oldIds.has(model)),
+    modified: [...newIds].filter(
+      (model) =>
+        oldIds.has(model) &&
+        (officialPriceReference(before, model) !==
+          officialPriceReference(after, model) ||
+          !samePriceRule(
+            effectiveOfficialPrice(before, model),
+            effectiveOfficialPrice(after, model)
+          ))
+    ),
+    deleted: [...oldIds].filter((model) => !newIds.has(model)),
   }
 }
 export type OfficialPricePreview = {
@@ -233,6 +316,55 @@ export async function previewOfficialPriceToml(
   return validatePublication(scope, raw, body, false)
 }
 
+export async function previewOfficialPriceFollow(
+  scope: NativeRoutingScope,
+  configuration: NativeConfiguration,
+  model: string,
+  target: string
+): Promise<OfficialPricePreview> {
+  const raw = await nativeRequest<NativeConfiguration>(scope, 'GET', configPath)
+  if (!samePriceRule(raw.version, configuration.version)) {
+    throw new Error('The routing snapshot changed. Reload before continuing.')
+  }
+  const catalog = catalogOf(raw)
+  const price = resolvePrice(catalog, target, model)
+  if (!catalog || !price)
+    throw new Error('Choose a model with an official price.')
+  const issue = cacheWriteCoverageError(
+    price,
+    officialPriceDestinations(raw.routing, model)
+  )
+  if (issue) throw new Error(issue)
+  const models = { ...catalog.models }
+  delete models[model]
+  const body = withOfficialPrices(raw, catalog, models, {
+    ...catalog.follows,
+    [model]: target,
+  })
+  return validatePublication(scope, raw, body, false)
+}
+
+export async function previewOfficialPricingRequirement(
+  scope: NativeRoutingScope,
+  configuration: NativeConfiguration,
+  required: boolean
+): Promise<OfficialPricePreview> {
+  const raw = await nativeRequest<NativeConfiguration>(scope, 'GET', configPath)
+  if (!samePriceRule(raw.version, configuration.version)) {
+    throw new Error('The routing snapshot changed. Reload before continuing.')
+  }
+  const catalog = { ...(catalogOf(raw) ?? initializeCatalog(raw)) }
+  if (required) catalog.require_verified = true
+  else delete catalog.require_verified
+  const body = withOfficialPrices(
+    raw,
+    catalog,
+    catalog.models,
+    catalog.follows ?? {}
+  )
+  return validatePublication(scope, raw, body, false)
+}
+
 type PreparedPrices = Pick<
   NativeConfiguration,
   'routing' | 'prices' | 'bindings'
@@ -251,7 +383,7 @@ export type BatchPricePreview = OfficialPricePreview & {
 // A rule that currently happens to match an imported price still belongs to
 // its operator. Adding an official base hands future updates to the catalog.
 export function existingPriceModels(configuration: NativeConfiguration) {
-  const models = new Set(Object.keys(catalogOf(configuration)?.models ?? {}))
+  const models = new Set(officialPriceIds(catalogOf(configuration)))
   for (const rule of configuration.prices.rules) {
     if (typeof rule.model === 'string') models.add(rule.model)
   }
@@ -453,7 +585,13 @@ async function validatePublication(
     preview.saved !== false ||
     !samePriceRule(preview.expected_version, body.expected_version) ||
     !/^[0-9a-f]{64}$/.test(preview.confirmation_digest) ||
-    !preview.bindings?.official_prices?.models
+    !preview.bindings?.official_prices?.models ||
+    Boolean(preview.bindings.official_prices.require_verified) !==
+      Boolean(body.bindings.official_prices.require_verified) ||
+    !samePriceRule(
+      preview.bindings.official_prices.follows ?? {},
+      body.bindings.official_prices.follows ?? {}
+    )
   ) {
     throw new Error('Invalid price publication preview')
   }
@@ -482,9 +620,9 @@ async function validatePublication(
           }
         : undefined,
     digest: preview.confirmation_digest,
-    changes: officialModelChanges(
-      catalogOf(raw)?.models ?? {},
-      preview.bindings.official_prices.models
+    changes: officialCatalogChanges(
+      catalogOf(raw),
+      preview.bindings.official_prices
     ),
   }
 }
@@ -506,7 +644,9 @@ export async function previewOfficialGroupMultiplier(
     prices: {
       version: raw.version.pricing + 1,
       rules: raw.prices.rules.map((rule) =>
-        rule.group === group ? { ...rule, group_multiplier_ppm: multiplier } : rule
+        rule.group === group
+          ? { ...rule, group_multiplier_ppm: multiplier }
+          : rule
       ),
     },
     bindings: {

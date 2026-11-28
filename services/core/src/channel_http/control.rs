@@ -42,6 +42,10 @@ use std::{collections::BTreeSet, sync::Arc};
 pub enum ManagementError {
     Storage,
     Invalid,
+    OfficialPricingIncomplete {
+        models: Vec<String>,
+        groups: Vec<String>,
+    },
     OfficialPriceIncompatible {
         model: String,
         group: String,
@@ -600,6 +604,9 @@ impl ManagedChannels {
         {
             return Err(ManagementError::Conflict.into());
         }
+        if let Some(official) = &bindings.official_prices {
+            official.validate_new_paid_activations(current, &document.routing)?;
+        }
         if current.routing.routing_reliability.is_some()
             && document.routing.routing_reliability.is_some()
         {
@@ -742,6 +749,13 @@ impl IntoResponse for Failure {
                 "CHANNEL_CONTROL_INVALID",
                 "Invalid routing or price configuration",
             ),
+            Self::Management(ManagementError::OfficialPricingIncomplete { models, groups }) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({
+                    "success": false, "code": "OFFICIAL_PRICING_INCOMPLETE",
+                    "message": "Configure official model prices and group multipliers before enabling these paid routes",
+                    "data": {"models": models, "groups": groups}
+                }))).into_response();
+            }
             Self::Management(ManagementError::OfficialPriceIncompatible { model, group, speed, reason }) => {
                 return (StatusCode::BAD_REQUEST, Json(json!({
                     "success": false, "code": "CHANNEL_CONTROL_INVALID", "message": reason,

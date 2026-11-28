@@ -16,7 +16,7 @@ export const Route = createFileRoute('/_authenticated/admin/pricing')({
         ? search.workspace
         : undefined,
   }),
-  beforeLoad: () => {
+  beforeLoad: ({ search }) => {
     const { auth } = useAuthStore.getState()
     if (
       !auth.session ||
@@ -24,6 +24,9 @@ export const Route = createFileRoute('/_authenticated/admin/pricing')({
       auth.user?.role !== ROLE.SUPER_ADMIN
     )
       throw redirect({ to: '/403' })
+    if (search.workspace === 'router') {
+      throw redirect({ to: '/admin/pricing', search: {}, replace: true })
+    }
   },
   component: PricingPage,
 })
@@ -33,7 +36,6 @@ function PricingPage() {
   const choices = {
     models: t('Model Pricing'),
     groups: t('Group Pricing'),
-    router: t('Router pricing'),
   }
   return (
     <SectionPageLayout>
@@ -45,7 +47,7 @@ function PricingPage() {
           className='mb-5 flex flex-wrap gap-2'
           aria-label={t('Pricing management')}
         >
-          {(Object.keys(choices) as Workspace[]).map((value) => (
+          {(['models', 'groups'] as const).map((value) => (
             <Button
               key={value}
               variant={workspace === value ? 'secondary' : 'ghost'}
@@ -61,10 +63,7 @@ function PricingPage() {
             </Button>
           ))}
         </nav>
-        <NativePricingSection
-          groupWorkspace={workspace === 'groups'}
-          initialMode={workspace === 'router' ? 'upstream_cost' : undefined}
-        />
+        <NativePricingSection groupWorkspace={workspace === 'groups'} />
       </SectionPageLayout.Content>
     </SectionPageLayout>
   )

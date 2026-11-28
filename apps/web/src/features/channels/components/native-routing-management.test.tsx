@@ -181,7 +181,7 @@ const accountingCapabilities = {
   copy_preserve_counters: true,
 }
 async function mount(
-  initialSection: 'channels' | 'models' | 'vendors' | 'prices',
+  initialSection: 'channels' | 'models' | 'vendors',
   nativeSecrets = true,
   accounting: Partial<typeof accountingCapabilities> & {
     native_channel_observations?: boolean
@@ -306,82 +306,7 @@ test('channel editing does not expose model and group prices', async () => {
   )
 })
 
-test('prices require a reviewed preview and editing invalidates the exact confirmation before one CAS publication', async () => {
-  let config = { ...fixture(), channel_id_high_water: 17 }
-  const writes: Array<{ path: string; body: Record<string, unknown> }> = []
-  let previews = 0
-  api.request = (async (options: {
-    url: string
-    method: string
-    data?: Record<string, unknown>
-  }) => {
-    if (options.method === 'GET') {
-      return { data: { success: true, data: config } }
-    }
-    assert.ok(options.data)
-    assert.equal(Object.hasOwn(options.data, 'channel_id_high_water'), false)
-    if (options.url.endsWith('/preview')) {
-      previews++
-      return {
-        data: {
-          success: true,
-          data: {
-            saved: false,
-            after: options.data.prices,
-            confirmation_digest: String(previews).repeat(64),
-          },
-        },
-      }
-    }
-    writes.push({ path: options.url, body: options.data })
-    config = {
-      ...config,
-      version: { routing: 2, pricing: 2 },
-      routing: { ...config.routing, version: 2 },
-      prices: options.data.prices as typeof config.prices,
-    }
-    return { data: { success: true, data: { version: config.version } } }
-  }) as typeof api.request
-  const container = await mount('prices')
-  await until(() =>
-    [...container.querySelectorAll('button')].some(
-      (element) => element.textContent === 'Edit'
-    )
-  )
-  await act(async () => button(container, 'Edit').click())
-  assert.equal(container.textContent?.includes('Confirm and apply'), false)
-  await act(async () => button(container, 'Preview').click())
-  await until(() => !!container.textContent?.includes('Confirm and apply'))
-  assert.equal(writes.length, 0)
-  const textarea = container.querySelector('textarea')
-  assert.ok(textarea)
-  const data = JSON.parse(textarea.value)
-  data.prices.rules[0].rates.input = 10
-  const setter = Object.getOwnPropertyDescriptor(
-    dom.HTMLTextAreaElement.prototype,
-    'value'
-  )?.set
-  assert.ok(setter)
-  await act(async () => {
-    setter.call(textarea, JSON.stringify(data))
-    textarea.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  assert.equal(container.textContent?.includes('Confirm and apply'), false)
-  await act(async () => button(container, 'Preview').click())
-  await until(() => !!container.textContent?.includes('Confirm and apply'))
-  await act(async () => button(container, 'Confirm and apply').click())
-  await until(() => writes.length === 1 && !container.querySelector('textarea'))
-  assert.equal(previews, 2)
-  assert.equal(writes[0].path, '/core/v1/admin/routing/prices')
-  assert.deepEqual(writes[0].body.expected_version, { routing: 1, pricing: 1 })
-  assert.equal(writes[0].body.confirmation_digest, '2'.repeat(64))
-  assert.equal(
-    (writes[0].body.prices as typeof config.prices).rules[0].rates.input,
-    10
-  )
-})
-
-test('twenty exact tariff fractions survive price review, publication and subsequent visual model edits', async () => {
+test('visual model edits retain the exact published tariff fractions', async () => {
   const base = fixture()
   const literals = Array.from({ length: 20 }, (_, index) =>
     (9_007_199_254_740_993n + BigInt(index * 2)).toString()
@@ -406,7 +331,7 @@ test('twenty exact tariff fractions survive price review, publication and subseq
       `"cache_write":{"numerator":0,"denominator":1}}}]}}`
     )
   })
-  let config: NativeConfiguration = {
+  const config: NativeConfiguration = {
     ...base,
     bindings: {
       ...base.bindings,
@@ -428,7 +353,6 @@ test('twenty exact tariff fractions survive price review, publication and subseq
       `{"prices":{"version":1,"rules":[${rows.join(',')}]}}`
     ).prices as NativeConfiguration['prices'],
   }
-  let published = false
   let modelPreview: string | undefined
   api.request = (async (options: {
     url: string
@@ -439,54 +363,18 @@ test('twenty exact tariff fractions survive price review, publication and subseq
       return { data: { success: true, data: config } }
     }
     assert.ok(options.data)
-    const wire = stringifyNativeDocument(options.data)
-    if (options.url.endsWith('/models/preview')) {
-      modelPreview = wire
-      return {
-        data: { success: true, data: { confirmation_digest: 'c'.repeat(64) } },
-      }
+    assert.equal(options.url, '/core/v1/admin/routing/models/preview')
+    modelPreview = stringifyNativeDocument(options.data)
+    return {
+      data: { success: true, data: { confirmation_digest: 'c'.repeat(64) } },
     }
-    for (const literal of literals) {
-      assert.ok(wire.includes(`"numerator":${literal},`))
-    }
-    if (options.url.endsWith('/preview')) {
-      return {
-        data: {
-          success: true,
-          data: {
-            after: options.data.prices ?? options.data.model,
-            confirmation_digest: 'b'.repeat(64),
-          },
-        },
-      }
-    }
-    assert.equal(options.data.confirmation_digest, 'b'.repeat(64))
-    published = true
-    config = {
-      ...config,
-      version: { routing: 2, pricing: 2 },
-      routing: { ...config.routing, version: 2 },
-      prices: options.data.prices as NativeConfiguration['prices'],
-    }
-    return { data: { success: true, data: { version: config.version } } }
   }) as typeof api.request
-  const container = await mount('prices')
+  const container = await mount('models')
   await until(() =>
     [...container.querySelectorAll('button')].some(
       (element) => element.textContent === 'Edit'
     )
   )
-  await act(async () => button(container, 'Edit').click())
-  const textarea = required(container.querySelector('textarea'))
-  for (const literal of literals) assert.ok(textarea.value.includes(literal))
-  assert.equal(textarea.value.includes('isLosslessNumber'), false)
-  await act(async () => button(container, 'Preview').click())
-  await until(
-    () => container.textContent?.includes('Confirm and apply') === true
-  )
-  await act(async () => button(container, 'Confirm and apply').click())
-  await until(() => published && !container.querySelector('textarea'))
-  await act(async () => button(container, 'Models').click())
   await act(async () => button(container, 'Edit').click())
   const name = required(
     [...container.querySelectorAll('label')]
@@ -500,10 +388,12 @@ test('twenty exact tariff fractions survive price review, publication and subseq
       ?.querySelector('textarea')
   )
   assert.deepEqual(parseNativeDocument(edited.value).prices, [])
+  assert.ok(container.querySelector('form[aria-label="Edit routing"]'))
   assert.ok(edited.value.includes('Reviewed exact tariff'))
   await act(async () => button(container, 'Preview').click())
   await until(() => modelPreview !== undefined)
   assert.ok(modelPreview?.includes(`"numerator":${literals[0]},`))
+  assert.ok(!modelPreview?.includes('isLosslessNumber'))
   assert.ok(modelPreview?.includes('Reviewed exact tariff'))
   assert.equal(
     stringifyNativeDocument(config.prices).includes(literals[19]),
@@ -2244,8 +2134,8 @@ test('expired capabilities cannot submit a previously selected preserve copy or 
   await act(async () => reset.click())
   assert.equal(reset.getAttribute('aria-checked'), 'false')
   await act(async () => {
-    client.setQueriesData(
-      { queryKey: ['channel-ops'] },
+    client.setQueryData(
+      ['channel-ops'],
       {
         success: true,
         data: { native_secrets: true, ...accountingCapabilities },
@@ -2868,10 +2758,7 @@ async function toggleChannelGroup(form: Element, name: string) {
   )
   const checked = checkbox.getAttribute('aria-checked')
   await act(async () => checkbox.click())
-  assert.equal(
-    checkbox.getAttribute('aria-checked'),
-    checked === 'true' ? 'false' : 'true'
-  )
+  assert.equal(checkbox.getAttribute('aria-checked'), checked === 'true' ? 'false' : 'true')
 }
 
 test('channel bindings add, map and remove models through one reviewed channel draft', async () => {
@@ -3239,7 +3126,7 @@ test('channel drafts survive current-section clicks and require confirmation bef
     'page'
   )
 
-  await act(async () => button(container, 'Models').click())
+  await act(async () => button(container, 'Model routing').click())
   let dialog = required(document.querySelector('[data-slot=dialog-content]'))
   assert.match(dialog.textContent ?? '', /unsaved changes/)
   await act(async () => button(dialog, 'Stay').click())
@@ -3334,15 +3221,15 @@ test('invalid advanced drafts and unsaved API keys are protected, and confirmed 
     setInput.call(secret, 'synthetic-unsaved-secret')
     secret.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await act(async () => button(container, 'Models').click())
+  await act(async () => button(container, 'Model routing').click())
   dialog = required(document.querySelector('[data-slot=dialog-content]'))
   await act(async () => button(dialog, 'Stay').click())
   assert.equal(secret.value, 'synthetic-unsaved-secret')
-  await act(async () => button(container, 'Models').click())
+  await act(async () => button(container, 'Model routing').click())
   dialog = required(document.querySelector('[data-slot=dialog-content]'))
   await act(async () => button(dialog, 'Leave').click())
   assert.equal(container.querySelector('input[type=password]'), null)
-  assert.equal(button(container, 'Models').getAttribute('aria-current'), 'page')
+  assert.equal(button(container, 'Model routing').getAttribute('aria-current'), 'page')
   await act(async () => button(container, 'Channels').click())
   await act(async () => button(container, 'Create Channel').click())
   assert.equal(
@@ -4488,25 +4375,15 @@ test('open balance views preserve observations and configuration drafts while ca
   })
 })
 
-test('read-only configuration leaves browsing available and disables new model, vendor and price edits', async () => {
+test('read-only configuration leaves browsing available and disables model and vendor edits', async () => {
   const configuration: NativeConfiguration = fixture()
   configuration.bindings.vendors = {
     '1': { id: 1, name: 'Synthetic vendor', description: 'Fixture' },
   }
-  configuration.bindings.price_drafts = {
-    '1': {
-      id: 1,
-      name: 'Synthetic draft',
-      base_pricing_version: 1,
-      prices: configuration.prices,
-      updated_by: 501,
-      updated_at: 1,
-    },
-  }
   api.request = (async () => ({
     data: { success: true, data: configuration },
   })) as typeof api.request
-  for (const section of ['models', 'vendors', 'prices'] as const) {
+  for (const section of ['models', 'vendors'] as const) {
     const container = await mount(
       section,
       true,
@@ -4520,14 +4397,9 @@ test('read-only configuration leaves browsing available and disables new model, 
       'button'
     )) {
       if (
-        [
-          'Add Model',
-          'Create',
-          'Edit',
-          'Delete',
-          'Save draft',
-          'Preview',
-        ].includes(element.textContent ?? '')
+        ['Add Model', 'Create', 'Edit', 'Delete'].includes(
+          element.textContent ?? ''
+        )
       ) {
         assert.equal(
           element.disabled,
@@ -4538,17 +4410,6 @@ test('read-only configuration leaves browsing available and disables new model, 
     }
     assert.equal(button(container, 'Refresh').disabled, false)
     assert.equal(button(container, 'Channels').disabled, false)
-    if (section === 'prices') {
-      assert.ok(container.querySelector('[data-slot="native-price-rule-list"]'))
-      const raw = [...container.querySelectorAll('details')].find(
-        (item) => item.querySelector('summary')?.textContent === 'Raw JSON'
-      )
-      assert.ok(raw)
-      assert.equal(raw.open, false)
-      const rawDocument = raw.querySelector('pre')?.textContent
-      assert.ok(rawDocument)
-      assert.equal(parseNativeDocument(rawDocument).version, 1)
-    }
     await dispose?.()
     dispose = undefined
     document.body.replaceChildren()
@@ -5043,7 +4904,7 @@ test('each channel can save a nonempty subset of existing groups without changin
   assert.ok(container.querySelector('article')?.textContent?.includes('review'))
 })
 
-test('unpriced models can be found without opening each channel', async () => {
+test('channel navigation keeps model onboarding on the channel row', async () => {
   const config: NativeConfiguration = fixture()
   config.bindings.discoveries['1'] = {
     models: ['catalog-only', 'pending-price'],
@@ -5057,19 +4918,13 @@ test('unpriced models can be found without opening each channel', async () => {
     native_channel_observations: false,
   })
   await until(() => !!container.querySelector('nav'))
-  await act(async () => button(container, 'Unpriced models').click())
-  assert.ok(container.textContent?.includes('pending-price'))
-  assert.ok(!container.textContent?.includes('catalog-only'))
-  const search = required(
-    container.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  const nav = required(
+    container.querySelector('nav[aria-label="Configuration"]')
   )
-  await changeInput(search, 'unknown-model')
-  const empty = required(container.querySelector('[role="status"]'))
-  assert.match(empty.textContent ?? '', /No results found/)
-  assert.equal(container.textContent?.includes('pending-price'), false)
-  await act(async () => button(empty, 'Clear filters').click())
-  assert.equal(search.value, '')
-  assert.ok(container.textContent?.includes('pending-price'))
+  assert.deepEqual(
+    [...nav.querySelectorAll('button')].map((item) => item.textContent),
+    ['Channels', 'Model routing', 'Vendor']
+  )
   await act(async () => button(container, 'Model onboarding').click())
   const dialog = required(container.querySelector('[role="dialog"]'))
   assert.ok(dialog.textContent?.includes('pending-price'))
@@ -5509,7 +5364,7 @@ async function checkPendingRoute(publicModel: string) {
   await until(() => page.textContent?.includes('Model onboarding') ?? false)
   await click(button(page, 'Model onboarding'))
   await until(() => !!page.querySelector('input[aria-label="model-b"]'))
-  await click(button(dialog(), 'Pricing'))
+  await click(button(dialog(), 'Configure routes'))
   if (publicModel !== model) {
     const options = required(dialog().querySelector('details'))
     await click(required(options.querySelector('summary')))
@@ -5537,7 +5392,7 @@ async function checkPendingRoute(publicModel: string) {
 }
 
 for (const mapped of [false, true]) {
-  test(`channel onboarding uses the ${mapped ? 'saved route' : 'selected catalog ID'} for price lookup`, async () => {
+  test(`channel onboarding uses the ${mapped ? 'saved route' : 'selected catalog ID'} for route mapping`, async () => {
     const config: NativeConfiguration = fixture()
     const upstream = 'supplier/sku'
     const saved = 'public/saved'
@@ -5577,23 +5432,10 @@ for (const mapped of [false, true]) {
         speed_multipliers_ppm: { fast: 1000000, ultrafast: 1000000 },
       }
     }
-    const previews: unknown[] = []
-    api.request = (async (opts: {
-      url: string
-      method: string
-      data?: Record<string, unknown>
-    }) => {
-      const ok = (data: unknown) => ({ data: { success: true, data } })
-      if (opts.method === 'GET' && opts.url.endsWith('/configuration')) {
-        return ok(structuredClone(config))
-      }
-      assert.equal(
-        opts.url,
-        '/core/v1/admin/routing/channels/1/models/prices/preview'
-      )
-      assert.equal(opts.method, 'POST')
-      previews.push(opts.data)
-      return ok({ channel_id: 1, model: opts.data?.model, quote: null })
+    api.request = (async (opts: { url: string; method: string }) => {
+      assert.equal(opts.method, 'GET')
+      assert.ok(opts.url.endsWith('/configuration'))
+      return { data: { success: true, data: structuredClone(config) } }
     }) as typeof api.request
     const page = await mount('channels', true, {
       native_channel_observations: false,
@@ -5601,23 +5443,21 @@ for (const mapped of [false, true]) {
     await until(() => page.textContent?.includes('Model onboarding') === true)
     await act(async () => button(page, 'Model onboarding').click())
     const dialog = required(page.querySelector('[role="dialog"]'))
-    await until(() => dialog.textContent?.includes('Pricing') === true)
-    await act(async () => button(dialog, 'Pricing').click())
-    const editor = () => dialog.querySelector<HTMLTextAreaElement>('textarea')
-    await until(() => Boolean(editor()?.value))
-    const text = required(editor()).value
-    assert.ok(text.includes(mapped ? saved : upstream))
-    if (mapped) assert.ok(text.includes('saved-source'))
-    await act(async () => button(dialog, 'Fetch upstream prices').click())
-    await until(() => previews.length === 1)
-    assert.deepEqual(previews[0], {
-      model: mapped ? saved : upstream,
-      ...(!mapped && { upstream_model: upstream }),
-    })
-    assert.equal(required(editor()).value, text)
+    await until(() => dialog.textContent?.includes('Configure routes') === true)
+    await act(async () => button(dialog, 'Configure routes').click())
+    const section = required(
+      [...dialog.querySelectorAll('section')].find(
+        (element) => element.getAttribute('aria-label') === upstream
+      )
+    )
+    assert.doesNotMatch(
+      dialog.textContent ?? '',
+      /Fetch upstream prices|Sync missing prices from models.dev/
+    )
+    assert.equal(section.querySelector('textarea'), null)
     if (mapped) {
       const selector = required(
-        [...dialog.querySelectorAll('select')].find((el) =>
+        [...section.querySelectorAll('select')].find((el) =>
           [...el.options].some((option) => option.value === alternative)
         )
       )
@@ -5626,155 +5466,24 @@ for (const mapped of [false, true]) {
         selector.value = alternative
         selector.dispatchEvent(new Event('change', { bubbles: true }))
       })
-      await until(() => editor()?.value.includes(alternative) === true)
-      await act(async () => button(dialog, 'Fetch upstream prices').click())
-      await until(() => previews.length === 2)
-      assert.deepEqual(previews[1], {
-        model: alternative,
-      })
+      assert.match(
+        section.querySelector('[role="status"]')?.textContent ?? '',
+        /Missing official base price: public\/other/
+      )
+    } else {
+      assert.match(
+        section.querySelector('[role="status"]')?.textContent ?? '',
+        /Missing official base price: supplier\/sku/
+      )
     }
   })
-}
-
-test('pending pricing keeps the public model name separate from the selected channel catalog entry', () =>
-  checkPendingPrice())
-test('a newly selected catalog entry can price a model already routed through another channel', () =>
-  checkPendingPrice(2))
-test('a newly selected catalog entry cannot silently quote another target on the same channel', () =>
-  checkPendingPrice(1))
-
-async function checkPendingPrice(boundChannel?: number) {
-  const config: NativeConfiguration = fixture()
-  const upstream = 'vendor/catalog-model'
-  const alias = 'public-catalog-model'
-  if (boundChannel) {
-    if (boundChannel !== 1) {
-      config.routing.upstreams.push({
-        ...config.routing.upstreams[0],
-        id: boundChannel,
-      })
-    }
-    const route = config.routing.routes[0]
-    route.model = alias
-    route.targets[0].upstream_id = boundChannel
-  }
-  config.bindings.discoveries[1] = {
-    models: [upstream],
-    observed_at: 1,
-    pending_models: [upstream],
-  }
-  let requested: Record<string, unknown> | undefined
-  let reviewed: NativeConfiguration['bindings']['official_prices']
-  api.request = (async (options: {
-    url: string
-    method: string
-    data?: Record<string, unknown>
-  }) => {
-    const ok = (data: unknown) => ({ data: { success: true, data } })
-    if (options.method === 'GET' && options.url.endsWith('/configuration')) {
-      return ok(structuredClone(config))
-    }
-    if (options.url.endsWith('/configuration/preview')) {
-      assert.equal(options.method, 'POST')
-      assert.deepEqual(options.data?.expected_version, config.version)
-      const bindings = required(options.data)
-        .bindings as NativeConfiguration['bindings']
-      reviewed = bindings.official_prices
-      return ok({
-        saved: false,
-        bindings,
-        expected_version: config.version,
-        confirmation_digest: 'a'.repeat(64),
-      })
-    }
-    assert.equal(
-      options.url,
-      '/core/v1/admin/routing/channels/1/models/prices/preview'
-    )
-    assert.equal(options.method, 'POST')
-    requested = required(options.data)
-    if (boundChannel === 1) {
-      return ok({ channel_id: 1, model: alias, quote: null })
-    }
-    return ok({
-      channel_id: 1,
-      model: requested.model,
-      quote: {
-        model: requested.model,
-        source: {
-          kind: 'channel',
-          channel_id: 1,
-          upstream_model: upstream,
-        },
-        currency: 'USD',
-        source_token_unit: 'per_token',
-        token_unit: 'per_million_tokens',
-        rates: {
-          input: '2',
-          output: '4',
-          cache_read: '0',
-          cache_write: '0',
-          request: '0',
-        },
-        context_tiers: null,
-      },
-    })
-  }) as typeof api.request
-  const page = await mount('channels', true, {
-    native_channel_observations: false,
-  })
-  const click = (element: HTMLElement) =>
-    act(async () => {
-      element.click()
-    })
-  await until(() => page.textContent?.includes('Model onboarding') ?? false)
-  await click(button(page, 'Model onboarding'))
-  const dialog = required(page.querySelector<HTMLElement>('[role="dialog"]'))
-  await until(() => dialog.textContent?.includes('Pricing') ?? false)
-  await click(button(dialog, 'Pricing'))
-  const section = required(
-    dialog.querySelector<HTMLElement>(`section[aria-label="${upstream}"]`)
-  )
-  const nameOptions = required(section.querySelector('details'))
-  assert.equal(nameOptions.open, false)
-  await click(required(nameOptions.querySelector('summary')))
-  const input = required(nameOptions.querySelector('input'))
-  await changeInput(input, alias)
-  await until(
-    () =>
-      section
-        .querySelector('textarea')
-        ?.value.includes(`model = "${alias}"`) === true
-  )
-  const original = required(section.querySelector('textarea')).value
-  await click(button(section, 'Fetch upstream prices'))
-  await until(() => Boolean(requested))
-  assert.deepEqual(requested, { model: alias, upstream_model: upstream })
-  if (boundChannel === 1) {
-    await until(
-      () =>
-        section.textContent?.includes('No matching upstream prices') === true
-    )
-    assert.equal(required(section.querySelector('textarea')).value, original)
-    assert.equal(reviewed, undefined)
-    return
-  }
-  await until(() => !button(section, 'Preview changes').disabled)
-  await click(button(section, 'Preview changes'))
-  await until(() => !!reviewed)
-  assert.deepEqual(Object.keys(required(reviewed).models), [alias])
-  assert.equal(required(reviewed).models[alias].rates.input, 2_000_000)
-  assert.equal(required(reviewed).models[alias].source, 'channel/1')
-  assert.deepEqual(config.bindings.discoveries[1].pending_models, [upstream])
 }
 
 for (const [protocol, meter] of [
   ['openai_responses', 'cache_write_12h'],
   ['anthropic_messages', 'cache_write_1h'],
 ] as const) {
-  test(`pending route and official price previews keep missing ${meter} as a draft`, async () => {
-    const { writeOfficialToml } =
-      await import('@/features/system-settings/billing/official-price-toml')
+  test(`pending route blocks publication when the official price lacks ${meter}`, async () => {
     const config: NativeConfiguration = fixture()
     const model = 'provider-neutral-id'
     const zero = { numerator: 0, denominator: 1 }
@@ -5823,26 +5532,10 @@ for (const [protocol, meter] of [
       group_multipliers_ppm: { default: 1000000 },
       speed_multipliers_ppm: { fast: 1000000, ultrafast: 1000000 },
     }
-    const previews: NativeConfiguration['bindings'][] = []
-    api.request = (async (opts: {
-      url: string
-      method: string
-      data?: NativeConfiguration
-    }) => {
-      const ok = (data: unknown) => ({ data: { success: true, data } })
-      if (opts.method === 'GET' && opts.url.endsWith('/configuration')) {
-        return ok(structuredClone(config))
-      }
-      assert.equal(opts.method, 'POST')
-      assert.ok(opts.url.endsWith('/configuration/preview'))
-      const bindings = required(opts.data).bindings
-      previews.push(bindings)
-      return ok({
-        saved: false,
-        bindings,
-        expected_version: config.version,
-        confirmation_digest: 'a'.repeat(64),
-      })
+    api.request = (async (opts: { url: string; method: string }) => {
+      assert.equal(opts.method, 'GET')
+      assert.ok(opts.url.endsWith('/configuration'))
+      return { data: { success: true, data: structuredClone(config) } }
     }) as typeof api.request
     const page = await mount('channels', true, {
       native_channel_observations: false,
@@ -5851,50 +5544,16 @@ for (const [protocol, meter] of [
     await until(() => page.textContent?.includes('Model onboarding') === true)
     await click(button(page, 'Model onboarding'))
     const dialog = required(page.querySelector('[role=dialog]'))
-    await until(() => dialog.textContent?.includes('Pricing') === true)
-    await click(button(dialog, 'Pricing'))
+    await until(() => dialog.textContent?.includes('Configure routes') === true)
+    await click(button(dialog, 'Configure routes'))
     const fieldset = required(dialog.querySelector('fieldset'))
     assert.equal(button(fieldset, 'Preview route').disabled, true)
     assert.match(
       required(fieldset.querySelector('[role=alert]')).textContent ?? '',
       new RegExp(meter)
     )
-    const editor = required(
-      dialog.querySelector('section[aria-label="Official base price"]')
-    )
-    await until(() => Boolean(editor.querySelector('textarea')?.value))
-    const textarea = required(editor.querySelector('textarea'))
-    const setText = required(
-      Object.getOwnPropertyDescriptor(
-        dom.HTMLTextAreaElement.prototype,
-        'value'
-      )?.set
-    )
-    async function edit(text: string) {
-      await act(async () => {
-        setText.call(textarea, text)
-        textarea.dispatchEvent(new Event('input', { bubbles: true }))
-      })
-    }
-    const draft = `${textarea.value}\n# pending provider confirmation\n`
-    await edit(draft)
-    const coverage = () =>
-      required(
-        [...editor.querySelectorAll<HTMLElement>('[role=status] p')].find(
-          (node) => node.textContent?.includes(meter)
-        )
-      )
-    await until(() =>
-      [...editor.querySelectorAll('code')].some(
-        (el) => el.textContent === `tiered.tiers[1].rates.${meter}`
-      )
-    )
-    assert.equal(button(editor, 'Preview changes').disabled, true)
-    const issue = coverage().textContent ?? ''
-    assert.match(issue, /numerator = 0, denominator = 1/)
-    assert.match(issue, /unknown prices in the draft/)
-    assert.equal(textarea.value, draft)
-    assert.equal(previews.length, 0)
+    const issue =
+      required(fieldset.querySelector('[role=alert]')).textContent ?? ''
     const { readFile } = await import('node:fs/promises')
     try {
       for (const locale of ['zh-CN', 'zh-TW', 'ja', 'fr', 'ru', 'vi']) {
@@ -5911,7 +5570,6 @@ for (const [protocol, meter] of [
         await act(async () => {
           await i18n.changeLanguage(locale)
         })
-        assert.equal(coverage().textContent, messages.translation[issue])
         assert.equal(
           required(fieldset.querySelector('[role=alert]')).textContent,
           messages.translation[issue]
@@ -5922,25 +5580,6 @@ for (const [protocol, meter] of [
         await i18n.changeLanguage('en')
       })
     }
-    const corrected = {
-      ...price,
-      tiered: {
-        ...tariff,
-        tiers: [
-          tariff.tiers[0],
-          { up_to_input_tokens: null, rates: { ...rates, [meter]: zero } },
-        ],
-      },
-    }
-    await edit(writeOfficialToml(model, corrected))
-    await until(() => !button(editor, 'Preview changes').disabled)
-    await click(button(editor, 'Preview changes'))
-    await until(() => previews.length === 1)
-    assert.deepEqual(
-      previews[0].official_prices?.models[model].tiered?.tiers[1].rates[meter],
-      zero
-    )
-    assert.equal(Object.hasOwn(tariff.tiers[1].rates, meter), false)
   })
 }
 

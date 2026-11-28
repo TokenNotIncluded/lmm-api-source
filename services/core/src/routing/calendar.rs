@@ -1,9 +1,11 @@
-//! The reviewed DeepSeek calendar: UTC weekdays/hours and explicit Shanghai
-//! exclusion dates. Selection is made once, before reservation, never at settle.
+//! Tariff matching uses UTC weekdays and hours, with Shanghai exclusion
+//! dates and an optional date window. The selected price is frozen at reservation.
 use super::{CompiledTariff, RoutingError, TieredTariff, TokenTier};
-use chrono::{Datelike, NaiveDate, Timelike, Utc};
+use chrono::{Datelike, FixedOffset, NaiveDate, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+const SHANGHAI_STANDARD_OFFSET_SECONDS: i32 = 8 * 60 * 60;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -19,6 +21,13 @@ pub struct DateRange {
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
+pub struct MatchDateRange {
+    /// Both dates are included. Use the supplier's published fixed UTC offset.
+    pub dates: DateRange,
+    pub utc_offset_seconds: i32,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct CalendarSchedule {
     pub revision: u32,
     pub source_expression: String,
@@ -28,6 +37,8 @@ pub struct CalendarSchedule {
     pub hour_ranges: Vec<HourRange>,
     pub excluded_date_timezone: String,
     pub excluded_dates: Vec<DateRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_dates: Option<MatchDateRange>,
     pub match_tiers: Vec<TokenTier>,
 }
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -50,19 +61,34 @@ pub(super) struct CompiledCalendar {
     off_peak: CompiledTariff,
     peak: CompiledTariff,
     excluded_utc: Vec<(i64, i64)>,
+    match_utc: Option<(i64, i64)>,
 }
 fn invalid() -> RoutingError {
     RoutingError::InvalidConfig("calendar tariff")
 }
 fn date(value: u32) -> Result<NaiveDate, RoutingError> {
-    let d = NaiveDate::from_ymd_opt((value / 10000) as i32, value / 100 % 100, value % 100)
-        .ok_or_else(invalid)?;
-    // The actual source exclusions are in 2026, when Asia/Shanghai is UTC+08.
-    // Do not claim historical DST or future calendar data from this narrow wire.
-    if d.year() != 2026 {
-        return Err(invalid());
+    NaiveDate::from_ymd_opt((value / 10000) as i32, value / 100 % 100, value % 100)
+        .ok_or_else(invalid)
+}
+impl DateRange {
+    fn utc_bounds(&self, offset_seconds: i32) -> Result<(i64, i64), RoutingError> {
+        let offset = FixedOffset::east_opt(offset_seconds).ok_or_else(invalid)?;
+        let start = date(self.start)?;
+        let end = date(self.end)?;
+        if start > end {
+            return Err(invalid());
+        }
+        let local_midnight = |day: NaiveDate| {
+            day.and_hms_opt(0, 0, 0)
+                .and_then(|midnight| offset.from_local_datetime(&midnight).single())
+                .map(|midnight| midnight.timestamp())
+                .ok_or_else(invalid)
+        };
+        Ok((
+            local_midnight(start)?,
+            local_midnight(end.succ_opt().ok_or_else(invalid)?)?,
+        ))
     }
-    Ok(d)
 }
 impl CalendarSchedule {
     pub(super) fn compile(&self, base: &TieredTariff) -> Result<CompiledCalendar, RoutingError> {
@@ -89,27 +115,9 @@ impl CalendarSchedule {
         {
             return Err(invalid());
         }
-        let mut excluded_utc = Vec::new();
-        for r in &self.excluded_dates {
-            let start = date(r.start)?;
-            let end = date(r.end)?;
-            if start > end {
-                return Err(invalid());
-            }
-            let start = start
-                .and_hms_opt(0, 0, 0)
-                .ok_or_else(invalid)?
-                .and_utc()
-                .timestamp()
-                - 8 * 3600;
-            let end = end
-                .succ_opt()
-                .ok_or_else(invalid)?
-                .and_hms_opt(0, 0, 0)
-                .ok_or_else(invalid)?
-                .and_utc()
-                .timestamp()
-                - 8 * 3600;
+        let mut excluded_utc = Vec::with_capacity(self.excluded_dates.len());
+        for dates in &self.excluded_dates {
+            let (start, end) = dates.utc_bounds(SHANGHAI_STANDARD_OFFSET_SECONDS)?;
             if excluded_utc
                 .last()
                 .is_some_and(|&(_, previous)| previous > start)
@@ -118,6 +126,11 @@ impl CalendarSchedule {
             }
             excluded_utc.push((start, end));
         }
+        let match_utc = self
+            .match_dates
+            .as_ref()
+            .map(|window| window.dates.utc_bounds(window.utc_offset_seconds))
+            .transpose()?;
         let mut off_peak = base.clone();
         off_peak.calendar = None;
         let mut peak = off_peak.clone();
@@ -127,6 +140,7 @@ impl CalendarSchedule {
             off_peak: off_peak.compile()?,
             peak: peak.compile()?,
             excluded_utc,
+            match_utc,
         })
     }
 }
@@ -145,6 +159,9 @@ impl CompiledCalendar {
                 .hour_ranges
                 .iter()
                 .any(|r| r.start <= now.hour() && now.hour() < r.end)
+            && self
+                .match_utc
+                .is_none_or(|(start, end)| start <= timestamp && timestamp < end)
             && !self
                 .excluded_utc
                 .iter()
@@ -204,7 +221,16 @@ mod tests {
     }
     #[test]
     fn calendar_utc_hours_weekdays_and_inclusive_shanghai_dates() {
-        let tariff = fixture();
+        let mut tariff = fixture();
+        tariff
+            .calendar
+            .as_mut()
+            .unwrap()
+            .excluded_dates
+            .push(DateRange {
+                start: 20270101,
+                end: 20270103,
+            });
         let schedule = tariff.calendar.as_ref().unwrap().compile(&tariff).unwrap();
         for (stamp, branch) in [
             ("2026-11-10T00:59:59Z", CalendarBranch::OffPeak),
@@ -218,6 +244,8 @@ mod tests {
             ("2026-01-01T01:00:00Z", CalendarBranch::OffPeak),
             ("2026-01-02T06:00:00Z", CalendarBranch::OffPeak),
             ("2026-01-05T01:00:00Z", CalendarBranch::Peak),
+            ("2027-01-01T01:00:00Z", CalendarBranch::OffPeak),
+            ("2027-01-04T01:00:00Z", CalendarBranch::Peak),
         ] {
             assert_eq!(
                 schedule.select(time(stamp)).unwrap().1.branch,
@@ -227,8 +255,46 @@ mod tests {
         }
         assert_eq!(
             schedule.excluded_utc,
-            vec![(time("2025-12-31T16:00:00Z"), time("2026-01-03T16:00:00Z"))]
+            vec![
+                (time("2025-12-31T16:00:00Z"), time("2026-01-03T16:00:00Z")),
+                (time("2026-12-31T16:00:00Z"), time("2027-01-03T16:00:00Z")),
+            ]
         );
+    }
+    #[test]
+    fn calendar_date_window_matches_inclusive_local_dates_and_freezes_the_quote() {
+        let mut tariff = fixture();
+        let schedule = tariff.calendar.as_mut().unwrap();
+        assert!(
+            !serde_json::to_value(&*schedule)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .contains_key("match_dates")
+        );
+        schedule.weekdays = (1..=7).collect();
+        schedule.hour_ranges = vec![HourRange { start: 0, end: 24 }];
+        schedule.match_dates = Some(MatchDateRange {
+            dates: DateRange {
+                start: 20271129,
+                end: 20271130,
+            },
+            utc_offset_seconds: -8 * 60 * 60,
+        });
+        let schedule = tariff.calendar.as_ref().unwrap().compile(&tariff).unwrap();
+        for (stamp, branch) in [
+            ("2027-11-29T07:59:59Z", CalendarBranch::OffPeak),
+            ("2027-11-29T08:00:00Z", CalendarBranch::Peak),
+            ("2027-12-01T07:59:59Z", CalendarBranch::Peak),
+            ("2027-12-01T08:00:00Z", CalendarBranch::OffPeak),
+        ] {
+            let (selected, receipt) = schedule.select(time(stamp)).unwrap();
+            assert_eq!(receipt.branch, branch, "{stamp}");
+            let stored = serde_json::to_vec(&receipt).unwrap();
+            let restored: FrozenCalendar = serde_json::from_slice(&stored).unwrap();
+            assert_eq!(restored, receipt);
+            restored.validate(&selected.tariff()).unwrap();
+        }
     }
     #[test]
     fn calendar_persisted_choice_survives_boundaries_and_restores_exact_price() {
@@ -321,7 +387,7 @@ mod tests {
             .as_mut()
             .unwrap()
             .excluded_dates[0]
-            .end = 20270101;
+            .end = 20270229;
         assert!(PriceSnapshot::compile(bad).is_err());
     }
     #[test]

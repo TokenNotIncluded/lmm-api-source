@@ -5,8 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { OfficialBatchPriceReview } from '@/features/system-settings/billing/official-batch-price-review'
-import { OfficialPriceEditor } from '@/features/system-settings/billing/official-price-editor'
+import { ROLE } from '@/lib/roles'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import {
@@ -24,26 +23,24 @@ export function NativeChannelOnboarding({
   scope,
   configuration,
   channelId,
-  initialModel,
   onRefresh,
   onClose,
 }: {
   scope: NativeRoutingScope
   configuration: NativeConfiguration
   channelId: number
-  initialModel?: string
   onRefresh: () => Promise<void>
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const saveHintId = useId()
-  const [search, setSearch] = useState(initialModel ?? '')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [draft, setDraft] = useState<{
     version: number
     models: string[]
   } | null>(null)
-  const [editing, setEditing] = useState<string | null>(initialModel ?? null)
+  const [editing, setEditing] = useState<string | null>(null)
   const [chosenModel, setChosenModel] = useState('')
   const [lastSync, setLastSync] = useState<{
     total: number
@@ -55,7 +52,7 @@ export function NativeChannelOnboarding({
   const [reviewIds, setReviewIds] = useState<Set<string>>(new Set())
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState('all')
-  const [panel, setPanel] = useState<'prices' | 'routes' | null>(null)
+  const [showRouteReview, setShowRouteReview] = useState(false)
   const [error, setError] = useState('')
   const lock = useRef(false)
   const channel = configuration.routing.upstreams.find(
@@ -131,20 +128,16 @@ export function NativeChannelOnboarding({
     ['all', t('All models')],
     ['new', t('Newly discovered')],
     ['removed', t('Absent from upstream catalog')],
-    ['missing', t('Missing price')],
   ]
   const filtered = models.filter((model) => {
     if (!model.toLowerCase().includes(search.trim().toLowerCase())) return false
     if (filter === 'new') return lastSync?.added.has(model)
     if (filter === 'removed') return Boolean(discovery && !observed.has(model))
-    return filter !== 'missing' || !rowInfo(model).hasOfficialPrice
+    return true
   })
   const currentPage = Math.min(
     page,
     Math.max(0, Math.ceil(filtered.length / pageSize) - 1)
-  )
-  const unpriced = [...pending].filter(
-    (id) => !live.has(id) && !rowInfo(id).hasOfficialPrice
   )
   const choices = editing ? publicModels(editing) : []
   const priced = choices.filter((name) => Object.hasOwn(official, name))
@@ -158,6 +151,8 @@ export function NativeChannelOnboarding({
         : ''
 
   const publicModel = isNewModel ? chosenModel.trim() || editing : savedModel
+  const publicModelHasPrice =
+    !!publicModel && Object.hasOwn(official, publicModel)
 
   async function update(sync: boolean) {
     if (lock.current || reviewBusy || stale || (sync ? changed : !changed))
@@ -182,7 +177,7 @@ export function NativeChannelOnboarding({
         })
         setPage(0)
         setSearch('')
-        setPanel(null)
+        setShowRouteReview(false)
       } else {
         await nativeRequest(scope, 'PUT', `${path}pending`, {
           expected_version: configuration.version,
@@ -278,12 +273,6 @@ export function NativeChannelOnboarding({
             })}
           </p>
         )}
-        <p className='text-muted-foreground text-sm'>
-          {t(
-            'Channel models: {{live}} enabled, {{unpriced}} pending without an official base price.',
-            { live: live.size, unpriced: unpriced.length }
-          )}
-        </p>
         <Input
           aria-label={t('Search models')}
           placeholder={t('Search models')}
@@ -319,20 +308,7 @@ export function NativeChannelOnboarding({
             }
             onClick={() => {
               setEditing(null)
-              setPanel('prices')
-            }}
-          >
-            {t('Sync missing prices from models.dev')}
-          </Button>
-          <Button
-            type='button'
-            variant='outline'
-            disabled={
-              !reviewModels.length || busy || changed || reviewBusy || !resolved
-            }
-            onClick={() => {
-              setEditing(null)
-              setPanel('routes')
+              setShowRouteReview(true)
             }}
           >
             {t('Review selected routes')}
@@ -396,7 +372,7 @@ export function NativeChannelOnboarding({
                             const next = new Set(reviewIds)
                             if (e.target.checked) next.add(model)
                             else next.delete(model)
-                            setPanel(null)
+                            setShowRouteReview(false)
                             setReviewIds(next)
                           }}
                         />
@@ -417,7 +393,7 @@ export function NativeChannelOnboarding({
                                 value={info.pair.model}
                                 disabled={reviewBusy}
                                 onChange={(e) => {
-                                  setPanel(null)
+                                  setShowRouteReview(false)
                                   setOverrides({
                                     ...overrides,
                                     [model]: e.target.value,
@@ -439,7 +415,7 @@ export function NativeChannelOnboarding({
                                   disabled={reviewBusy}
                                   maxLength={256}
                                   onChange={(e) => {
-                                    setPanel(null)
+                                    setShowRouteReview(false)
                                     setOverrides({
                                       ...overrides,
                                       [model]: e.target.value,
@@ -466,7 +442,7 @@ export function NativeChannelOnboarding({
                               const next = new Set(selected)
                               if (event.target.checked) next.add(model)
                               else next.delete(model)
-                              setPanel(null)
+                              setShowRouteReview(false)
                               setDraft({
                                 version: configuration.version.routing,
                                 models: [...next],
@@ -496,12 +472,12 @@ export function NativeChannelOnboarding({
                             size='sm'
                             disabled={busy || changed || reviewBusy}
                             onClick={() => {
-                              setPanel(null)
+                              setShowRouteReview(false)
                               setEditing(editing === model ? null : model)
                               setChosenModel('')
                             }}
                           >
-                            {t('Pricing')}
+                            {t('Configure routes')}
                           </Button>
                         )}
                       </td>
@@ -511,21 +487,7 @@ export function NativeChannelOnboarding({
             </tbody>
           </table>
         </div>
-        {panel === 'prices' && resolved && (
-          <OfficialBatchPriceReview
-            key={JSON.stringify(reviewModels)}
-            scope={scope}
-            configuration={configuration}
-            models={[...new Set(reviewModels.map((m) => m.model))]}
-            channelId={channelId}
-            onPublished={async () => {
-              await onRefresh()
-              setPanel('routes')
-            }}
-            onClose={() => setPanel(null)}
-          />
-        )}
-        {panel === 'routes' && channel && resolved && (
+        {showRouteReview && channel && resolved && (
           <NativeIntakeReview
             key={JSON.stringify([configuration.version, reviewModels])}
             scope={scope}
@@ -534,7 +496,7 @@ export function NativeChannelOnboarding({
             models={reviewModels}
             onBusy={setReviewBusy}
             onRefresh={onRefresh}
-            onClose={() => setPanel(null)}
+            onClose={() => setShowRouteReview(false)}
           />
         )}
         {!filtered.length && (
@@ -609,17 +571,25 @@ export function NativeChannelOnboarding({
                   </select>
                 </label>
               )}
-              {publicModel && (
-                <OfficialPriceEditor
-                  scope={scope}
-                  configuration={configuration}
-                  model={publicModel}
-                  channelId={channelId}
-                  {...(isNewModel && { upstreamModel: editing })}
-                  onPublished={onRefresh}
-                />
+              {publicModel && !publicModelHasPrice && (
+                <p role='status' className='text-muted-foreground text-sm'>
+                  {t('Missing official base price: {{models}}', {
+                    models: publicModel,
+                  })}
+                  {scope.role === ROLE.SUPER_ADMIN && (
+                    <>
+                      {' '}
+                      <a
+                        className='text-primary underline underline-offset-4'
+                        href='/admin/pricing'
+                      >
+                        {t('Pricing management')}
+                      </a>
+                    </>
+                  )}
+                </p>
               )}
-              {publicModel && Object.hasOwn(official, publicModel) && (
+              {publicModel && publicModelHasPrice && (
                 <NativePendingRoute
                   key={JSON.stringify([
                     channelId,

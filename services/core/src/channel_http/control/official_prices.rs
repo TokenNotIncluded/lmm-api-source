@@ -2,7 +2,7 @@
 use super::*;
 use crate::routing::{
     BillingMode, DecimalRate, MAX_MULTIPLIER, MULTIPLIER_ONE, PriceRule, Protocol, RoutingConfig,
-    Speed, TieredRates, TieredTariff, TokenRates, TokenTier, valid_group_name,
+    Speed, TieredRates, TieredTariff, TokenRates, TokenTier, valid_group_name, valid_model,
 };
 use std::collections::BTreeMap;
 
@@ -10,6 +10,10 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields)]
 pub(in crate::channel_http) struct OfficialPrices {
     pub models: BTreeMap<String, OfficialPrice>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) follows: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    require_verified: bool,
     #[serde(default)]
     group_multipliers_ppm: BTreeMap<String, u32>,
     speed_multipliers_ppm: SpeedMultipliers,
@@ -156,6 +160,7 @@ impl OfficialPrice {
     fn effective_rule(
         &self,
         mut rule: PriceRule,
+        source_model: &str,
         coverage: &Coverage,
     ) -> Result<PriceRule, ManagementError> {
         let incompatible = |reason| ManagementError::OfficialPriceIncompatible {
@@ -200,7 +205,7 @@ impl OfficialPrice {
             denominator: 1_000_000,
         };
         let source =
-            serde_json::to_vec(&(&rule.model, self)).map_err(|_| ManagementError::Invalid)?;
+            serde_json::to_vec(&(source_model, self)).map_err(|_| ManagementError::Invalid)?;
         // A mixed route retains the exact uniform scalar until a target is
         // selected. The neutral table is never a settlement tariff.
         let openai_writes = coverage.openai && !mixed_text;
@@ -245,7 +250,130 @@ impl OfficialPrice {
         Ok(rule)
     }
 }
+
+type ResolvedPrices<'a> = BTreeMap<&'a str, (&'a str, &'a OfficialPrice)>;
+
+fn active_selectors(routing: &RoutingConfig) -> BTreeSet<(&str, &str, Speed)> {
+    let groups: BTreeSet<_> = routing
+        .groups
+        .iter()
+        .filter(|g| g.enabled)
+        .map(|g| g.name.as_str())
+        .collect();
+    let upstreams: BTreeSet<_> = routing
+        .upstreams
+        .iter()
+        .filter(|u| u.enabled)
+        .map(|u| u.id)
+        .collect();
+    let mut selectors = BTreeSet::new();
+    for route in routing
+        .routes
+        .iter()
+        .filter(|r| r.enabled && groups.contains(r.group.as_str()))
+    {
+        for target in route
+            .targets
+            .iter()
+            .filter(|t| t.enabled && t.weight > 0 && upstreams.contains(&t.upstream_id))
+        {
+            for &speed in target.speeds.iter().filter(|s| route.speeds.contains(s)) {
+                selectors.insert((route.model.as_str(), route.group.as_str(), speed));
+            }
+        }
+    }
+    selectors
+}
+
 impl OfficialPrices {
+    /// A valid catalog owns model rates through direct or inherited entries.
+    pub(super) fn has_price(&self, model: &str) -> bool {
+        self.models.contains_key(model) || self.follows.contains_key(model)
+    }
+
+    fn resolve_follows(&self) -> Result<ResolvedPrices<'_>, ManagementError> {
+        if self
+            .follows
+            .keys()
+            .any(|model| !valid_model(model) || self.models.contains_key(model))
+        {
+            return Err(ManagementError::Invalid);
+        }
+        let mut resolved: ResolvedPrices<'_> = self
+            .models
+            .iter()
+            .map(|(model, price)| (model.as_str(), (model.as_str(), price)))
+            .collect();
+        let mut visited = BTreeSet::new();
+        let mut chain = Vec::new();
+        for model in self.follows.keys() {
+            let mut next = model.as_str();
+            let source = loop {
+                if let Some(source) = resolved.get(next) {
+                    break *source;
+                }
+                if !visited.insert(next) {
+                    return Err(ManagementError::Invalid);
+                }
+                chain.push(next);
+                next = self.follows.get(next).ok_or(ManagementError::Invalid)?;
+            };
+            for follower in chain.drain(..) {
+                resolved.insert(follower, source);
+            }
+            visited.clear();
+        }
+        Ok(resolved)
+    }
+
+    fn validate_coverage(
+        &self,
+        previously_paid: BTreeSet<(&str, &str, Speed)>,
+        after: &RoutingConfig,
+        has_fixed_price: impl Fn(&str) -> bool,
+    ) -> Result<(), ManagementError> {
+        let mut models = BTreeSet::new();
+        let mut groups = BTreeSet::new();
+        for (model, group, speed) in active_selectors(after) {
+            let multiplier = self.group_multipliers_ppm.get(group);
+            if multiplier == Some(&0) || previously_paid.contains(&(model, group, speed)) {
+                continue;
+            }
+            if multiplier.is_none() {
+                groups.insert(group.to_owned());
+            }
+            if !has_fixed_price(model) {
+                models.insert(model.to_owned());
+            }
+        }
+        if models.is_empty() && groups.is_empty() {
+            return Ok(());
+        }
+        Err(ManagementError::OfficialPricingIncomplete {
+            models: models.into_iter().collect(),
+            groups: groups.into_iter().collect(),
+        })
+    }
+
+    pub(super) fn validate_new_paid_activations(
+        &self,
+        before: &ReleaseDocument,
+        after: &RoutingConfig,
+    ) -> Result<(), ManagementError> {
+        if self.require_verified {
+            return Ok(());
+        }
+        let active = active_selectors(&before.routing);
+        let previously_paid = before
+            .pricing
+            .rules
+            .iter()
+            .filter(|rule| rule.group_multiplier_ppm > 0)
+            .map(|rule| (rule.model.as_str(), rule.group.as_str(), rule.speed))
+            .filter(|key| active.contains(key))
+            .collect();
+        self.validate_coverage(previously_paid, after, |model| self.has_price(model))
+    }
     pub(super) fn from_existing_multipliers(prices: &PriceConfig) -> Self {
         let mut groups = BTreeMap::new();
         let mut speeds = BTreeMap::new();
@@ -273,6 +401,8 @@ impl OfficialPrices {
         };
         Self {
             models: BTreeMap::new(),
+            follows: BTreeMap::new(),
+            require_verified: false,
             group_multipliers_ppm: groups
                 .into_iter()
                 .filter_map(|(g, ppm)| ppm.map(|value| (g, value)))
@@ -297,7 +427,7 @@ impl OfficialPrices {
     }
 
     fn validate(&self) -> Result<(), ManagementError> {
-        if self.models.len() > 100_000
+        if self.models.len() + self.follows.len() > 100_000
             || self.group_multipliers_ppm.len() > 100_000
             || self
                 .group_multipliers_ppm
@@ -356,6 +486,14 @@ impl OfficialPrices {
         prices: &PriceConfig,
     ) -> Result<PriceConfig, ManagementError> {
         self.validate()?;
+        let resolved = self.resolve_follows()?;
+        if self.require_verified {
+            self.validate_coverage(BTreeSet::new(), routing, |model| {
+                resolved
+                    .get(model)
+                    .is_some_and(|(_, price)| price.billing_mode != BillingMode::UpstreamCost)
+            })?;
+        }
         let upstreams: BTreeMap<_, _> = routing
             .upstreams
             .iter()
@@ -363,7 +501,7 @@ impl OfficialPrices {
             .collect();
         let mut covered = BTreeMap::new();
         for route in &routing.routes {
-            if self.models.contains_key(&route.model) {
+            if resolved.contains_key(route.model.as_str()) {
                 for &speed in &route.speeds {
                     let mut coverage = Coverage {
                         required: route.enabled,
@@ -390,7 +528,7 @@ impl OfficialPrices {
                 .get(group)
                 .copied()
                 .unwrap_or(MULTIPLIER_ONE);
-            let base = &self.models[model];
+            let (source_model, base) = resolved[model];
             base.effective_rule(
                 base.rule(
                     id,
@@ -400,6 +538,7 @@ impl OfficialPrices {
                     group_ppm,
                     self.speed_multipliers_ppm.get(speed),
                 ),
+                source_model,
                 coverage,
             )
         };
@@ -419,6 +558,10 @@ impl OfficialPrices {
                     original.speed,
                     &coverage,
                 )?;
+            } else if let Some(multiplier) = self.group_multipliers_ppm.get(&rule.group) {
+                // While legacy rates are being migrated, this remains the only
+                // multiplier for a configured group, including explicitly free ones.
+                rule.group_multiplier_ppm = *multiplier;
             }
         }
         for ((model, group, speed), coverage) in covered {
@@ -500,12 +643,14 @@ mod tests {
         PriceSnapshot::compile(compiled).unwrap()
     }
     #[test]
-    fn official_projection_preserves_policy_legacy_and_ids() {
+    fn official_projection_preserves_legacy_base_rates_and_ids() {
         let (book, routing, prices) = fixture();
         let compiled = book.compile(&routing, &prices).unwrap();
         assert_eq!(compiled.version, 7);
         assert_eq!(compiled.rules.len(), 6);
-        assert_eq!(compiled.rules[0], prices.rules[0]);
+        let mut legacy = prices.rules[0].clone();
+        legacy.group_multiplier_ppm = 1_250_000;
+        assert_eq!(compiled.rules[0], legacy);
         assert_eq!(compiled.rules[1].id, 7);
         assert_eq!(compiled, book.compile(&routing, &compiled).unwrap());
         let live = snapshot(&book, &routing, &prices);
@@ -519,6 +664,209 @@ mod tests {
         assert!(live.quote("alpha", "spare", Speed::Fast).is_some());
         assert!(live.quote("alpha", "spare", Speed::Ultrafast).is_none());
     }
+    #[test]
+    fn official_follow_uses_one_tariff_at_each_group_multiplier_and_freezes_old_requests() {
+        let (mut book, mut routing, _) = fixture();
+        book.require_verified = true;
+        book.models.get_mut("alpha").unwrap().rates.input = 8_000_000;
+        book.follows = BTreeMap::from([
+            ("alpha-latest".into(), "alpha-stable".into()),
+            ("alpha-stable".into(), "alpha".into()),
+        ]);
+        book.group_multipliers_ppm = BTreeMap::from([
+            ("normal".into(), 1_000_000),
+            ("discounted".into(), 20_000),
+            ("free".into(), 0),
+        ]);
+        let groups = [("normal", 4_000_000), ("discounted", 80_000), ("free", 0)];
+        routing.groups = groups
+            .iter()
+            .map(|(name, _)| crate::routing::ModelGroup {
+                name: (*name).into(),
+                enabled: true,
+            })
+            .collect();
+        let template = routing.routes[0].clone();
+        routing.routes.clear();
+        for (group, _) in groups {
+            for model in ["alpha", "alpha-latest"] {
+                let id = routing.routes.len() as u64 + 1;
+                let mut route = template.clone();
+                route.id = id;
+                route.group = group.into();
+                route.model = model.into();
+                route.speeds = vec![Speed::Standard];
+                route.targets[0].id = id;
+                route.targets[0].enabled = true;
+                route.targets[0].speeds = route.speeds.clone();
+                routing.routes.push(route);
+            }
+        }
+        let before = book
+            .compile(
+                &routing,
+                &PriceConfig {
+                    version: 1,
+                    rules: Vec::new(),
+                },
+            )
+            .unwrap();
+        let view = snapshot(&book, &routing, &before);
+        let quote = |view: &PriceSnapshot, model: &str, group: &str| {
+            view.quote(model, group, Speed::Standard)
+                .unwrap()
+                .freeze_for_price_test(model, group)
+                .unwrap()
+        };
+        let usage = Usage {
+            input: 1_000_000,
+            cache_creation: Some(CacheCreationUsage {
+                total: 0,
+                twelve_hour: Some(0),
+                five_minute: None,
+                one_hour: None,
+                cache_creation_mode: None,
+                reported_total: None,
+            }),
+            ..Usage::default()
+        };
+        let mut receipts = Vec::new();
+        for (group, expected) in groups {
+            let direct = quote(&view, "alpha", group);
+            let follow = quote(&view, "alpha-latest", group);
+            assert_eq!(direct.cost(usage).unwrap(), expected);
+            assert_eq!(follow.cost(usage).unwrap(), expected);
+            assert_eq!(direct.tiered, follow.tiered);
+            assert_eq!(follow.model, "alpha-latest");
+            receipts.push((group, expected, serde_json::to_vec(&follow).unwrap()));
+        }
+
+        book.models.get_mut("alpha").unwrap().rates.input = 16_000_000;
+        let repriced = book
+            .compile(
+                &routing,
+                &PriceConfig {
+                    version: 2,
+                    rules: before.rules.clone(),
+                },
+            )
+            .unwrap();
+        let after = snapshot(&book, &routing, &repriced);
+        assert!(
+            before
+                .rules
+                .iter()
+                .zip(&repriced.rules)
+                .all(|(old, new)| old.id == new.id
+                    && old.model == new.model
+                    && old.group == new.group)
+        );
+        for (group, expected, receipt) in receipts {
+            assert_eq!(
+                quote(&after, "alpha-latest", group).cost(usage).unwrap(),
+                expected * 2
+            );
+            assert_eq!(
+                serde_json::from_slice::<Price>(&receipt)
+                    .unwrap()
+                    .cost(usage)
+                    .unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn official_follow_rejects_invalid_graphs_and_matches_exact_ids() {
+        let (mut book, routing, prices) = fixture();
+        for edges in [
+            vec![("latest", "missing")],
+            vec![("latest", "Alpha")],
+            vec![("latest", "latest")],
+            vec![("latest", "second"), ("second", "latest")],
+            vec![("alpha", "other"), ("other", "alpha")],
+            vec![("invalid model", "alpha")],
+        ] {
+            book.follows = edges
+                .into_iter()
+                .map(|(a, b)| (a.into(), b.into()))
+                .collect();
+            assert!(matches!(
+                book.compile(&routing, &prices),
+                Err(ManagementError::Invalid)
+            ));
+        }
+    }
+
+    #[test]
+    fn phased_and_strict_coverage_protect_paid_activations_and_free_routes_stay_free() {
+        let (mut book, mut routing, prices) = fixture();
+        routing.routes[0].model = "legacy".into();
+        routing.routes[0].speeds = vec![Speed::Standard];
+        let mut enabled = routing.clone();
+        enabled.routes[0].targets[0].enabled = true;
+        enabled.routes[0].targets[0].speeds = vec![Speed::Standard];
+
+        let old_paid = ReleaseDocument {
+            contract_version: crate::routing::CONTRACT_VERSION,
+            routing: enabled.clone(),
+            pricing: prices.clone(),
+        };
+        let mut old_free = old_paid.clone();
+        old_free.pricing.rules[0].group_multiplier_ppm = 0;
+        let mut old_disabled = old_paid.clone();
+        old_disabled.routing = routing;
+        assert!(
+            book.validate_new_paid_activations(&old_paid, &enabled)
+                .is_ok()
+        );
+        assert!(matches!(
+            book.validate_new_paid_activations(&old_free, &enabled),
+            Err(ManagementError::OfficialPricingIncomplete { models, groups })
+                if models == ["legacy"] && groups.is_empty()
+        ));
+        assert!(matches!(
+            book.validate_new_paid_activations(&old_disabled, &enabled),
+            Err(ManagementError::OfficialPricingIncomplete { models, groups })
+                if models == ["legacy"] && groups.is_empty()
+        ));
+        book.require_verified = true;
+        book.group_multipliers_ppm.remove("default");
+        assert!(matches!(
+            book.compile(&enabled, &prices),
+            Err(ManagementError::OfficialPricingIncomplete { models, groups })
+                if models == ["legacy"] && groups == ["default"]
+        ));
+        book.group_multipliers_ppm.insert("default".into(), 0);
+        let free = book.compile(&enabled, &prices).unwrap();
+        assert_eq!(free.rules[0].group_multiplier_ppm, 0);
+    }
+
+    #[test]
+    fn strict_official_coverage_rejects_a_paid_dynamic_upstream_quote() {
+        let (mut book, mut routing, prices) = fixture();
+        let mut dynamic = book.models.remove("alpha").unwrap();
+        dynamic.billing_mode = BillingMode::UpstreamCost;
+        dynamic.rates = TokenRates {
+            input: 0,
+            output: 0,
+            cache_read: 0,
+            cache_write: 0,
+            request: 0,
+        };
+        book.models.insert("openrouter/fusion".into(), dynamic);
+        book.require_verified = true;
+        routing.routes[0].model = "openrouter/fusion".into();
+        routing.routes[0].speeds = vec![Speed::Standard];
+        routing.routes[0].targets[0].enabled = true;
+        routing.routes[0].targets[0].speeds = vec![Speed::Standard];
+        assert!(matches!(
+            book.compile(&routing, &prices),
+            Err(ManagementError::OfficialPricingIncomplete { models, groups })
+                if models == ["openrouter/fusion"] && groups.is_empty()
+        ));
+    }
+
     #[test]
     fn official_fractional_price_freezes_hold_and_settlement_across_repricing() {
         let (mut book, routing, mut prices) = fixture();

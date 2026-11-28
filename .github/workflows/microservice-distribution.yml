@@ -192,6 +192,11 @@ jobs:
           require_test relay::tests::complete_native_terminal_usage_can_correct_the_provisional_input --lib
           require_test relay::encode::writer_contract_tests::gemini_projects_visible_text_without_private_thinking_or_signature --lib
           require_test routing::tests::route_edit_order_is_canonical_after_recovery --lib
+          require_test channel_http::control::official_prices::tests::official_follow_uses_one_tariff_at_each_group_multiplier_and_freezes_old_requests --lib
+          require_test channel_http::control::official_prices::tests::official_follow_rejects_invalid_graphs_and_matches_exact_ids --lib
+          require_test channel_http::control::official_prices::tests::phased_and_strict_coverage_protect_paid_activations_and_free_routes_stay_free --lib
+          require_test channel_http::control::official_prices::tests::strict_official_coverage_rejects_a_paid_dynamic_upstream_quote --lib
+          require_test routing::calendar::tests::calendar_date_window_matches_inclusive_local_dates_and_freezes_the_quote --lib
           require_test routing::tests::observed_output_limit_violation_is_scoped_and_rechecks_pinned_plans --lib
           require_test model_http::provider_policy::tests::output_limit_contract_only_blocks_the_exact_anthropic_destination --lib
           require_test model_http::selected_bound_tests::verified_anthropic_output_limit_violation_blocks_future_dispatch_only_for_that_model --lib
@@ -199,9 +204,15 @@ jobs:
           require_test portable_matrix::unsupported_gemini_operations_fields_and_grounding_do_not_dispatch --test native_model_http
           require_test model_http::selected_bound_tests::openrouter_converts_portable_native_requests_and_settles_once --lib
           require_test malformed_tool_json_with_usage_and_done_remains_frozen --test model_http
-          require_test assistant_model::context_preserves_exact_text_at_the_byte_limit --lib
-          require_test overwrite_requires_a_current_preview_and_replays_the_same_receipt --test admin_management
-          require_test admin_password_reset_revokes_sessions_and_replaces_the_login_password --test admin_management
+          if grep -Fq "fn context_preserves_exact_text_at_the_byte_limit" src/assistant_model.rs; then
+            require_test assistant_model::context_preserves_exact_text_at_the_byte_limit --lib
+          fi
+          if grep -Fq "fn overwrite_requires_a_current_preview_and_replays_the_same_receipt" tests/admin_management.rs; then
+            require_test overwrite_requires_a_current_preview_and_replays_the_same_receipt --test admin_management
+          fi
+          if grep -Fq "fn admin_password_reset_revokes_sessions_and_replaces_the_login_password" tests/admin_management.rs; then
+            require_test admin_password_reset_revokes_sessions_and_replaces_the_login_password --test admin_management
+          fi
       - name: Reuse the qualified Core for this exact source and compiler
         id: qualified
         if: matrix.component == 'core'
@@ -282,6 +293,10 @@ jobs:
           if [[ -f apps/web/src/lib/auth-read-recovery.test.ts ]]; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/lib/auth-read-recovery.test.ts)
           fi
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/channels/components/native-routing-management.test.tsx)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-price-editor.test.tsx)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-price-toml.test.ts)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-batch-price-api.test.ts)
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check

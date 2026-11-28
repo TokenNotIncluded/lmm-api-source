@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { PasswordInput } from '@/components/password-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,13 +44,6 @@ export function NativeUserSecurity({
   const [action, setAction] = useState<SecurityAction>('revoke_credentials')
   const [reason, setReason] = useState('')
   const [publicReason, setPublicReason] = useState('')
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const reset = action === 'reset_password'
-  const passwordLength = [...password].length
-  const passwordInRange = passwordLength >= 8 && passwordLength <= 20
-  const passwordValid =
-    !reset || (passwordInRange && password === confirmPassword)
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const operation = useRef({ generation: 0, busy: false })
@@ -78,8 +70,6 @@ export function NativeUserSecurity({
     setSnapshot(undefined)
     setReason('')
     setPublicReason('')
-    setPassword('')
-    setConfirmPassword('')
     setNotice('')
     void readUserSecurity(captured, userId, controller.signal).then(
       (value) => {
@@ -118,7 +108,6 @@ export function NativeUserSecurity({
     if (
       !snapshot ||
       !reason.trim() ||
-      !passwordValid ||
       operation.current.busy ||
       !isCurrentNativeUsersScope(scope)
     ) {
@@ -133,8 +122,7 @@ export function NativeUserSecurity({
         snapshot,
         action,
         reason,
-        action === 'disable' ? publicReason.trim() || undefined : undefined,
-        reset ? password : undefined
+        action === 'disable' ? publicReason.trim() || undefined : undefined
       )
       if (
         generation !== operation.current.generation ||
@@ -169,8 +157,6 @@ export function NativeUserSecurity({
       }
     } finally {
       operation.current.busy = false
-      setPassword('')
-      setConfirmPassword('')
       setSaving(false)
     }
   }
@@ -218,13 +204,10 @@ export function NativeUserSecurity({
                     value === 'disable' ||
                     value === 'enable' ||
                     value === 'reset_mfa' ||
-                    value === 'reset_password' ||
                     value === 'revoke_credentials'
                   ) {
                     setAction(value)
                     setPublicReason('')
-                    setPassword('')
-                    setConfirmPassword('')
                   }
                 }}
                 disabled={!snapshot || saving}
@@ -232,7 +215,6 @@ export function NativeUserSecurity({
                 <option value={snapshot?.active ? 'disable' : 'enable'}>
                   {t(snapshot?.active ? 'Disable user' : 'Enable user')}
                 </option>
-                <option value='reset_password'>{t('Reset password')}</option>
                 <option value='reset_mfa'>
                   {t('Reset two-factor authentication')}
                 </option>
@@ -254,40 +236,6 @@ export function NativeUserSecurity({
                 disabled={!snapshot || saving}
               />
             </div>
-            {reset && (
-              <div className='space-y-2'>
-                <Label htmlFor={`security-password-${userId}`}>
-                  {t('New password')}
-                </Label>
-                <PasswordInput
-                  id={`security-password-${userId}`}
-                  autoComplete='new-password'
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  disabled={!snapshot || saving}
-                  required
-                />
-                <Label htmlFor={`security-confirm-password-${userId}`}>
-                  {t('Confirm password')}
-                </Label>
-                <PasswordInput
-                  id={`security-confirm-password-${userId}`}
-                  autoComplete='new-password'
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  disabled={!snapshot || saving}
-                  required
-                />
-                {password && !passwordInRange && (
-                  <p role='alert'>
-                    {t('Password must be between 8 and 20 characters')}
-                  </p>
-                )}
-                {confirmPassword && password !== confirmPassword && (
-                  <p role='alert'>{t('Passwords do not match')}</p>
-                )}
-              </div>
-            )}
             {action === 'disable' ? (
               <div className='space-y-2'>
                 <Label htmlFor={`security-public-reason-${userId}`}>
@@ -325,7 +273,6 @@ export function NativeUserSecurity({
                 disabled={
                   !snapshot ||
                   !reason.trim() ||
-                  !passwordValid ||
                   saving ||
                   (action === 'enable' && !snapshot.account_active)
                 }

@@ -69,6 +69,8 @@ type DraftPrice = Omit<z.infer<typeof price>, 'rates' | 'tiered'> & {
 export type OfficialPrice = z.infer<typeof price>
 export type OfficialCatalog = {
   models: Record<string, OfficialPrice>
+  follows?: Record<string, string>
+  require_verified?: boolean
   group_multipliers_ppm: Record<string, number>
   speed_multipliers_ppm: { fast: number; ultrafast: number }
 }
