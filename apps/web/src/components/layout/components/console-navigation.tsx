@@ -51,7 +51,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useSearch } from '@/context/search-provider'
 import {
-  nativeCreditDisplay,
+  nativeQuotaDisplay,
   walletProjection,
 } from '@/features/wallet/lib/wallet-projection'
 import { walletReferenceValue } from '@/features/wallet/lib/wallet-reference'
@@ -182,10 +182,10 @@ export function ConsoleBalanceEntry() {
   const user = useAuthStore((state) => state.auth.user)
   const projection = walletProjection(user)
   const balance = projection.native
-    ? nativeCreditDisplay(projection.available, t('Credits'), t('Unknown'))
-    : user?.financial_projection_available === false
-      ? t('Unavailable')
-      : formatQuota(Math.max(0, user?.quota ?? 0))
+    ? nativeQuotaDisplay(projection.available, t('Credits'))
+    : formatQuota(
+        Math.max(0, user?.financial_projection_available === false ? 0 : (user?.quota ?? 0))
+      )
   const walletAction = projection.native ? t('Wallet') : t('Top up')
   const reference = walletReferenceValue(
     projection.available,
@@ -196,7 +196,9 @@ export function ConsoleBalanceEntry() {
   const visibleBalance = reference ? `≈ ${reference}` : balance
   const description = reference
     ? `${t('Reference value')}: ${reference} · ${t('Balance')}: ${balance}`
-    : `${t('Balance')}: ${balance}`
+    : `${t('Balance')}: ${balance}${
+        projection.available === null ? ` · ${t('Unavailable')}` : ''
+      }`
 
   return (
     <SidebarMenu>

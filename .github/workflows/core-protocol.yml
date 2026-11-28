@@ -700,6 +700,7 @@ jobs:
               src/features/plugins/configuration-links.test.ts \
               src/features/email-activations/purchase-capability-gate.test.tsx \
               src/features/system-settings/billing/native-payment-settings.test.tsx \
+              src/features/wallet/components/native-wallet-projection.test.tsx \
               src/features/system-settings/billing/native-pricing-section.test.tsx \
               src/features/webmcp/areas/settings-shell.test.ts \
               src/features/native-users/access-editor.test.tsx \

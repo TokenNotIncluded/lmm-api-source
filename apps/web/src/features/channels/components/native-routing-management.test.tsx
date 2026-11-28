@@ -1582,7 +1582,7 @@ test('provider balance is separate from confirmed consumption and preserves unkn
   }
 })
 
-test('a missing probe is disabled and failed explicit refreshes retain unknown rather than inventing a number', async () => {
+test('an unavailable provider quota displays zero and explains a failed explicit refresh', async () => {
   const { AxiosError, AxiosHeaders } = await import('axios')
   for (const status of [501, 403]) {
     api.request = (async (options: { url: string }) => {
@@ -1632,7 +1632,7 @@ test('a missing probe is disabled and failed explicit refreshes retain unknown r
     )
     await act(async () => button(dialog, 'Update Balance').click())
     await until(() => !!dialog.querySelector('[role=alert]'))
-    assert.equal(dialog.querySelector('.text-2xl')?.textContent, '-')
+    assert.equal(dialog.querySelector('.text-2xl')?.textContent, '0')
     assert.equal(
       dialog.textContent?.includes('private internal details'),
       false

@@ -26,7 +26,11 @@ import { toIntlLocale } from '@/i18n/languages'
 import { formatCumulativeUserUsage } from '@/lib/cumulative-user-usage'
 import { cn } from '@/lib/utils'
 
-import { nativeCreditDisplay, walletProjection } from '../lib/wallet-projection'
+import {
+  nativeCreditDisplay,
+  nativeQuotaDisplay,
+  walletProjection,
+} from '../lib/wallet-projection'
 import { walletReferenceValue } from '../lib/wallet-reference'
 import type { UserWalletData } from '../types'
 import { NativeWalletDetails } from './native-wallet-details'
@@ -77,11 +81,7 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
   }[] = [
     {
       label: t('Current Balance'),
-      value: nativeCreditDisplay(
-        projection.available,
-        t('Credits'),
-        t('Unknown')
-      ),
+      value: nativeQuotaDisplay(projection.available, t('Credits')),
       description: t('Remaining quota'),
       icon: WalletCards,
       available: financialAvailable,
@@ -150,12 +150,16 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
           >
             {index === 0 && reference ? `≈ ${reference}` : item.value}
           </div>
-          {index === 0 && currency !== 'CREDIT' && (
+          {index === 0 && (!financialAvailable || currency !== 'CREDIT') && (
             <p
               className='text-muted-foreground relative z-10 mt-2 text-sm tabular-nums'
               data-wallet-credit-balance
             >
-              {reference ? item.value : t('Reference value unavailable')}
+              {!financialAvailable
+                ? t('Unavailable')
+                : reference
+                  ? item.value
+                  : t('Reference value unavailable')}
             </p>
           )}
           {index !== 0 && (

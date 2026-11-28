@@ -138,9 +138,14 @@ export function NativeBalanceDialog({
         <LoadingState inline message={t('Loading...')} />
       )}
       {state.status === 'error' && (
-        <Alert variant='destructive' role='alert'>
-          <AlertDescription>{t(state.message)}</AlertDescription>
-        </Alert>
+        <>
+          <p className='mb-3 text-2xl font-semibold tabular-nums'>
+            {formatObservedBalance(undefined)}
+          </p>
+          <Alert variant='destructive' role='alert'>
+            <AlertDescription>{t(state.message)}</AlertDescription>
+          </Alert>
+        </>
       )}
       {notice && (
         <Alert variant='destructive' role='alert'>

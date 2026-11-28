@@ -16,7 +16,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import {
-  nativeCreditDisplay,
+  nativeQuotaDisplay,
   walletProjection,
 } from '@/features/wallet/lib/wallet-projection'
 import { walletReferenceValue } from '@/features/wallet/lib/wallet-reference'
@@ -38,10 +38,10 @@ export function AccountBalanceBadge({
   const user = useAuthStore((state) => state.auth.user)
   const projection = walletProjection(user)
   const balance = projection.native
-    ? nativeCreditDisplay(projection.available, t('Credits'), t('Unknown'))
-    : user?.financial_projection_available === false
-      ? t('Unavailable')
-      : formatQuota(user?.quota ?? 0)
+    ? nativeQuotaDisplay(projection.available, t('Credits'))
+    : formatQuota(
+        user?.financial_projection_available === false ? 0 : (user?.quota ?? 0)
+      )
   const walletAction = projection.native ? t('Wallet') : t('Top up')
   const reference = walletReferenceValue(
     projection.available,
@@ -53,7 +53,9 @@ export function AccountBalanceBadge({
   const balanceLabel = reference ? t('Reference value') : t('Balance')
   const description = reference
     ? `${t('Reference value')}: ${reference} · ${t('Balance')}: ${balance}`
-    : `${t('Balance')}: ${balance}`
+    : `${t('Balance')}: ${balance}${
+        projection.available === null ? ` · ${t('Unavailable')}` : ''
+      }`
 
   return (
     <>

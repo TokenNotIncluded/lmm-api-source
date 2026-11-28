@@ -63,6 +63,10 @@ export function walletProjection(
   }
 }
 
+export function nativeQuotaDisplay(value: number | null, creditLabel: string) {
+  return `${(value ?? 0).toLocaleString()} ${creditLabel}`
+}
+
 export function nativeCreditDisplay(
   value: number | null,
   creditLabel: string,
@@ -70,5 +74,5 @@ export function nativeCreditDisplay(
 ) {
   return value === null
     ? unknownLabel
-    : `${value.toLocaleString()} ${creditLabel}`
+    : nativeQuotaDisplay(value, creditLabel)
 }

@@ -162,8 +162,9 @@ export function NativeChannelStatisticsSummary({
       label: t('Balance'),
       value:
         balance?.balance === null || balance?.balance === undefined
-          ? t('Unknown')
+          ? '0'
           : `${balance.balance} ${balance.unit_label ?? t('channelBalance.unitUnknown')}`,
+      title: balance?.balance == null ? t('Unavailable') : undefined,
     },
     {
       label: t('channelSorting.catalogDuration'),
@@ -219,7 +220,10 @@ export function NativeChannelStatisticsSummary({
       {metrics.map((metric) => (
         <div key={metric.label} className='min-w-0 space-y-1'>
           <dt className='text-muted-foreground text-xs'>{metric.label}</dt>
-          <dd className='font-medium [overflow-wrap:anywhere] tabular-nums'>
+          <dd
+            className='font-medium [overflow-wrap:anywhere] tabular-nums'
+            title={metric.title}
+          >
             {metric.value}
           </dd>
         </div>

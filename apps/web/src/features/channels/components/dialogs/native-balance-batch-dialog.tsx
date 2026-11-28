@@ -130,11 +130,11 @@ export function NativeBalanceBatchDialog({
           return (
             <li key={id} className='min-w-0 space-y-2 py-4'>
               <p className='font-medium break-all'>{name}</p>
+              <p className='text-sm break-all tabular-nums'>
+                {formatObservedBalance(observation)}
+              </p>
               {observation && (
                 <div className='space-y-1 text-sm'>
-                  <p className='break-all tabular-nums'>
-                    {formatObservedBalance(observation)}
-                  </p>
                   <p className='text-muted-foreground'>
                     {t('Last updated:')}{' '}
                     {observation.balance_updated_time

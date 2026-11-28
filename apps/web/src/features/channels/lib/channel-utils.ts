@@ -337,7 +337,7 @@ export function validateChannelSettings(settings: string): boolean {
 
 /** Format a provider-reported balance without guessing its currency. */
 export function formatBalance(balance: number | null | undefined): string {
-  if (typeof balance !== 'number' || !Number.isFinite(balance)) return '-'
+  if (typeof balance !== 'number' || !Number.isFinite(balance)) return '0'
   return new Intl.NumberFormat(undefined, {
     maximumFractionDigits: Math.abs(balance) >= 1 ? 2 : 4,
   }).format(balance)
@@ -345,9 +345,9 @@ export function formatBalance(balance: number | null | undefined): string {
 
 /** Provider observations retain their own units and exact decimal text. */
 export function formatObservedBalance(
-  observation: NonNullable<Channel['observation']>
+  observation: Channel['observation']
 ): string {
-  if (observation.balance === null) return '-'
+  if (observation?.balance == null) return '0'
   return observation.unit_label
     ? `${observation.balance} ${observation.unit_label}`
     : observation.balance

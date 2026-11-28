@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 
 import {
   nativeCreditDisplay,
+  nativeQuotaDisplay,
   walletProjection,
   type WalletProjectionUser,
 } from '../lib/wallet-projection'
@@ -53,8 +54,17 @@ export function NativeWalletDetails({
         ).map(([field, label, value]) => (
           <div key={field} data-wallet-bucket={field}>
             <dt className='text-muted-foreground break-all'>{label}</dt>
-            <dd className='mt-2 font-medium break-words tabular-nums'>
-              {nativeCreditDisplay(value, t('Credits'), t('Unknown'))}
+            <dd
+              className='mt-2 font-medium break-words tabular-nums'
+              title={
+                field === 'wallet_spendable_quota' && value === null
+                  ? t('Unavailable')
+                  : undefined
+              }
+            >
+              {field === 'wallet_spendable_quota'
+                ? nativeQuotaDisplay(value, t('Credits'))
+                : nativeCreditDisplay(value, t('Credits'), t('Unknown'))}
             </dd>
           </div>
         ))}

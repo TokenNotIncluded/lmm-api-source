@@ -57,7 +57,7 @@ test('negative economic position is not clamped into normal zero balance', () =>
   assert.match(html, /70 Credits/)
   assert.match(html, /0 Credits/)
 })
-test('unknown native amount never falls back to a zero', () => {
+test('unavailable quota displays zero while historical and debt fields remain unknown', () => {
   const html = stats({
     ...user,
     quota: undefined,
@@ -65,8 +65,12 @@ test('unknown native amount never falls back to a zero', () => {
     wallet_reserved_quota: undefined,
     wallet_debt: undefined,
   } as unknown as UserWalletData)
+  assert.match(html, /0 Credits/)
+  assert.match(html, /Unavailable/)
   assert.match(html, /Unknown/)
-  assert.doesNotMatch(html, /0 Credits/)
+  const disabled = stats({ ...user, financial_projection_available: false })
+  assert.match(disabled, /0 Credits/)
+  assert.doesNotMatch(disabled, /199,671 Credits/)
 })
 function rewards(value: UserWalletData, complianceConfirmed = true) {
   return renderToStaticMarkup(
