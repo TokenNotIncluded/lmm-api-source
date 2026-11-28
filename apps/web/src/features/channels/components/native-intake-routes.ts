@@ -4,6 +4,7 @@ import {
   samePriceRule,
 } from '@/features/system-settings/billing/native-price-rules'
 import { cacheWriteCoverageError } from '@/features/system-settings/billing/official-cache-write-coverage'
+import { effectiveOfficialPrice } from '@/features/system-settings/billing/official-price-api'
 
 import { newNativeContext } from '../lib/native-routing-form'
 import { newNativeTargetTimeoutMs } from '../lib/native-target-timeout'
@@ -78,10 +79,7 @@ export function groupIntake(
   if (!channel.enabled) reasons.push('Enable this channel first.')
   if (!index.groups.has(group)) reasons.push('Enable this routing group first.')
   const catalog = config.bindings.official_prices
-  const base =
-    catalog && Object.hasOwn(catalog.models, pair.model)
-      ? catalog.models[pair.model]
-      : undefined
+  const base = effectiveOfficialPrice(catalog, pair.model)
   const route = index.routes.get(key(pair.model, group))
   const matches =
     route?.targets.filter((t) => t.upstream_id === channel.id) ?? []

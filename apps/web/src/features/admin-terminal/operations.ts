@@ -26,7 +26,10 @@ import {
   fetchModelsDevCatalog,
   officialModelsDevQuote,
 } from '@/features/system-settings/billing/official-models-dev-quote'
-import { proposedPublication } from '@/features/system-settings/billing/official-price-api'
+import {
+  effectiveOfficialPrice,
+  proposedPublication,
+} from '@/features/system-settings/billing/official-price-api'
 import {
   mergeQuote,
   missingOfficialRatePaths,
@@ -490,7 +493,7 @@ async function prepare(
     const catalog = await fetchModelsDevCatalog(context.signal)
     for (const id of args.models) {
       if (
-        Object.hasOwn(config.bindings.official_prices?.models ?? {}, id) ||
+        effectiveOfficialPrice(config.bindings.official_prices, id) ||
         config.prices.rules.some((r) => r.model === id)
       ) {
         rows.push({ id, status: 'preserved', reason: 'existing_price' })

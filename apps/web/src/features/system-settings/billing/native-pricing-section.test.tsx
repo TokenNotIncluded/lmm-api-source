@@ -398,6 +398,7 @@ test('group pricing shows one group row with old description and editable multip
   )
   assert.ok(field)
   assert.equal(field.value, '0.75')
+  assert.ok(row.querySelector('button[aria-label="Delete group · default"]'))
   const confirm = () =>
     Array.from(row.querySelectorAll('button')).find(
       ({ textContent }) => textContent === 'Confirm'

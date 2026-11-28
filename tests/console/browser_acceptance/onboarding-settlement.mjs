@@ -197,29 +197,67 @@ async function onboard(browser) {
   assert.deepEqual(pending.routing.routes, initial.routing.routes)
   assert.deepEqual(pending.prices.rules, initial.prices.rules)
   assert.equal(pending.bindings.official_prices?.models?.[model], undefined)
-  await row.getByRole('button', { name: 'Pricing', exact: true }).click()
-  const price = dialog.getByRole('region', { name: 'Official base price' })
-  await price.getByRole('heading', { name: model, exact: true }).waitFor()
-  await price.locator('label:has(> span:text-is("Source")) select').selectOption('openrouter')
-  assert.equal(await price.locator('label:has(> span:text-is("Channel")) select').inputValue(), String(channelId))
-  const fetched = await clickReceipt(page, button('Fetch upstream prices'), channel + '/prices/preview', 'POST')
-  const quote = fetched.data.quote
-  assert.deepEqual(quote.source, { kind: 'channel', channel_id: channelId, upstream_model: model })
-  assert.equal(quote.model, model)
-  assert.equal(quote.rates.input, '2')
-  assert.equal(quote.rates.output, '4')
-  const editor = price.locator('textarea')
-  await page.waitForFunction(id => Array.from(document.querySelectorAll('textarea')).some(t => t.value.includes('channel/' + id)), channelId)
-  const toml = await editor.inputValue()
-  for (const pattern of [new RegExp(String.raw`source\s*=\s*["']channel/${channelId}["']`), /source_unit\s*=\s*["']USD\/token["']/, /^input\s*=\s*2000000$/m, /^output\s*=\s*4000000$/m]) assert.match(toml, pattern)
-  const preview = await clickReceipt(page, button('Preview changes'), config + '/preview', 'POST')
-  assert.equal(preview.data.saved, false)
-  const priced = await clickReceipt(page, button('Publish prices'), config, 'PUT')
-  assert.equal(priced.input.confirmation_digest, preview.data.confirmation_digest)
+  assert.equal(await dialog.getByRole('region', { name: 'Official base price' }).count(), 0)
+  await row.getByRole('button', { name: 'Configure routes', exact: true }).click()
+  await dialog.getByRole('link', { name: 'Pricing management', exact: true }).click()
+  await page.getByRole('heading', { name: 'Pricing management', exact: true }).waitFor()
+  const modelPricing = page.getByRole('region', { name: 'Model Pricing', exact: true })
+  const priceDialog = page.getByRole('dialog', { name: 'Official base price', exact: true })
+  const price = priceDialog.getByRole('region', { name: 'Official base price', exact: true })
+  const priceButton = name => price.getByRole('button', { name, exact: true })
+  async function addModelPrice(id) {
+    await modelPricing.getByRole('button', { name: 'Add Model', exact: true }).click()
+    await priceDialog.getByLabel('Model ID', { exact: true }).fill(id)
+    await priceDialog.getByRole('button', { name: 'Open', exact: true }).click()
+    await price.getByRole('heading', { name: id, exact: true }).waitFor()
+  }
+  async function publishModelPrice() {
+    const preview = await clickReceipt(page, priceButton('Preview changes'), config + '/preview', 'POST')
+    assert.equal(preview.data.saved, false)
+    const published = await clickReceipt(page, priceButton('Publish prices'), config, 'PUT')
+    assert.equal(published.input.confirmation_digest, preview.data.confirmation_digest)
+    await price.getByText('Published', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await priceDialog.waitFor({ state: 'hidden' })
+    return preview
+  }
+  await page.getByRole('link', { name: 'Group Pricing', exact: true }).click()
+  const groupPricing = page.getByRole('region', { name: 'Group Pricing', exact: true })
+  const groupField = name => groupPricing.getByRole('textbox', { name: 'Group multiplier · ' + name, exact: true })
+  for (const [name, value] of [[group, '1'], [otherGroup, '0.25']]) {
+    const entry = groupPricing.getByRole('row').filter({ has: groupField(name) })
+    await groupField(name).fill(value)
+    await clickReceipt(page, entry.getByRole('button', { name: 'Confirm', exact: true }), config, 'PUT')
+    await entry.getByRole('button', { name: 'Confirm', exact: true }).waitFor({ state: 'hidden' })
+  }
+  await page.getByRole('link', { name: 'Model Pricing', exact: true }).click()
+  await addModelPrice(sibling)
+  for (const [label, value] of [
+    ['Input price (USD / 1M tokens)', '2'],
+    ['Output price (USD / 1M tokens)', '4'],
+    ['Cache read (USD / 1M tokens)', '0'],
+    ['Cache write (USD / 1M tokens)', '0'],
+    ['Request fee (USD / request)', '0'],
+  ]) {
+    await price.getByLabel(label, { exact: true }).fill(value)
+  }
+  await priceButton('Apply').click()
+  await publishModelPrice()
+  await addModelPrice(model)
+  await price.getByLabel('Official price for this model', { exact: true }).selectOption(sibling)
+  const preview = await publishModelPrice()
+  await page.goto(web + '/channels')
+  await page.getByRole('button', { name: 'Model onboarding', exact: true }).click()
   await row.getByText('Pending activation', { exact: true }).waitFor()
   const publishedPrice = await read()
   assert.equal(active(publishedPrice), false)
-  assert.equal(publishedPrice.bindings.official_prices.models[model].rates.input, 2000000)
+  const book = publishedPrice.bindings.official_prices
+  assert.equal(book.models[model], undefined)
+  assert.equal(book.follows[model], sibling)
+  assert.equal(book.models[sibling].rates.input, 2000000)
+  assert.equal(book.models[sibling].rates.output, 4000000)
+  assert.equal(book.group_multipliers_ppm[group], 1000000)
+  assert.equal(book.group_multipliers_ppm[otherGroup], 250000)
   assert.deepEqual(rules(publishedPrice), [])
   const enabledGroups = publishedPrice.routing.groups.filter(g => g.enabled).map(g => g.name)
   assert.equal(await row.getByText('Missing group prices:', { exact: false }).count(), 0)
@@ -252,7 +290,8 @@ async function onboard(browser) {
   const final = await read()
   assert.deepEqual(routes(final), routes(route.data))
   assert.deepEqual(rules(final), rules(route.data))
-  assert.deepEqual(final.bindings.official_prices.models[model], publishedPrice.bindings.official_prices.models[model])
+  assert.deepEqual(final.bindings.official_prices, book)
+  assert.equal(rules(final)[0].group_multiplier_ppm, 1000000)
   assert.deepEqual(final.routing.routes.filter(r => r.model !== model), publishedPrice.routing.routes)
   assert.deepEqual(final.prices.rules.filter(r => r.model !== model), publishedPrice.prices.rules)
   const [bound] = routes(final)

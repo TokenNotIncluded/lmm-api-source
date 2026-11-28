@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { useRuntimeCapabilities } from '@/context/runtime-capabilities-context'
+import { effectiveOfficialPrice } from '@/features/system-settings/billing/official-price-api'
 import { useCapabilityFreshness } from '@/hooks/use-capability-freshness'
 import { toIntlLocale } from '@/i18n/languages'
 import { getServerErrorMessage } from '@/lib/server-error-message'
@@ -675,7 +676,7 @@ function NativeRoutingWorkspace({
       route?.group ??
       requestedGroup ??
       source.routing.groups[0]?.name ??
-      'default'
+      ''
     const model = route?.model ?? discoveredModel
     const next = {
       title: route ? t('Edit routing') : t('Add Model'),
@@ -769,8 +770,8 @@ function NativeRoutingWorkspace({
     if (!model) throw new Error(t('Invalid JSON'))
     const { id, group } = model.route
     const name = model.route.model
-    const official = configuration.bindings.official_prices?.models ?? {}
-    if (Object.hasOwn(official, name)) return { ...body, prices: [] }
+    if (effectiveOfficialPrice(configuration.bindings.official_prices, name))
+      return { ...body, prices: [] }
 
     const previous = configuration.routing.routes.find(
       (route) => route.id === id

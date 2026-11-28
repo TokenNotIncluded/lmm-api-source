@@ -8,6 +8,8 @@ import {
   type NativeVersion,
 } from '@/features/channels/native-api'
 
+import { effectiveOfficialPrice } from '@/features/system-settings/billing/official-price-api'
+
 import type { TerminalOperationContext } from './operations'
 
 export const catalogPageSize = 100
@@ -49,7 +51,7 @@ export function catalogCoverage(
   const previous = config.bindings.discoveries[channel]?.models ?? []
   const observed = new Set(models)
   const activePrices = config.prices.rules
-  const official = config.bindings.official_prices?.models ?? {}
+  const official = config.bindings.official_prices
   const missing_price_routes = routes
     .filter((route) =>
       route.speeds.some(
@@ -83,7 +85,7 @@ export function catalogCoverage(
   const missing = [...observed].filter((model) =>
     attached.has(model)
       ? missingMapped.has(model)
-      : !Object.hasOwn(official, model) && !pricedModels.has(model)
+      : !effectiveOfficialPrice(official, model) && !pricedModels.has(model)
   )
   return {
     missing_price_routes,

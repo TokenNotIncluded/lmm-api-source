@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { effectiveOfficialPrice } from '@/features/system-settings/billing/official-price-api'
 import { ROLE } from '@/lib/roles'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
@@ -104,7 +105,8 @@ export function NativeChannelOnboarding({
     ...new Set([...latestAdded, ...knownModels, ...(lastSync?.removed ?? [])]),
   ]
   const observed = new Set(discovery?.models ?? [])
-  const official = configuration.bindings.official_prices?.models ?? {}
+  const hasPrice = (model: string) =>
+    Boolean(effectiveOfficialPrice(configuration.bindings.official_prices, model))
   function rowInfo(id: string) {
     const names = publicModels(id)
     const override = Object.hasOwn(overrides, id) ? overrides[id] : undefined
@@ -113,8 +115,8 @@ export function NativeChannelOnboarding({
       model: (override ?? (names.length === 1 ? names[0] : '')).trim(),
     }
     const hasOfficialPrice = pair.model
-      ? Object.hasOwn(official, pair.model)
-      : names.some((name) => Object.hasOwn(official, name))
+      ? hasPrice(pair.model)
+      : names.some(hasPrice)
     return {
       names,
       pair,
@@ -140,7 +142,7 @@ export function NativeChannelOnboarding({
     Math.max(0, Math.ceil(filtered.length / pageSize) - 1)
   )
   const choices = editing ? publicModels(editing) : []
-  const priced = choices.filter((name) => Object.hasOwn(official, name))
+  const priced = choices.filter(hasPrice)
   const isNewModel = editing !== null && !publicByUpstream.has(editing)
   const savedModel = choices.includes(chosenModel)
     ? chosenModel
@@ -151,8 +153,7 @@ export function NativeChannelOnboarding({
         : ''
 
   const publicModel = isNewModel ? chosenModel.trim() || editing : savedModel
-  const publicModelHasPrice =
-    !!publicModel && Object.hasOwn(official, publicModel)
+  const publicModelHasPrice = !!publicModel && hasPrice(publicModel)
 
   async function update(sync: boolean) {
     if (lock.current || reviewBusy || stale || (sync ? changed : !changed))

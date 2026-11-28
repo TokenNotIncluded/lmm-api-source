@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cacheWriteCoverageError } from '@/features/system-settings/billing/official-cache-write-coverage'
+import { effectiveOfficialPrice } from '@/features/system-settings/billing/official-price-api'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import { newNativeContext } from '../lib/native-routing-form'
@@ -73,7 +74,7 @@ export function NativePendingRoute({
       (inputOnly || maxOutput > 0) &&
       !!revision.trim())
   const priceIssue = cacheWriteCoverageError(
-    bindings.official_prices?.models[model],
+    effectiveOfficialPrice(bindings.official_prices, model),
     [{ protocol: channel.protocol, payload: previous?.payload }]
   )
   const ready =

@@ -254,7 +254,7 @@ function PricingWorkspace({
   async function saveGroupMultiplier(
     name: string,
     multiplier: number | null,
-    official: boolean
+    writeCatalog: boolean
   ) {
     if (!configuration || pending.current) return
     if (
@@ -278,7 +278,7 @@ function PricingWorkspace({
     try {
       const version = configuration.version
       let receipt: { version: NativeVersion }
-      if (official) {
+      if (writeCatalog) {
         const preview = await previewOfficialGroupMultiplier(
           scope,
           configuration,
@@ -392,7 +392,7 @@ function PricingWorkspace({
                 (uniform === undefined ? '' : microsToUsd(uniform))
               const multiplier = usdToMicros(value.trim())
               const changed = value.trim() !== '' && multiplier !== uniform
-              const disabled = unavailable || (!official && !values?.size)
+              const writeCatalog = official || !values?.size
               return (
                 <TableRow key={name}>
                   <TableCell className='font-medium'>{displayName}</TableCell>
@@ -413,7 +413,7 @@ function PricingWorkspace({
                             ? t('Mixed price multipliers')
                             : t('Unset price')
                       }
-                      disabled={disabled}
+                      disabled={unavailable}
                       onChange={(event) => {
                         const nextValue = event.target.value
                         setGroupEdits((edits) =>
@@ -428,9 +428,9 @@ function PricingWorkspace({
                         <Button
                           type='button'
                           size='sm'
-                          disabled={disabled}
+                          disabled={unavailable}
                           onClick={() =>
-                            saveGroupMultiplier(name, multiplier, official)
+                            saveGroupMultiplier(name, multiplier, writeCatalog)
                           }
                         >
                           {t('Confirm')}
@@ -452,24 +452,22 @@ function PricingWorkspace({
                       >
                         {t('Rename')}
                       </Button>
-                      {name !== 'default' && name !== 'auto' && (
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='sm'
-                          disabled={unavailable}
-                          aria-label={`${t('Delete group')} · ${name}`}
-                          onClick={() =>
-                            setGroupEditor({
-                              operation: 'delete',
-                              group: name,
-                              displayName,
-                            })
-                          }
-                        >
-                          {t('Delete')}
-                        </Button>
-                      )}
+                      <Button
+                        type='button'
+                        variant='ghost'
+                        size='sm'
+                        disabled={unavailable}
+                        aria-label={`${t('Delete group')} · ${name}`}
+                        onClick={() =>
+                          setGroupEditor({
+                            operation: 'delete',
+                            group: name,
+                            displayName,
+                          })
+                        }
+                      >
+                        {t('Delete')}
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>

@@ -634,10 +634,8 @@ export async function previewOfficialGroupMultiplier(
 ) {
   const raw = await nativeRequest<NativeConfiguration>(scope, 'GET', configPath)
   if (!samePriceRule(raw.version, configuration.version)) return null
-  const catalog = catalogOf(raw)
-  if (!catalog || !Object.hasOwn(catalog.group_multipliers_ppm, group)) {
-    return null
-  }
+  if (!raw.routing.groups.some(({ name }) => name === group)) return null
+  const catalog = catalogOf(raw) ?? initializeCatalog(raw)
   const body: Publication = {
     expected_version: raw.version,
     routing: { ...raw.routing, version: raw.version.routing + 1 },
