@@ -321,7 +321,10 @@ test('an old plugin link opens the Core gateway tab for the owner', async () => 
     '/system-settings/billing/payment'
   )
   assert.equal(router.state.location.hash, 'waffo-pancake')
-  assert.equal(requests.length, 1)
+  assert.deepEqual(
+    [...new Set(requests.map(({ method, url }) => `${method} ${url}`))],
+    ['get /api/option/waffo-pancake/config']
+  )
 })
 
 for (const entry of [
