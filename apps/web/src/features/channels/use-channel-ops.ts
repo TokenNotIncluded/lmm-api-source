@@ -14,10 +14,14 @@ export function useChannelOps(enabled = true) {
   const auth = useAuthStore((state) => state.auth)
   const scope = readNativeUsersScope(auth)
   return useQuery({
-    queryKey: ['channel-ops'],
-    queryFn: ({ signal }) =>
-      getChannelOps(scope ? nativeUsersOptions(scope, signal) : { signal }),
-    enabled,
+    queryKey: ['channel-ops', scope?.userId, scope?.sessionId, scope?.role],
+    queryFn: ({ signal }) => {
+      if (!scope) {
+        throw new Error('A current administrator session is required.')
+      }
+      return getChannelOps(nativeUsersOptions(scope, signal))
+    },
+    enabled: enabled && Boolean(scope),
     retry: false,
     staleTime: CAPABILITY_REFRESH_MS,
     refetchInterval: CAPABILITY_REFRESH_MS,

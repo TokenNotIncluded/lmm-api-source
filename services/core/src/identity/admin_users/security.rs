@@ -20,6 +20,7 @@ pub enum SecurityAction {
     Disable,
     Enable,
     ResetMfa,
+    ResetPassword,
     RevokeCredentials,
 }
 impl SecurityAction {
@@ -28,6 +29,7 @@ impl SecurityAction {
             Self::Disable => "admin.user.disable",
             Self::Enable => "admin.user.enable",
             Self::ResetMfa => "admin.user.mfa.reset",
+            Self::ResetPassword => "admin.user.password.reset",
             Self::RevokeCredentials => "admin.user.credentials.revoke",
         }
     }
@@ -67,6 +69,14 @@ impl SecurityRequest {
         }
         Ok(version)
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasswordResetRequest {
+    expected_auth_version: String,
+    reason: String,
+    password: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -132,9 +142,50 @@ impl AdminUsersStore {
         id: i64,
         input: &SecurityRequest,
     ) -> Result<SecurityUpdate> {
+        self.write_user_security(secret, id, input, None).await
+    }
+
+    async fn reset_user_password(
+        &self,
+        secret: &str,
+        id: i64,
+        input: PasswordResetRequest,
+    ) -> Result<SecurityUpdate> {
+        let request = SecurityRequest {
+            expected_auth_version: input.expected_auth_version,
+            action: SecurityAction::ResetPassword,
+            reason: input.reason,
+            public_reason: None,
+        };
+        request.validate()?;
+        identity::auth::password_policy(&input.password)?;
+        // Authorize before Argon2. Recheck the actor and the target generation
+        // in the write transaction after hashing.
+        let before = self.user_security(secret, id).await?;
+        if before.auth_version != request.expected_auth_version {
+            return Err(ProfileError::Conflict);
+        }
+        let hash = self.identity.hash_password(input.password).await?;
+        self.write_user_security(secret, id, &request, Some(hash))
+            .await
+    }
+
+    async fn write_user_security(
+        &self,
+        secret: &str,
+        id: i64,
+        input: &SecurityRequest,
+        password_hash: Option<String>,
+    ) -> Result<SecurityUpdate> {
         let expected = input.validate()?;
+        if (input.action == SecurityAction::ResetPassword) != password_hash.is_some() {
+            return Err(ProfileError::Invalid);
+        }
         let mut tx = self.identity.pool.begin().await?;
         sqlx::query("SET LOCAL statement_timeout='5s'")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("SET LOCAL lock_timeout='500ms'")
             .execute(&mut *tx)
             .await?;
         sqlx::query("SET LOCAL lock_timeout='500ms'")
@@ -157,9 +208,25 @@ impl AdminUsersStore {
         let changed = match input.action {
             SecurityAction::Disable => before.active,
             SecurityAction::Enable => !before.active,
-            SecurityAction::ResetMfa | SecurityAction::RevokeCredentials => true,
+            SecurityAction::ResetMfa
+            | SecurityAction::ResetPassword
+            | SecurityAction::RevokeCredentials => true,
         };
         if changed {
+            if let Some(hash) = password_hash {
+                let result = sqlx::query(
+                    "UPDATE core_identity.password_logins SET password_hash=$2 WHERE user_id=$1",
+                )
+                .bind(id)
+                .bind(hash)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(ProfileError::Invalid);
+                }
+                sqlx::query("UPDATE core_identity.user_profiles SET legacy_bcrypt_allowed=FALSE WHERE user_id=$1")
+                    .bind(id).execute(&mut *tx).await?;
+            }
             if input.action == SecurityAction::ResetMfa {
                 sqlx::query("UPDATE core_identity.mfa_factors SET enabled=FALSE,revision=revision+1,key_id=NULL,encrypted_secret=NULL,last_used_step=NULL,failed_attempts=0,locked_until=NULL WHERE user_id=$1")
                     .bind(id).execute(&mut *tx).await?;
@@ -224,8 +291,26 @@ pub(super) fn routes() -> Router<AdminUsersStore> {
     Router::new()
         .route("/core/v1/admin/user-security/{id}", get(read))
         .route("/core/v1/admin/user-security/{id}/actions", post(update))
+        .route(
+            "/core/v1/admin/user-security/{id}/password",
+            post(reset_password),
+        )
         .layer(DefaultBodyLimit::max(4096))
 }
+async fn reset_password(
+    State(store): State<AdminUsersStore>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    input: std::result::Result<Json<PasswordResetRequest>, JsonRejection>,
+) -> Result<Json<SecurityUpdate>> {
+    let Json(input) = input.map_err(|_| ProfileError::Invalid)?;
+    Ok(Json(
+        store
+            .reset_user_password(bearer(&headers)?, id, input)
+            .await?,
+    ))
+}
+
 async fn read(
     State(store): State<AdminUsersStore>,
     headers: HeaderMap,

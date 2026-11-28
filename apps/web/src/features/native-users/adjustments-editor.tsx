@@ -15,7 +15,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useWalletCurrency } from '@/hooks/use-wallet-currency'
+import {
+  displayAmountToQuota,
+  formatExactQuotaInCurrency,
+} from '@/lib/currency'
 import { useAuthStore } from '@/stores/auth-store'
+import type { WalletDisplayCurrency } from '@/stores/wallet-currency-preference-store'
 
 import { isCurrentNativeUsersScope, type NativeUsersScope } from './access'
 import {
@@ -46,7 +52,11 @@ export function NativeBalanceAdjustment({
   const auth = useAuthStore((state) => state.auth)
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
-  const [action, setAction] = useState<'grant' | 'deduct'>('grant')
+  const { config } = useWalletCurrency()
+  const [currency, setCurrency] = useState<WalletDisplayCurrency>('CREDIT')
+  const [action, setAction] = useState<'grant' | 'deduct' | 'overwrite'>(
+    'grant'
+  )
   const [review, setReview] = useState<AdjustmentDraft>()
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState<AdjustmentDraft>()
@@ -69,8 +79,17 @@ export function NativeBalanceAdjustment({
       if (raw) {
         const saved = adjustmentDraftSchema.parse(JSON.parse(raw))
         setPending(saved)
-        setAction(saved.delta_units.startsWith('-') ? 'deduct' : 'grant')
-        setAmount(saved.delta_units.replace(/^-/, ''))
+        setCurrency('CREDIT')
+        setAction(
+          saved.overwrite
+            ? 'overwrite'
+            : saved.delta_units.startsWith('-')
+              ? 'deduct'
+              : 'grant'
+        )
+        setAmount(
+          saved.overwrite?.target_units ?? saved.delta_units.replace(/^-/, '')
+        )
         setReason(saved.reason)
       }
       setOpen(true)
@@ -80,16 +99,40 @@ export function NativeBalanceAdjustment({
       setNotice(t('Request failed'))
     }
   }
-  const signed = /^[1-9][0-9]{0,18}$/.test(amount)
-    ? action === 'grant'
-      ? amount
-      : `-${amount}`
-    : ''
-  const estimate = adjustmentEstimate(
-    wallet.wallet_units,
-    wallet.debt_units,
-    signed
-  )
+  const amountInCredits =
+    currency === 'CREDIT'
+      ? /^(?:0|[1-9][0-9]{0,18})$/.test(amount)
+        ? BigInt(amount)
+        : null
+      : (() => {
+          if (!/^\d+(?:\.\d+)?$/.test(amount)) return null
+          const value = displayAmountToQuota(amount, currency, config)
+          return Number.isSafeInteger(value) && value >= 0
+            ? BigInt(value)
+            : null
+        })()
+  const beforeWallet = review?.overwrite?.wallet_units ?? wallet.wallet_units
+  const beforeDebt = review?.overwrite?.debt_units ?? wallet.debt_units
+  let signed = ''
+  if (review) {
+    signed = review.delta_units
+  } else if (amountInCredits !== null) {
+    const spendable = BigInt(beforeWallet)
+    const delta =
+      action === 'grant'
+        ? amountInCredits
+        : action === 'deduct'
+          ? -amountInCredits
+          : amountInCredits -
+            spendable +
+            (amountInCredits > spendable ? BigInt(beforeDebt) : 0n)
+    signed = delta.toString()
+  }
+  const estimate = adjustmentEstimate(beforeWallet, beforeDebt, signed)
+  const display = (value: string) =>
+    currency === 'CREDIT'
+      ? value
+      : formatExactQuotaInCurrency(value, currency, undefined, config)
   async function execute(draft: AdjustmentDraft, read: boolean) {
     if (sending.current || !isCurrentNativeUsersScope(scope)) return
     sending.current = true
@@ -119,6 +162,19 @@ export function NativeBalanceAdjustment({
       if (kind === 'forbidden') {
         setOpen(false)
         onAccessDenied()
+      } else if (kind === 'conflict' && draft.overwrite && !read) {
+        try {
+          sessionStorage.removeItem(storageKey)
+          setPending(undefined)
+        } catch {
+          setStorageBlocked(true)
+        }
+        setNotice(
+          t(
+            'The wallet balance changed. Review the current balance and try again.'
+          )
+        )
+        onUpdated()
       } else {
         setNotice(
           t(
@@ -151,6 +207,15 @@ export function NativeBalanceAdjustment({
         adjustmentDraftSchema.parse({
           operation_key: crypto.randomUUID(),
           delta_units: signed,
+          ...(action === 'overwrite' && amountInCredits !== null
+            ? {
+                overwrite: {
+                  wallet_units: beforeWallet,
+                  debt_units: beforeDebt,
+                  target_units: amountInCredits.toString(),
+                },
+              }
+            : {}),
           reason,
         })
       if (!review) {
@@ -173,6 +238,7 @@ export function NativeBalanceAdjustment({
       setReview(undefined)
       setResult(undefined)
       setAction('grant')
+      setCurrency('CREDIT')
       setAmount('')
       setReason('')
     }
@@ -225,7 +291,7 @@ export function NativeBalanceAdjustment({
             <form onSubmit={submit} className='space-y-4'>
               <fieldset
                 disabled={busy || Boolean(pending || review)}
-                className='flex gap-4'
+                className='flex flex-wrap gap-4'
               >
                 <legend className='sr-only'>{t('Adjustment type')}</legend>
                 <label>
@@ -246,19 +312,55 @@ export function NativeBalanceAdjustment({
                   />{' '}
                   {t('Deduct credits')}
                 </label>
+                <label>
+                  <input
+                    type='radio'
+                    name={`adjustment-type-${userId}`}
+                    checked={action === 'overwrite'}
+                    onChange={() => setAction('overwrite')}
+                  />{' '}
+                  {t('Set spendable balance')}
+                </label>
               </fieldset>
               <div className='space-y-2'>
+                <Label htmlFor={`adjustment-currency-${userId}`}>
+                  {t('Currency')}
+                </Label>
+                <select
+                  id={`adjustment-currency-${userId}`}
+                  className='border-input bg-background min-h-11 w-full rounded-md border px-3 text-sm'
+                  value={currency}
+                  disabled={busy || Boolean(pending || review)}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    if (
+                      value === 'CREDIT' ||
+                      value === 'USD' ||
+                      value === 'CNY'
+                    ) {
+                      setCurrency(value)
+                      setAmount('')
+                    }
+                  }}
+                >
+                  <option value='CREDIT'>{t('Credits')}</option>
+                  <option value='USD'>USD</option>
+                  <option value='CNY'>CNY</option>
+                </select>
+              </div>
+              <div className='space-y-2'>
                 <Label htmlFor={`adjustment-amount-${userId}`}>
-                  {t('Amount (Core credits)')}
+                  {currency === 'CREDIT'
+                    ? t('Amount (Core credits)')
+                    : t('Amount')}
                 </Label>
                 <Input
                   id={`adjustment-amount-${userId}`}
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
-                  inputMode='numeric'
-                  pattern='[1-9][0-9]*'
+                  inputMode={currency === 'CREDIT' ? 'numeric' : 'decimal'}
                   required
-                  maxLength={19}
+                  maxLength={24}
                   disabled={busy || Boolean(pending || review)}
                 />
               </div>
@@ -278,40 +380,53 @@ export function NativeBalanceAdjustment({
               {!pending && (
                 <div className='space-y-2 text-sm'>
                   <p>
-                    {action === 'grant'
+                    {!signed || signed.startsWith('-')
                       ? t(
-                          'Funding source: platform clearing account. Grants repay wallet debt first.'
+                          'Funding source: personal spendable wallet. Deductions post to platform revenue.'
                         )
                       : t(
-                          'Funding source: personal spendable wallet. Deductions post to platform revenue.'
+                          'Funding source: platform clearing account. Grants repay wallet debt first.'
                         )}
                   </p>
                   <dl className='grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums'>
                     <dt>{t('Spendable wallet')}</dt>
-                    <dd>{wallet.wallet_units}</dd>
+                    <dd>{display(beforeWallet)}</dd>
                     {signed && (
                       <>
                         <dt>{t('Adjustment')}</dt>
                         <dd>
-                          {action === 'grant' ? '+' : ''}
-                          {signed}
+                          {signed.startsWith('-') ? '' : '+'}
+                          {display(signed)}
+                          {currency !== 'CREDIT' && (
+                            <span className='text-muted-foreground'>
+                              {' '}
+                              ({signed} {t('Credits')})
+                            </span>
+                          )}
                         </dd>
                       </>
                     )}
                     {estimate && (
                       <>
                         <dt>{t('Estimated spendable balance')}</dt>
-                        <dd>{estimate.wallet}</dd>
+                        <dd>{display(estimate.wallet)}</dd>
                         <dt>{t('Debt before / after')}</dt>
                         <dd>
-                          {wallet.debt_units} → {estimate.debt}
+                          {display(beforeDebt)} → {display(estimate.debt)}
                         </dd>
                         <dt>{t('Economic position')}</dt>
                         <dd>
-                          {wallet.available_units} →{' '}
-                          {(
-                            BigInt(wallet.available_units) + BigInt(signed)
-                          ).toString()}
+                          {display(
+                            (
+                              BigInt(beforeWallet) - BigInt(beforeDebt)
+                            ).toString()
+                          )}{' '}
+                          →{' '}
+                          {display(
+                            (
+                              BigInt(estimate.wallet) - BigInt(estimate.debt)
+                            ).toString()
+                          )}
                         </dd>
                       </>
                     )}

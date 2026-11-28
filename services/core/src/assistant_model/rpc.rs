@@ -67,6 +67,9 @@ fn status(e: Error) -> Status {
         Error::Forbidden => Status::permission_denied("assistant authority denied"),
         Error::Conflict => Status::aborted("assistant state changed; inspect original operation"),
         Error::NoFunds => Status::resource_exhausted("assistant funds or budget unavailable"),
+        Error::ContextLimit => {
+            Status::failed_precondition("assistant conversation context limit reached")
+        }
         Error::RequestRateLimited(seconds) => {
             let mut status = Status::resource_exhausted("assistant request rate limit reached");
             status.metadata_mut().insert(
