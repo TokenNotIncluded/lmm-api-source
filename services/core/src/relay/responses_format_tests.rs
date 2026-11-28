@@ -108,7 +108,8 @@ fn responses_format_text_and_json_object_convert_without_inventing_schema() {
 #[test]
 fn responses_format_invalid_or_unrepresentable_controls_fail_explicitly() {
     for text in [
-        json!({"verbosity":"low"}),
+        json!({"verbosity":true}),
+        json!({"verbosity":"low","extra":true}),
         json!({"format":{"type":"xml"}}),
         json!({"format":{"type":"text","schema":{}}}),
         json!({"format":{"type":"json_object","name":"ignored"}}),
@@ -128,6 +129,15 @@ fn responses_format_invalid_or_unrepresentable_controls_fail_explicitly() {
             .is_err(),
             "{body}"
         );
+    }
+    let style_only = Request::parse(
+        ClientProtocol::Responses,
+        br#"{"model":"public","input":"answer","text":{"verbosity":"low"}}"#,
+        &Limits::default(),
+    )
+    .unwrap();
+    for protocol in [UpstreamProtocol::Anthropic, UpstreamProtocol::Gemini] {
+        assert!(style_only.upstream_to(protocol, "supplier").is_err());
     }
     for text in [Value::Null, json!({}), json!({"format":null})] {
         let body = json!({"model":"public","input":"answer","text":text});
