@@ -130,6 +130,9 @@ jobs:
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
           for test in \
             model_http::image_execution::drawing_tests::image_drawing_real_cookie_confirmation_dispatch_and_context_receipt \
+            model_http::image_execution::drawing_tests::browser_cookie_path_tests::image_drawing_http_cookie_jar_scopes_confirmation_without_bearer_or_money_dispatch \
+            model_http::image_provider::tests::image_provider_response_format_omission_and_url_are_bound_before_dispatch \
+            model_http::image_provider::tests::image_provider_tcp_dispatch_matches_quote_and_yields_raw_receipt \
             relay::reported_tier::tests::reports_only_unknown_or_mismatched_tiers; do
             cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/scoped-core-test.log"
             grep -Fx -- "test $test ... ok" "$RUNNER_TEMP/scoped-core-test.log"
