@@ -221,16 +221,17 @@ async function onboard(browser) {
     await priceDialog.waitFor({ state: 'hidden' })
     return preview
   }
-  await page.getByRole('link', { name: 'Group Pricing', exact: true }).click()
+  const pricingTabs = page.getByRole('navigation', { name: 'Pricing management', exact: true })
+  await pricingTabs.getByText('Group Pricing', { exact: true }).click()
   const groupPricing = page.getByRole('region', { name: 'Group Pricing', exact: true })
-  const groupField = name => groupPricing.getByRole('textbox', { name: 'Group multiplier · ' + name, exact: true })
+  const groupField = name => page.getByRole('textbox', { name: 'Group multiplier · ' + name, exact: true })
   for (const [name, value] of [[group, '1'], [otherGroup, '0.25']]) {
     const entry = groupPricing.getByRole('row').filter({ has: groupField(name) })
     await groupField(name).fill(value)
     await clickReceipt(page, entry.getByRole('button', { name: 'Confirm', exact: true }), config, 'PUT')
     await entry.getByRole('button', { name: 'Confirm', exact: true }).waitFor({ state: 'hidden' })
   }
-  await page.getByRole('link', { name: 'Model Pricing', exact: true }).click()
+  await pricingTabs.getByText('Model Pricing', { exact: true }).click()
   await addModelPrice(sibling)
   for (const [label, value] of [
     ['Input price (USD / 1M tokens)', '2'],

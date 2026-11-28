@@ -1559,7 +1559,7 @@ test('provider balance is separate from confirmed consumption and preserves unkn
     assert.equal(
       displayed,
       observation.balance === null
-        ? '-'
+        ? '0'
         : `${observation.balance} provider points`
     )
     assert.match(dialog.textContent ?? '', /Last updated:\s*-/)
