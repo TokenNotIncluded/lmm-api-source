@@ -362,6 +362,7 @@ pub(super) fn encode(
             Presence::Missing
         },
         reasoning_effort: present(request.reasoning_effort.as_deref()),
+        text_verbosity: present(request.text_verbosity),
         parallel_tool_calls: parallel
             .as_deref()
             .map(|s| raw(s, &mut tokens))

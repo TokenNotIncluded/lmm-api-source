@@ -125,6 +125,7 @@ pub struct Request {
     pub tool_choice: ToolChoice,
     pub parallel_tool_calls: Option<bool>,
     pub reasoning_effort: Option<String>,
+    pub(super) text_verbosity: Option<&'static str>,
     responses_summary: Option<String>,
     responses_client_metadata: Option<Value>,
     responses_assistant_phases: Vec<Option<&'static str>>,
@@ -549,11 +550,30 @@ fn response_format(v: &Value) -> Result<Option<ResponseFormat>, RelayError> {
     }
 }
 
+fn text_verbosity(
+    client: ClientProtocol,
+    request: &Value,
+) -> Result<Option<&'static str>, RelayError> {
+    let value = if client == ClientProtocol::Responses {
+        request["text"].get("verbosity")
+    } else {
+        request.get("verbosity")
+    };
+    match value.filter(|value| !value.is_null()) {
+        None => Ok(None),
+        Some(value) => ["low", "medium", "high"]
+            .into_iter()
+            .find(|candidate| value.as_str() == Some(*candidate))
+            .map(Some)
+            .ok_or(RelayError::Invalid("invalid text verbosity")),
+    }
+}
+
 fn responses_text_format(v: &Value) -> Result<Option<ResponseFormat>, RelayError> {
     let Some(text) = v.get("text").filter(|v| !v.is_null()) else {
         return Ok(None);
     };
-    keys(text, &["format"])?;
+    keys(text, &["format", "verbosity"])?;
     let Some(format) = text.get("format").filter(|v| !v.is_null()) else {
         return Ok(None);
     };
@@ -982,6 +1002,7 @@ impl Request {
                     "parallel_tool_calls",
                     "n",
                     "reasoning_effort",
+                    "verbosity",
                     "store",
                     "prompt_cache_key",
                     "imageConfig",
@@ -1592,6 +1613,7 @@ impl Request {
             top_p: number(v.get("top_p"), 1.0)?,
             parallel_tool_calls: boolean(v.get("parallel_tool_calls"))?,
             reasoning_effort,
+            text_verbosity: text_verbosity(client, &v)?,
             responses_summary,
             responses_assistant_phases,
             has_display_summary,
@@ -2274,7 +2296,7 @@ impl Request {
             // The native continuity path forwards encrypted_content on its bound
             // provider. The stateless relay can only return visible summaries.
             if let Some(format) = &self.response_format {
-                converted["text"] = json!({"format": format.to_responses_value()});
+                converted["text"]["format"] = format.to_responses_value();
             }
             if let Some(options) = &self.prompt_cache_options {
                 converted["prompt_cache_options"] = options.clone();
@@ -3389,3 +3411,45 @@ mod responses_format_tests;
 #[cfg(test)]
 #[path = "responses_input_id_tests.rs"]
 mod responses_input_id_tests;
+
+#[cfg(test)]
+mod text_verbosity_tests {
+    use super::*;
+
+    #[test]
+    fn responses_verbosity_is_forwarded_alongside_the_output_format() {
+        let body = br#"{"model":"m","input":"hello","text":{"verbosity":"medium","format":{"type":"json_object"}}}"#;
+        let limits = Limits::default();
+        for req in [
+            Request::parse_deferred_openai(ClientProtocol::Responses, body, &limits),
+            Request::parse_responses_ws(body, &limits, false, None),
+        ] {
+            let request = req.unwrap();
+            assert_eq!(
+                request
+                    .upstream_to(UpstreamProtocol::Responses, "m")
+                    .unwrap()["text"],
+                json!({"verbosity":"medium","format":{"type":"json_object"}})
+            );
+            assert_eq!(
+                request.upstream_to(UpstreamProtocol::Chat, "m").unwrap()["verbosity"],
+                "medium"
+            );
+        }
+        let chat =
+            br#"{"model":"m","messages":[{"role":"user","content":"hello"}],"verbosity":"high"}"#;
+        let request = Request::parse_deferred_openai(ClientProtocol::Chat, chat, &limits).unwrap();
+        assert_eq!(
+            request
+                .upstream_to(UpstreamProtocol::Responses, "m")
+                .unwrap()["text"]["verbosity"],
+            "high"
+        );
+        let invalid = br#"{"model":"m","input":"hello","text":{"verbosity":"maximum"}}"#;
+        assert_eq!(
+            Request::parse_deferred_openai(ClientProtocol::Responses, invalid, &limits)
+                .unwrap_err(),
+            RelayError::Invalid("invalid text verbosity")
+        );
+    }
+}

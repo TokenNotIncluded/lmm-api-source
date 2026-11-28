@@ -226,6 +226,7 @@ mod tests {
 
     const BODY: &[u8] = br#"{
       "model":"client-model","stream":true,"max_output_tokens":64,
+      "text":{"verbosity":"medium"},
       "input":[
         {"type":"message","role":"user","content":"count these items"},
         {"type":"function_call","call_id":"c1","name":"count","namespace":"inventory","arguments":"{}"},
@@ -256,6 +257,7 @@ mod tests {
         assert_eq!(projected["store"], false);
         assert_eq!(projected["max_output_tokens"], 64);
         assert_eq!(projected["tools"], original["tools"]);
+        assert_eq!(projected["text"], original["text"]);
         assert_eq!(projected["tool_choice"], original["tool_choice"]);
         for index in 1..5 {
             assert_eq!(projected["input"][index], original["input"][index]);
