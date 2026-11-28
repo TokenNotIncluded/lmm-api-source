@@ -1,25 +1,32 @@
-name: Scoped Web preview
+name: Scoped component preview
 on:
   workflow_dispatch:
     inputs:
+      component:
+        description: Component to build from the reviewed changes
+        type: choice
+        options: [web, core]
+        default: web
       installed_base:
-        description: Full SHA of the installed Web source
+        description: Full SHA of the installed component source
         required: true
         type: string
       commits:
-        description: Space-separated full main commit SHAs, in application order
+        description: Space-separated full main commit SHAs or base..tip ranges, in application order
         required: true
         type: string
       source_tree:
-        description: Expected full Git tree SHA after applying the Web changes
+        description: Expected full Git tree SHA after applying the component changes
         required: true
         type: string
 permissions:
   contents: read
 jobs:
-  web:
+  preview:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.component == 'core' && 90 || 20 }}
+    env:
+      COMPONENT: ${{ inputs.component }}
     defaults:
       run:
         shell: bash
@@ -28,35 +35,49 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Reproduce the reviewed Web tree
+      - name: Reproduce the reviewed component tree
         env:
           INSTALLED_BASE: ${{ inputs.installed_base }}
-          WEB_COMMITS: ${{ inputs.commits }}
+          SCOPED_COMMITS: ${{ inputs.commits }}
           EXPECTED_TREE: ${{ inputs.source_tree }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
           [[ "$INSTALLED_BASE" =~ ^[0-9a-f]{40}$ && "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ ]]
-          read -r -a changes <<< "$WEB_COMMITS"
+          case "$COMPONENT" in
+            web) scope=apps/web/; label=Web ;;
+            core) scope=services/core/; label=Core ;;
+            *) exit 1 ;;
+          esac
+          read -r -a changes <<< "$SCOPED_COMMITS"
           [[ ${#changes[@]} -gt 0 && ${#changes[@]} -le 20 ]]
           git merge-base --is-ancestor "$INSTALLED_BASE" "$GITHUB_SHA"
           git read-tree --reset -u "$INSTALLED_BASE"
           previous="$INSTALLED_BASE"
           for change in "${changes[@]}"; do
-            [[ "$change" =~ ^[0-9a-f]{40}$ ]]
-            git merge-base --is-ancestor "$previous" "$change"
-            git merge-base --is-ancestor "$change" "$GITHUB_SHA"
-            git diff --binary "$change^" "$change" -- apps/web/ | git apply --index --3way
-            previous="$change"
+            if [[ "$change" =~ ^([0-9a-f]{40})\.\.([0-9a-f]{40})$ ]]; then
+              start=${BASH_REMATCH[1]}
+              end=${BASH_REMATCH[2]}
+            elif [[ "$change" =~ ^[0-9a-f]{40}$ ]]; then
+              start=$(git rev-parse "$change^")
+              end=$change
+            else
+              exit 1
+            fi
+            git merge-base --is-ancestor "$previous" "$start"
+            git merge-base --is-ancestor "$start" "$end"
+            git merge-base --is-ancestor "$end" "$GITHUB_SHA"
+            git diff --binary "$start" "$end" -- "$scope" | git apply --index --3way
+            previous="$end"
           done
           git diff --cached --check "$INSTALLED_BASE"
           tree=$(git write-tree)
           [[ "$tree" == "$EXPECTED_TREE" ]]
-          export GIT_AUTHOR_NAME='LMM Web Builder' GIT_COMMITTER_NAME='LMM Web Builder'
+          export GIT_AUTHOR_NAME="LMM $label Builder" GIT_COMMITTER_NAME="LMM $label Builder"
           export GIT_AUTHOR_EMAIL='build@lmm.best' GIT_COMMITTER_EMAIL='build@lmm.best'
           SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$previous")
           export GIT_AUTHOR_DATE="@$SOURCE_DATE_EPOCH +0000" GIT_COMMITTER_DATE="@$SOURCE_DATE_EPOCH +0000"
-          revision=$(printf '%s\n' 'Assemble reviewed Web changes on the installed source' | git commit-tree "$tree" -p "$INSTALLED_BASE")
+          revision=$(printf '%s\n' "Assemble reviewed $label changes on the installed source" | git commit-tree "$tree" -p "$INSTALLED_BASE")
           git update-ref --no-deref HEAD "$revision"
           git status --porcelain --untracked-files=no | tee "$RUNNER_TEMP/source-status.txt"
           [[ ! -s "$RUNNER_TEMP/source-status.txt" ]]
@@ -64,26 +85,80 @@ jobs:
           echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
           mkdir -p out/distributions
           git cat-file commit "$revision" > out/distributions/source-commit.txt
-          printf '%s\n' "${changes[@]}" > out/distributions/web-source-commits.txt
+          printf '%s\n' "${changes[@]}" > "out/distributions/$COMPONENT-source-commits.txt"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        if: inputs.component == 'web'
         with:
           bun-version: '1.3.14'
       - name: Build and verify the Web preview
+        if: inputs.component == 'web'
         env:
           VITE_REACT_APP_VERSION: 0.1.0-preview
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
-          archive=$(python3 -B scripts/build-distribution.py build --component web --version 0.1.0-preview \
-            --revision "$SOURCE_REVISION" --platform any --input apps/web/dist)
+      - name: Verify browser drawing and automatic key issuance in PostgreSQL
+        if: inputs.component == 'core'
+        working-directory: services/core
+        env:
+          CARGO_BUILD_JOBS: '2'
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          CARGO_TARGET_DIR: ${{ runner.temp }}/scoped-core-test-target
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          sudo --preserve-env=GITHUB_ACTIONS python3 -B ../../scripts/prepare-ci-apt.py
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends protobuf-compiler
+          db=$(docker run --detach --rm --publish 127.0.0.1::5432 \
+            --env POSTGRES_PASSWORD=postgres \
+            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
+          trap 'docker rm --force "$db" >/dev/null; rm -rf -- "$CARGO_TARGET_DIR"' EXIT
+          for _ in {1..60}; do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q; then break; fi
+            sleep 1
+          done
+          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
+          address=$(docker port "$db" 5432/tcp)
+          export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          for test in \
+            model_http::image_execution::drawing_tests::image_drawing_real_cookie_confirmation_dispatch_and_context_receipt \
+            relay::reported_tier::tests::reports_only_unknown_or_mismatched_tiers; do
+            cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/scoped-core-test.log"
+            grep -Fx -- "test $test ... ok" "$RUNNER_TEMP/scoped-core-test.log"
+          done
+      - name: Build Core using the pinned Docker compiler stage
+        if: inputs.component == 'core'
+        run: |
+          set -euo pipefail
+          docker buildx build -f deployment/docker/core.Dockerfile --target binaries --output type=local,dest=out/core .
+          docker buildx build -f deployment/docker/core.Dockerfile --load -t lmm-scoped-core .
+          docker run --rm --entrypoint /bin/sh lmm-scoped-core -ec '
+            test -s /usr/share/licenses/lmm/LICENSE
+            test -s /usr/share/licenses/lmm/NOTICE
+            test -s /usr/share/licenses/lmm/THIRD-PARTY-LICENSES.md
+          '
+      - name: Package and verify the scoped preview archive
+        run: |
+          set -euo pipefail
+          case "$COMPONENT" in
+            web) platform=any; payload=apps/web/dist ;;
+            core) platform=linux-amd64; payload=out/core ;;
+            *) exit 1 ;;
+          esac
+          archive=$(python3 -B scripts/build-distribution.py build --component "$COMPONENT" --version 0.1.0-preview \
+            --revision "$SOURCE_REVISION" --platform "$platform" --input "$payload")
           python3 -B scripts/build-distribution.py verify "$archive" --revision "$SOURCE_REVISION"
           (cd out/distributions && sha256sum --check -- *.sha256)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: lmm-web-scoped-preview-${{ env.SOURCE_REVISION }}
+          name: lmm-${{ env.COMPONENT }}-scoped-preview-${{ env.SOURCE_REVISION }}
           path: out/distributions/*
           if-no-files-found: error
           retention-days: 7
