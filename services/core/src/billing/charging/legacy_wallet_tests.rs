@@ -1016,7 +1016,9 @@ async fn operator_writeoff_releases_unknown_wallet_holds_once(pool: PgPool) {
         .zip([prepared_expression(&ids[0]), prepared_legacy(&ids[1], 100)])
     {
         engine
-            .reserve_prepared_model_with_context(PERSONAL, &spec, &WORKER, None, None, basis, &proof)
+            .reserve_prepared_model_with_context(
+                PERSONAL, &spec, &WORKER, None, None, basis, &proof,
+            )
             .await
             .unwrap();
         engine.start(id, &WORKER).await.unwrap();
@@ -1044,7 +1046,10 @@ async fn operator_writeoff_releases_unknown_wallet_holds_once(pool: PgPool) {
 
     let before = wallet.balance(102).await.unwrap();
     assert_eq!(before.reserved_units, 50);
-    assert_eq!(engine.operator_writeoff(input(None)).await, Err(Error::WrongState));
+    assert_eq!(
+        engine.operator_writeoff(input(None)).await,
+        Err(Error::WrongState)
+    );
     engine.mark_unknown(&ids[1], &WORKER).await.unwrap();
     let preview = engine.operator_writeoff(input(None)).await.unwrap();
     assert_eq!(preview["mode"], "preview");
@@ -1055,14 +1060,23 @@ async fn operator_writeoff_releases_unknown_wallet_holds_once(pool: PgPool) {
     let digest = preview["confirmation_digest"].as_str().unwrap().to_owned();
     let mut changed = input(Some(digest.clone()));
     changed.reason = "A different authorization".into();
-    assert_eq!(engine.operator_writeoff(changed).await, Err(Error::Conflict));
+    assert_eq!(
+        engine.operator_writeoff(changed).await,
+        Err(Error::Conflict)
+    );
     assert_eq!(wallet.balance(102).await.unwrap(), before);
-    let applied = engine.operator_writeoff(input(Some(digest.clone()))).await.unwrap();
+    let applied = engine
+        .operator_writeoff(input(Some(digest.clone())))
+        .await
+        .unwrap();
     assert_eq!(applied["mode"], "applied");
     let after = wallet.balance(102).await.unwrap();
     assert_eq!(after.reserved_units, 0);
     assert_eq!(after.spendable_units, before.spendable_units + 50);
-    assert_eq!(engine.operator_writeoff(input(Some(digest))).await.unwrap(), applied);
+    assert_eq!(
+        engine.operator_writeoff(input(Some(digest))).await.unwrap(),
+        applied
+    );
     assert_eq!(wallet.balance(102).await.unwrap(), after);
     for id in &ids {
         let charge = engine.resolve(id).await.unwrap().unwrap();

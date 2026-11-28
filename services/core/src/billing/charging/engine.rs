@@ -1526,9 +1526,7 @@ impl Charging {
         Ok(charge)
     }
     fn evidence(evidence: &str) -> Result<()> {
-        if evidence.trim().is_empty()
-            || evidence.len() > 500
-            || evidence == operator_writeoff::KIND
+        if evidence.trim().is_empty() || evidence.len() > 500 || evidence == operator_writeoff::KIND
         {
             Err(Error::Invalid)
         } else {
