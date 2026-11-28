@@ -115,6 +115,7 @@ async fn channel_projection_image_real_funding_replay_and_owner_rebuild(pool: Pg
             base_url: endpoint,
             secret: "synthetic-image-provider".into(),
             local_http: true,
+            response_format: Default::default(),
         }],
         &Limits::default(),
     )
