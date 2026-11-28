@@ -100,6 +100,15 @@ async function render(content: import('react').ReactNode) {
   return host
 }
 
+async function until(check: () => boolean) {
+  for (let attempt = 0; attempt < 100 && !check(); attempt++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+  }
+  assert.ok(check(), 'Profile capability did not reach the expected state')
+}
+
 test('unverified and disabled Core capabilities do not call the MFA handler', async () => {
   const urls: string[] = []
   api.get = (async (url) => {
@@ -161,7 +170,9 @@ test('check-in detects Extensions policy without a Core capability and retries w
     return { data: { success: true, data: { enabled: false } } }
   }) as typeof api.get
   const host = await render(<ProfileCheckinCapability />)
-  assert.match(host.textContent ?? '', /Check-in is not enabled on this server/)
+  await until(() =>
+    (host.textContent ?? '').includes('Check-in is not enabled on this server')
+  )
   assert.equal(calls, 1)
   const retry = [...host.querySelectorAll('button')].find(
     (button) => button.textContent === 'Retry'
@@ -213,8 +224,8 @@ test('enabled Extensions policy opens the authenticated daily check-in calendar'
     }
   }) as typeof api.get
   const host = await render(<ProfileCheckinCapability />)
+  await until(() => (host.textContent ?? '').includes('Check in now'))
   assert.deepEqual(reads, ['/api/checkin/capabilities', '/api/user/checkin'])
-  assert.match(host.textContent ?? '', /Check in now/)
 })
 
 test('a failing check-in capability read shows an error with explicit retry', async () => {
