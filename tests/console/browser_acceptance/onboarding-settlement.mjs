@@ -241,7 +241,9 @@ async function onboard(browser) {
     await entry.getByRole('button', { name: 'Confirm', exact: true }).waitFor({ state: 'hidden' })
   }
   await pricingTabs.getByText('Model Pricing', { exact: true }).click()
-  await addModelPrice(sibling)
+  const baseModel = sibling + '-base'
+  assert.equal(pending.bindings.official_prices?.models?.[baseModel], undefined)
+  await addModelPrice(baseModel)
   for (const [label, value] of [
     ['Input price (USD / 1M tokens)', '2'],
     ['Output price (USD / 1M tokens)', '4'],
@@ -254,7 +256,7 @@ async function onboard(browser) {
   await priceButton('Apply').click()
   await publishModelPrice()
   await addModelPrice(model)
-  await price.getByLabel('Official price for this model', { exact: true }).selectOption(sibling)
+  await price.getByLabel('Official price for this model', { exact: true }).selectOption(baseModel)
   const preview = await publishModelPrice()
   await page.goto(web + '/channels')
   await page.getByRole('button', { name: 'Model onboarding', exact: true }).click()
@@ -263,9 +265,9 @@ async function onboard(browser) {
   assert.equal(active(publishedPrice), false)
   const book = publishedPrice.bindings.official_prices
   assert.equal(book.models[model], undefined)
-  assert.equal(book.follows[model], sibling)
-  assert.equal(book.models[sibling].rates.input, 2000000)
-  assert.equal(book.models[sibling].rates.output, 4000000)
+  assert.equal(book.follows[model], baseModel)
+  assert.equal(book.models[baseModel].rates.input, 2000000)
+  assert.equal(book.models[baseModel].rates.output, 4000000)
   assert.equal(book.group_multipliers_ppm[group], 1000000)
   assert.equal(book.group_multipliers_ppm[otherGroup], 250000)
   assert.deepEqual(rules(publishedPrice), [])
