@@ -104,7 +104,8 @@ jobs:
             ./src/features/wallet/components/native-wallet-checkout.test.tsx \
             ./src/features/wallet/components/native-wallet-projection.test.tsx \
             ./src/features/keys/lib/__tests__/api-base-url.test.ts \
-            ./src/features/keys/components/created-api-key.test.tsx)
+            ./src/features/keys/components/created-api-key.test.tsx \
+            ./src/features/keys/components/__tests__/api-keys-mutate-drawer.test.tsx)
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check

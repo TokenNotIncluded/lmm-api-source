@@ -310,7 +310,7 @@ async function selectComboboxOption(
   await act(async () => option.click())
 }
 
-test('copies the public Base URL and a read-only quota curl with only a placeholder key', async () => {
+test('copies distinct protocol addresses and a read-only quota query with a placeholder key', async () => {
   const payloads: Array<Record<string, unknown>> = []
   installApiFixtures(payloads)
   const fixtureGet = apiClient.get
@@ -335,23 +335,44 @@ test('copies the public Base URL and a read-only quota curl with only a placehol
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30))
     })
-    assert.equal(
-      findButton('Copy Base URL', true).disabled,
-      false,
-      document.body.textContent ?? ''
+    const addresses = document.querySelector(
+      'section[aria-label="API Addresses"]'
     )
-    await act(async () => {
-      findButton('Copy Base URL', true).click()
-    })
-    assert.equal(copied[0], 'https://public.example.test/gateway/v1')
-    const details = document.querySelector('details')
+    assert.ok(addresses)
+    const buttons = [
+      ...addresses.querySelectorAll<HTMLButtonElement>('button[aria-label]'),
+    ]
+    const cases = [
+      ['OpenAI Chat Completions · Base URL', '/v1'],
+      ['OpenAI Chat Completions · Endpoint', '/v1/chat/completions'],
+      ['OpenAI Responses · Base URL', '/v1'],
+      ['OpenAI Responses · Endpoint', '/v1/responses'],
+      ['Anthropic Messages · Base URL', ''],
+      ['Anthropic Messages · Endpoint', '/v1/messages'],
+      ['Gemini · REST base URL', '/v1beta'],
+      ['Gemini · Endpoint', '/v1beta/models/MODEL_ID:generateContent'],
+      [
+        'Gemini · Streaming endpoint',
+        '/v1beta/models/MODEL_ID:streamGenerateContent?alt=sse',
+      ],
+    ]
+    assert.equal(buttons.length, cases.length)
+    for (const [label, path] of cases) {
+      const button = buttons.find(
+        (item) => item.getAttribute('aria-label') === `Copy ${label}`
+      )
+      assert.ok(button && !button.disabled, label)
+      await act(async () => button.click())
+      assert.equal(copied.at(-1), `https://public.example.test/gateway${path}`)
+    }
+    const details = addresses.querySelector('details')
     assert.ok(details)
     details.open = true
     await act(async () => {
       findButton('Copy quota query', true).click()
     })
     assert.equal(
-      copied[1],
+      copied.at(-1),
       "curl 'https://public.example.test/gateway/v1/usage' \\\n  -H 'Authorization: Bearer API_KEY'"
     )
     assert.match(details.textContent ?? '', /scope=token, currency=USD/)
