@@ -12,6 +12,7 @@ import { latestRequestStatus, loadLatestRequest } from './latest-request'
 
 const requestStatusLabels = {
   failed: 'Failed',
+  in_progress: 'In progress',
   successful: 'Successful API response observed',
   recorded: 'Usage recorded; check details for the request outcome.',
   incomplete: 'Incomplete',
