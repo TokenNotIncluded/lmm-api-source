@@ -123,6 +123,48 @@ test('long-context prices keep exact fractions and distinct cache rates across T
   assert.throws(() => completeOfficialPrice(readOfficialToml('a/m', other)))
 })
 
+test('calendar date windows and unbounded matching tiers survive a published TOML round trip', () => {
+  const rate = { numerator: 1, denominator: 1 }
+  const band = {
+    up_to_input_tokens: null,
+    rates: { input: rate, output: rate, cache_read: rate, cache_write: rate },
+  }
+  const calendar = {
+    revision: 1,
+    source_expression: 'synthetic test calendar',
+    weekday_timezone: 'UTC',
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    hour_timezone: 'UTC',
+    hour_ranges: [{ start: 0, end: 24 }],
+    excluded_date_timezone: 'Asia/Shanghai',
+    excluded_dates: [],
+    match_tiers: [band],
+  }
+  const matchDates = {
+    dates: { start: 20271129, end: 20271130 },
+    utc_offset_seconds: -28_800,
+  }
+  for (const window of [calendar, { ...calendar, match_dates: matchDates }]) {
+    const price: OfficialPrice = {
+      ...base,
+      rates: { input: 0, output: 0, cache_read: 0, cache_write: 0, request: 0 },
+      billing_mode: 'tiered_decimal',
+      tiered: {
+        revision: 1,
+        source_digest: 'a'.repeat(64),
+        uses_cache_read: true,
+        uses_cache_write: false,
+        tiers: [band],
+        calendar: window,
+      },
+    }
+    const saved = completeOfficialPrice(
+      readOfficialToml('a/m', writeOfficialToml('a/m', price))
+    )
+    assert.deepEqual(saved, price)
+  }
+})
+
 test('a sub-micro quote uses one exact tier and requires an explicit rate for each meter', async () => {
   const partial = readOfficialToml(
     'a/m',

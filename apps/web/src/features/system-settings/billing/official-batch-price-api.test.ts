@@ -56,6 +56,7 @@ function source(): NativeConfiguration {
     bindings: {
       official_prices: {
         models: { kept: quote },
+        follows: { 'kept-latest': 'kept' },
         group_multipliers_ppm: { g: 1000000 },
         speed_multipliers_ppm: { fast: 1000000, ultrafast: 1000000 },
       },
@@ -110,6 +111,9 @@ test('one full-document PUT with the reviewed digest, including a lost-receipt r
         assert.deepEqual(proposal.expected_version, raw.version)
         assert.deepEqual(proposal.prices.rules, raw.prices.rules)
         assert.deepEqual(proposal.bindings.official_prices.models.kept, quote)
+        assert.deepEqual(proposal.bindings.official_prices.follows, {
+          'kept-latest': 'kept',
+        })
         prepared = {
           ...raw,
           version: { routing: 3, pricing: 5 },
@@ -189,7 +193,7 @@ test('stale configuration, official prices and operator-owned rules cannot start
       data: { success: true, data: raw },
     }
   }
-  for (const id of ['kept', 'manual']) {
+  for (const id of ['kept', 'kept-latest', 'manual']) {
     await assert.rejects(
       previewMissingOfficialPrices(
         scope,
@@ -207,7 +211,7 @@ test('stale configuration, official prices and operator-owned rules cannot start
     ),
     /snapshot changed/
   )
-  assert.equal(calls, 3)
+  assert.equal(calls, 4)
 })
 
 test('the compiled preview cannot change another rule, route, or binding', async () => {

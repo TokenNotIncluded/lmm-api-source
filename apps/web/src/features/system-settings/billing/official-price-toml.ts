@@ -37,6 +37,7 @@ const tier = z.object({
   up_to_input_tokens: micros.positive().nullish(),
   rates: z.record(z.string(), fraction),
 })
+const calendarDate = micros.max(0xffff_ffff)
 const tariff = z
   .object({
     revision: micros,
@@ -46,7 +47,18 @@ const tariff = z
     uses_cache_write_1h: z.boolean().optional(),
     uses_cache_write_12h: z.boolean().optional(),
     calendar: z
-      .object({ match_tiers: z.array(tier) })
+      .object({
+        match_dates: z
+          .object({
+            dates: z
+              .object({ start: calendarDate, end: calendarDate })
+              .strict(),
+            utc_offset_seconds: z.number().int().min(-86_399).max(86_399),
+          })
+          .strict()
+          .optional(),
+        match_tiers: z.array(tier),
+      })
       .passthrough()
       .nullish(),
     tiers: z.array(tier),
@@ -141,7 +153,11 @@ export function readOfficialToml(model: string, text: string): DraftPrice {
     throw new Error('Model or rate units changed')
   }
   if (value.tiered) {
-    for (const band of value.tiered.tiers) band.up_to_input_tokens ??= null
+    const bands = [
+      ...value.tiered.tiers,
+      ...(value.tiered.calendar?.match_tiers ?? []),
+    ]
+    for (const band of bands) band.up_to_input_tokens ??= null
   }
   return value
 }

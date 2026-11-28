@@ -27,7 +27,6 @@ var (
 	ErrConflict     = errors.New("state_conflict")
 	ErrUnavailable  = errors.New("dependency_unavailable")
 	ErrLimit        = errors.New("limit_reached")
-	ErrContextLimit = errors.New("conversation_context_limit")
 )
 
 // Account IDs use the identity protocol's user/team IDs, not ledger account IDs.

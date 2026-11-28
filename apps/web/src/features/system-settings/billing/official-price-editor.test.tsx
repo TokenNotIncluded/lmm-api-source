@@ -73,6 +73,10 @@ let found = false
 const published: unknown[] = []
 const proposals: unknown[] = []
 mock.module('./official-price-api', () => ({
+  officialPriceFollowTargets: () => [],
+  officialPriceReference: () => undefined,
+  previewOfficialPriceFollow: async () =>
+    assert.fail('Channel price edits should not preview a following price'),
   readOfficialPriceToml: async () => initial,
   syncOfficialPriceToml: async (
     _scope: unknown,

@@ -32,10 +32,10 @@ export type PluginAction = 'install' | 'enable' | 'disable' | 'uninstall'
 
 export async function getPlugins(scope: NativeUsersScope, signal: AbortSignal) {
   if (!isCurrentNativeUsersScope(scope)) throw new Error('Session changed')
-  const response = await api.get<unknown>('/api/extensions/plugins', {
-    ...nativeUsersOptions(scope, signal),
-    skipAuthRefresh: false,
-  })
+  const response = await api.get<unknown>(
+    '/api/extensions/plugins',
+    nativeUsersOptions(scope, signal)
+  )
   if (!isCurrentNativeUsersScope(scope)) throw new Error('Session changed')
   return pluginListSchema.parse(response.data).data
 }
