@@ -290,6 +290,7 @@ async fn image_provider_source_binding_allows_multiple_models_without_invented_c
                 base_url: "http://127.0.0.1:1/v1".into(),
                 secret: key.into(),
                 local_http: true,
+                response_format: Default::default(),
             });
         }
         ImageService::new(
@@ -342,6 +343,7 @@ pub(super) fn image_service_for_pool(pool: &PgPool, supplier: &Supplier) -> Imag
             base_url: supplier.base_url.clone(),
             secret: "synthetic-image-provider-key".into(),
             local_http: true,
+            response_format: Default::default(),
         }],
         &Limits {
             total_timeout: Duration::from_secs(3),
@@ -1424,6 +1426,7 @@ mod huawei_edits_http {
             base_url: base.clone(),
             secret: KEY.into(),
             local_http: true,
+            response_format: Default::default(),
         };
         let mut service = ImageService::new(
             f.pool.clone(),

@@ -31,6 +31,29 @@ const IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const WRAPPER_BYTES: usize = 64 * 1024;
 const RESPONSE_BYTES: usize = IMAGE_BYTES + WRAPPER_BYTES;
 
+/// The selected upstream's Images response format contract. Upstream and
+/// public model aliases do not determine capabilities.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ImageResponseFormat {
+    #[default]
+    Passthrough,
+    Base64Only,
+}
+
+impl ImageResponseFormat {
+    fn upstream_value(self, requested: &str) -> Result<&str, RelayError> {
+        validate_response_format(requested)?;
+        match self {
+            Self::Passthrough => Ok(requested),
+            Self::Base64Only if requested == "url" => Err(RelayError::Unsupported(
+                "this image provider only supports base64 output",
+            )),
+            Self::Base64Only => Ok(""),
+        }
+    }
+}
+
 // Deliberately neither Debug nor Serialize/Deserialize: this value is created
 // only by the installation owner, never by a model HTTP request or Go payload.
 pub(crate) struct ImageProvider {
@@ -39,6 +62,7 @@ pub(crate) struct ImageProvider {
     upstream_model: String,
     endpoint: Url,
     huawei_edit: Option<HuaweiEditModel>,
+    response_format: ImageResponseFormat,
     authorization: HeaderValue,
     secret: String,
     transport: ProviderTransport,
@@ -163,12 +187,17 @@ impl ImageProvider {
             vendor: vendor.into(),
             upstream_model: upstream_model.into(),
             huawei_edit: HuaweiEditModel::for_endpoint(&endpoint, upstream_model),
+            response_format: ImageResponseFormat::default(),
             endpoint,
             authorization,
             secret: secret.into(),
             transport: ProviderTransport::new(limits.max_in_flight),
             limits: limits.clone(),
         })
+    }
+    pub(super) fn with_response_format(mut self, response_format: ImageResponseFormat) -> Self {
+        self.response_format = response_format;
+        self
     }
     #[cfg(test)]
     pub(super) fn use_huawei_edit_fixture(
@@ -227,7 +256,7 @@ impl ImageProvider {
         prompt: &str,
         response_format: &str,
     ) -> Result<PreparedImageCall, RelayError> {
-        let response_format = upstream_response_format(quote, response_format)?;
+        let response_format = self.response_format.upstream_value(response_format)?;
         let deadline = Instant::now() + self.limits.total_timeout;
         self.validate_binding(quote, prompt, ImageEndpoint::Generations)?;
         let b = quote.binding();
@@ -270,7 +299,7 @@ impl ImageProvider {
         input: ImageMultipartInput,
         response_format: &str,
     ) -> Result<PreparedImageCall, RelayError> {
-        let response_format = upstream_response_format(quote, response_format)?;
+        let response_format = self.response_format.upstream_value(response_format)?;
         let deadline = Instant::now() + self.limits.total_timeout;
         self.validate_binding(quote, prompt, ImageEndpoint::Edits)?;
         if let Some(model) = self.huawei_edit {
@@ -476,25 +505,6 @@ fn validate_response_format(format: &str) -> Result<(), RelayError> {
         return Err(RelayError::Unsupported("unsupported image response format"));
     }
     Ok(())
-}
-fn upstream_response_format<'a>(
-    quote: &ImageQuote,
-    format: &'a str,
-) -> Result<&'a str, RelayError> {
-    validate_response_format(format)?;
-    let binding = quote.binding();
-    let is_gpt_image =
-        |model: &str| model.starts_with("gpt-image-") || model == "chatgpt-image-latest";
-    if !is_gpt_image(&binding.semantic_model) && !is_gpt_image(&binding.upstream_model) {
-        return Ok(format);
-    }
-    if format == "url" {
-        return Err(RelayError::Unsupported(
-            "native GPT image models do not support URL response format",
-        ));
-    }
-    // The GPT Image protocol returns base64 by default and rejects this legacy field.
-    Ok("")
 }
 enum PreparedBody {
     Json(Vec<u8>),
@@ -1176,15 +1186,12 @@ mod tests {
         quote_endpoint(n, ImageEndpoint::Generations)
     }
     fn quote_endpoint(n: u32, endpoint: ImageEndpoint) -> ImageQuote {
-        quote_model(n, endpoint, "dall-e-2")
-    }
-    fn quote_model(n: u32, endpoint: ImageEndpoint, semantic_model: &str) -> ImageQuote {
         let rule = ImagePriceRule {
             upstream_id: 42,
             vendor: "compatible".into(),
             billing_group: "default".into(),
             upstream_model: "supplier-image".into(),
-            semantic_model: semantic_model.into(),
+            semantic_model: "dall-e-2".into(),
             endpoint,
             size: "1024x1024".into(),
             quality: "standard".into(),
@@ -1402,11 +1409,11 @@ mod tests {
         let _ = server.await;
     }
     #[test]
-    fn image_provider_native_gpt_url_is_rejected_without_guessing_token_usage() {
-        let quote = quote_model(1, ImageEndpoint::Generations, "gpt-image-1");
-        assert!(upstream_response_format(&quote, "url").is_err());
-        assert_eq!(upstream_response_format(&quote, "").unwrap(), "");
-        assert_eq!(upstream_response_format(&quote, "b64_json").unwrap(), "");
+    fn image_provider_base64_only_rejects_url_without_guessing_token_usage() {
+        let policy = ImageResponseFormat::Base64Only;
+        assert!(policy.upstream_value("url").is_err());
+        assert_eq!(policy.upstream_value("").unwrap(), "");
+        assert_eq!(policy.upstream_value("b64_json").unwrap(), "");
         assert!(observe(br#"{"created":1,"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":3,"output_tokens":5}}"#,1,"synthetic-secret").is_err());
     }
     #[test]
@@ -1497,7 +1504,7 @@ mod tests {
     #[tokio::test]
     async fn image_provider_response_format_omission_and_url_are_bound_before_dispatch() {
         use axum::extract::{FromRequest, Multipart};
-        let provider = ImageProvider::new_with_local_http(
+        let mut provider = ImageProvider::new_with_local_http(
             42,
             "compatible",
             "supplier-image",
@@ -1507,14 +1514,14 @@ mod tests {
             true,
         )
         .unwrap();
-        for (model, format, wire_format) in [
-            ("dall-e-2", "", ""),
-            ("dall-e-2", "url", "url"),
-            ("dall-e-2", "b64_json", "b64_json"),
-            ("gpt-image-current", "b64_json", ""),
-            ("chatgpt-image-latest", "b64_json", ""),
+        for (policy, format, wire_format) in [
+            (ImageResponseFormat::Passthrough, "", ""),
+            (ImageResponseFormat::Passthrough, "url", "url"),
+            (ImageResponseFormat::Passthrough, "b64_json", "b64_json"),
+            (ImageResponseFormat::Base64Only, "b64_json", ""),
         ] {
-            let generation = quote_model(1, ImageEndpoint::Generations, model);
+            provider.response_format = policy;
+            let generation = quote(1);
             let prepared = provider
                 .prepare_with_response_format(&generation, "draw", format)
                 .await
@@ -1532,7 +1539,7 @@ mod tests {
             } else {
                 assert_eq!(body["response_format"], wire_format);
             }
-            let q = quote_model(1, ImageEndpoint::Edits, model);
+            let q = quote_endpoint(1, ImageEndpoint::Edits);
             let mut prepared = provider
                 .prepare_edits_with_response_format(
                     &q,
@@ -1814,7 +1821,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let provider = ImageProvider::construct(
+        let mut provider = ImageProvider::construct(
             42,
             "compatible",
             "supplier-image",
@@ -1824,10 +1831,11 @@ mod tests {
             true,
         )
         .unwrap();
-        for quote in [
-            quote(2),
-            quote_model(1, ImageEndpoint::Generations, "gpt-image-current"),
+        for (quote, response_format) in [
+            (quote(2), ImageResponseFormat::Passthrough),
+            (quote(1), ImageResponseFormat::Base64Only),
         ] {
+            provider.response_format = response_format;
             let prepared = provider.prepare(&quote, "draw a tree").await.unwrap();
             assert_eq!(prepared.binding(), quote.binding());
             let result = prepared.dispatch().await.unwrap();

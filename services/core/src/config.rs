@@ -3298,6 +3298,8 @@ struct ImageProviderConfig {
     upstream_model: String,
     endpoint: String,
     secret_file: PathBuf,
+    #[serde(default)]
+    response_format: crate::model_http::ImageResponseFormat,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3570,6 +3572,7 @@ fn model_gateway_with_origins(
                     base_url: provider.endpoint,
                     secret,
                     local_http,
+                    response_format: provider.response_format,
                 });
             }
             Some(

@@ -21,6 +21,7 @@ pub mod image_execution;
 pub mod image_http;
 pub mod image_internal;
 mod image_provider;
+pub(crate) use image_provider::ImageResponseFormat;
 mod input_api;
 mod legacy_keys;
 pub(crate) mod legacy_precharge;

@@ -1588,6 +1588,7 @@ pub(crate) mod tests {
             base_url: "http://127.0.0.1:9/v1".into(),
             secret: "synthetic-image-price-credential".into(),
             local_http: true,
+            response_format: Default::default(),
         };
         let images = ImageService::new(
             pool.clone(),
@@ -1626,6 +1627,7 @@ pub(crate) mod tests {
             base_url: "http://127.0.0.1:9/v1".into(),
             secret: "synthetic-mixed-price-credential".into(),
             local_http: true,
+            response_format: Default::default(),
         };
         let images = ImageService::new(
             pool,

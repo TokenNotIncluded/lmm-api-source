@@ -28,6 +28,14 @@ IP 字符串 `localization` 和布尔 `need_content`；Fetch 接受最长 8192 �
 `timeout_ms` 不小于全局 `timeout_seconds × 1000`。供应商密钥放在独立私密文件，
 配置中的 `contract_revision`、上下文上界与费率来自安装方审核的供应商合同。
 
+### 图片响应格式
+
+模型 TOML 中的 `[[image_providers]]` 按上游 ID 和上游模型配置协议能力。
+`response_format = "passthrough"` 是默认值，请求指定的 `url` 或 `b64_json` 会原样发送。
+对于固定返回 Base64、拒绝 `response_format` 字段的上游，设置
+`response_format = "base64_only"`。生成和编辑请求都会省略该字段，要求 URL 的请求会在发送前被拒绝。
+升级使用此类上游的配置时，为相应条目补上 `base64_only`。同一模型的不同上游可以使用各自的设置。
+
 ## 历史成功调用补结
 
 `lmm-core --config /absolute/core.toml reconcile-model-usage` 从标准输入

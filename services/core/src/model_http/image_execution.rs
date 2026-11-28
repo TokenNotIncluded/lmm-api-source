@@ -149,6 +149,7 @@ pub(crate) struct ProviderSpec {
     pub base_url: String,
     pub secret: String,
     pub local_http: bool,
+    pub response_format: super::ImageResponseFormat,
 }
 #[derive(Clone)]
 pub struct ImageService {
@@ -338,7 +339,8 @@ impl ImageService {
                 limits,
                 s.local_http,
             )
-            .map_err(|_| Error::Invalid)?;
+            .map_err(|_| Error::Invalid)?
+            .with_response_format(s.response_format);
             if providers
                 .insert((s.upstream_id, s.upstream_model), provider)
                 .is_some()

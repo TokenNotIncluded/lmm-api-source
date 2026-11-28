@@ -123,6 +123,7 @@ async fn image_admission_reserves_its_binding_and_settles_after_retirement(pool:
             base_url: endpoint,
             secret: "synthetic-image-key".into(),
             local_http: true,
+            response_format: Default::default(),
         }],
         &Limits::default(),
     )
