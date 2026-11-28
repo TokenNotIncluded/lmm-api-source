@@ -247,7 +247,7 @@ test('native key polling reads enabled states and writes exact reference CAS wit
   let calls = 0
   api.defaults.adapter = async (config) => {
     calls++
-    assert.equal(config.skipAuthRefresh, true)
+    assert.equal(config.skipAuthRefresh, config.method !== 'get')
     if (config.method === 'get') {
       assert.equal(config.url, '/core/v1/admin/routing/channels/1/keys')
       return {
@@ -622,7 +622,7 @@ test('native channel usage keeps exact strings, server-default windows and sessi
     assert.equal(config.method, 'get')
     assert.equal(config.url, '/core/v1/admin/routing/channels/1/usage')
     assert.equal(config.signal, controller.signal)
-    assert.equal(config.skipAuthRefresh, true)
+    assert.equal(config.skipAuthRefresh, false)
     assert.deepEqual(config.authScope, {
       userId: 501,
       sessionId: scope.sessionId,
@@ -682,7 +682,7 @@ test('provider observations preserve exact decimals and units, while probe write
   }
   api.defaults.adapter = async (config) => {
     calls++
-    assert.equal(config.skipAuthRefresh, true)
+    assert.equal(config.skipAuthRefresh, config.method !== 'get')
     if (config.method === 'get') {
       assert.equal(config.url, '/core/v1/admin/routing/channels/1/balance')
       return {

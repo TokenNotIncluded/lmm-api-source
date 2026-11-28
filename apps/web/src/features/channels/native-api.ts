@@ -345,7 +345,9 @@ export async function nativeRequest<T>(
       (body) => (typeof body === 'string' ? parseNativeJson(body) : body),
     ],
     authScope: { userId: scope.userId, sessionId: scope.sessionId },
-    skipAuthRefresh: true,
+    // Read-only projections can recover within the initiating session.
+    // Publications and previews still require one explicit submission.
+    skipAuthRefresh: method !== 'GET',
     skipBusinessError: true,
     skipErrorHandler: true,
     disableDuplicate: true,

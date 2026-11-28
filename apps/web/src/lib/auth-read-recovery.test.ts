@@ -5,6 +5,7 @@ import { after, afterEach, test } from 'node:test'
 import axios, { AxiosError, type AxiosAdapter } from 'axios'
 
 import { getChannelOps } from '@/features/channels/api'
+import { nativeRequest } from '@/features/channels/native-api'
 import {
   nativeUsersOptions,
   readNativeUsersScope,
@@ -168,6 +169,12 @@ for (const capability of [
     read: (scope: NativeUsersScope) =>
       getChannelOps(nativeUsersOptions(scope, new AbortController().signal)),
   },
+  {
+    path: '/core/v1/admin/routing/configuration',
+    data: { vendors: [] },
+    read: (scope: NativeUsersScope) =>
+      nativeRequest(scope, 'GET', '/core/v1/admin/routing/configuration'),
+  },
 ]) {
   for (const expired of [true, false]) {
     test(`${capability.path} ${expired ? 'refreshes before dispatching an expired bearer' : 'recovers a rejected bearer'}`, async () => {
@@ -201,6 +208,7 @@ for (const capability of [
             response(config, 401, {})
           )
         }
+        if (!expired) assert.equal(held, 1)
         return response(config, 200, { success: true, data: capability.data })
       }
       await capability.read(scope)

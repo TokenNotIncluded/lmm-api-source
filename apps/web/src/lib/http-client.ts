@@ -175,8 +175,11 @@ function isProtectedAPIRead(config: ApiRequestConfig): boolean {
   }
   try {
     const url = new URL(api.getUri(config), window.location.origin)
+    if (url.origin !== window.location.origin) return false
+    if (config.authScope && url.pathname.startsWith('/core/v1/admin/routing/')) {
+      return true
+    }
     return (
-      url.origin === window.location.origin &&
       url.pathname.startsWith('/api/') &&
       !/^\/api\/(?:oauth|reset_password|verification)(?:\/|$)/.test(
         url.pathname
