@@ -16,6 +16,9 @@ fn tier_warning(expected: Speed, reported: Option<&Value>) -> Option<&'static st
         Some("default" | "standard") => ("standard", Some(Speed::Standard)),
         Some("priority" | "fast") => ("priority", Some(Speed::Fast)),
         Some("ultrafast") => ("ultrafast", Some(Speed::Ultrafast)),
+        // Standard requests omit the tier override. Some compatible upstreams
+        // echo the automatic selection policy without reporting a concrete tier.
+        Some("auto") if expected == Speed::Standard => return None,
         Some("auto") => ("auto", None),
         Some("flex") => ("flex", None),
         Some("scale") => ("scale", None),
@@ -40,9 +43,18 @@ mod tests {
             tier_warning(Speed::Standard, Some(&json!("priority"))),
             Some("priority")
         );
+        assert_eq!(tier_warning(Speed::Standard, Some(&json!("auto"))), None);
         assert_eq!(
-            tier_warning(Speed::Standard, Some(&json!("auto"))),
+            tier_warning(Speed::Fast, Some(&json!("auto"))),
             Some("auto")
+        );
+        assert_eq!(
+            tier_warning(Speed::Ultrafast, Some(&json!("auto"))),
+            Some("auto")
+        );
+        assert_eq!(
+            tier_warning(Speed::Standard, Some(&json!("flex"))),
+            Some("flex")
         );
         assert_eq!(
             tier_warning(Speed::Standard, Some(&json!("vendor-specific"))),
