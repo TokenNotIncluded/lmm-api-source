@@ -414,10 +414,10 @@ impl PreparedImageCall {
             return Err(RelayError::SettlementPending);
         }
         if !response.status().is_success() {
-            tracing::warn!(
-                upstream_id = self.quote.binding().upstream_id,
-                status = response.status().as_u16(),
-                "image upstream HTTP rejection"
+            eprintln!(
+                "core_model_warning code=image_http_rejection upstream_id={} status={}",
+                self.quote.binding().upstream_id,
+                response.status().as_u16()
             );
             return Err(RelayError::SettlementPending);
         }
@@ -462,9 +462,9 @@ impl PreparedImageCall {
                 .map(|model| (model, self.quote.binding().size.as_str())),
         );
         if observation.is_err() {
-            tracing::warn!(
-                upstream_id = self.quote.binding().upstream_id,
-                "image upstream returned an invalid receipt"
+            eprintln!(
+                "core_model_warning code=image_invalid_receipt upstream_id={}",
+                self.quote.binding().upstream_id
             );
         }
         observation
