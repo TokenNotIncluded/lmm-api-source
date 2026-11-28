@@ -2134,8 +2134,8 @@ test('expired capabilities cannot submit a previously selected preserve copy or 
   await act(async () => reset.click())
   assert.equal(reset.getAttribute('aria-checked'), 'false')
   await act(async () => {
-    client.setQueryData(
-      ['channel-ops'],
+    client.setQueriesData(
+      { queryKey: ['channel-ops'] },
       {
         success: true,
         data: { native_secrets: true, ...accountingCapabilities },
@@ -2758,7 +2758,10 @@ async function toggleChannelGroup(form: Element, name: string) {
   )
   const checked = checkbox.getAttribute('aria-checked')
   await act(async () => checkbox.click())
-  assert.equal(checkbox.getAttribute('aria-checked'), checked === 'true' ? 'false' : 'true')
+  assert.equal(
+    checkbox.getAttribute('aria-checked'),
+    checked === 'true' ? 'false' : 'true'
+  )
 }
 
 test('channel bindings add, map and remove models through one reviewed channel draft', async () => {
