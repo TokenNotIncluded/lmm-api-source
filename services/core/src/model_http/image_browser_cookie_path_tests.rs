@@ -265,9 +265,16 @@ jar = http.cookiejar.LWPCookieJar(config['jar'])
 jar.load(ignore_discard=True, ignore_expires=True)
 opener = urllib.request.build_opener(
     urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(jar))
+url = config['origin'] + config['path']
+quote_request = urllib.request.Request(url, headers={'Accept': 'application/json'})
+with opener.open(quote_request, timeout=10) as response:
+    quote = json.load(response)
+    assert response.headers.get('Cache-Control') == 'no-store'
+assert quote['operation_id'] == config['operation_id']
+assert quote['reservation_credits'] == config['reservation_credits']
 request = urllib.request.Request(
-    config['origin'] + config['path'],
-    data=json.dumps({'csrf': config['csrf']}).encode(),
+    url,
+    data=json.dumps({'csrf': quote['csrf']}).encode(),
     headers={'Content-Type': 'application/json', 'Origin': config['origin']},
     method='POST')
 try:
@@ -430,7 +437,8 @@ async fn image_drawing_http_cookie_jar_scopes_confirmation_without_bearer_or_mon
     let confirmed = python(
         CONFIRM,
         json!({"origin":origin,"jar":jar.path,"path":preview.confirmation_path,
-               "csrf":negative["csrf"]}),
+               "operation_id":preview.operation_id,
+               "reservation_credits":preview.reservation_credits}),
     )
     .await;
     assert_eq!(confirmed["status"], 200);

@@ -182,6 +182,14 @@ async fn page(
     h: HeaderMap,
 ) -> Result<Response, HttpError> {
     let (preview, csrf) = s.service.confirmation_page(cookie(&h)?, &id).await?;
+    if h.get(header::ACCEPT).and_then(|value| value.to_str().ok()) == Some("application/json") {
+        return Ok(Json(json!({
+            "operation_id": preview.operation_id,
+            "reservation_credits": preview.reservation_credits,
+            "csrf": csrf,
+        }))
+        .into_response());
+    }
     Ok(secure(Html(render(&preview, &csrf)).into_response()))
 }
 #[derive(Deserialize)]
