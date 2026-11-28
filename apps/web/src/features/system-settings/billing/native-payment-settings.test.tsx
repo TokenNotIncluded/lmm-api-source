@@ -250,13 +250,16 @@ async function paymentRouter(entry: string) {
   })
   return { router, Page: () => <RouterProvider router={router} /> }
 }
-test('the Core payment page saves Waffo and reads it back without plugin or legacy options', async () => {
+test('the Core payment page saves Waffo and reads it back even if generic options are unavailable', async () => {
   const { router, Page } = await paymentRouter(
     '/system-settings/billing/payment#waffo-pancake'
   )
   let value = configuration()
   const { container, requests } = await mount(
     (config) => {
+      if (config.url === '/api/option/') {
+        return rejected(503, 'GENERIC_OPTIONS_UNAVAILABLE')
+      }
       if (config.method === 'get') {
         assert.equal(config.url, '/api/option/waffo-pancake/config')
         return success(value)
@@ -307,6 +310,7 @@ test('an old plugin link opens the Core gateway tab for the owner', async () => 
   )
   const { container, requests } = await mount(
     (request) => {
+      if (request.url === '/api/option/') return success([])
       assert.equal(request.url, '/api/option/waffo-pancake/config')
       return success(configuration())
     },
@@ -322,7 +326,9 @@ test('an old plugin link opens the Core gateway tab for the owner', async () => 
   )
   assert.equal(router.state.location.hash, 'waffo-pancake')
   assert.deepEqual(
-    [...new Set(requests.map(({ method, url }) => `${method} ${url}`))],
+    requests
+      .filter(({ url }) => url !== '/api/option/')
+      .map(({ method, url }) => `${method} ${url}`),
     ['get /api/option/waffo-pancake/config']
   )
 })
