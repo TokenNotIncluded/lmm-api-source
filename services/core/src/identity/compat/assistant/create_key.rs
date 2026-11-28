@@ -165,7 +165,7 @@ pub(super) async fn create(
         )
         .await?;
     let issued = store
-        .create_dashboard_key_in_transaction(c, actor, &before.input()?)
+        .create_dashboard_key_in_transaction(c, actor, &before.input()?, None)
         .await?;
     let encrypted = encrypt_card(
         key,

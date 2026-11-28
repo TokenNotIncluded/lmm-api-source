@@ -376,7 +376,13 @@ function setupNative() {
   const query = spyOn(marketAPI, 'result').mockResolvedValue(pendingReceipt())
   const lookup = spyOn(marketAPI, 'lookupRequest', async () => pendingReceipt())
   const resume = spyOn(marketAPI, 'resume').mockResolvedValue(settledReceipt())
-  return { grant, invoke, query, lookup, resume }
+  const ensureKey = spyOn(api, 'post').mockImplementation(
+    async (url: string) => {
+      assert.equal(url, '/api/token/drawing')
+      return { data: { success: true, data: { id: 100 } } }
+    }
+  )
+  return { grant, invoke, query, lookup, resume, ensureKey }
 }
 
 function button(container: HTMLElement, label: string): HTMLButtonElement {
@@ -426,13 +432,13 @@ test('uses the native session catalog and preserves full width controls and expl
       ).map((option) => option.getAttribute('value')),
       ['1', '2']
     )
-    const keys = Array.from(rendered.container.querySelectorAll('a')).filter(
-      (link) => link.getAttribute('href') === '/keys'
+    const keys = rendered.container.querySelector(
+      'a[href="/keys?mode=automatic"]'
     )
-    assert.ok(keys.length > 0)
-    assert.match(
+    assert.equal(keys?.textContent, 'Manage API Keys')
+    assert.doesNotMatch(
       rendered.container.textContent ?? '',
-      /Review and confirm the image price/
+      /Prepare.+API Key/i
     )
   } finally {
     await dispose(rendered)
@@ -447,6 +453,7 @@ test('preview does not execute: links Core confirmation and resumes the original
     await submit(rendered)
     assert.equal(calls.invoke.mock.calls.length, 1)
     assert.equal(calls.resume.mock.calls.length, 0)
+    assert.equal(calls.ensureKey.mock.calls.length, 0)
     assert.equal(button(rendered.container, 'Generate image').disabled, true)
     assert.equal(
       rendered.container
@@ -468,6 +475,11 @@ test('preview does not execute: links Core confirmation and resumes the original
     )
     assert.equal(calls.resume.mock.calls.length, 1)
     assert.equal(calls.invoke.mock.calls.length, 1)
+    assert.equal(calls.ensureKey.mock.calls.length, 1)
+    assert.deepEqual(calls.ensureKey.mock.calls[0]?.slice(0, 2), [
+      '/api/token/drawing',
+      { operation_id: imageID },
+    ])
     assert.deepEqual(calls.resume.mock.calls[0], [
       callID,
       { request_state: digest },

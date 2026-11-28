@@ -186,6 +186,7 @@ jobs:
           require_test channel_http::control::observations::tests::catalogue_loopback_failure_binding_copy_retirement_and_no_publication --lib
           require_test relay::tests::anthropic_stream_start_forwards_observed_usage --lib
           require_test relay::zconv_compatibility_tests::native_anthropic_stream_preserves_direct_tool_and_final_usage --lib
+          require_test model_http::image_execution::drawing_tests::image_drawing_real_cookie_confirmation_dispatch_and_context_receipt --lib
           if [[ -f src/billing/charging/operator_writeoff.rs ]]; then
             require_test billing::charging::tests::legacy_wallet_tests::operator_writeoff_releases_unknown_wallet_holds_once --lib
           fi
@@ -294,6 +295,7 @@ jobs:
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/lib/auth-read-recovery.test.ts)
           fi
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/channels/components/native-routing-management.test.tsx)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-price-editor.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-price-toml.test.ts)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-batch-price-api.test.ts)

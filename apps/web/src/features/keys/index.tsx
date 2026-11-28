@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from 'react'
+import { getRouteApi } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
@@ -32,12 +32,14 @@ import { ApiKeysPrimaryButtons } from './components/api-keys-primary-buttons'
 import { ApiKeysProvider } from './components/api-keys-provider'
 import { ApiKeysTable } from './components/api-keys-table'
 import { AutomaticApiKeyActions } from './components/automatic-api-key-actions'
-import type { ApiKeyCreationMode } from './types'
+
+const route = getRouteApi('/_authenticated/keys/')
 
 export function ApiKeys() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const [creationMode, setCreationMode] = useState<ApiKeyCreationMode>('manual')
+  const creationMode = route.useSearch().mode ?? 'manual'
+  const navigate = route.useNavigate()
   // Keep this explanation reachable without mounting key queries or actions.
   // A balance, role or local onboarding flag must not grant API access.
   if (!canManageApiKeys(user)) {
@@ -65,9 +67,10 @@ export function ApiKeys() {
           <ApiBaseUrl />
           <Tabs
             value={creationMode}
-            onValueChange={(value) =>
-              setCreationMode(value as ApiKeyCreationMode)
-            }
+            onValueChange={(mode) => {
+              if (mode !== 'manual' && mode !== 'automatic') return
+              void navigate({ search: ({ pageSize }) => ({ mode, pageSize }) })
+            }}
           >
             <TabsList
               variant='navigation'

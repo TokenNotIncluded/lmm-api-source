@@ -14,6 +14,7 @@ use std::{collections::HashSet, net::IpAddr};
 pub(crate) const AUTOMATIC_ROUTING_SELECTION: &str = "auto";
 
 const NEVER: i64 = 253_402_300_799;
+const DRAWING_KEY_CREATED: &str = "dashboard.key.create.drawing";
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DashboardKeyQuery {
@@ -292,7 +293,7 @@ async fn set_quota(
         .bind(actor.user_id).bind(budget).bind(json!({"action":"dashboard.key.quota","key_id":id,"remaining":remaining,"unlimited":unlimited})).execute(c).await?;
     Ok(())
 }
-const KEY_SELECT: &str = "SELECT c.id,c.user_id,c.revoked_at IS NOT NULL AS revoked,c.expires_at<=clock_timestamp() AS expired,extract(epoch FROM c.expires_at)::bigint AS expires,extract(epoch FROM c.created_at)::bigint AS created,s.*,COALESCE(extract(epoch FROM s.accessed_at)::bigint,0) AS accessed,array_to_string(s.allow_ips,',') AS ips FROM core_identity.credentials c JOIN core_identity.api_key_settings s ON s.credential_id=c.id WHERE c.kind='api_key' AND c.owner_account_id=(SELECT personal_account_id FROM core_identity.users WHERE id=c.user_id)";
+const KEY_SELECT: &str = "SELECT c.id,c.user_id,c.revoked_at IS NOT NULL AS revoked,c.expires_at<=clock_timestamp() AS expired,extract(epoch FROM c.expires_at)::bigint AS expires,extract(epoch FROM c.created_at)::bigint AS created,s.*,COALESCE(provenance.drawing_created,false) AS drawing_created,COALESCE(extract(epoch FROM s.accessed_at)::bigint,0) AS accessed,array_to_string(s.allow_ips,',') AS ips FROM core_identity.credentials c JOIN core_identity.api_key_settings s ON s.credential_id=c.id LEFT JOIN LATERAL (SELECT true AS drawing_created FROM core_identity.audit a WHERE a.actor_user_id=c.user_id AND a.action='dashboard.key.create.drawing' AND a.target->'credential_id'=to_jsonb(c.id) LIMIT 1) provenance ON true WHERE c.kind='api_key' AND c.owner_account_id=(SELECT personal_account_id FROM core_identity.users WHERE id=c.user_id)";
 async fn owned_key(c: &mut PgConnection, user: i64, id: i64, lock: bool) -> Result<PgRow> {
     if id <= 0 {
         return Err(IdentityError::Invalid);
@@ -345,7 +346,8 @@ async fn projection(c: &mut PgConnection, row: &PgRow) -> Result<Value> {
         "allow_ips":row.try_get::<String,_>("ips")?,"group":row.try_get::<String,_>("group_name")?,
         "auto_groups":row.try_get::<Vec<String>,_>("auto_groups")?,
         "cross_group_retry":row.try_get::<bool,_>("cross_group_retry")?,
-        "account_balance_read":row.try_get::<bool,_>("account_balance_read")?,"creation_source":"manual"}),
+        "account_balance_read":row.try_get::<bool,_>("account_balance_read")?,
+        "creation_source":if row.try_get::<bool,_>("drawing_created")? {"drawing"} else {"manual"}}),
     )
 }
 impl IdentityStore {
@@ -464,6 +466,7 @@ impl IdentityStore {
         c: &mut PgConnection,
         actor: &Principal,
         input: &DashboardKeyInput,
+        drawing_operation_id: Option<&str>,
     ) -> Result<IssuedDashboardKey> {
         if input.id.is_some() || input.status.is_some() {
             return Err(IdentityError::Invalid);
@@ -499,13 +502,18 @@ impl IdentityStore {
             .bind(id).bind(&valid.name).bind(once).bind(encrypted).bind(valid.models_enabled).bind(&valid.models)
             .bind(&valid.ips).bind(&valid.group).bind(&valid.auto).bind(valid.retry).execute(&mut *c).await?;
         set_quota(&mut *c, actor, id, valid.remaining, valid.unlimited).await?;
-        audit(
-            &mut *c,
-            actor,
-            "dashboard.key.create",
-            json!({"credential_id":id,"one_time_reveal":once}),
-        )
-        .await?;
+        let (action, target) = if let Some(operation_id) = drawing_operation_id {
+            (
+                DRAWING_KEY_CREATED,
+                json!({"credential_id":id,"operation_id":operation_id}),
+            )
+        } else {
+            (
+                "dashboard.key.create",
+                json!({"credential_id":id,"one_time_reveal":once}),
+            )
+        };
+        audit(&mut *c, actor, action, target).await?;
         let row = owned_key(&mut *c, actor.user_id, id, false).await?;
         let result = projection(&mut *c, &row).await?;
         Ok(IssuedDashboardKey {
@@ -528,12 +536,108 @@ impl IdentityStore {
             .await?;
         let actor = session(&mut tx, secret).await?;
         let issued = self
-            .create_dashboard_key_in_transaction(&mut tx, &actor, input)
+            .create_dashboard_key_in_transaction(&mut tx, &actor, input, None)
             .await?;
         let mut result = issued.projection;
         result["key"] = json!(issued.secret.as_str());
         tx.commit().await?;
         Ok(result)
+    }
+    pub(crate) async fn ensure_drawing_key(
+        &self,
+        secret: &str,
+        operation_id: &str,
+    ) -> Result<Value> {
+        let digest = operation_id
+            .strip_prefix("image:")
+            .ok_or(IdentityError::Invalid)?;
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return Err(IdentityError::Invalid);
+        }
+        let mut tx = self.pool.begin().await?;
+        let actor = session(&mut tx, secret).await?;
+        if key_management(&mut tx, &actor).await? {
+            return Err(IdentityError::Forbidden);
+        }
+        // Image history is owned by the authenticated user and cannot provide
+        // a wider model restriction than the frozen, completed image receipt.
+        let (model, group): (String, String) = sqlx::query_as(
+            "SELECT price->>'model',price->>'group' FROM core_image.operations
+             WHERE id=$1 AND actor_user_id=$2 AND owner_account_id=$3 AND auth_version=$4
+               AND source_kind='drawing' AND state='completed'",
+        )
+        .bind(operation_id)
+        .bind(actor.user_id)
+        .bind(actor.owner_account_id)
+        .bind(actor.user_version)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(IdentityError::Forbidden)?;
+        if !self.dashboard_image_prices.as_ref().is_some_and(|prices| {
+            prices
+                .rules
+                .iter()
+                .any(|rule| rule.semantic_model == model && rule.billing_group == group)
+        }) || !groups(&mut tx, actor.user_id, self.dashboard_routing.as_deref())
+            .await?
+            .contains(&group)
+        {
+            return Err(IdentityError::Forbidden);
+        }
+        // Read-committed after this lock lets another completed tab observe an
+        // existing key. A disabled key is respected, and is never re-enabled.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array('lmm-drawing-api-key', $1::bigint, $2::text, $3::text)::text, 0))")
+            .bind(actor.user_id).bind(&group).bind(&model).execute(&mut *tx).await?;
+        let existing: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT id FROM ({KEY_SELECT} AND c.user_id=$1 AND c.owner_account_id=$2 AND c.user_version=$3
+                AND c.revoked_at IS NULL AND c.expires_at>clock_timestamp()
+                AND s.group_name=$4 AND s.model_limits_enabled AND s.model_limits=ARRAY[$5::text]
+                AND provenance.drawing_created) keys ORDER BY id DESC LIMIT 1"
+        )))
+        .bind(actor.user_id).bind(actor.owner_account_id).bind(actor.user_version).bind(&group).bind(&model)
+        .fetch_optional(&mut *tx).await?;
+        let id = match existing {
+            Some(id) => id,
+            None => {
+                self.create_dashboard_key_in_transaction(
+                    &mut tx,
+                    &actor,
+                    &DashboardKeyInput {
+                        id: None,
+                        name: Some(
+                            format!("Drawing · {model}")
+                                .chars()
+                                .scan(0, |bytes, ch| {
+                                    *bytes += ch.len_utf8();
+                                    (*bytes <= 128).then_some(ch)
+                                })
+                                .collect(),
+                        ),
+                        status: None,
+                        one_time_reveal: Some(false),
+                        remain_quota: Some(0),
+                        expired_time: Some(-1),
+                        unlimited_quota: Some(true),
+                        model_limits_enabled: Some(true),
+                        model_limits: Some(model),
+                        allow_ips: None,
+                        group: Some(group),
+                        auto_groups: None,
+                        cross_group_retry: None,
+                        group_warning_confirmations: None,
+                    },
+                    Some(operation_id),
+                )
+                .await?
+                .credential_id
+            }
+        };
+        tx.commit().await?;
+        Ok(json!({"id": id}))
     }
     pub async fn dashboard_keys(&self, secret: &str, query: &DashboardKeyQuery) -> Result<Value> {
         let page = query.p.unwrap_or(1);
@@ -562,7 +666,7 @@ impl IdentityStore {
             .await?;
         let actor = session(&mut tx, secret).await?;
         key_management(&mut tx, &actor).await?;
-        let where_clause = " AND c.user_id=$1 AND c.revoked_at IS NULL AND ($2='' OR position(lower($2) in lower(s.name))>0) AND ($3::bytea IS NULL OR c.digest=$3) AND $4<>'automatic'";
+        let where_clause = " AND c.user_id=$1 AND c.revoked_at IS NULL AND ($2='' OR position(lower($2) in lower(s.name))>0) AND ($3::bytea IS NULL OR c.digest=$3) AND COALESCE(provenance.drawing_created,false)=($4='automatic')";
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{KEY_SELECT}{where_clause} ORDER BY c.id DESC LIMIT $5 OFFSET $6"
         )))

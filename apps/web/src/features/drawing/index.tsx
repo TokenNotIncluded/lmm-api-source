@@ -6,11 +6,10 @@ import {
   Image01Icon,
   ImageAdd01Icon,
   Loading03Icon,
-  McpServerIcon,
   SparklesIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   useCallback,
@@ -52,9 +51,11 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { canManageApiKeys } from '@/lib/can-manage-api-keys'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { ensureDrawingApiKey } from '../keys/api'
 import { getPricing, pricingQueryKey } from '../pricing/api'
 import type { PricingModel } from '../pricing/types'
 import { marketAPI, type CallResponse } from '../tool-market/api'
@@ -178,6 +179,10 @@ export function Drawing() {
 
 function DrawingWorkbench({ userId }: { userId: number }) {
   const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
+  const canManageKeys = useAuthStore((state) =>
+    canManageApiKeys(state.auth.user)
+  )
   const history = useDrawingHistory(userId)
   const results = history.images
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
@@ -315,32 +320,31 @@ function DrawingWorkbench({ userId }: { userId: number }) {
         .sort((left, right) => left.model_name.localeCompare(right.model_name)),
     [pricingQuery.data?.data, pricingQuery.isError]
   )
-  const groups = useMemo(
-    () =>
-      [
-        ...new Set(
-          imageModels.flatMap((item) =>
-            (item.image_variants ?? []).map((variant) => variant.group)
-          )
-        ),
-      ].sort(),
-    [imageModels]
+  const endpoint = referenceImages.length ? 'edits' : 'generations'
+  const endpointModels = imageModels.filter((item) =>
+    item.image_variants?.some((variant) => variant.endpoint === endpoint)
   )
-  const selectedGroup = groups.includes(group)
-    ? group
-    : groups.includes('image-2')
-      ? 'image-2'
-      : (groups[0] ?? '')
-  const modelsForGroup = imageModels.filter((item) =>
-    item.image_variants?.some((variant) => variant.group === selectedGroup)
+  // Leave the workbench mounted if uploaded references cannot be edited, so
+  // users can remove them and return to generation.
+  const selectableModels = endpointModels.length ? endpointModels : imageModels
+  const compatibleVariants = (item: PricingModel) =>
+    (item.image_variants ?? []).filter(
+      (variant) => !endpointModels.length || variant.endpoint === endpoint
+    )
+  const groups = [
+    ...new Set(
+      selectableModels.flatMap((item) =>
+        compatibleVariants(item).map((variant) => variant.group)
+      )
+    ),
+  ].sort()
+  const selectedGroup = groups.includes(group) ? group : (groups[0] ?? '')
+  const modelsForGroup = selectableModels.filter((item) =>
+    compatibleVariants(item).some((variant) => variant.group === selectedGroup)
   )
   const selectedModel = modelsForGroup.some((item) => item.model_name === model)
     ? model
-    : modelsForGroup.some((item) => item.model_name === 'image-2')
-      ? 'image-2'
-      : (modelsForGroup[0]?.model_name ?? '')
-  const groupDescription: string | undefined = undefined
-  const accessGranted = drawingToolQuery.isSuccess
+    : (modelsForGroup[0]?.model_name ?? '')
   const hasPrompt = prompt.trim().length > 0
   const submitShortcutLabel =
     typeof navigator !== 'undefined' &&
@@ -352,9 +356,7 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       .find((item) => item.model_name === selectedModel)
       ?.image_variants?.filter(
         (variant) =>
-          variant.group === selectedGroup &&
-          variant.endpoint ===
-            (referenceImages.length ? 'edits' : 'generations')
+          variant.group === selectedGroup && variant.endpoint === endpoint
       ) ?? []
   const sizes = [...new Set(variants.map((variant) => variant.size))]
   const effectiveSize = sizes.includes(size) ? size : (sizes[0] ?? '')
@@ -622,6 +624,16 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       if (isCurrentUser()) {
         setOperation(null)
         toast.success(t('Image generation completed'))
+        if (canManageKeys) {
+          void ensureDrawingApiKey(result.operation_id)
+            .then((key) => {
+              if (!key.success || !key.data) throw new Error()
+              return queryClient.invalidateQueries({ queryKey: ['keys'] })
+            })
+            .catch(() => {
+              if (isCurrentUser()) toast.error(t('Failed to create API key'))
+            })
+        }
       }
     } else if (
       receipt.call.settlement_status === 'released' &&
@@ -848,11 +860,6 @@ function DrawingWorkbench({ userId }: { userId: number }) {
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          {groupDescription ? (
-            <p className='text-muted-foreground text-xs leading-relaxed break-words'>
-              {groupDescription}
-            </p>
-          ) : null}
         </div>
         <div className='grid gap-2'>
           <Label htmlFor='drawing-model'>{t('Image model')}</Label>
@@ -1403,27 +1410,10 @@ function DrawingWorkbench({ userId }: { userId: number }) {
           data-slot='drawing-inspector'
           className='bg-card flex min-w-0 flex-col rounded-lg border'
         >
-          <div className='border-b p-4'>
-            <div className='flex items-start justify-between gap-3'>
-              <h2 className='text-base font-semibold'>
-                {t('Generation setup')}
-              </h2>
-              {configurationReady ? (
-                <Badge variant='secondary'>{t('Ready')}</Badge>
-              ) : null}
-            </div>
-            <p className='text-muted-foreground mt-2 text-xs leading-5'>
-              {t('Choose a route and output settings.')}
-            </p>
-          </div>
-
+          <h2 className='px-4 pt-4 text-base font-semibold'>
+            {t('Generation settings')}
+          </h2>
           <div className='p-4'>{settingsForm}</div>
-
-          <div className='mt-auto border-t p-4'>
-            <p className='text-muted-foreground text-xs leading-5'>
-              {t('Billing follows the selected group configuration.')}
-            </p>
-          </div>
         </aside>
 
         {/* Mobile settings drawer */}
@@ -1442,46 +1432,19 @@ function DrawingWorkbench({ userId }: { userId: number }) {
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Drawing studio')}</SectionPageLayout.Title>
-      {accessGranted ? (
+      {canManageKeys ? (
         <SectionPageLayout.Actions>
           <Link
             to='/keys'
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            {t('Prepare image-2 API Key')}
-          </Link>
-          <Link
-            to='/keys'
+            search={{ mode: 'automatic' }}
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
             {t('Manage API Keys')}
-          </Link>
-          <Link
-            to='/tool-market'
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            <HugeiconsIcon
-              icon={McpServerIcon}
-              data-icon='inline-start'
-              strokeWidth={2}
-              aria-hidden='true'
-            />
-            {t('Tool market')}
           </Link>
         </SectionPageLayout.Actions>
       ) : null}
       <SectionPageLayout.Content>
         <div className='mx-auto w-full max-w-7xl pb-16'>
-          <header className='mb-4 grid gap-2'>
-            <p className='text-muted-foreground text-sm'>
-              {t(
-                'Create images through the same safe, group-aware relay used by the API.'
-              )}{' '}
-              {t(
-                'This action authorizes one image tool call. Review and confirm the image price before execution.'
-              )}
-            </p>
-          </header>
           {operation ? (
             <Alert className='mb-4' data-slot='drawing-operation'>
               <AlertTitle>

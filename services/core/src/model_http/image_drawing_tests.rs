@@ -160,6 +160,33 @@ async fn image_drawing_real_cookie_confirmation_dispatch_and_context_receipt(poo
         .unwrap();
     assert_eq!(preview.state, "previewed");
     assert_eq!(preview.reservation_credits, 6000);
+    let routing = crate::routing::Router::new(
+        serde_json::from_value(json!({
+            "version": 1, "groups": [{"name":"allowed", "enabled":true}],
+            "upstreams": [], "routes": [], "aliases": [],
+        }))
+        .unwrap(),
+        Arc::new(
+            crate::routing::PriceSnapshot::compile(crate::routing::PriceConfig {
+                version: 1,
+                rules: vec![],
+            })
+            .unwrap(),
+        ),
+    )
+    .unwrap();
+    let keys = f
+        .identity
+        .clone()
+        .with_dashboard_routing(Arc::new(routing))
+        .with_dashboard_images(Some(&service))
+        .with_api_key_encryption_key(&[51; 32])
+        .unwrap();
+    assert!(
+        keys.ensure_drawing_key(&f.secret, &preview.operation_id)
+            .await
+            .is_err()
+    );
     no_model_hold(&f).await;
     assert_eq!(supplier.hits.load(Ordering::SeqCst), 0);
     // A raw operation id, valid browser cookie or arbitrary 64-byte CSRF alone
@@ -281,6 +308,43 @@ async fn image_drawing_real_cookie_confirmation_dispatch_and_context_receipt(poo
     let balance = f.ledger.balance(f.account).await.unwrap();
     assert_eq!(balance.available_units, 8000);
     assert_eq!(balance.reserved_units, 0);
+    let (first, repeated) = tokio::join!(
+        keys.ensure_drawing_key(&f.secret, &receipt.operation_id),
+        keys.ensure_drawing_key(&f.secret, &receipt.operation_id),
+    );
+    let generated = first.unwrap();
+    assert_eq!(generated, repeated.unwrap());
+    let id = generated["id"].as_i64().unwrap();
+    assert_eq!(generated.as_object().unwrap().len(), 1);
+    let list = keys
+        .dashboard_keys(
+            &f.secret,
+            &crate::identity::DashboardKeyQuery {
+                creation_mode: Some("automatic".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["items"][0]["id"], id);
+    assert_eq!(list["items"][0]["creation_source"], "drawing");
+    assert_eq!(list["items"][0]["group"], "allowed");
+    assert_eq!(list["items"][0]["model_limits"], raw["model"]);
+    assert_eq!(list["items"][0]["model_limits_enabled"], true);
+    assert_eq!(list["items"][0]["key"], "********");
+    let manual = keys
+        .dashboard_keys(&f.secret, &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(manual["total"], 0);
+    let revealed = keys.dashboard_reveal_keys(&f.secret, &[id]).await.unwrap();
+    assert!(
+        revealed["keys"][id.to_string()]
+            .as_str()
+            .unwrap()
+            .starts_with("lmmk_")
+    );
     // A completed result is historical evidence, not a new grant execution.
     // Revocation would make validate_builtin_context fail; query and idempotent
     // execute must still return the already-paid original receipt.

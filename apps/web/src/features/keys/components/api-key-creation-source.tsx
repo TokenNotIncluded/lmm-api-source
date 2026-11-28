@@ -27,6 +27,7 @@ const SOURCE_LABELS: Record<string, string> = {
   manual: 'Manual',
   system: 'System',
   legacy: 'Legacy',
+  drawing: 'Drawing studio',
   drawing_mcp: 'Drawing MCP',
   assistant: 'Created with assistant',
   assistant_runtime: 'AI assistant runtime',

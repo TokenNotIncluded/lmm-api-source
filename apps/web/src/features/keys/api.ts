@@ -88,12 +88,12 @@ export async function createApiKey(
   return res.data
 }
 
-export async function prepareDrawingApiKey(): Promise<
-  ApiResponse<PreparedDrawingApiKey>
-> {
+export async function ensureDrawingApiKey(
+  operationId: string
+): Promise<ApiResponse<{ id: number }>> {
   const res = await api.post(
-    '/api/drawing/key',
-    {},
+    '/api/token/drawing',
+    { operation_id: operationId },
     {
       skipBusinessError: true,
       skipErrorHandler: true,

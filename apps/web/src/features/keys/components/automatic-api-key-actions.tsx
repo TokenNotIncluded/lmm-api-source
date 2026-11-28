@@ -17,16 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import {
-  ExternalLink,
-  Gift,
-  KeyRound,
-  MessageCircle,
-  Paintbrush,
-} from 'lucide-react'
+import { ExternalLink, Gift, KeyRound, MessageCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 import { Button, buttonVariants } from '@/components/ui/button'
 import { requestAssistantOpen } from '@/features/assistant/assistant-events'
@@ -35,7 +28,7 @@ import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { ensureAssistantRuntimeApiKey, prepareDrawingApiKey } from '../api'
+import { ensureAssistantRuntimeApiKey } from '../api'
 import { useApiKeys } from './api-keys-provider'
 
 export function AutomaticApiKeyActions() {
@@ -46,7 +39,6 @@ export function AutomaticApiKeyActions() {
   const canCreateRedPackets = (user?.role ?? 0) >= ROLE.ADMIN
   const rootUserID =
     (user?.role ?? 0) >= ROLE.SUPER_ADMIN ? user?.id : undefined
-  const [pending, setPending] = useState(false)
   const [runtimeKeyAttempt, setRuntimeKeyAttempt] = useState(0)
   const [runtimeKeyState, setRuntimeKeyState] = useState<
     'idle' | 'pending' | 'ready' | 'error'
@@ -86,52 +78,8 @@ export function AutomaticApiKeyActions() {
     triggerRefresh,
   ])
 
-  const prepareKey = async () => {
-    if (pending) return
-    setPending(true)
-    try {
-      const result = await prepareDrawingApiKey()
-      if (!result.success || !result.data) {
-        toast.error(result.message || t('Unable to prepare drawing API key'))
-        return
-      }
-      triggerRefresh()
-      toast.success(t('image-2 API Key ready'))
-    } catch {
-      toast.error(t('Unable to prepare drawing API key'))
-    } finally {
-      setPending(false)
-    }
-  }
-
   return (
     <div className='border-border divide-border divide-y border-y'>
-      <div className='flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between'>
-        <div className='min-w-0'>
-          <p className='flex items-center gap-2 text-sm font-medium'>
-            <Paintbrush className='size-4' aria-hidden='true' />
-            {t('Prepare image-2 API Key')}
-          </p>
-        </div>
-        <div className='flex shrink-0 flex-wrap gap-2'>
-          <Button
-            type='button'
-            size='sm'
-            disabled={pending}
-            onClick={() => void prepareKey()}
-          >
-            <Paintbrush data-icon='inline-start' aria-hidden='true' />
-            {pending ? t('Preparing...') : t('Prepare API key')}
-          </Button>
-          <Link
-            to='/tool-market'
-            className={cn(buttonVariants({ size: 'sm', variant: 'outline' }))}
-          >
-            {t('Tool market')}
-            <ExternalLink data-icon='inline-end' aria-hidden='true' />
-          </Link>
-        </div>
-      </div>
       {rootUserID ? (
         <div className='flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between'>
           <div className='min-w-0'>
