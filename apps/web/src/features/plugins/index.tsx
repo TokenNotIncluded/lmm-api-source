@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ZodError } from 'zod'
 
@@ -57,7 +57,6 @@ type Selection =
 // @context-fold begin plugin-inventory
 type ConfigurationProps = {
   panel?: string
-  paymentHash?: string
   onPanelChange?: (panel: string | undefined) => void
 }
 
@@ -789,72 +788,11 @@ function PluginInventory({
 }
 // @context-fold end plugin-inventory
 
-const NativePaymentGateways = lazy(() =>
-  import('@/features/system-settings/billing/native-payment-gateways').then(
-    (module) => ({ default: module.NativePaymentGateways })
-  )
-)
-
-function ConfigurationCards({
-  scope,
-  panel,
-  onPanelChange,
-  paymentHash,
-}: ConfigurationProps & { scope: NativeUsersScope }) {
-  const { t } = useTranslation()
-  const [localPanel, setLocalPanel] = useState<string>()
-  const current = onPanelChange ? panel : localPanel
-  const select = onPanelChange ?? setLocalPanel
-  const paymentsOpen = current === 'payments'
-  const { observations, report } = usePluginObservations()
-  return (
-    <div className='space-y-5'>
-      {scope.role === ROLE.SUPER_ADMIN && (
-        <article
-          data-configuration-owner='payments'
-          className='bg-card space-y-3 rounded-xl p-5'
-        >
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h2 className='text-base font-semibold'>{t('Payment gateways')}</h2>
-            <Button
-              type='button'
-              variant='outline'
-              aria-expanded={paymentsOpen}
-              aria-controls='payment-gateway-configuration'
-              onClick={() => select(paymentsOpen ? undefined : 'payments')}
-            >
-              {paymentsOpen ? t('Close') : t('Configure')}
-            </Button>
-          </div>
-          <PluginSettingsObservations
-            name='payments'
-            observations={observations}
-            enabled={true}
-          />
-          {paymentsOpen && (
-            <div id='payment-gateway-configuration'>
-              <PluginObservationContext.Provider value={report}>
-                <Suspense fallback={<p role='status'>{t('Loading...')}</p>}>
-                  <NativePaymentGateways initialHash={paymentHash} />
-                </Suspense>
-              </PluginObservationContext.Provider>
-            </div>
-          )}
-        </article>
-      )}
-      <PluginInventory
-        scope={scope}
-        panel={paymentsOpen ? undefined : current}
-        onPanelChange={select}
-      />
-    </div>
-  )
-}
-
 export function PluginsPage(props: ConfigurationProps = {}) {
   const { t } = useTranslation()
   const auth = useAuthStore((state) => state.auth)
   const scope = readNativeUsersScope(auth)
+  const [localPanel, setLocalPanel] = useState<string>()
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>
@@ -862,10 +800,11 @@ export function PluginsPage(props: ConfigurationProps = {}) {
       </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         {scope ? (
-          <ConfigurationCards
+          <PluginInventory
             key={[scope.userId, scope.sessionId, scope.role].join(':')}
             scope={scope}
-            {...props}
+            panel={props.onPanelChange ? props.panel : localPanel}
+            onPanelChange={props.onPanelChange ?? setLocalPanel}
           />
         ) : (
           <Alert role='alert'>

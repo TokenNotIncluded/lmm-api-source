@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useParams } from '@tanstack/react-router'
+import { useLocation, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { SettingsPage, SettingsPageFrame } from '../components/settings-page'
@@ -126,6 +126,7 @@ const defaultBillingSettings: BillingSettings = {
 
 export function BillingSettings() {
   const { t } = useTranslation()
+  const hash = useLocation({ select: (location) => location.hash })
   const { section } = useParams({
     from: '/_authenticated/system-settings/billing/$section',
   })
@@ -143,6 +144,8 @@ export function BillingSettings() {
       defaultSection={BILLING_DEFAULT_SECTION}
       getSectionContent={getBillingSectionContent}
       getSectionMeta={getBillingSectionMeta}
+      extraArgs={[hash]}
+      independentSections={['payment']}
     />
   )
 }

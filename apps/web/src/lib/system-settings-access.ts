@@ -12,6 +12,7 @@ export const CORE_SETTINGS_HOME = '/system-settings'
 export const EXTENSION_SETTINGS_HOME = '/extensions/plugins'
 const LEGACY_EXTENSION_SETTINGS_HOME = '/extensions/settings'
 const PLUGINS = EXTENSION_SETTINGS_HOME
+const CORE_PAYMENT_SETTINGS = '/system-settings/billing/payment'
 export const ASSISTANT_PRESET_SETTINGS_PATH =
   '/system-settings/content/assistant'
 
@@ -328,6 +329,9 @@ export function getSettingsBoundary(url: string): SettingsBoundary | undefined {
           : '/admin/pricing',
     }
   }
+  if (panel === 'payments') {
+    return { owner: 'core', canonical: CORE_PAYMENT_SETTINGS }
+  }
   if (panel) {
     if (panel === 'toolmarket' || panel === 'store-review') {
       return { ...sharedReview, canonical: `${PLUGINS}?configure=${panel}` }
@@ -401,7 +405,9 @@ export function canReadSystemSettingsPath(
   }
   if (path === PLUGINS || path === LEGACY_EXTENSION_SETTINGS_HOME) {
     const panel = new URLSearchParams(query).get('configure')
-    return panel === null || canOpenConfiguration(panel, root)
+    return panel === 'payments'
+      ? root
+      : panel === null || canOpenConfiguration(panel, root)
   }
   if (!root) return false
   if (

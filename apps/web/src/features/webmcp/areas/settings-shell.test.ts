@@ -233,7 +233,7 @@ test('cancellation prevents navigation and root access is rechecked after a fetc
 
 for (const [keyword, canonical] of [
   ['atom', '/extensions/plugins?configure=rss'],
-  ['coinbase', '/extensions/plugins?configure=payments'],
+  ['coinbase', '/system-settings/billing/payment'],
   ['classifier', '/extensions/plugins?configure=toolmarket'],
 ]) {
   test(`settings discovery opens the canonical ${keyword} editor`, async () => {

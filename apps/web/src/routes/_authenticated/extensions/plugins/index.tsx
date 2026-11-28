@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { createFileRoute, redirect, useLocation } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { PluginsPage } from '@/features/plugins'
 import {
@@ -14,12 +14,13 @@ export const Route = createFileRoute('/_authenticated/extensions/plugins/')({
   validateSearch: (search): { configure?: string } => ({
     configure:
       typeof search.configure === 'string' &&
-      configurationOwner(search.configure)
+      (search.configure === 'payments' || configurationOwner(search.configure))
         ? search.configure
         : undefined,
   }),
-  beforeLoad: ({ search }) => {
+  beforeLoad: ({ location, search }) => {
     const { auth } = useAuthStore.getState()
+    const legacyPayments = search.configure === 'payments'
     if (
       !auth.session ||
       !auth.accessToken ||
@@ -28,22 +29,30 @@ export const Route = createFileRoute('/_authenticated/extensions/plugins/')({
       (search.configure === 'acquisition' &&
         !hasPermission(auth.user, 'acquisition', 'read')) ||
       (search.configure &&
-        !canOpenConfiguration(
-          search.configure,
-          auth.user.role === ROLE.SUPER_ADMIN
-        ))
+        !(legacyPayments
+          ? auth.user.role === ROLE.SUPER_ADMIN
+          : canOpenConfiguration(
+              search.configure,
+              auth.user.role === ROLE.SUPER_ADMIN
+            )))
     ) {
       throw redirect({ to: '/403' })
+    }
+    if (legacyPayments) {
+      throw redirect({
+        to: '/system-settings/billing/$section',
+        params: { section: 'payment' },
+        hash: location.hash,
+        replace: true,
+      })
     }
   },
   component: function PluginSettingsRoute() {
     const { configure } = Route.useSearch()
     const navigate = Route.useNavigate()
-    const paymentHash = useLocation({ select: (location) => location.hash })
     return (
       <PluginsPage
         panel={configure}
-        paymentHash={paymentHash}
         onPanelChange={(panel) => {
           void navigate({
             search: (previous) => ({ ...previous, configure: panel }),

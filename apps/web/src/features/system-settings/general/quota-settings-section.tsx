@@ -24,18 +24,11 @@ import { readNativeUsersScope } from '@/features/native-users/access'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { WalletPresetSettings } from '../billing/wallet-preset-settings'
 import { SettingsSection } from '../components/settings-section'
-
-export function CoreWalletPresets() {
-  const scope = readNativeUsersScope(useAuthStore((state) => state.auth))
-  return scope?.role === ROLE.SUPER_ADMIN ? (
-    <WalletPresetSettings scope={scope} />
-  ) : null
-}
 
 export function QuotaSettingsSection() {
   const { t } = useTranslation()
+  const scope = readNativeUsersScope(useAuthStore((state) => state.auth))
   const destinations = [
     {
       to: '/redemption-codes' as const,
@@ -48,7 +41,20 @@ export function QuotaSettingsSection() {
   return (
     <SettingsSection title={t('Quota Settings')}>
       <div className='max-w-3xl space-y-8'>
-        <CoreWalletPresets />
+        {scope?.role === ROLE.SUPER_ADMIN && (
+          <Button
+            render={
+              <Link
+                to='/system-settings/billing/$section'
+                params={{ section: 'payment' }}
+                hash='wallet'
+              />
+            }
+            variant='outline'
+          >
+            {t('Wallet top-up presets')}
+          </Button>
+        )}
         <div className='divide-y'>
           <div className='flex flex-col gap-4 py-6 sm:flex-row sm:items-center sm:justify-between'>
             <h3 className='font-medium'>{t('Check-in Rewards')}</h3>

@@ -43,10 +43,10 @@ describe('plugin configuration links', () => {
     })
   }
   for (const hash of ['', 'stripe', 'merchant-store-other']) {
-    it(`opens payment gateways for payment anchor ${hash}`, () => {
+    it(`keeps the payment anchor ${hash} in Core`, () => {
       assert.equal(
         legacyPluginPanel('/system-settings/billing/payment', hash),
-        'payments'
+        undefined
       )
     })
   }
@@ -60,7 +60,7 @@ describe('plugin configuration links', () => {
     assert.equal(canOpenConfiguration('store-review', false), true)
     assert.equal(canOpenConfiguration('toolmarket', false), true)
     assert.equal(canOpenConfiguration('payments', false), false)
-    assert.equal(canOpenConfiguration('payments', true), true)
+    assert.equal(canOpenConfiguration('payments', true), false)
   })
   it('retains the old root-only boundary for new plugin editors', () => {
     for (const panel of [

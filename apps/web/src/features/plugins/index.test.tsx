@@ -192,7 +192,7 @@ test('administrator sees plugin state and refreshes with a scoped read only requ
     '[data-configuration-owner="payments"]'
   )
   const store = container.querySelector('[data-configure-plugin="store"]')
-  assert.ok(payment && button('Configure', payment))
+  assert.equal(payment, null)
   assert.equal(store?.textContent, 'Configure')
   assert.ok(button('Disable', container))
   assert.ok(button('Reload routes', container))
@@ -898,7 +898,7 @@ test('one missing review endpoint is visible on both market cards after the pane
   assert.deepEqual(reads, ['/api/extensions/plugins', reviewPath])
 })
 
-test('platform payment settings have no marketplace card even when an old host advertises the adapter', async () => {
+test('the plugin manager omits platform payments even when an old host advertises the adapter', async () => {
   login(100)
   const requests: string[] = []
   api.defaults.adapter = async (config) => {
@@ -913,8 +913,7 @@ test('platform payment settings have no marketplace card even when an old host a
   const gateway = container.querySelector(
     '[data-configuration-owner="payments"]'
   )
-  assert.ok(gateway)
-  assert.equal(gateway.textContent?.includes('Install'), false)
+  assert.equal(gateway, null)
   assert.equal(container.querySelector('[data-plugin="payments"]'), null)
   assert.equal(
     container.querySelector('p[aria-live="polite"]')?.textContent,
