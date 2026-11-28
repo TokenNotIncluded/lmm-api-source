@@ -11,6 +11,10 @@ on:
         default: 0.1.0-preview
         required: true
         type: string
+      source_ref:
+        description: "Exact verified source commit on the selected branch"
+        default: ''
+        type: string
   workflow_call:
     inputs:
       installed_base:
@@ -46,8 +50,14 @@ jobs:
         id: source
         env:
           INSTALLED_BASE: ${{ inputs.installed_base }}
+          MANUAL_SOURCE: ${{ github.event_name == 'workflow_dispatch' && inputs.source_ref || '' }}
         run: |
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          revision=$(git rev-parse HEAD)
+          if [[ -n "$MANUAL_SOURCE" ]]; then
+            [[ $MANUAL_SOURCE =~ ^[a-f0-9]{40}$ && $MANUAL_SOURCE == "$revision" ]]
+            git merge-base --is-ancestor "$revision" "$GITHUB_SHA"
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
           components='["core","extensions","cli","web"]'
           if python3 scripts/is-web-only-update.py --base "$INSTALLED_BASE" --revision "$(git rev-parse HEAD)"; then
             components='["web"]'
