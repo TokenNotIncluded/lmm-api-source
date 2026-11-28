@@ -499,3 +499,98 @@ fn native_anthropic_stream_preserves_direct_tool_and_final_usage() {
     }));
     assert_eq!(data.last().unwrap()["type"], "message_stop");
 }
+
+#[test]
+fn responses_native_tools_round_trip_through_core_with_terminal_usage() {
+    let output = json!([
+        {"type":"custom_tool_call","id":"ctc_up","call_id":"call_edit","name":"edit",
+         "input":"patch\n行","status":"completed"},
+        {"type":"function_call","id":"fc_up","call_id":"call_read","name":"read",
+         "namespace":"workspace","arguments":"{\"line\":1}","status":"completed"}
+    ]);
+    let response = json!({
+        "id":"resp_up","object":"response","model":"m","status":"completed",
+        "output":output,
+        "usage":{"input_tokens":5,"output_tokens":3,"total_tokens":8,
+                 "input_tokens_details":{"cached_tokens":0},
+                 "output_tokens_details":{"reasoning_tokens":0}}
+    });
+    for stream in [true, false] {
+        let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+        let events = if stream {
+            let mut events = Vec::new();
+            let mut custom = output[0].clone();
+            custom["input"] = json!("");
+            let mut function = output[1].clone();
+            function["arguments"] = json!("");
+            for value in [
+                json!({"type":"response.created","response":{"id":"resp_up","model":"m"}}),
+                json!({"type":"response.output_item.added","output_index":0,"item":custom}),
+                json!({"type":"response.custom_tool_call_input.delta","output_index":0,"item_id":"ctc_up","delta":"patch\n"}),
+                json!({"type":"response.custom_tool_call_input.delta","output_index":0,"item_id":"ctc_up","delta":"行"}),
+                json!({"type":"response.custom_tool_call_input.done","output_index":0,"item_id":"ctc_up","input":"patch\n行"}),
+                json!({"type":"response.output_item.done","output_index":0,"item":output[0]}),
+                json!({"type":"response.output_item.added","output_index":1,"item":function}),
+                json!({"type":"response.function_call_arguments.delta","output_index":1,"item_id":"fc_up","delta":"{\"line\":1}"}),
+                json!({"type":"response.output_item.done","output_index":1,"item":output[1]}),
+                json!({"type":"response.completed","response":response}),
+            ] {
+                events.extend(frame(&mut decoder, value).unwrap());
+            }
+            events
+        } else {
+            decoder.json(&response).unwrap()
+        };
+        assert!(decoder.is_done());
+        let mut foreign = encoder(ClientProtocol::Chat, stream);
+        assert!(events.iter().cloned().any(|event| matches!(
+            foreign.consume(event),
+            Err(RelayError::Unsupported("Responses-native output tool"))
+        )));
+        let bytes = encode(ClientProtocol::Responses, stream, events);
+        let emitted: Value = if stream {
+            let packets = packets(&bytes);
+            assert!(packets.iter().any(|event| {
+                event["type"] == "response.custom_tool_call_input.done"
+                    && event["input"] == "patch\n行"
+                    && event["item_id"] == "ctc_up"
+            }));
+            assert_eq!(packets.last().unwrap()["type"], "response.completed");
+            packets.last().unwrap()["response"].clone()
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        assert_eq!(emitted["usage"]["total_tokens"], 8);
+        assert_eq!(emitted["output"], output);
+    }
+}
+
+#[test]
+fn responses_native_tool_snapshot_must_match_streamed_input() {
+    let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+    let mut encoder = encoder(ClientProtocol::Responses, true);
+    for value in [
+        json!({"type":"response.created","response":{"id":"resp_up","model":"m"}}),
+        json!({"type":"response.output_item.added","output_index":0,"item":{
+            "type":"custom_tool_call","id":"ctc_up","call_id":"call_edit","name":"edit","input":""}}),
+        json!({"type":"response.custom_tool_call_input.delta","output_index":0,"item_id":"ctc_up","delta":"original input"}),
+    ] {
+        for event in frame(&mut decoder, value).unwrap() {
+            encoder.consume(event).unwrap();
+        }
+    }
+    let snapshot = frame(
+        &mut decoder,
+        json!({
+            "type":"response.custom_tool_call_input.done","output_index":0,
+            "item_id":"ctc_up","input":"changed input"
+        }),
+    )
+    .unwrap();
+    assert!(matches!(
+        encoder.consume(snapshot.into_iter().next().unwrap()),
+        Err(RelayError::Protocol(
+            "Responses tool snapshot differs from deltas"
+        ))
+    ));
+}

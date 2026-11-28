@@ -217,9 +217,22 @@ impl Writer {
                 if encoder.client == ClientProtocol::Responses {
                     e.item_id = text(&mut payload, &encoder.block_id(*index));
                 }
-                if let BlockKind::Tool { id, name } = kind {
+                if let BlockKind::Tool {
+                    id,
+                    name,
+                    responses,
+                } = kind
+                {
                     e.a = text(&mut payload, id);
                     e.b = text(&mut payload, name);
+                    if let Some(tool) = responses {
+                        e.kind = EventKind::ResponsesToolStart {
+                            custom: tool.custom,
+                        };
+                        if let Some(namespace) = &tool.namespace {
+                            e.c = text(&mut payload, namespace);
+                        }
+                    }
                 }
             }
             Event::Delta { index, text: value } => {
@@ -267,6 +280,7 @@ impl Writer {
             // particular, closing a truncated tool before ChoiceEnd would ask
             // zconv to validate a partial JSON object as a successful tool.
             Event::EndBlock(_)
+            | Event::ResponsesToolSnapshot { .. }
             | Event::Usage(_)
             | Event::AnthropicInputTokens(_)
             | Event::Finish(_)
@@ -288,7 +302,7 @@ impl Writer {
                 continue;
             }
             if encoder.client == ClientProtocol::Gemini && !matches!(block.kind, BlockKind::Text) {
-                if let BlockKind::Tool { id, name } = &block.kind {
+                if let BlockKind::Tool { id, name, .. } = &block.kind {
                     let mut e = event(EventKind::ToolComplete);
                     e.key = key(index)?;
                     e.block = ir::BlockKind::Tool;

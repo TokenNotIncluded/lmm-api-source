@@ -201,6 +201,32 @@ impl Encoder {
                     item["provider_metadata"] = json!({"protocol":provider,"signature":signature});
                 }
             }
+            if let BlockKind::Tool {
+                id,
+                name,
+                responses: Some(tool),
+            } = &b.kind
+            {
+                let mut native = json!({
+                    "id": self.block_id(index),
+                    "call_id": id,
+                    "name": name,
+                    "type": if tool.custom { "custom_tool_call" } else { "function_call" },
+                    "status": if matches!(finish, ir::Finish::Length | ir::Finish::Safety) {
+                        "incomplete"
+                    } else {
+                        "completed"
+                    },
+                });
+                native[if tool.custom { "input" } else { "arguments" }] = json!(b.text);
+                if let Some(namespace) = &tool.namespace {
+                    native["namespace"] = json!(namespace);
+                }
+                if let Some(provider_metadata) = item.get("provider_metadata") {
+                    native["provider_metadata"] = provider_metadata.clone();
+                }
+                item = json!({"responses_tool": native});
+            }
             metadata["blocks"]
                 .as_array_mut()
                 .ok_or(RelayError::Protocol("metadata encoding failed"))?
@@ -291,7 +317,17 @@ impl Encoder {
                     text: Presence::Value(Text::Utf8(&b.text)),
                     signature: Presence::Missing,
                 },
-                BlockKind::Tool { id, name } => Content::ToolCall {
+                BlockKind::Tool {
+                    responses: Some(_), ..
+                } => Content::Opaque {
+                    source: target,
+                    value: block_meta
+                        .get(index)
+                        .and_then(|value| value.get("responses_tool"))
+                        .ok_or(RelayError::Protocol("missing Responses tool item"))?
+                        .raw_value(),
+                },
+                BlockKind::Tool { id, name, .. } => Content::ToolCall {
                     id: Presence::Value(Text::Utf8(id)),
                     name: Text::Utf8(name),
                     arguments: ir::Data::JsonText(Text::Utf8(&b.text)),
@@ -321,7 +357,7 @@ impl Encoder {
                     },
                 ));
             }
-            if !is_text {
+            if !is_text && !matches!(content, Content::Opaque { .. }) {
                 entry.extensions = extras(
                     &mut records,
                     block_meta.get(index).copied(),

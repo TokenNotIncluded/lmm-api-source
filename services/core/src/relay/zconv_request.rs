@@ -123,6 +123,8 @@ pub(super) fn encode(
                         + signature.as_ref().map_or(0, |(_, s)| s.len())
                 }
                 InputBlock::ToolResult { id, content } => id.len() + content.len(),
+                InputBlock::ResponsesToolCall { item, .. }
+                | InputBlock::ResponsesToolResult { item, .. } => item.len(),
             })
             .sum::<usize>();
     let count = request
@@ -244,6 +246,11 @@ pub(super) fn encode(
                         Data::Text(text(content))
                     },
                     is_error: Presence::Missing,
+                },
+                InputBlock::ResponsesToolCall { item, .. }
+                | InputBlock::ResponsesToolResult { item, .. } => Content::Opaque {
+                    source: UpstreamProtocol::Responses.wire().into(),
+                    value: raw(item, &mut tokens)?,
                 },
             };
             let i = records.len();

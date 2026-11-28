@@ -1,5 +1,6 @@
 //! Library IR to bounded Core lifecycle events. Receipts remain Core-owned.
 use super::*;
+use crate::relay::ResponsesTool;
 use zconv::ir::{Content, Data, Presence, ReasoningKind, Record, Text};
 use zconv::stream::{BlockKind as Kind, EventKind, EventText};
 
@@ -51,6 +52,7 @@ fn kind(value: Kind, id: Option<String>, name: Option<String>) -> Result<BlockKi
         Kind::Tool => BlockKind::Tool {
             id: id.ok_or(RelayError::Protocol("missing tool ID"))?,
             name: name.ok_or(RelayError::Protocol("missing tool name"))?,
+            responses: None,
         },
     })
 }
@@ -509,6 +511,24 @@ impl Decoder {
                     let id = span(&payload, event.a)?;
                     self.start(id.as_deref(), out)?;
                 }
+                EventKind::ResponsesToolStart { custom } => {
+                    self.block(
+                        key,
+                        BlockKind::Tool {
+                            id: required(&payload, event.a)?,
+                            name: required(&payload, event.b)?,
+                            responses: Some(ResponsesTool::new(
+                                span(&payload, event.item_id)?,
+                                span(&payload, event.c)?,
+                                custom,
+                            )?),
+                        },
+                        out,
+                    )?;
+                }
+                EventKind::ResponsesToolCheck { custom } => {
+                    self.check_responses_tool(key, &payload, event, custom)?;
+                }
                 EventKind::BlockStart => {
                     let id = span(&payload, event.a)?;
                     let name = span(&payload, event.b)?;
@@ -519,6 +539,7 @@ impl Decoder {
                         if let BlockKind::Tool {
                             id: old,
                             name: old_name,
+                            ..
                         } = &slot.kind
                             && (id.as_ref().is_some_and(|v| !v.is_empty() && v != old)
                                 || name
@@ -573,6 +594,7 @@ impl Decoder {
                         BlockKind::Tool {
                             id,
                             name: required(&payload, event.b)?,
+                            responses: None,
                         },
                         out,
                     )?;
@@ -618,6 +640,26 @@ impl Decoder {
                 }
                 EventKind::Snapshot
                     if event.block == Kind::Tool
+                        && self.blocks.get(&key).is_some_and(|slot| {
+                            matches!(
+                                slot.kind,
+                                BlockKind::Tool {
+                                    responses: Some(_),
+                                    ..
+                                }
+                            )
+                        }) =>
+                {
+                    let text = required(&payload, event.a)?;
+                    let slot = &self.blocks[&key];
+                    let index = slot.index;
+                    if !slot.has_text && !slot.ended {
+                        self.delta(key, &text, out)?;
+                    }
+                    out.push(Event::ResponsesToolSnapshot { index, text });
+                }
+                EventKind::Snapshot
+                    if event.block == Kind::Tool
                         && self.blocks.get(&key).is_some_and(|s| !s.has_text) =>
                 {
                     self.delta(key, &required(&payload, event.a)?, out)?
@@ -645,6 +687,45 @@ impl Decoder {
         }
         Ok(())
     }
+    fn check_responses_tool(
+        &self,
+        key: Key,
+        payload: &[u8],
+        event: &zconv::stream::Event,
+        custom: bool,
+    ) -> Result<(), RelayError> {
+        let Some(BlockKind::Tool {
+            id,
+            name,
+            responses,
+        }) = self.blocks.get(&key).map(|slot| &slot.kind)
+        else {
+            return Err(RelayError::Protocol("Responses tool was never started"));
+        };
+        let matches = |field, expected: Option<&str>| {
+            span(payload, field)
+                .map(|value| value.as_deref().is_none_or(|value| Some(value) == expected))
+        };
+        if custom != responses.as_ref().is_some_and(|tool| tool.custom)
+            || !matches(
+                event.c,
+                responses
+                    .as_ref()
+                    .and_then(|tool| tool.namespace.as_deref()),
+            )?
+            || (responses.is_some()
+                && (!matches(event.a, Some(id))?
+                    || !matches(event.b, Some(name))?
+                    || !matches(
+                        event.item_id,
+                        responses.as_ref().and_then(|tool| tool.item_id.as_deref()),
+                    )?))
+        {
+            return Err(RelayError::Protocol("Responses tool identity changed"));
+        }
+        Ok(())
+    }
+
     pub(super) fn decode_response(
         &mut self,
         value: &Value,
@@ -766,8 +847,45 @@ impl Decoder {
                                 BlockKind::Tool {
                                     id,
                                     name: owned(name)?,
+                                    responses: None,
                                 },
                                 arguments,
+                                None,
+                            )
+                        }
+                        Content::Opaque { source, value }
+                            if self.protocol == UpstreamProtocol::Responses
+                                && source.protocol == zconv::Protocol::OpenAiResponses =>
+                        {
+                            let item: Value = serde_json::from_slice(value.raw())
+                                .map_err(|_| RelayError::Protocol("invalid Responses tool item"))?;
+                            let custom = item["type"] == "custom_tool_call";
+                            if !(custom
+                                || (item["type"] == "function_call"
+                                    && item["namespace"].is_string()))
+                            {
+                                return Err(RelayError::Unsupported(
+                                    "provider-owned output content",
+                                ));
+                            }
+                            let required = |field: &str| {
+                                item[field]
+                                    .as_str()
+                                    .map(str::to_owned)
+                                    .ok_or(RelayError::Protocol("invalid Responses tool item"))
+                            };
+                            let tool = ResponsesTool::new(
+                                item["id"].as_str().map(str::to_owned),
+                                item["namespace"].as_str().map(str::to_owned),
+                                custom,
+                            )?;
+                            (
+                                BlockKind::Tool {
+                                    id: required("call_id")?,
+                                    name: required("name")?,
+                                    responses: Some(tool),
+                                },
+                                required(if custom { "input" } else { "arguments" })?,
                                 None,
                             )
                         }

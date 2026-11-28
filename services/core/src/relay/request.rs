@@ -6,9 +6,11 @@ use serde::{
     de::{MapAccess, Visitor},
 };
 use serde_json::{Map, Value, json};
-#[cfg(test)]
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[path = "responses_tools.rs"]
+mod responses_tools;
+use responses_tools::ResponsesTools;
 
 #[derive(Clone, Debug)]
 pub enum InputBlock {
@@ -34,6 +36,15 @@ pub enum InputBlock {
     ToolResult {
         id: String,
         content: String,
+    },
+    ResponsesToolCall {
+        id: String,
+        custom: bool,
+        item: String,
+    },
+    ResponsesToolResult {
+        id: String,
+        item: String,
     },
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -107,6 +118,7 @@ pub struct Request {
     pub(crate) legacy_precharge_body: Option<std::sync::Arc<[u8]>>,
     pub messages: Vec<Message>,
     pub tools: Vec<FunctionTool>,
+    responses_tools: Option<ResponsesTools>,
     pub temperature: Option<f64>,
     pub top_p: Option<f64>,
     pub stop: Vec<String>,
@@ -804,6 +816,7 @@ impl Request {
         // @context-fold begin exact-count-request-contract
         if self.stream
             || !self.tools.is_empty()
+            || self.needs_responses_tools()
             || !matches!(self.tool_choice, ToolChoice::Auto)
             || self.parallel_tool_calls.is_some()
             || self.prompt_cache_options.is_some()
@@ -1065,9 +1078,17 @@ impl Request {
         if stop.len() > 4 || stop.iter().any(|s| s.is_empty() || s.len() > 1024) {
             return Err(RelayError::Invalid("invalid stop sequences"));
         }
+        let responses_tools = if client == ClientProtocol::Responses {
+            ResponsesTools::parse(body, &v, limits.max_blocks)?
+        } else {
+            None
+        };
         let mut tools = Vec::new();
         let mut tool_names = BTreeSet::new();
-        if let Some(raw) = v.get("tools").filter(|v| !v.is_null()) {
+        if let Some(raw) = v
+            .get("tools")
+            .filter(|v| !v.is_null() && responses_tools.is_none())
+        {
             for t in raw.as_array().ok_or(RelayError::Invalid("invalid tools"))? {
                 if t["type"] != "function" {
                     return Err(RelayError::Unsupported("only function tools are supported"));
@@ -1105,7 +1126,10 @@ impl Request {
         if tools.len() > limits.max_blocks {
             return Err(RelayError::Limit("too many tools"));
         }
-        let tool_choice = match v.get("tool_choice").filter(|v| !v.is_null()) {
+        let tool_choice = match v
+            .get("tool_choice")
+            .filter(|v| !v.is_null() && responses_tools.is_none())
+        {
             None => ToolChoice::Auto,
             Some(Value::String(s)) => match s.as_str() {
                 "auto" => ToolChoice::Auto,
@@ -1339,6 +1363,25 @@ impl Request {
                                     content,
                                 });
                             }
+                            "custom_tool_call" | "function_call"
+                                if kind == "custom_tool_call" || i.get("namespace").is_some() =>
+                            {
+                                messages.push(Message {
+                                    responses_input_id: None,
+                                    role: Role::Assistant,
+                                    content: vec![responses_tools::replay_tool_call(
+                                        i,
+                                        limits.tool_argument_bytes,
+                                    )?],
+                                });
+                            }
+                            "custom_tool_call_output" => {
+                                messages.push(Message {
+                                    responses_input_id: None,
+                                    role: Role::Tool,
+                                    content: vec![responses_tools::replay_custom_result(i)?],
+                                });
+                            }
                             "function_call" => {
                                 keys(
                                     i,
@@ -1440,21 +1483,33 @@ impl Request {
         if (messages.is_empty() && !allow_empty_input) || messages.len() > 1024 {
             return Err(RelayError::Limit("message count"));
         }
-        let mut calls = BTreeSet::new();
+        let mut calls = BTreeMap::new();
         let mut results = BTreeSet::new();
         let mut count = 0usize;
         for m in &messages {
             for b in &m.content {
                 count += 1;
                 match b {
-                    InputBlock::ToolCall { id, .. } if !calls.insert(id) => {
-                        return Err(RelayError::Invalid("duplicate call ID"));
+                    InputBlock::ToolCall { id, .. } | InputBlock::ResponsesToolCall { id, .. } => {
+                        let custom =
+                            matches!(b, InputBlock::ResponsesToolCall { custom: true, .. });
+                        if calls.insert(id, custom).is_some() {
+                            return Err(RelayError::Invalid("duplicate call ID"));
+                        }
                     }
                     InputBlock::ToolResult { id, .. }
-                        if (!calls.contains(id) && !allow_previous_tool_result)
-                            || !results.insert(id) =>
-                    {
-                        return Err(RelayError::Invalid("orphan or duplicate tool result"));
+                    | InputBlock::ResponsesToolResult { id, .. } => {
+                        let custom = matches!(b, InputBlock::ResponsesToolResult { .. });
+                        if calls.get(id).is_some_and(|call| *call != custom) {
+                            return Err(RelayError::Invalid(
+                                "tool result does not match its call type",
+                            ));
+                        }
+                        if (!calls.contains_key(id) && !allow_previous_tool_result)
+                            || !results.insert(id)
+                        {
+                            return Err(RelayError::Invalid("orphan or duplicate tool result"));
+                        }
                     }
                     _ => {}
                 }
@@ -1529,6 +1584,7 @@ impl Request {
             legacy_precharge_body: Some(std::sync::Arc::from(body)),
             messages,
             tools,
+            responses_tools,
             stop,
             tool_choice,
             include_usage,
@@ -1719,7 +1775,27 @@ impl Request {
             self.response_format
                 .as_ref()
                 .and_then(ResponseFormat::ordered_schema),
+            self.responses_tools.as_ref().map(ResponsesTools::wire),
         )
+    }
+
+    pub(crate) fn responses_tool_bytes(&self) -> usize {
+        self.responses_tools
+            .as_ref()
+            .map_or(0, |tools| tools.wire().len())
+    }
+
+    fn needs_responses_tools(&self) -> bool {
+        self.responses_tools.is_some()
+            || self.messages.iter().any(|message| {
+                message.content.iter().any(|block| {
+                    matches!(
+                        block,
+                        InputBlock::ResponsesToolCall { .. }
+                            | InputBlock::ResponsesToolResult { .. }
+                    )
+                })
+            })
     }
 
     fn selected_acceleration(
@@ -1965,6 +2041,11 @@ impl Request {
         protocol: UpstreamProtocol,
         model: &str,
     ) -> Result<Value, RelayError> {
+        if protocol != UpstreamProtocol::Responses && self.needs_responses_tools() {
+            return Err(RelayError::Unsupported(
+                "native Responses client tools require a Responses route",
+            ));
+        }
         if (self.anthropic_output_effort.is_some()
             || !self.anthropic_controls.is_empty()
             || self.anthropic_ordered_messages.is_some()
@@ -2164,6 +2245,9 @@ impl Request {
             }
         }
         if protocol == UpstreamProtocol::Responses {
+            if let Some(tools) = &self.responses_tools {
+                tools.project(&mut converted)?;
+            }
             if let Some(metadata) = &self.responses_client_metadata {
                 converted["client_metadata"] = metadata.clone();
             }
@@ -2338,6 +2422,10 @@ impl Request {
                         v["tool_call_id"] = json!(id);
                         text.push_str(content);
                     }
+                    InputBlock::ResponsesToolCall { .. }
+                    | InputBlock::ResponsesToolResult { .. } => {
+                        return Err(RelayError::Unsupported("native Responses tool item"));
+                    }
                 }
             }
             if has_images {
@@ -2413,6 +2501,8 @@ impl Request {
                 input.push(json!({"type":"function_call","call_id":id,"name":name,"arguments":arguments}));
             }
             InputBlock::ToolResult { id, content } => input.push(json!({"type":"function_call_output","call_id":id,"output":content})),
+            InputBlock::ResponsesToolCall { item, .. } | InputBlock::ResponsesToolResult { item, .. } =>
+                input.push(serde_json::from_str(item).map_err(|_| RelayError::Invalid("invalid Responses tool item"))?),
         }
             }
         }
@@ -2496,6 +2586,8 @@ impl Request {
                 InputBlock::ReasoningSummary { .. } => return Err(RelayError::Unsupported("reasoning summary cannot become raw thinking")),
                 InputBlock::ToolCall { id, name, arguments, .. } => json!({"type":"tool_use","id":id,"name":name,"input":serde_json::from_str::<Value>(arguments).map_err(|_| RelayError::Invalid("invalid tool JSON"))?}),
                 InputBlock::ToolResult { id, content } => json!({"type":"tool_result","tool_use_id":id,"content":content}),
+                InputBlock::ResponsesToolCall { .. } | InputBlock::ResponsesToolResult { .. } =>
+                    return Err(RelayError::Unsupported("native Responses tool item")),
             });
             }
             let role = if m.role == Role::Assistant {
@@ -2581,6 +2673,8 @@ impl Request {
                     let result = serde_json::from_str::<Value>(content).ok().filter(Value::is_object).unwrap_or_else(|| json!({"output":content}));
                     json!({"functionResponse":{"id":id,"name":name,"response":result}})
                 }
+                InputBlock::ResponsesToolCall { .. } | InputBlock::ResponsesToolResult { .. } =>
+                    return Err(RelayError::Unsupported("native Responses tool item")),
             });
             }
             contents.push(

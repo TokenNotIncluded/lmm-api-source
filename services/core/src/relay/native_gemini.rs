@@ -566,7 +566,7 @@ impl NativeEncoder {
                     "raw thinking cannot become a Gemini summary",
                 ));
             }
-            BlockKind::Tool { id, name } => {
+            BlockKind::Tool { id, name, .. } => {
                 let args = serde_json::from_str::<Unique>(&b.text)
                     .map_err(|_| RelayError::Protocol("incomplete function arguments"))?
                     .0;
@@ -591,6 +591,15 @@ impl NativeEncoder {
             Event::Start(_) if !self.started => self.started = true,
             Event::Start(_) => return Err(RelayError::Protocol("duplicate Gemini start")),
             Event::Block { index, kind } => {
+                if matches!(
+                    kind,
+                    BlockKind::Tool {
+                        responses: Some(_),
+                        ..
+                    }
+                ) {
+                    return Err(RelayError::Unsupported("Responses-native output tool"));
+                }
                 if !self.started || self.finish.is_some() || *index != self.blocks.len() {
                     return Err(RelayError::Protocol("invalid Gemini block order"));
                 }
@@ -605,7 +614,7 @@ impl NativeEncoder {
                         "raw thinking cannot become a Gemini summary",
                     ));
                 }
-                if let BlockKind::Tool { id, name } = kind {
+                if let BlockKind::Tool { id, name, .. } = kind {
                     self.account(id.len().saturating_add(name.len()))?;
                 }
                 self.blocks.push(Block {
@@ -658,6 +667,9 @@ impl NativeEncoder {
                     ));
                 }
                 b.signature = Some(value.clone());
+            }
+            Event::ResponsesToolSnapshot { .. } => {
+                return Err(RelayError::Unsupported("Responses-native output tool"));
             }
             Event::EndBlock(index) => {
                 let b = self
@@ -1130,6 +1142,7 @@ mod tests {
             kind: BlockKind::Tool {
                 id: "call".into(),
                 name: "f".into(),
+                responses: None,
             },
         })
         .unwrap();
@@ -1178,6 +1191,7 @@ mod tests {
             kind: BlockKind::Tool {
                 id: "c".into(),
                 name: "f".into(),
+                responses: None,
             },
         })
         .unwrap();

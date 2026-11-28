@@ -540,17 +540,7 @@ impl Decoder {
             return Err(RelayError::Protocol("content after finish"));
         }
         if let Some(s) = self.blocks.get(&key) {
-            let compatible = match (&s.kind, &kind) {
-                (BlockKind::Text, BlockKind::Text)
-                | (BlockKind::Thinking, BlockKind::Thinking)
-                | (BlockKind::ReasoningSummary, BlockKind::ReasoningSummary)
-                | (BlockKind::Refusal, BlockKind::Refusal) => true,
-                (BlockKind::Tool { id: a, name: b }, BlockKind::Tool { id: c, name: d }) => {
-                    a == c && b == d
-                }
-                _ => false,
-            };
-            if s.ended || !compatible {
+            if s.ended || s.kind != kind {
                 return Err(RelayError::Protocol("invalid block transition"));
             }
             return Ok(s.index);
@@ -558,7 +548,7 @@ impl Decoder {
         if self.blocks.len() + self.image_count >= self.max_blocks {
             return Err(RelayError::Limit("output block count"));
         }
-        if let BlockKind::Tool { id, name } = &kind {
+        if let BlockKind::Tool { id, name, .. } = &kind {
             if id.is_empty() || name.is_empty() || id.len() > 256 || name.len() > 128 {
                 return Err(RelayError::Protocol("invalid tool identity"));
             }

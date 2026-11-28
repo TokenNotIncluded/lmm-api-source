@@ -1312,7 +1312,36 @@ impl FinishReason {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ResponsesTool {
+    pub item_id: Option<String>,
+    pub namespace: Option<String>,
+    pub custom: bool,
+}
+
+impl ResponsesTool {
+    pub fn new(
+        item_id: Option<String>,
+        namespace: Option<String>,
+        custom: bool,
+    ) -> Result<Self, RelayError> {
+        let valid = |s: &str, max: usize| {
+            !s.is_empty() && s.len() <= max && !s.chars().any(char::is_control)
+        };
+        if item_id.as_deref().is_some_and(|s| !valid(s, 256))
+            || namespace.as_deref().is_some_and(|s| !valid(s, 128))
+        {
+            return Err(RelayError::Protocol("invalid Responses tool identity"));
+        }
+        Ok(Self {
+            item_id,
+            namespace,
+            custom,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum BlockKind {
     Text,
     Refusal,
@@ -1323,6 +1352,7 @@ pub(crate) enum BlockKind {
     Tool {
         id: String,
         name: String,
+        responses: Option<ResponsesTool>,
     },
 }
 #[derive(Clone, Debug)]
@@ -1340,6 +1370,11 @@ pub(crate) enum Event {
         index: usize,
         provider: UpstreamProtocol,
         value: String,
+    },
+    /// A native tool's output-item and terminal snapshots must agree with its deltas.
+    ResponsesToolSnapshot {
+        index: usize,
+        text: String,
     },
     EndBlock(usize),
     Usage(Usage),

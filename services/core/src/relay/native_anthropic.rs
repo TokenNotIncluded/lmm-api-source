@@ -686,7 +686,7 @@ impl NativeEncoder {
             BlockKind::Thinking => {
                 json!({"type":"thinking","thinking":s,"signature":if empty{""}else{&b.signature}})
             }
-            BlockKind::Tool { id, name } => {
+            BlockKind::Tool { id, name, .. } => {
                 json!({"type":"tool_use","id":id,"name":name,"input":if empty{json!({})}else{serde_json::from_str::<Unique>(s).map_err(|_|RelayError::Protocol("invalid tool JSON"))?.0}})
             }
             BlockKind::Refusal => return Err(RelayError::Unsupported("native refusal block")),
@@ -711,6 +711,15 @@ impl NativeEncoder {
             }
             _ if !self.started => return Err(RelayError::Protocol("event before start")),
             Event::Block { index, kind } => {
+                if matches!(
+                    kind,
+                    BlockKind::Tool {
+                        responses: Some(_),
+                        ..
+                    }
+                ) {
+                    return Err(RelayError::Unsupported("Responses-native output tool"));
+                }
                 if self.finish.is_some()
                     || *index != self.blocks.len()
                     || self.blocks.len() >= self.limits.max_blocks
@@ -726,7 +735,7 @@ impl NativeEncoder {
                         "reasoning summary requires Responses or Gemini",
                     ));
                 }
-                if let BlockKind::Tool { id, name } = kind {
+                if let BlockKind::Tool { id, name, .. } = kind {
                     ident(&json!(id))?;
                     ident(&json!(name))?;
                     if self
@@ -801,6 +810,9 @@ impl NativeEncoder {
                         json!({"index":index,"delta":{"type":"signature_delta","signature":value}}),
                     )?);
                 }
+            }
+            Event::ResponsesToolSnapshot { .. } => {
+                return Err(RelayError::Unsupported("Responses-native output tool"));
             }
             Event::EndBlock(i) => {
                 let b = self
@@ -1514,6 +1526,7 @@ mod tests {
             kind: BlockKind::Tool {
                 id: "call_1".into(),
                 name: "lookup".into(),
+                responses: None,
             },
         })
         .unwrap();
@@ -1613,6 +1626,7 @@ mod tests {
             kind: BlockKind::Tool {
                 id: "a".into(),
                 name: "f".into(),
+                responses: None,
             },
         })
         .unwrap();

@@ -213,6 +213,7 @@ pub(crate) fn encode_ordered_schemas(
     protocol: UpstreamProtocol,
     schemas: &[String],
     response_schema: Option<&str>,
+    responses_tools: Option<&str>,
 ) -> Result<Vec<u8>, RelayError> {
     let canonical =
         || serde_json::to_vec(payload).map_err(|_| RelayError::Invalid("request encoding failed"));
@@ -223,6 +224,11 @@ pub(crate) fn encode_ordered_schemas(
         for (path, schema) in paths.iter().zip(schemas) {
             replace_matching(&mut output, payload, path, schema);
         }
+    }
+    if protocol == UpstreamProtocol::Responses
+        && let Some(tools) = responses_tools
+    {
+        replace_matching(&mut output, payload, &[Member::Key("tools")], tools);
     }
     if let Some(schema) = response_schema.filter(|schema| !schema.is_empty()) {
         use Member::Key;

@@ -107,7 +107,16 @@ impl Encoder {
         self.finish
     }
     fn block_id(&self, index: usize) -> String {
-        let prefix = match self.blocks[index].kind {
+        let prefix = match &self.blocks[index].kind {
+            BlockKind::Tool {
+                responses: Some(tool),
+                ..
+            } => {
+                if let Some(id) = &tool.item_id {
+                    return id.clone();
+                }
+                "fc"
+            }
             BlockKind::Tool { .. } => "fc",
             BlockKind::Thinking | BlockKind::ReasoningSummary => "rs",
             _ => "msg",
@@ -239,7 +248,23 @@ impl Encoder {
                         "reasoning summary requires Responses or Gemini",
                     ));
                 }
-                if let BlockKind::Tool { id, name } = kind {
+                if let BlockKind::Tool {
+                    id,
+                    name,
+                    responses,
+                } = kind
+                {
+                    if let Some(tool) = responses {
+                        if self.client != ClientProtocol::Responses {
+                            return Err(RelayError::Unsupported("Responses-native output tool"));
+                        }
+                        self.account(
+                            tool.item_id
+                                .as_ref()
+                                .map_or(0, String::len)
+                                .saturating_add(tool.namespace.as_ref().map_or(0, String::len)),
+                        )?;
+                    }
                     if id.is_empty()
                         || name.is_empty()
                         || id.chars().chain(name.chars()).any(char::is_control)
@@ -337,6 +362,17 @@ impl Encoder {
                             && self.client != ClientProtocol::Gemini => {}
                     None => b.signature = Some((*provider, value.clone())),
                     _ => return Err(RelayError::Protocol("conflicting provider signature")),
+                }
+            }
+            Event::ResponsesToolSnapshot { index, text } => {
+                let b = self
+                    .blocks
+                    .get(*index)
+                    .ok_or(RelayError::Protocol("unknown Responses tool snapshot"))?;
+                if b.text != *text {
+                    return Err(RelayError::Protocol(
+                        "Responses tool snapshot differs from deltas",
+                    ));
                 }
             }
             Event::EndBlock(index) => {
@@ -502,7 +538,8 @@ impl Encoder {
         }
         self.usage.validate()?;
         for b in &self.blocks {
-            if matches!(b.kind, BlockKind::Tool { .. })
+            if matches!(&b.kind, BlockKind::Tool { responses, .. }
+                if !responses.as_ref().is_some_and(|tool| tool.custom))
                 && (matches!(
                     self.client,
                     ClientProtocol::Anthropic | ClientProtocol::Gemini
@@ -651,6 +688,7 @@ mod cache_creation_tests {
                 BlockKind::Tool {
                     id: "call".into(),
                     name: "f".into(),
+                    responses: None,
                 },
                 "{\"x\":",
             ),
@@ -1366,6 +1404,7 @@ mod writer_contract_tests {
                     kind: BlockKind::Tool {
                         id: "call".into(),
                         name: "f".into(),
+                        responses: None,
                     },
                 },
                 Event::Delta {
@@ -1403,6 +1442,7 @@ mod writer_contract_tests {
                 kind: BlockKind::Tool {
                     id: "call".into(),
                     name: "f".into(),
+                    responses: None,
                 },
             },
             Event::Delta {
