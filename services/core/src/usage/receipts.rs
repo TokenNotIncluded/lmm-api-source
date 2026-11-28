@@ -2,10 +2,7 @@
 //! Loading limits, authorization and HTTP errors belong to the caller.
 use crate::billing::{
     CREDITS_PER_USD,
-    charging::{
-        Change, LedgerCommand, OPERATOR_WRITEOFF_EVENT, Outcome, Price, Source, Usage,
-        WriteoffAudit, contract,
-    },
+    charging::{Change, LedgerCommand, Outcome, Price, Source, Usage, contract},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -88,6 +85,34 @@ struct FinalEvent {
     outcome: Outcome,
     evidence: Option<String>,
 }
+// Persisted receipt type from the offline write-off tool. This reader does not
+// require the corresponding administrative command to be installed.
+const OPERATOR_WRITEOFF_EVENT: &str = "operator-model-writeoff:v1";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriteoffAudit {
+    kind: String,
+    #[serde(rename = "operator")]
+    _operator: String,
+    #[serde(rename = "reason")]
+    _reason: String,
+    #[serde(rename = "confirmation_digest")]
+    _confirmation_digest: String,
+    entry: WriteoffEntry,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriteoffEntry {
+    request_id: String,
+    model: String,
+    group: String,
+    payer_account_id: i64,
+    revision: i64,
+    release_credits: i64,
+}
+
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, InvalidReceipt> {
     serde_json::from_value(value).map_err(|_| InvalidReceipt)
 }

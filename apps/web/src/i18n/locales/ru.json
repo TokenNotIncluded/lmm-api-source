@@ -11978,7 +11978,6 @@
     "This browser origin": "Источник этого браузера",
     "This browser session is no longer available. Sign in again to continue.": "Этот сеанс браузера больше недоступен. Войдите снова, чтобы продолжить.",
     "This budget changed. Reload it before saving again.": "Бюджет изменён. Перезагрузите его перед повторным сохранением.",
-    "This built-in group cannot be deleted.": "Эту встроенную группу нельзя удалить.",
     "This calculator supports models with fixed input and output token rates.": "Калькулятор поддерживает модели с фиксированной стоимостью входных и выходных токенов.",
     "This callback URL updates from the slug field and is the value to register with your provider.": "Этот URL обратного вызова обновляется на основе поля slug; зарегистрируйте его у провайдера.",
     "This card is visible only to you. Credentials are never written into chat history.": "Эта карточка видна только вам. Учётные данные никогда не записываются в историю чата.",

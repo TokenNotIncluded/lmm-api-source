@@ -10,6 +10,9 @@ use rand::TryRng;
 use serde::Deserialize;
 use std::{collections::HashSet, net::IpAddr};
 
+/// API key settings use this selector to request the configured routing order.
+pub(crate) const AUTOMATIC_ROUTING_SELECTION: &str = "auto";
+
 const NEVER: i64 = 253_402_300_799;
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -229,18 +232,18 @@ async fn validate(
             .map_err(|_| IdentityError::Storage)?
             .ok_or(IdentityError::Storage)?;
         if models.iter().any(|model| !public.contains(model))
-            || group != "auto"
+            || group != AUTOMATIC_ROUTING_SELECTION
             || input.cross_group_retry == Some(true)
         {
             return Err(IdentityError::Forbidden);
         }
         // A neutral UI setting only. No real routing-group grant is written.
-        vec!["auto".to_owned()]
+        vec![AUTOMATIC_ROUTING_SELECTION.to_owned()]
     } else {
         groups(c, user, routing).await?
     };
     let auto = input.auto_groups.clone().unwrap_or_default();
-    if group == "auto" {
+    if group == AUTOMATIC_ROUTING_SELECTION {
         // Empty is a durable inheritance marker, never a snapshot of today's
         // grants or global order. Existing nonempty lists remain custom lists.
         if allowed.is_empty()
@@ -376,14 +379,14 @@ impl IdentityStore {
             .bind(actor.credential_id).fetch_optional(&mut *tx).await?;
         let result = if let Some(row) = row {
             let selected: String = row.try_get("group_name")?;
-            if selected != "auto"
+            if selected != AUTOMATIC_ROUTING_SELECTION
                 && !routing_group_allowed_in_transaction(&mut tx, actor.user_id, &selected).await?
             {
                 return Err(IdentityError::Forbidden);
             }
 
             let allowed = groups(&mut tx, actor.user_id, self.dashboard_routing.as_deref()).await?;
-            let candidates: Vec<String> = if selected == "auto" {
+            let candidates: Vec<String> = if selected == AUTOMATIC_ROUTING_SELECTION {
                 let custom: Vec<String> = row.try_get("auto_groups")?;
                 if custom.is_empty() {
                     let global = crate::request_limits::global_auto_groups(&mut tx).await?;
@@ -766,7 +769,7 @@ impl IdentityStore {
         let actor = session(&mut tx, secret).await?;
         let marked = key_management(&mut tx, &actor).await?;
         let mut allowed = if marked {
-            vec![("auto".to_owned(), None)]
+            vec![(AUTOMATIC_ROUTING_SELECTION.to_owned(), None)]
         } else if let Some(routing) = self.dashboard_routing.as_deref() {
             let candidates = routing_group_names_in_transaction(&mut tx, actor.user_id).await?;
             let images = self
@@ -783,15 +786,19 @@ impl IdentityStore {
                 .map(|name| (name, None))
                 .collect()
         };
-        if !allowed.is_empty() && !allowed.iter().any(|(name, _)| name == "auto") {
-            allowed.insert(0, ("auto".to_owned(), None));
+        if !allowed.is_empty()
+            && !allowed
+                .iter()
+                .any(|(name, _)| name == AUTOMATIC_ROUTING_SELECTION)
+        {
+            allowed.insert(0, (AUTOMATIC_ROUTING_SELECTION.to_owned(), None));
         }
         tx.commit().await?;
         let data = allowed
             .into_iter()
             .map(|(name, multiplier)| {
                 let ratio = match (name.as_str(), multiplier) {
-                    ("auto", _) | (_, None) => json!("model-specific"),
+                    (AUTOMATIC_ROUTING_SELECTION, _) | (_, None) => json!("model-specific"),
                     (_, Some(multiplier)) => json!(multiplier),
                 };
                 (name.clone(), json!({"desc": name, "ratio": ratio}))
@@ -804,7 +811,7 @@ impl IdentityStore {
         let actor = session(&mut tx, secret).await?;
         let marked = key_management(&mut tx, &actor).await?;
         let result = if marked {
-            vec!["auto".to_owned()]
+            vec![AUTOMATIC_ROUTING_SELECTION.to_owned()]
         } else {
             let allowed = groups(&mut tx, actor.user_id, self.dashboard_routing.as_deref()).await?;
             let global = crate::request_limits::global_auto_groups(&mut tx).await?;
@@ -987,7 +994,8 @@ pub async fn authorize_model_request_in_transaction(
         let models:Vec<String>=row.try_get("model_limits")?;
         let selected:String=row.try_get("group_name")?;
         let auto:Vec<String>=row.try_get("auto_groups")?;
-        let auto_allowed = if selected == "auto" && auto.is_empty() {
+        let automatic = selected == AUTOMATIC_ROUTING_SELECTION;
+        let auto_allowed = if automatic && auto.is_empty() {
             let global = crate::request_limits::global_auto_groups(c).await?;
             global.is_empty() || global.iter().any(|g| g == group)
         } else {
@@ -995,7 +1003,7 @@ pub async fn authorize_model_request_in_transaction(
         };
         if !row.try_get::<bool,_>("enabled")? || !row.try_get::<bool,_>("ip_allowed")?
             || (row.try_get::<bool,_>("model_limits_enabled")? && !models.iter().any(|m|m==model))
-            || (selected!="auto" && selected!=group) || (selected=="auto" && !auto_allowed) {return Err(IdentityError::Forbidden);}
+            || (!automatic && selected != group) || (automatic && !auto_allowed) {return Err(IdentityError::Forbidden);}
 
         if !routing_group_allowed_in_transaction(c, actor.user_id, group).await? {
             return Err(IdentityError::Forbidden);

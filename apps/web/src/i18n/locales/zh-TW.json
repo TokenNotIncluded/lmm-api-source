@@ -11978,7 +11978,6 @@
     "This browser origin": "目前瀏覽器來源",
     "This browser session is no longer available. Sign in again to continue.": "此瀏覽器工作階段已無法使用。請重新登入以繼續。",
     "This budget changed. Reload it before saving again.": "額度已被修改，請重新載入後再儲存。",
-    "This built-in group cannot be deleted.": "系統內建群組無法刪除。",
     "This calculator supports models with fixed input and output token rates.": "此計算器支援採用固定輸入與輸出 Token 費率的模型。",
     "This callback URL updates from the slug field and is the value to register with your provider.": "此回呼 URL 會依 slug 欄位即時更新，請將它註冊到你的提供商。",
     "This card is visible only to you. Credentials are never written into chat history.": "此卡片僅你可見，憑證不會寫入聊天記錄。",

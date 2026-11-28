@@ -100,13 +100,12 @@ class GroupPreviewError extends Error {}
 class GroupReadbackError extends Error {}
 
 const referenceMessages = {
-  system: 'This built-in group cannot be deleted.',
   routes: 'Remove the group from model routes and aliases first.',
   channels: 'Remove the group from channels first.',
   assistant: 'Change the assistant routing group first.',
   users: 'Remove active user access to this group first.',
   keys: 'Remove the group from unexpired API keys first.',
-  auto: 'Remove the group from the default Auto routing order first.',
+  auto_order: 'Remove the group from the default Auto routing order first.',
   limits: 'Remove the group from request limits first.',
 } as const
 

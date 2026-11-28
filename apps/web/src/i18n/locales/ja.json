@@ -11978,7 +11978,6 @@
     "This browser origin": "このブラウザーのオリジン",
     "This browser session is no longer available. Sign in again to continue.": "このブラウザーセッションは利用できなくなりました。続行するには再度サインインしてください。",
     "This budget changed. Reload it before saving again.": "予算が変更されました。再読み込みしてから保存してください。",
-    "This built-in group cannot be deleted.": "この組み込みグループは削除できません。",
     "This calculator supports models with fixed input and output token rates.": "この計算機は、入力と出力の Token 単価が固定されたモデルに対応しています。",
     "This callback URL updates from the slug field and is the value to register with your provider.": "このコールバック URL は slug フィールドに合わせて更新されます。プロバイダーに登録する値です。",
     "This card is visible only to you. Credentials are never written into chat history.": "このカードはあなたにのみ表示されます。認証情報はチャット履歴に記録されません。",

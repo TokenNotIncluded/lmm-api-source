@@ -30,7 +30,9 @@ impl GroupChange {
         let position = document.routing.groups.iter().position(|g| g.name == group);
         match self {
             Self::Create { multiplier_ppm, .. } => {
-                if group == "auto" || *multiplier_ppm > MAX_MULTIPLIER {
+                if group == identity::AUTOMATIC_ROUTING_SELECTION
+                    || *multiplier_ppm > MAX_MULTIPLIER
+                {
                     return Err(ManagementError::Invalid);
                 }
                 if position.is_some() || document.pricing.rules.iter().any(|r| r.group == group) {
@@ -65,9 +67,6 @@ impl GroupChange {
                 return Ok(());
             }
             Self::Delete { .. } => {
-                if matches!(group, "default" | "auto") {
-                    return Err(ManagementError::RoutingGroupInUse("system"));
-                }
                 let position = position.ok_or(ManagementError::RoutingGroupMissing)?;
                 if document.routing.routes.iter().any(|r| r.group == group)
                     || document.routing.aliases.iter().any(|a| a.group == group)
@@ -116,21 +115,22 @@ impl GroupChange {
                     WHERE group_name = $1 AND enabled) THEN 'users'
                 WHEN EXISTS (SELECT 1 FROM core_identity.api_key_settings k
                     JOIN core_identity.credentials c ON c.id = k.credential_id
-                    WHERE (k.group_name = $1 OR $1 = ANY(k.auto_groups))
+                    WHERE ((k.group_name = $1 AND k.group_name <> $2) OR $1 = ANY(k.auto_groups))
                         AND c.revoked_at IS NULL AND c.expires_at > clock_timestamp()) THEN 'keys'
                 WHEN EXISTS (SELECT 1 FROM core_request_limits.auto_policy WHERE $1 = ANY(groups))
-                    THEN 'auto'
+                    THEN 'auto_order'
                 WHEN EXISTS (SELECT 1 FROM core_request_limits.policy WHERE group_limits ? $1)
                     THEN 'limits'
             END",
         )
         .bind(self.group())
+        .bind(identity::AUTOMATIC_ROUTING_SELECTION)
         .fetch_one(&mut **tx)
         .await?;
         match reference.as_deref() {
             Some("users") => Err(ManagementError::RoutingGroupInUse("users")),
             Some("keys") => Err(ManagementError::RoutingGroupInUse("keys")),
-            Some("auto") => Err(ManagementError::RoutingGroupInUse("auto")),
+            Some("auto_order") => Err(ManagementError::RoutingGroupInUse("auto_order")),
             Some("limits") => Err(ManagementError::RoutingGroupInUse("limits")),
             Some(_) => Err(ManagementError::Storage),
             None => Ok(()),

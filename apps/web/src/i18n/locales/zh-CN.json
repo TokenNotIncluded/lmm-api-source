@@ -11978,7 +11978,6 @@
     "This browser origin": "当前浏览器来源",
     "This browser session is no longer available. Sign in again to continue.": "此浏览器会话已不可用。请重新登录以继续。",
     "This budget changed. Reload it before saving again.": "额度已被修改，请重新加载后再保存。",
-    "This built-in group cannot be deleted.": "系统内置分组无法删除。",
     "This calculator supports models with fixed input and output token rates.": "此计算器支持采用固定输入和输出 Token 费率的模型。",
     "This callback URL updates from the slug field and is the value to register with your provider.": "此回调 URL 会根据 slug 字段实时更新，请将它注册到你的提供商。",
     "This card is visible only to you. Credentials are never written into chat history.": "此卡片仅你可见，凭证不会写入聊天记录。",

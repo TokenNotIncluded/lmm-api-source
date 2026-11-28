@@ -1012,6 +1012,19 @@ async fn routing_group_lifecycle_preserves_ids_prices_and_active_references(pool
 
     let (app, _, admin, ordinary) = vault_app(&pool).await;
     let original = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    let (status, result) = request(
+        app.clone(),
+        "POST",
+        PREVIEW,
+        &admin,
+        json!({"expected_version":original["version"],"change":{
+            "operation":"delete","group":original["routing"]["routes"][0]["group"],
+        }}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(result["data"]["reference"], "routes");
+
     let create = json!({"operation":"create","group":"测试/组","multiplier_ppm":250000});
     let attempt = json!({"expected_version":original["version"],"change":create});
     assert_eq!(

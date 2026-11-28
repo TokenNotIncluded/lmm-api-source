@@ -32,6 +32,7 @@ pub use browser::{
     AccountUnlinkRequest,
 };
 mod compat;
+pub(crate) use compat::AUTOMATIC_ROUTING_SELECTION;
 pub(crate) use compat::assistant as assistant_actions;
 pub(crate) use compat::quota as assistant_key_quota;
 mod credentials;
