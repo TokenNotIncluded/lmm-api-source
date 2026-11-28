@@ -63,8 +63,8 @@ const { QueryClient, QueryClientProvider } =
   await import('@tanstack/react-query')
 const { useSystemConfigStore, DEFAULT_CURRENCY_CONFIG } =
   await import('@/stores/system-config-store')
-const { useWalletCurrencyPreferenceStore } =
-  await import('@/stores/wallet-currency-preference-store')
+const { parseWalletCurrencySettings } = await import('@/lib/currency')
+const { useAuthStore } = await import('@/stores/auth-store')
 const { api } = await import('@/lib/api')
 const { ApiKeysProvider } = await import('../api-keys-provider')
 const { ApiKeysMutateDrawer } = await import('../api-keys-mutate-drawer')
@@ -612,32 +612,55 @@ test('a limited key uses a fixed Credit basis after changing the display currenc
       creditsPerUsd: 500000,
       creditsPerUsdExact: '500000',
       cnyPerUsd: 7.2,
+      cnyPerUsdExact: '7.2',
       legacyPricingUnitsPerUsd: 1,
     },
   })
-  useWalletCurrencyPreferenceStore.getState().setPreference('USD')
-  const created: Array<Record<string, unknown>> = []
-  installApiFixtures(created)
-  await renderCreateDrawer()
-  await selectComboboxOption(
-    getControlByLabel<HTMLButtonElement>('Group'),
-    'Standard access'
-  )
-  await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'fixed')
-  await act(async () =>
-    getControlByLabel<HTMLButtonElement>('Unlimited Quota').click()
-  )
-  await changeInput(getControlByLabel<HTMLInputElement>('Quota (USD)'), '1.25')
-  await act(async () =>
-    useWalletCurrencyPreferenceStore.getState().setPreference('CNY')
-  )
-  assert.equal(getControlByLabel<HTMLInputElement>('Quota (CNY)').value, '9')
-  await act(async () => findButton('Create API Key', true).click())
-  await act(async () =>
-    waitForCondition(() => created.length === 1, 'limited key not submitted')
-  )
-  assert.equal(created[0]?.remain_quota, 625000)
-  assert.equal(created[0]?.unlimited_quota, false)
+  const previousUser = useAuthStore.getState().auth.user
+  const { setUser } = useAuthStore.getState().auth
+  setUser({
+    id: 201,
+    username: 'key-owner',
+    role: 1,
+    setting: JSON.stringify({ wallet_display_currency: 'USD', language: 'en' }),
+  })
+  try {
+    const created: Array<Record<string, unknown>> = []
+    installApiFixtures(created)
+    await renderCreateDrawer()
+    await selectComboboxOption(
+      getControlByLabel<HTMLButtonElement>('Group'),
+      'Standard access'
+    )
+    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'fixed')
+    await act(async () =>
+      getControlByLabel<HTMLButtonElement>('Unlimited Quota').click()
+    )
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Quota (USD)'),
+      '1.25'
+    )
+    await act(async () => {
+      const { user } = useAuthStore.getState().auth
+      assert.ok(user)
+      setUser({
+        ...user,
+        setting: JSON.stringify({
+          ...parseWalletCurrencySettings(user.setting),
+          wallet_display_currency: 'CNY',
+        }),
+      })
+    })
+    assert.equal(getControlByLabel<HTMLInputElement>('Quota (CNY)').value, '9')
+    await act(async () => findButton('Create API Key', true).click())
+    await act(async () =>
+      waitForCondition(() => created.length === 1, 'limited key not submitted')
+    )
+    assert.equal(created[0]?.remain_quota, 625000)
+    assert.equal(created[0]?.unlimited_quota, false)
+  } finally {
+    await act(async () => setUser(previousUser))
+  }
 })
 
 test('a server exposing only neutral Auto creates a key without cross-group retry', async () => {
