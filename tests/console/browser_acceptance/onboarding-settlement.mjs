@@ -214,7 +214,16 @@ async function onboard(browser) {
   async function publishModelPrice() {
     const preview = await clickReceipt(page, priceButton('Preview changes'), config + '/preview', 'POST')
     assert.equal(preview.data.saved, false)
-    const published = await clickReceipt(page, priceButton('Publish prices'), config, 'PUT')
+    const publishButton = priceButton('Publish prices')
+    try {
+      await publishButton.waitFor({ state: 'visible', timeout: 5000 })
+    } catch (cause) {
+      const modelId = await price.getByRole('heading').innerText()
+      const state = await price.innerText()
+      const returnedModels = Object.keys(preview.data.bindings?.official_prices?.models ?? {})
+      throw new Error(`Price preview did not offer publication for ${modelId}. Returned models: ${returnedModels.join(', ')}. Editor: ${state}`, { cause })
+    }
+    const published = await clickReceipt(page, publishButton, config, 'PUT')
     assert.equal(published.input.confirmation_digest, preview.data.confirmation_digest)
     await price.getByText('Published', { exact: true }).waitFor()
     await page.keyboard.press('Escape')
