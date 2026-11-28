@@ -7,8 +7,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useRuntimeCapabilities } from '@/context/runtime-capabilities-context'
 import { useChannelOps } from '@/features/channels/use-channel-ops'
+import { readNativeUsersScope } from '@/features/native-users/access'
 import { useCapabilityFreshness } from '@/hooks/use-capability-freshness'
 import { getServerErrorMessage } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { NativePricingManagement } from './native-pricing-management'
 
@@ -21,11 +23,22 @@ export function NativePricingSection({
   groupWorkspace?: boolean
 }) {
   const { t } = useTranslation()
+  const auth = useAuthStore((state) => state.auth)
+  const scope = readNativeUsersScope(auth)
   const runtime = useRuntimeCapabilities()
   const localQuery = useChannelOps(!runtime)
   const query = runtime?.channels ?? localQuery
   const phase = useCapabilityFreshness(query)
 
+  if (!scope) {
+    return (
+      <Alert variant='destructive' role='alert'>
+        <AlertDescription>
+          {t('Administrator access required')}
+        </AlertDescription>
+      </Alert>
+    )
+  }
   if (query.isLoading) return <LoadingState />
   if (query.isError && !query.data) {
     return (

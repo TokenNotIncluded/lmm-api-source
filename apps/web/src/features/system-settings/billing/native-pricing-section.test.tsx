@@ -816,6 +816,7 @@ test('an ordinary session cannot read native administrative prices', async () =>
     () =>
       container.textContent?.includes('Administrator access required') === true
   )
+  assert.ok(!requests.includes('/api/channel/ops'))
   assert.ok(!requests.includes('/core/v1/admin/routing/configuration'))
 })
 
