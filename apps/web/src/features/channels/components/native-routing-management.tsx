@@ -673,10 +673,7 @@ function NativeRoutingWorkspace({
     if (!source) return
     const id = route?.id ?? nextId(source.routing.routes.map((item) => item.id))
     const group =
-      route?.group ??
-      requestedGroup ??
-      source.routing.groups[0]?.name ??
-      ''
+      route?.group ?? requestedGroup ?? source.routing.groups[0]?.name ?? ''
     const model = route?.model ?? discoveredModel
     const next = {
       title: route ? t('Edit routing') : t('Add Model'),
@@ -1139,6 +1136,17 @@ function NativeRoutingWorkspace({
             configuration={configuration}
             disabled={busy}
             fetchCatalogOnOpen={editor.fetchCatalogOnOpen}
+            draftSecret={editor.secret ? secret : undefined}
+            fetchDraftModels={
+              configuration.catalog_preview
+                ? (input) =>
+                    nativeRequest<string[]>(
+                      'POST',
+                      `${NATIVE_ROOT}/channels/catalog/preview`,
+                      input
+                    )
+                : undefined
+            }
             fetchModels={
               editor.method === 'PUT' && accounting.observations
                 ? () =>

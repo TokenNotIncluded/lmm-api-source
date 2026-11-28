@@ -670,6 +670,38 @@ pub(in crate::channel_http) async fn save_pending(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(in crate::channel_http) struct DraftCatalogInput {
+    endpoint: crate::routing::Endpoint,
+    protocol: crate::routing::Protocol,
+    secret: String,
+}
+
+pub(in crate::channel_http) async fn preview_channel_catalog(
+    State(state): State<ChannelState>,
+    headers: HeaderMap,
+    Json(input): Json<DraftCatalogInput>,
+) -> Result<Json<Value>, Failure> {
+    super::super::admit(&state, &headers).await?;
+    let management = state.management.as_ref().ok_or(Failure::Disabled)?;
+    let gateway = management.gateway.as_ref().ok_or(Failure::Disabled)?;
+    let (tx, _) = management
+        .begin(
+            bearer(&headers)?,
+            Action::ChannelSensitiveWrite,
+            ReadView::Snapshot,
+        )
+        .await?;
+    vault::validate_secret(&input.secret)?;
+    tx.commit().await.map_err(ManagementError::from)?;
+    let models = gateway
+        .preview_channel_catalog(input.endpoint.as_str(), input.protocol, &input.secret)
+        .await
+        .map_err(|_| ManagementError::Storage)?;
+    Ok(Json(json!({"success":true,"data":models})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(in crate::channel_http) struct SynchronizeInput {
     expected_version: Version,
     expected_models: Option<BTreeSet<String>>,

@@ -108,6 +108,10 @@ fn routes(state: ChannelState) -> Router {
         )
         .route("/api/channel/fetch_models/{id}", get(control::fetch_models))
         .route(
+            "/core/v1/admin/routing/channels/catalog/preview",
+            axum::routing::post(control::catalog::preview_channel_catalog),
+        )
+        .route(
             "/api/channel/copy/{id}",
             axum::routing::post(control::copy::legacy),
         )

@@ -65,7 +65,7 @@ impl HoneypotUpstream {
     fn encode(
         protocol: UpstreamProtocol,
         model: String,
-        mut endpoint: Url,
+        endpoint: Url,
         credential: &str,
         stream: bool,
     ) -> Result<Self, RelayError> {
@@ -77,36 +77,9 @@ impl HoneypotUpstream {
         {
             return Err(RelayError::Invalid("invalid moderation upstream"));
         }
-        {
-            let mut segments = endpoint
-                .path_segments_mut()
-                .map_err(|_| RelayError::Invalid("invalid moderation upstream"))?;
-            segments.pop_if_empty();
-            match protocol {
-                UpstreamProtocol::Chat => {
-                    segments.push("chat").push("completions");
-                }
-                UpstreamProtocol::Responses => {
-                    segments.push("responses");
-                }
-                UpstreamProtocol::Anthropic => {
-                    segments.push("messages");
-                }
-                UpstreamProtocol::Gemini => {
-                    segments.push("models").push(&format!(
-                        "{model}:{}",
-                        if stream {
-                            "streamGenerateContent"
-                        } else {
-                            "generateContent"
-                        }
-                    ));
-                }
-            }
-        }
-        if protocol == UpstreamProtocol::Gemini && stream {
-            endpoint.set_query(Some("alt=sse"));
-        }
+        let endpoint = protocol
+            .generation_url(endpoint, &model, stream)
+            .map_err(|_| RelayError::Invalid("invalid moderation upstream"))?;
         let auth = if matches!(
             protocol,
             UpstreamProtocol::Chat | UpstreamProtocol::Responses

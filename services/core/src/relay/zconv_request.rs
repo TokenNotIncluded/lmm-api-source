@@ -3,21 +3,12 @@ use super::request::{InputBlock, Request, Role, ToolChoice};
 use super::{RelayError, UpstreamProtocol};
 use serde_json::Value;
 use zconv::{
-    Protocol,
     ir::*,
     json::{self, RawValue, Token},
 };
 
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_TOKENS: usize = 262_144;
-fn protocol(p: UpstreamProtocol) -> Protocol {
-    match p {
-        UpstreamProtocol::Chat => Protocol::OpenAiChat,
-        UpstreamProtocol::Responses => Protocol::OpenAiResponses,
-        UpstreamProtocol::Anthropic => Protocol::AnthropicMessages,
-        UpstreamProtocol::Gemini => Protocol::GeminiGenerateContent,
-    }
-}
 fn error(e: zconv::Error) -> RelayError {
     #[cfg(test)]
     eprintln!(
@@ -272,7 +263,7 @@ pub(super) fn encode(
                 && let Record::Block(b) = &mut records[i]
             {
                 b.signature = Presence::Value(ProviderSignature {
-                    source: protocol(*provider).into(),
+                    source: provider.wire().into(),
                     value: text(signature),
                 });
             }
@@ -315,8 +306,8 @@ pub(super) fn encode(
             legacy: false,
         }));
     }
-    let mut source_format: zconv::Format = protocol(source).into();
-    let mut target_format: zconv::Format = protocol(target).into();
+    let mut source_format: zconv::Format = source.wire().into();
+    let mut target_format: zconv::Format = target.wire().into();
     if target == UpstreamProtocol::Chat
         && request
             .messages

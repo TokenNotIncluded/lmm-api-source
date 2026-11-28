@@ -67,19 +67,13 @@ fn finish(value: zconv::stream::FinishReason) -> Result<FinishReason, RelayError
 }
 impl Decoder {
     fn format(&self) -> zconv::Format {
-        let protocol = match self.protocol {
-            UpstreamProtocol::Chat => zconv::Protocol::OpenAiChat,
-            UpstreamProtocol::Responses => zconv::Protocol::OpenAiResponses,
-            UpstreamProtocol::Anthropic => zconv::Protocol::AnthropicMessages,
-            UpstreamProtocol::Gemini => zconv::Protocol::GeminiGenerateContent,
-        };
         zconv::Format {
             profile: if self.protocol == UpstreamProtocol::Chat {
                 zconv::Profile::OpenAiCompatible("lmm")
             } else {
                 zconv::Profile::Standard
             },
-            ..protocol.into()
+            ..self.protocol.wire().into()
         }
     }
     fn key(&self, event: &zconv::stream::Event) -> Key {
@@ -628,7 +622,7 @@ impl Decoder {
                 {
                     self.delta(key, &required(&payload, event.a)?, out)?
                 }
-                EventKind::Failure => return Err(RelayError::Protocol("upstream stream failed")),
+                EventKind::Failure => return Err(RelayError::UpstreamStreamFailed),
                 // These are provider-owned content or receipt fields. Core
                 // cannot represent them or authorize their billing semantics;
                 // never silently discard them or turn them into local tools.

@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
+import { nativeGenerationPreview } from '../lib/native-generation-preview'
 import {
   detectUpstreamApi,
   presetProtocolEndpoint,
@@ -81,6 +82,8 @@ const catalogPageSize = 50
 function ChannelModelCatalog({
   disabled,
   fetchModels,
+  fetchDraftModels,
+  draftSecret,
   fetchCatalogOnOpen,
   savedModels,
   routes,
@@ -93,6 +96,8 @@ function ChannelModelCatalog({
 }: {
   disabled: boolean
   fetchModels?: () => Promise<string[]>
+  fetchDraftModels?: (secret: string) => Promise<string[]>
+  draftSecret?: string
   fetchCatalogOnOpen?: boolean
   savedModels?: readonly string[]
   routes: NativeConfiguration['routing']['routes']
@@ -108,6 +113,7 @@ function ChannelModelCatalog({
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const [probeKey, setProbeKey] = useState('')
   const [page, setPage] = useState(1)
   const [mappingModel, setMappingModel] = useState('')
   const [mappingRouteId, setMappingRouteId] = useState('')
@@ -115,7 +121,16 @@ function ChannelModelCatalog({
   const catalogSection = useRef<HTMLElement>(null)
   const choices = useRef<HTMLDetailsElement>(null)
   const fetchedOnOpen = useRef(false)
-  const catalog = useMutation({ mutationFn: fetchModels })
+  const effectiveKey = (draftSecret ?? probeKey).trim()
+  const catalog = useMutation({
+    mutationFn: fetchDraftModels
+      ? () => {
+          setProbeKey('')
+          return fetchDraftModels(effectiveKey)
+        }
+      : fetchModels,
+    retry: false,
+  })
   const { mutate } = catalog
   useEffect(() => {
     if (!fetchCatalogOnOpen || !fetchModels || fetchedOnOpen.current) return
@@ -199,12 +214,34 @@ function ChannelModelCatalog({
 
   return (
     <section ref={catalogSection} className='min-w-0 space-y-3'>
-      {fetchModels && (
+      {fetchDraftModels && draftSecret === undefined && (
+        <label className='block min-w-0 space-y-2 text-sm'>
+          <span>{t('API key')}</span>
+          <Input
+            type='password'
+            autoComplete='off'
+            className='min-h-11'
+            disabled={disabled || catalog.isPending}
+            value={probeKey}
+            onChange={(event) => setProbeKey(event.target.value)}
+          />
+          <span className='text-muted-foreground block text-xs'>
+            {t(
+              'Enter an API key for this upstream to preview its model catalog.'
+            )}
+          </span>
+        </label>
+      )}
+      {(fetchModels || fetchDraftModels) && (
         <Button
           type='button'
           variant='outline'
           className='min-h-11'
-          disabled={disabled || catalog.isPending}
+          disabled={
+            disabled ||
+            catalog.isPending ||
+            (fetchDraftModels !== undefined && !effectiveKey)
+          }
           onClick={() => {
             setPage(1)
             setMappingModel('')
@@ -485,6 +522,8 @@ export function NativeChannelFields({
   credential,
   fetchCatalogOnOpen,
   fetchModels,
+  fetchDraftModels,
+  draftSecret,
   onCreateModel,
   onChange,
 }: {
@@ -494,6 +533,12 @@ export function NativeChannelFields({
   credential?: ReactNode
   fetchCatalogOnOpen?: boolean
   fetchModels?: () => Promise<string[]>
+  fetchDraftModels?: (input: {
+    endpoint: string
+    protocol: string
+    secret: string
+  }) => Promise<string[]>
+  draftSecret?: string
   onCreateModel?: (model: string, group: string) => void
   onChange: (document: string) => void
 }) {
@@ -563,6 +608,26 @@ export function NativeChannelFields({
     id: draft.id,
     models: attachmentModels,
   })
+  const draftEndpoint = typeof draft.endpoint === 'string' ? draft.endpoint : ''
+  const draftProtocol = typeof draft.protocol === 'string' ? draft.protocol : ''
+  const operations = configuration.generation_protocols?.find(
+    (item) => item.protocol === draftProtocol
+  )?.operations
+  const generation =
+    operations && nativeGenerationPreview(draftEndpoint, operations)
+  const previewDraftCatalog =
+    !catalogMatchesDraft &&
+    fetchDraftModels &&
+    draftEndpoint &&
+    draftProtocol &&
+    (!operations || (generation && !generation.suggestedBase))
+      ? (secret: string) =>
+          fetchDraftModels({
+            endpoint: draftEndpoint,
+            protocol: draftProtocol,
+            secret,
+          })
+      : undefined
   function applyDetection() {
     if (!('protocol' in detection)) return
     const fields = {
@@ -713,12 +778,30 @@ export function NativeChannelFields({
         <Input
           type='url'
           className='min-h-11'
-          value={typeof draft.endpoint === 'string' ? draft.endpoint : ''}
+          value={draftEndpoint}
           required
           disabled={disabled}
           onChange={(event) => change('endpoint', event.target.value)}
         />
       </label>
+      {generation && generation.urls.length > 0 && (
+        <dl className='bg-muted/40 min-w-0 space-y-2 rounded-lg p-3 text-sm @min-[40rem]/routing:col-span-2'>
+          {generation.urls.map(({ stream, url }) => (
+            <div key={url} className='min-w-0 space-y-1'>
+              <dt className='text-muted-foreground'>
+                {generation.urls.length === 1
+                  ? t('Upstream request URL')
+                  : stream
+                    ? t('Streaming')
+                    : t('Non-streaming')}
+              </dt>
+              <dd className='font-mono text-xs [overflow-wrap:anywhere]'>
+                {url}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div
         className='text-muted-foreground space-y-1 text-xs @min-[40rem]/routing:col-span-2'
         aria-live='polite'
@@ -833,16 +916,18 @@ export function NativeChannelFields({
       {routingFields}
       <section className='min-w-0 space-y-2' aria-label={t('Models')}>
         <h4 className='text-sm font-semibold'>{t('Models')}</h4>
-        {!catalogMatchesDraft && (
+        {!catalogMatchesDraft && !previewDraftCatalog && (
           <p className='text-muted-foreground text-sm'>
             {t('Save the channel before fetching its upstream models.')}
           </p>
         )}
-        {savedChannel && (
+        {(savedChannel || previewDraftCatalog) && (
           <ChannelModelCatalog
             key={JSON.stringify([draft.id, draft.protocol, draft.endpoint])}
             disabled={disabled}
             fetchModels={catalogMatchesDraft ? fetchModels : undefined}
+            fetchDraftModels={previewDraftCatalog}
+            draftSecret={draftSecret}
             fetchCatalogOnOpen={!!catalogMatchesDraft && fetchCatalogOnOpen}
             savedModels={catalogMatchesDraft ? savedModels : undefined}
             routes={routes}

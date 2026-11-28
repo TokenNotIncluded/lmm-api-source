@@ -83,8 +83,24 @@ const providerPresetSchema = z.object({
 
 export type NativeProviderPreset = z.infer<typeof providerPresetSchema>
 
+const generationOperationSchema = z.object({
+  segments: z.array(z.string()),
+  model_action: z.string().nullable(),
+  query: z.string().nullable(),
+  stream: z.boolean(),
+})
+const generationProtocolSchema = z.object({
+  protocol: z.string(),
+  operations: z.array(generationOperationSchema),
+})
+export type NativeGenerationOperation = z.infer<
+  typeof generationOperationSchema
+>
+
 export type NativeConfiguration = {
   provider_presets?: NativeProviderPreset[]
+  generation_protocols?: z.infer<typeof generationProtocolSchema>[]
+  catalog_preview?: boolean
   version: NativeVersion
   channel_id_high_water?: number
   policy_sections?: string[]
@@ -538,6 +554,8 @@ export async function saveNativeLegacyBalance(
 
 const configurationSchema = z.object({
   provider_presets: z.array(providerPresetSchema).optional(),
+  generation_protocols: z.array(generationProtocolSchema).optional(),
+  catalog_preview: z.boolean().optional(),
   version: versionSchema,
   policy_sections: z.array(z.string()).optional(),
   channel_id_high_water: z.number().int().nonnegative().safe().optional(),

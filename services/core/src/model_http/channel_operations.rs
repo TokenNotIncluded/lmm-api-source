@@ -418,16 +418,47 @@ impl ModelGateway {
             .credentials
             .get(&(upstream.credential.id, upstream.credential.revision))
             .ok_or(RelayError::RouteUnavailable)?;
-        let url = endpoint(upstream.endpoint.as_str(), upstream.protocol)?;
+        self.read_catalog_at(
+            (upstream.endpoint.as_str(), upstream.protocol),
+            &credential,
+            selection.map(|request| (upstream.id, request)),
+            keywords,
+            keyword_match,
+            retry_at,
+        )
+        .await
+    }
+
+    pub(crate) async fn preview_channel_catalog(
+        &self,
+        base: &str,
+        protocol: crate::routing::Protocol,
+        secret: &str,
+    ) -> Result<Vec<String>, RelayError> {
+        self.read_catalog_at((base, protocol), secret, None, &[], &mut false, &mut None)
+            .await
+            .map(|probe| probe.models)
+    }
+
+    async fn read_catalog_at(
+        &self,
+        (base, protocol): (&str, crate::routing::Protocol),
+        credential: &str,
+        selection: Option<(u64, ChannelPriceLookup<'_>)>,
+        keywords: &[String],
+        keyword_match: &mut bool,
+        retry_at: &mut Option<std::time::SystemTime>,
+    ) -> Result<ChannelProbe, RelayError> {
+        let url = endpoint(base, protocol)?;
         // Both model catalogues use Bearer and OpenAI list envelopes, even for
         // channels whose inference requests use the Anthropic wire format.
         let catalog_protocol = match (url.origin().ascii_serialization().as_str(), url.path()) {
             ("https://api.modelarts-maas.com", "/v2/models")
             | ("https://api.stepfun.com", "/v1/models") => crate::routing::Protocol::OpenAiChat,
-            _ => upstream.protocol,
+            _ => protocol,
         };
         // A compatible model-list envelope alone does not specify currency or units.
-        let quoted_model = selection.filter(|request| {
+        let quoted_model = selection.filter(|(_, request)| {
             matches!(
                 catalog_protocol,
                 crate::routing::Protocol::OpenAiChat
@@ -475,12 +506,12 @@ impl ModelGateway {
                     .header(header::ACCEPT, "application/json");
                 let request = match catalog_protocol {
                     crate::routing::Protocol::AnthropicMessages => request
-                        .header("x-api-key", &credential)
+                        .header("x-api-key", credential)
                         .header("anthropic-version", "2023-06-01"),
                     crate::routing::Protocol::Gemini => {
-                        request.header("x-goog-api-key", &credential)
+                        request.header("x-goog-api-key", credential)
                     }
-                    _ => request.bearer_auth(&credential),
+                    _ => request.bearer_auth(credential),
                 };
                 let response = request
                     .send()
@@ -506,7 +537,7 @@ impl ModelGateway {
                     native_http::read_response_bytes(&connection, response, &self.limits).await?;
                 let value: Value =
                     serde_json::from_slice(&bytes).map_err(|_| RelayError::RouteUnavailable)?;
-                let page = parse_models(&value, catalog_protocol, &credential)?;
+                let page = parse_models(&value, catalog_protocol, credential)?;
                 models.extend(page.models);
                 if models.len() > 10_000 {
                     return Err(RelayError::RouteUnavailable);
@@ -514,9 +545,9 @@ impl ModelGateway {
                 let Some(cursor) = page.next_cursor else {
                     // OpenAI-compatible catalogues use a single data envelope.
                     let price = match quoted_model {
-                        Some(request) => source_rates::channel_models(
+                        Some((upstream_id, request)) => source_rates::channel_models(
                             &value,
-                            upstream.id,
+                            upstream_id,
                             request.model,
                             request.upstream_model,
                         )

@@ -2,6 +2,7 @@
 import { resolveModelProvider } from '@/lib/model-provider'
 
 import type { NativeConfiguration, NativeProviderPreset } from '../native-api'
+import { nativeGenerationPreview } from './native-generation-preview'
 
 export function presetProtocolEndpoint(
   preset: NativeProviderPreset | undefined,
@@ -56,7 +57,7 @@ type ProtocolSuggestion =
 export function detectUpstreamApi(
   configuration: Pick<
     NativeConfiguration,
-    'provider_presets' | 'routing' | 'bindings'
+    'provider_presets' | 'routing' | 'bindings' | 'generation_protocols'
   >,
   draft: {
     endpoint: unknown
@@ -66,6 +67,13 @@ export function detectUpstreamApi(
   }
 ): ProtocolSuggestion {
   if (typeof draft.endpoint !== 'string') return { source: 'unknown' }
+  for (const { protocol, operations } of configuration.generation_protocols ??
+    []) {
+    const preview = nativeGenerationPreview(draft.endpoint, operations)
+    if (preview?.suggestedBase) {
+      return { source: 'operation', protocol, endpoint: preview.suggestedBase }
+    }
+  }
   let url: URL
   try {
     url = new URL(draft.endpoint)

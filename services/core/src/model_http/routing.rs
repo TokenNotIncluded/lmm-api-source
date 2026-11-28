@@ -297,17 +297,12 @@ pub(super) fn text_upstream_protocol(
     client: Protocol,
     wire: Protocol,
 ) -> Result<UpstreamProtocol, RelayError> {
-    let upstream = match wire {
-        Protocol::OpenAiChat => UpstreamProtocol::Chat,
-        Protocol::OpenAiResponses => UpstreamProtocol::Responses,
-        Protocol::AnthropicMessages => UpstreamProtocol::Anthropic,
-        Protocol::Gemini => UpstreamProtocol::Gemini,
-        _ => {
-            return Err(RelayError::Unsupported(
-                "System One requires its native endpoint",
-            ));
-        }
-    };
+    let upstream = UpstreamProtocol::GENERATION_CHANNELS
+        .into_iter()
+        .find_map(|(protocol, upstream)| (protocol == wire).then_some(upstream))
+        .ok_or(RelayError::Unsupported(
+            "System One requires its native endpoint",
+        ))?;
     if client == Protocol::AnthropicMessages && upstream == UpstreamProtocol::Gemini {
         return Err(RelayError::Unsupported(
             "Gemini usageMetadata does not report cache creation for Anthropic input_tokens",
@@ -345,38 +340,8 @@ pub(super) fn operation_endpoint(
     model: &str,
     stream: bool,
 ) -> Result<reqwest::Url, RelayError> {
-    let mut endpoint = crate::relay::honeypot_network::validate_base_url(base, true)?;
-    {
-        let mut segments = endpoint
-            .path_segments_mut()
-            .map_err(|_| RelayError::RouteUnavailable)?;
-        segments.pop_if_empty();
-        match protocol {
-            UpstreamProtocol::Chat => {
-                segments.push("chat").push("completions");
-            }
-            UpstreamProtocol::Responses => {
-                segments.push("responses");
-            }
-            UpstreamProtocol::Anthropic => {
-                segments.push("messages");
-            }
-            UpstreamProtocol::Gemini => {
-                segments.push("models").push(&format!(
-                    "{model}:{}",
-                    if stream {
-                        "streamGenerateContent"
-                    } else {
-                        "generateContent"
-                    }
-                ));
-            }
-        }
-    }
-    if protocol == UpstreamProtocol::Gemini && stream {
-        endpoint.set_query(Some("alt=sse"));
-    }
-    Ok(endpoint)
+    let endpoint = crate::relay::honeypot_network::validate_base_url(base, true)?;
+    protocol.generation_url(endpoint, model, stream)
 }
 
 impl Bridge {

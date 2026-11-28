@@ -5,7 +5,7 @@ use reqwest::{Url, header::HeaderValue};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::routing::{CacheCreationMode, CacheCreationPartition};
+use crate::routing::{CacheCreationMode, CacheCreationPartition, Protocol};
 
 pub type RelayFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, RelayError>> + Send + 'a>>;
 
@@ -25,6 +25,44 @@ pub enum UpstreamProtocol {
     Responses,
     Anthropic,
     Gemini,
+}
+
+impl UpstreamProtocol {
+    pub(crate) const GENERATION_CHANNELS: [(Protocol, Self); 4] = [
+        (Protocol::OpenAiChat, Self::Chat),
+        (Protocol::OpenAiResponses, Self::Responses),
+        (Protocol::AnthropicMessages, Self::Anthropic),
+        (Protocol::Gemini, Self::Gemini),
+    ];
+
+    pub(crate) const fn wire(self) -> zconv::Protocol {
+        match self {
+            Self::Chat => zconv::Protocol::OpenAiChat,
+            Self::Responses => zconv::Protocol::OpenAiResponses,
+            Self::Anthropic => zconv::Protocol::AnthropicMessages,
+            Self::Gemini => zconv::Protocol::GeminiGenerateContent,
+        }
+    }
+
+    pub(crate) fn generation_url(
+        self,
+        mut base: Url,
+        model: &str,
+        stream: bool,
+    ) -> Result<Url, RelayError> {
+        let operation = zconv::api::GenerationEndpoint::new(self.wire(), stream);
+        {
+            let mut segments = base
+                .path_segments_mut()
+                .map_err(|_| RelayError::RouteUnavailable)?;
+            segments.pop_if_empty().extend(operation.segments());
+            if let Some(action) = operation.model_action() {
+                segments.push(&format!("{model}:{action}"));
+            }
+        }
+        base.set_query(operation.query());
+        Ok(base)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -63,6 +101,7 @@ pub enum RelayError {
     Conflict,
     UpstreamStatus(u16),
     MappedUpstreamStatus(u16),
+    UpstreamStreamFailed,
     UpstreamConnection,
     Truncated,
     SettlementPending,
@@ -90,6 +129,7 @@ impl RelayError {
             Self::NoFunds => "insufficient_funds",
             Self::Conflict => "request_conflict",
             Self::UpstreamStatus(_) | Self::MappedUpstreamStatus(_) => "upstream_error",
+            Self::UpstreamStreamFailed => "upstream_stream_failed",
             Self::UpstreamConnection => "upstream_connection_error",
             Self::SettlementPending => "settlement_pending",
         }

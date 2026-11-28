@@ -3238,7 +3238,10 @@ test('invalid advanced drafts and unsaved API keys are protected, and confirmed 
   dialog = required(document.querySelector('[data-slot=dialog-content]'))
   await act(async () => button(dialog, 'Leave').click())
   assert.equal(container.querySelector('input[type=password]'), null)
-  assert.equal(button(container, 'Model routing').getAttribute('aria-current'), 'page')
+  assert.equal(
+    button(container, 'Model routing').getAttribute('aria-current'),
+    'page'
+  )
   await act(async () => button(container, 'Channels').click())
   await act(async () => button(container, 'Create Channel').click())
   assert.equal(
@@ -4524,6 +4527,77 @@ test('channel override preview preserves other channels and prices and confirms 
   await act(async () => button(document.body, 'Confirm').click())
   await until(() => changes.includes('PUT'))
   assert.deepEqual(changes, ['POST', 'PUT'])
+})
+
+test('draft catalog uses the new upstream URL and explicit temporary key', async () => {
+  const config = {
+    ...fixture(),
+    catalog_preview: true,
+    generation_protocols: [
+      {
+        protocol: 'openai_chat',
+        operations: [
+          {
+            segments: ['chat', 'completions'],
+            model_action: null,
+            query: null,
+            stream: false,
+          },
+        ],
+      },
+    ],
+  }
+  let requests = 0
+  api.request = (async (options: {
+    method: string
+    url: string
+    data?: unknown
+  }) => {
+    if (options.method === 'GET') {
+      assert.ok(!options.url.startsWith('/api/channel/fetch_models/'))
+      return { data: { success: true, data: config } }
+    }
+    assert.equal(options.method, 'POST')
+    assert.equal(options.url, '/core/v1/admin/routing/channels/catalog/preview')
+    assert.deepEqual(options.data, {
+      endpoint: 'https://draft.example/proxy/v1',
+      protocol: 'openai_chat',
+      secret: 'synthetic-draft-key',
+    })
+    requests++
+    return { data: { success: true, data: ['model-a', 'draft-model'] } }
+  }) as typeof api.request
+  const container = await mount('channels', true)
+  await until(() =>
+    [...container.querySelectorAll('button')].some(
+      (item) => item.textContent === 'Edit'
+    )
+  )
+  await act(async () => button(container, 'Edit').click())
+  const form = required(
+    container.querySelector<HTMLFormElement>('form[aria-label="Edit Channel"]')
+  )
+  const endpoint = required(
+    form.querySelector<HTMLInputElement>('input[type=url]')
+  )
+  await changeInput(endpoint, 'https://draft.example/proxy/v1/chat/completions')
+  await act(async () => button(form, 'Use detected API and base URL').click())
+  assert.equal(endpoint.value, 'https://draft.example/proxy/v1')
+  const key = required(
+    form.querySelector<HTMLInputElement>('input[type=password]')
+  )
+  assert.equal(button(form, 'Fetch Models').disabled, true)
+  assert.equal(requests, 0)
+  await changeInput(key, 'synthetic-draft-key')
+  await act(async () => button(form, 'Fetch Models').click())
+  await until(() => form.textContent?.includes('Upstream catalog · 2') === true)
+  assert.equal(requests, 1)
+  assert.equal(key.value, '')
+  assert.ok(
+    !required(form.querySelector('textarea')).value.includes(
+      'synthetic-draft-key'
+    )
+  )
 })
 
 test('fetching a channel catalog previews editable changes and only Save publishes the final draft', async () => {

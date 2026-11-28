@@ -164,30 +164,21 @@ pub(super) async fn messages(
 }
 
 fn gemini_operation(action: &str, query: Option<&str>) -> Result<GeminiOperation, RelayError> {
-    let (model, action) = action
-        .rsplit_once(':')
-        .ok_or(RelayError::Invalid("invalid Gemini model operation"))?;
-    let stream = match action {
-        "generateContent" => false,
-        "streamGenerateContent" => true,
-        _ => {
-            return Err(RelayError::Unsupported(
-                "unsupported Gemini model operation",
-            ));
-        }
-    };
-    if model.is_empty()
-        || model.len() > 256
-        || model.chars().any(char::is_control)
-        || query.is_some_and(|q| !stream || q != "alt=sse")
-    {
+    let (endpoint, model) = zconv::api::GenerationEndpoint::parse_gemini_segment(action, query)
+        .map_err(|error| match error {
+            zconv::Error::Unsupported { .. } => {
+                RelayError::Unsupported("unsupported Gemini model operation")
+            }
+            _ => RelayError::Invalid("invalid Gemini model operation or query"),
+        })?;
+    if model.len() > 256 {
         return Err(RelayError::Invalid(
             "invalid Gemini model operation or query",
         ));
     }
     Ok(GeminiOperation {
         model: model.to_owned(),
-        stream,
+        stream: endpoint.is_streaming(),
     })
 }
 pub(super) async fn gemini(

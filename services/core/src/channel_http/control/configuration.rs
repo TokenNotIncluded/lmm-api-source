@@ -393,6 +393,49 @@ impl ConfigurationInput {
         Ok(crate::hex_codec::encode(digest.finalize()))
     }
 }
+#[derive(Serialize)]
+struct GenerationOperation {
+    segments: &'static [&'static str],
+    model_action: Option<&'static str>,
+    query: Option<&'static str>,
+    stream: bool,
+}
+
+#[derive(Serialize)]
+struct GenerationProtocol {
+    protocol: Protocol,
+    operations: Vec<GenerationOperation>,
+}
+
+fn generation_protocols() -> [GenerationProtocol; 4] {
+    use crate::relay::UpstreamProtocol;
+    UpstreamProtocol::GENERATION_CHANNELS.map(|(protocol, upstream)| {
+        let wire = upstream.wire();
+        let regular = zconv::api::GenerationEndpoint::new(wire, false);
+        let streaming = zconv::api::GenerationEndpoint::new(wire, true);
+        let mut operations = Vec::with_capacity(2);
+        for operation in [regular, streaming] {
+            if operation.is_streaming()
+                && operation.segments() == regular.segments()
+                && operation.model_action() == regular.model_action()
+                && operation.query() == regular.query()
+            {
+                continue;
+            }
+            operations.push(GenerationOperation {
+                segments: operation.segments(),
+                model_action: operation.model_action(),
+                query: operation.query(),
+                stream: operation.is_streaming(),
+            });
+        }
+        GenerationProtocol {
+            protocol,
+            operations,
+        }
+    })
+}
+
 pub(in crate::channel_http) async fn read(
     State(state): State<ChannelState>,
     headers: HeaderMap,
@@ -430,7 +473,7 @@ pub(in crate::channel_http) async fn read(
         .as_ref()
         .map(|gateway| json!({ "total_timeout_ms": gateway.channel_total_timeout_ms() }));
     Ok(Json(
-        json!({"success":true,"data":{"version":Version::of(&document),"routing":document.routing,"prices":document.pricing,"bindings":bindings,"provider_presets":super::provider_presets::PROVIDERS,"policy_sections":["routing_reliability","channel_affinity","global_model_policy","channel_overrides"],"channel_id_high_water":channel_id_high_water,"model_limits":model_limits,"secret_storage_enabled":management.gateway.as_ref().and_then(|g|g.channel_secret_key()).is_some()}}),
+        json!({"success":true,"data":{"version":Version::of(&document),"routing":document.routing,"prices":document.pricing,"bindings":bindings,"provider_presets":super::provider_presets::PROVIDERS,"generation_protocols":generation_protocols(),"catalog_preview":management.gateway.is_some(),"policy_sections":["routing_reliability","channel_affinity","global_model_policy","channel_overrides"],"channel_id_high_water":channel_id_high_water,"model_limits":model_limits,"secret_storage_enabled":management.gateway.as_ref().and_then(|g|g.channel_secret_key()).is_some()}}),
     ))
 }
 pub(in crate::channel_http) async fn preview(
