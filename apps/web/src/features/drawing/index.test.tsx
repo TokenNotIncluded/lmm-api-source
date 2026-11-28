@@ -82,7 +82,8 @@ const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { api } = await import('@/lib/api')
 const { Drawing } = await import('./index')
 const { marketAPI } = await import('../tool-market/api')
-const { readDrawingOperation } = await import('./native-operation')
+const { readDrawingOperation, readDrawingRecovery } =
+  await import('./native-operation')
 const { useAuthStore } = await import('@/stores/auth-store')
 const { createDrawingHistoryStore } = await import('./history-storage')
 const {
@@ -484,6 +485,83 @@ test('preview does not execute: links Core confirmation and resumes the original
       callID,
       { request_state: digest },
     ])
+  } finally {
+    await dispose(rendered)
+  }
+})
+
+test('an expired unknown call can be set aside and queried after reopening without re-dispatch', async () => {
+  const calls = setupNative()
+  let rendered = await renderDrawing()
+  try {
+    await ready(rendered)
+    await submit(rendered)
+    const original = readDrawingOperation(1)
+    assert.ok(original)
+    const mayStartNew = () =>
+      rendered.container.textContent?.includes('Start a new image')
+    assert.equal(mayStartNew(), false)
+    const query = async () =>
+      act(async () =>
+        button(rendered.container, 'Check the original request').click()
+      )
+    calls.query.mockResolvedValueOnce({
+      ...pendingReceipt(),
+      awaiting_confirmation: false,
+      call: {
+        ...pendingReceipt().call,
+        execution_status: 'running',
+        resolve_by: 1,
+      },
+    })
+    await query()
+    assert.equal(mayStartNew(), false)
+    const unknownReceipt = (resolveBy: number) => ({
+      ...pendingReceipt(),
+      awaiting_confirmation: false,
+      call: {
+        ...pendingReceipt().call,
+        execution_status: 'unknown',
+        resolve_by: resolveBy,
+      },
+    })
+    calls.query.mockResolvedValueOnce(unknownReceipt(2_000_000_000))
+    await query()
+    assert.equal(mayStartNew(), false)
+    calls.query.mockResolvedValue(unknownReceipt(1))
+    await query()
+    assert.equal(mayStartNew(), true)
+    assert.equal(button(rendered.container, 'Generate image').disabled, true)
+    await act(async () =>
+      button(rendered.container, 'Start a new image').click()
+    )
+    assert.equal(readDrawingOperation(1), null)
+    assert.equal(readDrawingRecovery(1, original.requestId)?.callId, callID)
+    assert.equal(
+      readDrawingRecovery(1, original.requestId)?.confirmationURL,
+      original.confirmationURL
+    )
+    assert.equal(calls.invoke.mock.calls.length, 1)
+    await dispose(rendered)
+    rendered = await renderDrawing()
+    await ready(rendered)
+    assert.ok(
+      rendered.container.querySelector('[aria-label="Pending image requests"]')
+    )
+    await submit(rendered)
+    const independent = readDrawingOperation(1)
+    assert.ok(independent)
+    assert.notEqual(independent.requestId, original.requestId)
+    const old = rendered.container.querySelector<HTMLElement>(
+      '[aria-label="Pending image requests"]'
+    )
+    assert.ok(old)
+    await act(async () => button(old, 'Check the original request').click())
+    assert.deepEqual(calls.query.mock.calls.at(-1), [callID])
+    assert.equal(readDrawingOperation(1)?.requestId, independent.requestId)
+    assert.equal(readDrawingRecovery(1, original.requestId)?.callId, callID)
+    assert.equal(calls.invoke.mock.calls.length, 2)
+    assert.equal(calls.resume.mock.calls.length, 0)
   } finally {
     await dispose(rendered)
   }

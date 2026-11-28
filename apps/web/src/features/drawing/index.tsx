@@ -88,8 +88,13 @@ import {
 } from './market-drawing'
 import {
   clearDrawingOperation,
+  clearDrawingRecovery,
   readDrawingOperation,
+  readDrawingRecoveries,
+  readDrawingRecovery,
   saveDrawingOperation,
+  saveDrawingRecovery,
+  setDrawingOperationAside,
   settledImageSchema,
   imageConfirmationURL,
   imagePreviewExpiry,
@@ -187,6 +192,9 @@ function DrawingWorkbench({ userId }: { userId: number }) {
   const results = history.images
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
   const [operation, setOperation] = useState(() => readDrawingOperation(userId))
+  const [recoveries, setRecoveries] = useState(() =>
+    readDrawingRecoveries(userId)
+  )
   const [recovering, setRecovering] = useState(false)
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000))
   useEffect(() => {
@@ -578,21 +586,40 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       ...original,
       callId: receipt.call.id,
       mayContinue: receipt.call.execution_status === 'awaiting_confirmation',
+      maySetAside:
+        receipt.call.execution_status === 'unknown' &&
+        receipt.call.settlement_status === 'reserved' &&
+        receipt.call.resolve_by <= Math.floor(Date.now() / 1000),
       confirmationExpiresAt: expiresAt ?? original.confirmationExpiresAt,
       requestState: receipt.request_state ?? original.requestState,
       confirmationURL:
         imageConfirmationURL(content, window.location.origin) ??
         original.confirmationURL,
     }
-    saveDrawingOperation(next)
-    if (isCurrentUser()) setOperation(next)
+    const isRecovery = Boolean(readDrawingRecovery(userId, original.requestId))
+    if (isRecovery) {
+      saveDrawingRecovery(next)
+      if (isCurrentUser()) setRecoveries(readDrawingRecoveries(userId))
+    } else if (readDrawingOperation(userId)?.requestId === original.requestId) {
+      saveDrawingOperation(next)
+      if (isCurrentUser()) setOperation(next)
+    } else {
+      return
+    }
+    const finish = () => {
+      if (isRecovery) clearDrawingRecovery(userId, original.requestId)
+      else clearDrawingOperation(userId, original.requestId)
+      if (isCurrentUser()) {
+        setOperation(readDrawingOperation(userId))
+        setRecoveries(readDrawingRecoveries(userId))
+      }
+    }
     if (
       receipt.call.settlement_status === 'settled' &&
       receipt.result_expired
     ) {
-      clearDrawingOperation(userId, next.requestId)
+      finish()
       if (isCurrentUser()) {
-        setOperation(null)
         setError(
           t(
             'The saved result has expired. The call and transfer records are retained.'
@@ -620,9 +647,8 @@ function DrawingWorkbench({ userId }: { userId: number }) {
         },
         ticket
       )
-      clearDrawingOperation(userId, next.requestId)
+      finish()
       if (isCurrentUser()) {
-        setOperation(null)
         toast.success(t('Image generation completed'))
         if (canManageKeys) {
           void ensureDrawingApiKey(result.operation_id)
@@ -639,21 +665,22 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       receipt.call.settlement_status === 'released' &&
       ['failed', 'cancelled'].includes(receipt.call.execution_status)
     ) {
-      clearDrawingOperation(userId, next.requestId)
+      finish()
       if (isCurrentUser()) {
-        setOperation(null)
         setError(t('Unable to generate the image'))
       }
     }
   }
 
-  const recoverOperation = async (resume: boolean) => {
-    const original = readDrawingOperation(userId)
+  const recoverOperation = async (resume: boolean, recoveryId?: string) => {
+    const original = recoveryId
+      ? readDrawingRecovery(userId, recoveryId)
+      : readDrawingOperation(userId)
     if (
       !original ||
       recovering ||
       !isCurrentUser() ||
-      (resume && !original.mayContinue)
+      (resume && (recoveryId || !original.mayContinue))
     ) {
       return
     }
@@ -683,6 +710,22 @@ function DrawingWorkbench({ userId }: { userId: number }) {
       }
     } finally {
       if (isCurrentUser()) setRecovering(false)
+    }
+  }
+
+  const startNewImage = () => {
+    if (!operation || !isCurrentUser() || generating || recovering) return
+    try {
+      if (setDrawingOperationAside(userId, operation.requestId)) {
+        setOperation(readDrawingOperation(userId))
+        setRecoveries(readDrawingRecoveries(userId))
+        setError(null)
+        setErrorStatus(null)
+      }
+    } catch {
+      setError(
+        t('Recovery storage is unavailable. No new request can be sent.')
+      )
     }
   }
 
@@ -1448,15 +1491,21 @@ function DrawingWorkbench({ userId }: { userId: number }) {
           {operation ? (
             <Alert className='mb-4' data-slot='drawing-operation'>
               <AlertTitle>
-                {t('Review the image quote, then return here to continue.')}
+                {operation.maySetAside
+                  ? t(
+                      'The result is unknown. Check this call instead of starting it again.'
+                    )
+                  : t('Review the image quote, then return here to continue.')}
               </AlertTitle>
               <AlertDescription>
-                <p>
-                  {t(
-                    'The image request is not confirmed. Check this request before starting another.'
-                  )}
-                </p>
-                {operation.confirmationExpiresAt ? (
+                {!operation.maySetAside ? (
+                  <p>
+                    {t(
+                      'The image request is not confirmed. Check this request before starting another.'
+                    )}
+                  </p>
+                ) : null}
+                {operation.confirmationExpiresAt && !operation.maySetAside ? (
                   <p>
                     {operation.confirmationExpiresAt > nowUnix
                       ? t(
@@ -1497,6 +1546,14 @@ function DrawingWorkbench({ userId }: { userId: number }) {
                   >
                     {t('Check the original request')}
                   </Button>
+                  {operation.maySetAside ? (
+                    <Button
+                      disabled={recovering || generating}
+                      onClick={startNewImage}
+                    >
+                      {t('Start a new image')}
+                    </Button>
+                  ) : null}
                   {operation.callId &&
                   operation.requestState &&
                   operation.mayContinue ? (
@@ -1511,6 +1568,58 @@ function DrawingWorkbench({ userId }: { userId: number }) {
                 </div>
               </AlertDescription>
             </Alert>
+          ) : null}
+          {recoveries.length ? (
+            <section
+              className='mb-4 grid gap-2'
+              aria-label={t('Pending image requests')}
+            >
+              <h2 className='text-sm font-medium'>
+                {t('Pending image requests')}
+              </h2>
+              <ul className='divide-y'>
+                {recoveries.map((item) => (
+                  <li
+                    key={item.requestId}
+                    className='flex flex-wrap items-center justify-between gap-2 py-2'
+                  >
+                    <span className='text-muted-foreground text-sm'>
+                      {item.model} · {item.group}
+                    </span>
+                    <div className='flex flex-wrap gap-2'>
+                      {item.confirmationURL ? (
+                        <a
+                          href={
+                            imageConfirmationURL(
+                              { confirmation_url: item.confirmationURL },
+                              window.location.origin
+                            ) ?? undefined
+                          }
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          className={buttonVariants({
+                            variant: 'outline',
+                            size: 'sm',
+                          })}
+                        >
+                          {t('Open image confirmation')}
+                        </a>
+                      ) : null}
+                      <Button
+                        size='sm'
+                        variant='outline'
+                        disabled={recovering || generating}
+                        onClick={() =>
+                          void recoverOperation(false, item.requestId)
+                        }
+                      >
+                        {t('Check the original request')}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : null}
           <div
             className='mb-4 flex flex-wrap items-center justify-between gap-2'

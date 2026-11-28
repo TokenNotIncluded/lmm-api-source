@@ -4,11 +4,14 @@ import { test } from 'node:test'
 
 import {
   clearDrawingOperation,
+  clearDrawingRecovery,
   imageConfirmationURL,
   imageCapabilitySchema,
   readDrawingOperation,
+  readDrawingRecoveries,
   referenceImageMetadata,
   saveDrawingOperation,
+  setDrawingOperationAside,
   settledImageSchema,
   type DrawingOperation,
 } from './native-operation'
@@ -38,6 +41,24 @@ test('persists the original operation identity and only clears the same request'
   )
   clearDrawingOperation(operation.userId, operation.requestId)
   assert.equal(readDrawingOperation(operation.userId), null)
+})
+
+test('setting a request aside only frees its slot after preserving identity for that user', () => {
+  const original = { ...operation, maySetAside: true, callId: 'original-call' }
+  saveDrawingOperation({ ...original, mayContinue: true })
+  assert.equal(
+    setDrawingOperationAside(original.userId, original.requestId),
+    false
+  )
+  saveDrawingOperation(original)
+  assert.equal(
+    setDrawingOperationAside(original.userId, original.requestId),
+    true
+  )
+  assert.equal(readDrawingOperation(original.userId), null)
+  assert.deepEqual(readDrawingRecoveries(original.userId), [original])
+  assert.deepEqual(readDrawingRecoveries(original.userId + 1), [])
+  clearDrawingRecovery(original.userId, original.requestId)
 })
 
 test('only links to the same Core image confirmation browser page', () => {

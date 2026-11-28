@@ -19,6 +19,7 @@ const operationSchema = z.object({
   confirmationURL: z.string().max(2048).optional(),
   confirmationExpiresAt: z.number().int().nonnegative().optional(),
   mayContinue: z.boolean().optional(),
+  maySetAside: z.boolean().optional(),
   prompt: z.string().max(2000),
   model: identity,
   group: identity,
@@ -32,6 +33,9 @@ const operationSchema = z.object({
 export type DrawingOperation = z.infer<typeof operationSchema>
 
 const storageKey = (userId: number) => `lmm_drawing_operation_v1_${userId}`
+const recoveryPrefix = (userId: number) => `lmm_drawing_recovery_v1_${userId}_`
+const recoveryKey = (userId: number, requestId: string) =>
+  `${recoveryPrefix(userId)}${requestId}`
 
 // Save before dispatch. No credentials or uploaded bytes are stored here.
 export function saveDrawingOperation(operation: DrawingOperation): void {
@@ -41,16 +45,69 @@ export function saveDrawingOperation(operation: DrawingOperation): void {
   )
 }
 
-export function readDrawingOperation(userId: number): DrawingOperation | null {
+function readSavedOperation(
+  userId: number,
+  key: string
+): DrawingOperation | null {
   try {
-    const raw = getDrawingStorage().getItem(storageKey(userId))
+    const raw = getDrawingStorage().getItem(key)
     if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    const result = operationSchema.safeParse(parsed)
+    const result = operationSchema.safeParse(JSON.parse(raw))
     return result.success && result.data.userId === userId ? result.data : null
   } catch {
     return null
   }
+}
+
+export function readDrawingOperation(userId: number): DrawingOperation | null {
+  return readSavedOperation(userId, storageKey(userId))
+}
+
+export function readDrawingRecovery(userId: number, requestId: string) {
+  const operation = readSavedOperation(userId, recoveryKey(userId, requestId))
+  return operation?.requestId === requestId ? operation : null
+}
+
+export function readDrawingRecoveries(userId: number) {
+  const store = getDrawingStorage()
+  const prefix = recoveryPrefix(userId)
+  const operations = []
+  for (let index = 0; index < store.length; index += 1) {
+    const key = store.key(index)
+    if (key?.startsWith(prefix)) {
+      const operation = readDrawingRecovery(userId, key.slice(prefix.length))
+      if (operation) operations.push(operation)
+    }
+  }
+  return operations.sort((left, right) => right.createdAt - left.createdAt)
+}
+
+export function saveDrawingRecovery(operation: DrawingOperation) {
+  getDrawingStorage().setItem(
+    recoveryKey(operation.userId, operation.requestId),
+    JSON.stringify(operationSchema.parse(operation))
+  )
+}
+
+export function clearDrawingRecovery(userId: number, requestId: string) {
+  getDrawingStorage().removeItem(recoveryKey(userId, requestId))
+}
+
+export function setDrawingOperationAside(userId: number, requestId: string) {
+  const original = readDrawingOperation(userId)
+  if (
+    original?.requestId !== requestId ||
+    !original.maySetAside ||
+    original.mayContinue ||
+    !original.callId
+  ) {
+    return false
+  }
+  // Keep the original address before releasing the active browser slot. A
+  // storage error must leave the original slot in place.
+  saveDrawingRecovery(original)
+  clearDrawingOperation(userId, requestId)
+  return true
 }
 
 // Only the owner of the same request may clear its local recovery record.
