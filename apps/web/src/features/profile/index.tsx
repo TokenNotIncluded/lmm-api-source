@@ -181,12 +181,7 @@ export function Profile() {
               />
               <ReferralOverviewCard />
               <CheckinHistoryCard />
-              <ProfileCheckinCapability
-                ready={capabilitiesReady}
-                enabled={status?.checkin_enabled === true}
-                loading={statusLoading}
-                onRefresh={() => void refreshStatus()}
-              />
+              <ProfileCheckinCapability />
             </TabsContent>
           </Tabs>
         )}

@@ -58,35 +58,30 @@ export function ProfileTwoFactorCapability(props: CapabilityProps) {
   return <TwoFACard loading={false} />
 }
 
-/** Only query the Extensions check-in contract when the live status enables it. */
-export function ProfileCheckinCapability(props: CapabilityProps) {
+/** Extensions owns live check-in availability. */
+export function ProfileCheckinCapability() {
   const { t } = useTranslation()
   const query = useQuery({
     queryKey: ['checkin', 'capabilities'],
     queryFn: getCheckinCapabilities,
-    enabled: props.ready && props.enabled,
     retry: false,
     refetchOnWindowFocus: false,
   })
-  if (!props.ready || !props.enabled || query.data?.enabled === false) {
-    return (
-      <CapabilityNotice
-        title={t('Daily Check-in')}
-        description={
-          !props.ready
-            ? t('Server capabilities have not been loaded.')
-            : t('Check-in is not enabled on this server.')
-        }
-        loading={props.loading}
-        onRefresh={props.onRefresh}
-      />
-    )
-  }
   if (query.isError) {
     return (
       <ErrorState
         title={t('Unable to load check-in availability')}
         onRetry={() => void query.refetch()}
+      />
+    )
+  }
+  if (query.data?.enabled === false) {
+    return (
+      <CapabilityNotice
+        title={t('Daily Check-in')}
+        description={t('Check-in is not enabled on this server.')}
+        loading={query.isFetching}
+        onRefresh={() => void query.refetch()}
       />
     )
   }

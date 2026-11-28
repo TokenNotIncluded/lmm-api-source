@@ -100,7 +100,7 @@ async function render(content: import('react').ReactNode) {
   return host
 }
 
-test('unverified and disabled public capabilities do not call MFA or check-in handlers', async () => {
+test('unverified and disabled Core capabilities do not call the MFA handler', async () => {
   const urls: string[] = []
   api.get = (async (url) => {
     urls.push(url)
@@ -108,20 +108,12 @@ test('unverified and disabled public capabilities do not call MFA or check-in ha
   }) as typeof api.get
   for (const ready of [false, true]) {
     const host = await render(
-      <>
-        <ProfileTwoFactorCapability
-          ready={ready}
-          enabled={false}
-          loading={false}
-          onRefresh={() => {}}
-        />
-        <ProfileCheckinCapability
-          ready={ready}
-          enabled={false}
-          loading={false}
-          onRefresh={() => {}}
-        />
-      </>
+      <ProfileTwoFactorCapability
+        ready={ready}
+        enabled={false}
+        loading={false}
+        onRefresh={() => {}}
+      />
     )
     assert.match(
       host.textContent ?? '',
@@ -160,21 +152,79 @@ test('an enabled MFA capability reads the actual native status contract', async 
   assert.match(host.textContent ?? '', /Two-Step Verification/)
 })
 
-test('enabled but failing check-in remains an error with explicit retry', async () => {
+test('check-in detects Extensions policy without a Core capability and retries when disabled', async () => {
+  let calls = 0
+  api.get = (async (url, config) => {
+    assert.equal(url, '/api/checkin/capabilities')
+    assert.equal(config?.skipErrorHandler, true)
+    calls++
+    return { data: { success: true, data: { enabled: false } } }
+  }) as typeof api.get
+  const host = await render(<ProfileCheckinCapability />)
+  assert.match(host.textContent ?? '', /Check-in is not enabled on this server/)
+  assert.equal(calls, 1)
+  const retry = [...host.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Retry'
+  )
+  assert.ok(retry)
+  await act(async () => {
+    retry.click()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
+  assert.equal(calls, 2)
+})
+
+test('enabled Extensions policy opens the authenticated daily check-in calendar', async () => {
+  useAuthStore.setState({
+    auth: {
+      ...previousAuth,
+      user: { id: 7, role: 1 },
+      session: { sid: 'synthetic-profile-session' },
+    } as never,
+  })
+  const reads: string[] = []
+  api.get = (async (url, config) => {
+    reads.push(url)
+    if (url === '/api/checkin/capabilities') {
+      return { data: { success: true, data: { enabled: true } } }
+    }
+    assert.equal(url, '/api/user/checkin')
+    assert.deepEqual(config?.authScope, {
+      userId: 7,
+      sessionId: 'synthetic-profile-session',
+    })
+    return {
+      data: {
+        success: true,
+        data: {
+          enabled: true,
+          today: '2030-01-01',
+          month: '2030-01',
+          calendar_offset_seconds: 0,
+          policy_revision: 1,
+          checked_in_today: false,
+          reward_range: null,
+          today_record: null,
+          records: [],
+          total_checkins: 0,
+          total_quota_awarded: '0',
+        },
+      },
+    }
+  }) as typeof api.get
+  const host = await render(<ProfileCheckinCapability />)
+  assert.deepEqual(reads, ['/api/checkin/capabilities', '/api/user/checkin'])
+  assert.match(host.textContent ?? '', /Check in now/)
+})
+
+test('a failing check-in capability read shows an error with explicit retry', async () => {
   let calls = 0
   api.get = (async (url) => {
     assert.equal(url, '/api/checkin/capabilities')
     calls++
     throw new Error('Request failed with status code 503')
   }) as typeof api.get
-  const host = await render(
-    <ProfileCheckinCapability
-      ready
-      enabled
-      loading={false}
-      onRefresh={() => {}}
-    />
-  )
+  const host = await render(<ProfileCheckinCapability />)
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 30))
   })
