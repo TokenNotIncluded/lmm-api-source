@@ -1,0 +1,8 @@
+version = 1
+max_daily_units = 0
+require_passkey = true
+
+# When set, this verifier applies only to check-in rewards.
+# [turnstile]
+# site_key = "your-turnstile-site-key"
+# secret_key_file = "/etc/lmm.conf.d/secrets/core/turnstile-secret-key"

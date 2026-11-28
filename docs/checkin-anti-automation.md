@@ -247,10 +247,9 @@ Cookie 自动附带的入口应按现有身份架构落实 CSRF 保护；Bearer 
 
 Core 的 `[checkin_rewards]` 继续使用独立 funding token 和配置文件；示例见
 [Core 配置](../config/core.example.toml) 与
-[奖励配置](../config/checkin-rewards.example.json)。`require_passkey` 缺省为
-`true`，示例奖励上限均为零，管理员需要设置实际额度。Turnstile 使用
-`[identity.turnstile]` 的 site key / secret 文件，Passkey 复用
-`[identity.web]` 的可信 origin 和可选 RP ID。
+[奖励配置](../config/checkin-rewards.example.toml)。`require_passkey` 缺省为
+`true`，示例奖励上限均为零，管理员需要设置实际额度。奖励配置文件可在 `[turnstile]` 设置签到专用 site key 和 secret 文件路径。
+省略此节时复用 `[identity.turnstile]`。Passkey 复用 `[identity.web]` 的可信 origin 和可选 RP ID。
 
 启用奖励但缺少 Turnstile 配置时启动失败；严格模式缺少可用 Passkey origin
 时同样失败。运行期验证服务超时返回暂不可用，不自动降低验证要求。
