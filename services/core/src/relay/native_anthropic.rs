@@ -159,7 +159,16 @@ fn blocks(v: &Value, role: Role, limits: &Limits) -> Result<Vec<InputBlock>, Rel
                 }
             }
             Some("tool_result") if role == Role::User => {
-                keys(p, "content[]", &["type", "tool_use_id", "content"])?;
+                keys(
+                    p,
+                    "content[]",
+                    &["type", "tool_use_id", "content", "is_error"],
+                )?;
+                if p.get("is_error").is_some_and(|value| !value.is_boolean()) {
+                    return Err(RelayError::Invalid(
+                        "invalid Anthropic tool result error flag",
+                    ));
+                }
                 let content = if p["content"].is_string() {
                     string(&p["content"])?
                 } else {
@@ -422,7 +431,7 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
             content: blocks(s, Role::System, limits)?,
         });
     }
-    let mut has_inline_system = false;
+    let mut requires_native_history = false;
     let mut has_per_turn_effort = false;
     let mut previous_role = None;
     for m in v["messages"]
@@ -440,7 +449,7 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
             Some("user") => Role::User,
             Some("assistant") => Role::Assistant,
             Some("system") if matches!(previous_role, Some(Role::User | Role::System)) => {
-                has_inline_system = true;
+                requires_native_history = true;
                 Role::System
             }
             _ => return Err(RelayError::Invalid("invalid message role")),
@@ -452,6 +461,17 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
         } else {
             blocks(&m["content"], role, limits)?
         };
+        // Other adapters can represent the default successful result. An
+        // explicitly failed result needs the original native block.
+        if role == Role::User
+            && m["content"].as_array().is_some_and(|blocks| {
+                blocks
+                    .iter()
+                    .any(|block| block["type"] == "tool_result" && block["is_error"] == true)
+            })
+        {
+            requires_native_history = true;
+        }
         previous_role = Some(role);
         messages.push(Message {
             responses_input_id: None,
@@ -487,7 +507,7 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
     }
     request.messages = messages;
     request.anthropic_cached_prompt = cached_prompt;
-    if has_inline_system {
+    if requires_native_history {
         request.anthropic_ordered_messages = v.get_mut("messages").map(Value::take);
     }
     request.anthropic_metadata = v.get_mut("metadata").map(Value::take);
@@ -1226,6 +1246,50 @@ mod tests {
         assert!(matches!(
             parse(&invalid, &Limits::default()),
             Err(RelayError::Invalid("invalid Anthropic tool control"))
+        ));
+    }
+
+    #[test]
+    fn native_anthropic_preserves_failed_tool_results() {
+        let messages = |is_error| {
+            json!([
+                {"role":"user","content":"check the requested item"},
+                {"role":"assistant","content":[
+                    {"type":"tool_use","id":"toolu_test","name":"lookup","input":{}}
+                ]},
+                {"role":"user","content":[
+                    {"type":"tool_result","tool_use_id":"toolu_test",
+                     "content":"The item was unavailable.","is_error":is_error}
+                ]}
+            ])
+        };
+        let failed = messages(json!(true));
+        let parsed = parse(&request(json!({"messages":failed})), &Limits::default()).unwrap();
+        let native = parsed
+            .upstream_body_to(UpstreamProtocol::Anthropic, "selected")
+            .unwrap();
+        let native: Value = serde_json::from_slice(&native).unwrap();
+        assert_eq!(native["messages"], failed);
+        assert!(
+            parsed
+                .upstream_body_to(UpstreamProtocol::Responses, "selected")
+                .is_err()
+        );
+
+        let success = messages(json!(false));
+        let parsed = parse(&request(json!({"messages":success})), &Limits::default()).unwrap();
+        assert!(
+            parsed
+                .upstream_body_to(UpstreamProtocol::Responses, "selected")
+                .is_ok()
+        );
+
+        let invalid = messages(json!("true"));
+        assert!(matches!(
+            parse(&request(json!({"messages":invalid})), &Limits::default()),
+            Err(RelayError::Invalid(
+                "invalid Anthropic tool result error flag"
+            ))
         ));
     }
 

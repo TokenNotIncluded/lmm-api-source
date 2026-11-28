@@ -54,6 +54,7 @@ jobs:
           cases=(
             native_anthropic_output_effort_keeps_its_wire_value_and_output_limit
             native_anthropic_preserves_deferred_tool_loading
+            native_anthropic_preserves_failed_tool_results
             messages_consumes_sdk_markers_and_classifies_only_protocol_differences
             observed_output_limit_violation_is_scoped_and_rechecks_pinned_plans
             output_limit_contract_only_blocks_the_exact_anthropic_destination
