@@ -157,7 +157,7 @@ function NativeWallet({
         <SectionPageLayout.Content>
           <div className='wallet-page mx-auto flex w-full max-w-6xl flex-col gap-5 pb-8 sm:gap-6'>
             {refreshFailed ? <p role='alert'>{t('Refresh failed')}</p> : null}
-            <div className='wallet-overview-grid grid items-start gap-5 sm:gap-6'>
+            <div className='wallet-overview-grid grid gap-5 sm:gap-6'>
               <WalletStatsCard
                 user={user}
                 balanceAction={
@@ -172,11 +172,11 @@ function NativeWallet({
                   </Button>
                 }
               />
-              <div id='wallet-checkout' className='min-w-0 scroll-mt-4'>
+              <div id='wallet-checkout' className='grid min-w-0 scroll-mt-4'>
                 {nativeCreditsAvailable ? (
                   <NativeWalletCheckout onUpdated={() => void refresh()} />
                 ) : (
-                  <section className='wallet-checkout bg-card space-y-6 rounded-2xl p-6 sm:p-8'>
+                  <section className='wallet-checkout bg-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6'>
                     <h2 className='text-xl font-semibold tracking-tight'>
                       {t('Add funds')}
                     </h2>
@@ -185,7 +185,7 @@ function NativeWallet({
                         'Wallet data is unavailable. Payments and transfers are disabled until it is restored.'
                       )}
                     </p>
-                    <div className='flex flex-wrap gap-2'>
+                    <div className='mt-auto flex flex-wrap gap-2'>
                       <Button disabled>{t('Add funds')}</Button>
                       <Button variant='outline' disabled>
                         {t('Subscriptions')}

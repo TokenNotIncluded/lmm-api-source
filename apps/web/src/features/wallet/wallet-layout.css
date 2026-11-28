@@ -6,15 +6,12 @@
   overflow-wrap: anywhere;
 }
 .wallet-overview-grid,
+.wallet-stats,
 .wallet-checkout-fields,
 .wallet-affiliate-content,
 .wallet-affiliate-stats {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-}
-.wallet-stats {
-  min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .wallet-overview-grid > *,
 .wallet-checkout-fields > *,
@@ -44,6 +41,20 @@
   word-break: normal;
   overflow-wrap: anywhere;
 }
+@container wallet (min-width: 23rem) {
+  .wallet-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(min-content, 1fr) repeat(3, auto);
+  }
+  .wallet-secondary-stat {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+  .wallet-secondary-stat + .wallet-secondary-stat {
+    border-inline-start: 1px solid var(--border);
+  }
+}
 @container wallet (min-width: 28rem) {
   .wallet-page [data-native-wallet-details] dl,
   .wallet-affiliate-stats {
@@ -62,9 +73,6 @@
   }
 }
 
-.wallet-secondary-stat + .wallet-secondary-stat {
-  border-inline-start: 1px solid var(--border);
-}
 .wallet-checkout
   :is(
     #native-payment-channel,
@@ -72,7 +80,7 @@
     #native-payment-discount
   ) {
   width: 100%;
-  min-height: 2.875rem;
+  min-height: 3rem;
   border: 1px solid var(--input);
   border-radius: 0.625rem;
   background-color: var(--background);

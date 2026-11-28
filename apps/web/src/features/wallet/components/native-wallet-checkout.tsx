@@ -452,7 +452,7 @@ function NativeWalletCheckoutForm({
   return (
     <section
       aria-labelledby='native-checkout-title'
-      className='wallet-checkout bg-card space-y-5 rounded-2xl p-5 sm:p-6'
+      className='wallet-checkout bg-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6'
     >
       <div className='space-y-1.5'>
         <h2
@@ -499,7 +499,7 @@ function NativeWalletCheckoutForm({
           </div>
         ) : (
           <form
-            className='space-y-4'
+            className='flex flex-1 flex-col gap-4'
             onSubmit={(event) => {
               event.preventDefault()
               void review()
@@ -668,7 +668,7 @@ function NativeWalletCheckoutForm({
             ) : null}
             <Button
               type='submit'
-              className='min-h-11 w-full'
+              className='mt-auto min-h-11 w-full'
               disabled={
                 busy ||
                 belowMinimum ||

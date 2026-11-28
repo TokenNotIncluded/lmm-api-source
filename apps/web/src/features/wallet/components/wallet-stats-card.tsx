@@ -59,8 +59,10 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
           <div
             key={key}
             className={cn(
-              'min-w-0 p-4 sm:p-6',
-              index === 0 && 'col-span-full p-5 sm:p-6'
+              'min-w-0 p-5 sm:p-6',
+              index === 0
+                ? 'col-span-full'
+                : 'wallet-secondary-stat border-border/60 border-t'
             )}
           >
             <Skeleton className='h-3.5 w-full' />
@@ -121,22 +123,36 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
         <div
           key={item.label}
           className={cn(
-            'min-w-0 p-4 sm:p-5',
+            'min-w-0 p-5 sm:p-6',
             index === 0
-              ? 'relative isolate col-span-full overflow-hidden p-5 sm:p-6'
+              ? 'relative isolate col-span-full flex flex-col overflow-hidden'
               : 'wallet-secondary-stat border-border/60 border-t'
           )}
         >
-          <div className='relative z-10 flex min-w-0 flex-wrap items-center gap-2'>
+          <div
+            className={cn(
+              'relative z-10 flex min-w-0 flex-wrap gap-2',
+              index === 0 ? 'items-start' : 'items-center'
+            )}
+          >
             <item.icon
-              className='text-muted-foreground size-4 shrink-0'
+              className={cn(
+                'text-muted-foreground size-4 shrink-0',
+                index === 0 && 'mt-1.5'
+              )}
               aria-hidden='true'
             />
-            <div className='text-muted-foreground text-sm leading-5 font-medium'>
-              {index === 0 && reference ? t('Reference value') : item.label}
-            </div>
+            {index === 0 ? (
+              <h2 className='min-w-0 text-xl font-semibold tracking-tight'>
+                {reference ? t('Reference value') : item.label}
+              </h2>
+            ) : (
+              <div className='text-muted-foreground text-sm leading-5 font-medium'>
+                {item.label}
+              </div>
+            )}
             {index === 0 && props.balanceAction && (
-              <div className='ml-auto'>{props.balanceAction}</div>
+              <div className='ms-auto'>{props.balanceAction}</div>
             )}
           </div>
 
@@ -167,7 +183,11 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
               {item.description}
             </div>
           )}
-          {index === 0 && <NativeWalletDetails user={props.user} />}
+          {index === 0 && (
+            <div className='mt-auto'>
+              <NativeWalletDetails user={props.user} />
+            </div>
+          )}
         </div>
       ))}
     </div>
