@@ -274,6 +274,8 @@ jobs:
           bun install --frozen-lockfile
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/components/ai-elements/openui/library.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/native-pricing-section.test.tsx ./src/features/channels/components/dialogs/native-key-manage-dialog.test.tsx ./src/lib/server-error-message.test.ts)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/usage-logs/lib/receipt-state.test.ts)
+          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/usage-logs/components/__tests__/native-details.test.tsx)
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
