@@ -374,6 +374,57 @@ function requireValue<T>(value: T | null | undefined): T {
 }
 
 describe('AssistantPanel', () => {
+  test('does not request or display reward tools disabled on this installation', async () => {
+    const paths: string[] = []
+    api.get = (async (url: string) => {
+      paths.push(url)
+      if (url === '/api/status') {
+        return {
+          data: {
+            success: true,
+            data: { backend_capabilities: { weekly_discounts: false } },
+          },
+        }
+      }
+      if (url === '/api/assistant/status') {
+        return {
+          data: {
+            success: true,
+            data: {
+              ...assistantStatus,
+              capabilities: { new_user_gift: false },
+            },
+          },
+        }
+      }
+      if (url === '/api/assistant/pre-conversation-presets') {
+        return { data: { success: true, data: { presets: [] } } }
+      }
+      return { data: { success: false } }
+    }) as typeof api.get
+    const { container } = await renderPanel(undefined, 'page', {
+      ...registrationUser,
+      role: 1,
+    })
+    await act(flushEffects)
+    assert.ok(paths.includes('/api/assistant/status'))
+    assert.ok(paths.includes('/api/status'))
+    assert.ok(!paths.includes('/api/assistant/new-user-gift'))
+    assert.ok(!paths.includes('/api/assistant/weekly-discount'))
+    assert.equal(
+      container.querySelector(
+        '[data-testid="assistant-new-user-gift-unavailable"]'
+      ),
+      null
+    )
+    assert.equal(
+      container.querySelector(
+        '[data-testid="assistant-weekly-discount-error"]'
+      ),
+      null
+    )
+  })
+
   test('lets an ordinary user review their own key action and never executes from chat confirmation', async () => {
     let keyActions = 0
     api.get = (async (url: string) => {

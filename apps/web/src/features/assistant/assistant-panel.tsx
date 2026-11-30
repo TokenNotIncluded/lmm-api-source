@@ -101,6 +101,7 @@ import {
   mountL0TokenCloud,
   projectL0Token,
 } from '@/features/onboarding/l0-token-cloud'
+import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { getSelf } from '@/lib/api'
 import { isConsoleActivated } from '@/lib/console-activation'
@@ -1271,6 +1272,7 @@ function AssistantPanelSession(props: AssistantPanelProps) {
   const onConversationReset = props.onConversationReset
   const panelVisible = mode === 'page' ? true : props.open
   const baseUrl = getBaseUrl()
+  const { status: installationStatus } = useStatus()
   const authUser = useAuthStore((state) => state.auth.user)
   const authSessionId = useAuthStore((state) => state.auth.session?.sid)
   const refreshAuthenticatedUser = useCallback(async () => {
@@ -2700,11 +2702,19 @@ function AssistantPanelSession(props: AssistantPanelProps) {
                     </Message>
                   ) : null}
                   <AssistantNewUserGift
-                    enabled={accountAccessConfirmed && !isAdministrator}
-                    available={statusQuery.data?.capabilities?.new_user_gift}
+                    enabled={
+                      accountAccessConfirmed &&
+                      !isAdministrator &&
+                      statusQuery.data?.capabilities?.new_user_gift === true
+                    }
                   />
                   <AssistantWeeklyDiscount
-                    enabled={accountAccessConfirmed && !isAdministrator}
+                    enabled={
+                      accountAccessConfirmed &&
+                      !isAdministrator &&
+                      installationStatus?.backend_capabilities
+                        ?.weekly_discounts === true
+                    }
                   />
                   {!support.aiPaused ? (
                     <div
