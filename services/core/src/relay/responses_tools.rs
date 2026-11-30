@@ -28,7 +28,6 @@ impl ResponsesTools {
         let mut count = 0;
         let mut top_level = BTreeMap::new();
         for tool in tools {
-            count_tool(&mut count, max_tools)?;
             let kind = tool["type"]
                 .as_str()
                 .ok_or(RelayError::Invalid("missing Responses tool type"))?;
@@ -37,6 +36,8 @@ impl ResponsesTools {
                 return Err(RelayError::Invalid("duplicate Responses tool name"));
             }
             if kind == "namespace" {
+                // Each namespace must contain a callable tool. Its container
+                // does not consume an additional slot in the tool budget.
                 keys(tool, &["type", "name", "description", "tools"])?;
                 string(&tool["description"])?;
                 let members = tool["tools"]
@@ -52,6 +53,7 @@ impl ResponsesTools {
                     validate_leaf(member)?;
                 }
             } else {
+                count_tool(&mut count, max_tools)?;
                 validate_leaf(tool)?;
             }
         }
@@ -221,7 +223,7 @@ fn validate_replayed_item(item: &Value) -> Result<(), RelayError> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{ClientProtocol, Limits, Request, UpstreamProtocol};
+    use super::super::{ClientProtocol, Limits, RelayError, Request, UpstreamProtocol};
     use serde_json::{Value, json};
 
     const BODY: &[u8] = br#"{
@@ -297,16 +299,42 @@ mod tests {
             )
             .is_err()
         );
-        assert!(
-            Request::parse(
-                ClientProtocol::Responses,
-                BODY,
-                &Limits {
-                    max_blocks: 2,
-                    ..Limits::default()
-                }
-            )
-            .is_err()
+    }
+
+    #[test]
+    fn namespace_members_share_the_callable_tool_budget() {
+        let mut body: Value = serde_json::from_slice(BODY).unwrap();
+        body["tools"][1]["tools"] = json!(
+            (0..127)
+                .map(|index| json!({"type":"function","name":format!("tool_{index}")}))
+                .collect::<Vec<_>>()
         );
+        body["input"] = json!("list the available tools");
+        let limits = Limits {
+            max_tools: 128,
+            ..Limits::default()
+        };
+        let payload = serde_json::to_vec(&body).unwrap();
+        let request =
+            Request::parse_deferred_openai(ClientProtocol::Responses, &payload, &limits).unwrap();
+        let wire = request
+            .upstream_body_to(UpstreamProtocol::Responses, "upstream-model")
+            .unwrap();
+        let upstream: Value = serde_json::from_slice(&wire).unwrap();
+        assert_eq!(upstream["tools"], body["tools"]);
+
+        body["tools"][1]["tools"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type":"function","name":"one_over"}));
+        let payload = serde_json::to_vec(&body).unwrap();
+        assert!(
+            Request::parse_deferred_openai(ClientProtocol::Responses, &payload, &Limits::default())
+                .is_ok()
+        );
+        assert!(matches!(
+            Request::parse_deferred_openai(ClientProtocol::Responses, &payload, &limits),
+            Err(RelayError::Limit("too many tools"))
+        ));
     }
 }

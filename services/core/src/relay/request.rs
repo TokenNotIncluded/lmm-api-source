@@ -1100,7 +1100,7 @@ impl Request {
             return Err(RelayError::Invalid("invalid stop sequences"));
         }
         let responses_tools = if client == ClientProtocol::Responses {
-            ResponsesTools::parse(body, &v, limits.max_blocks)?
+            ResponsesTools::parse(body, &v, limits.max_tools)?
         } else {
             None
         };
@@ -1144,7 +1144,7 @@ impl Request {
                 });
             }
         }
-        if tools.len() > limits.max_blocks {
+        if tools.len() > limits.max_tools {
             return Err(RelayError::Limit("too many tools"));
         }
         let tool_choice = match v

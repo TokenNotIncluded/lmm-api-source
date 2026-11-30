@@ -188,6 +188,7 @@ impl HoneypotTransport {
             || limits.transport_chunk_bytes > self.ceiling.transport_chunk_bytes
             || limits.event_bytes > self.ceiling.event_bytes
             || limits.max_blocks > self.ceiling.max_blocks
+            || limits.max_tools > self.ceiling.max_tools
             || limits.tool_argument_bytes > self.ceiling.tool_argument_bytes
             || limits.max_output_tokens > self.ceiling.max_output_tokens
             || limits.total_timeout > self.ceiling.total_timeout

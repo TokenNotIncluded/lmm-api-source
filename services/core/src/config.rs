@@ -3344,6 +3344,8 @@ struct ModelConfig {
     lease_seconds: i64,
     timeout_seconds: u64,
     max_output_tokens: u32,
+    // Callable Chat/Responses declarations, independent of stream blocks.
+    max_tools: Option<usize>,
     #[serde(default)]
     local_streaming: bool,
     #[serde(default)]
@@ -3533,7 +3535,14 @@ fn model_gateway_with_origins(
         .map_err(|_| invalid_config("invalid model prices"))?;
     let routing = crate::routing::Router::new(routing, Arc::new(prices))
         .map_err(|_| invalid_config("invalid model routes"))?;
+    let max_tools = config
+        .max_tools
+        .unwrap_or(crate::relay::Limits::DEFAULT_MAX_TOOLS);
+    if !(1..=crate::relay::Limits::MAX_TOOLS).contains(&max_tools) {
+        return Err(invalid_config("model max_tools must be between 1 and 4096"));
+    }
     let limits = crate::relay::Limits {
+        max_tools,
         max_in_flight: max_inflight()?,
         total_timeout: Duration::from_secs(config.timeout_seconds),
         header_timeout: Duration::from_secs(config.timeout_seconds.min(30)),

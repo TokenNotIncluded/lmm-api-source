@@ -191,6 +191,7 @@ pub struct Limits {
     pub upstream_bytes: usize,
     pub transport_chunk_bytes: usize,
     pub max_blocks: usize,
+    pub max_tools: usize,
     pub tool_argument_bytes: usize,
     pub max_output_tokens: u32,
     pub connect_timeout: Duration,
@@ -219,6 +220,7 @@ impl Default for Limits {
             upstream_bytes: 64 * 1024 * 1024,
             transport_chunk_bytes: 1024 * 1024,
             max_blocks: 128,
+            max_tools: Self::DEFAULT_MAX_TOOLS,
             tool_argument_bytes: 256 * 1024,
             max_output_tokens: 65_536,
             connect_timeout: Duration::from_secs(5),
@@ -234,6 +236,9 @@ impl Default for Limits {
     }
 }
 impl Limits {
+    pub(crate) const DEFAULT_MAX_TOOLS: usize = 1024;
+    pub(crate) const MAX_TOOLS: usize = 4096;
+
     pub(crate) fn validate(&self) -> Result<(), RelayError> {
         let sizes = [
             self.max_in_flight,
@@ -245,6 +250,7 @@ impl Limits {
             self.upstream_bytes,
             self.transport_chunk_bytes,
             self.max_blocks,
+            self.max_tools,
             self.tool_argument_bytes,
         ];
         let times = [
@@ -265,6 +271,7 @@ impl Limits {
             || self.queue_chunks > 1024
             || self.chunk_bytes > 65_536
             || self.max_blocks > 1024
+            || self.max_tools > Self::MAX_TOOLS
             || self.connect_retries > 2
             || self.output_bytes > 64 * 1024 * 1024
             || self.request_bytes > 16 * 1024 * 1024
