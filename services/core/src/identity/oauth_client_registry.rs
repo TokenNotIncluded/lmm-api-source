@@ -2,7 +2,7 @@
 use super::{IdentityError, IdentityStore, Result, session};
 use rand::{TryRng as _, rngs::SysRng};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgRow, Row};
+use sqlx::{PgConnection, Row, postgres::PgRow};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]

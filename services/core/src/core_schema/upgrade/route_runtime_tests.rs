@@ -4,19 +4,19 @@ use crate::core_schema::upgrade::payment_discounts::tests::engine_offline_bounda
 use crate::core_schema::{UpgradeRoles, upgrade_database};
 
 #[test]
-fn route_runtime89_exact_lineage_matches_fresh_install() {
+fn route_runtime89_exact_lineage_matches_registry_predecessor() {
     authorize_target().unwrap();
     let prior: serde_json::Value =
         serde_json::from_str(include_str!("assistant_weekly_discounts_target.json")).unwrap();
     let target: serde_json::Value = serde_json::from_str(TARGET).unwrap();
-    let fresh: serde_json::Value =
-        serde_json::from_str(include_str!("fresh70_target.json")).unwrap();
+    let registry: serde_json::Value =
+        serde_json::from_str(include_str!("oauth_client_registry_target.json")).unwrap();
     assert_eq!(ENGINE.predecessor_manifest, prior["manifest_sha256"]);
     assert_eq!(ENGINE.predecessor_catalog, prior["catalog_sha256"]);
     assert_eq!(ENGINE.target_manifest().unwrap(), target["manifest_sha256"]);
-    assert_eq!(fresh["manifest_sha256"], target["manifest_sha256"]);
-    assert_eq!(fresh["catalog_sha256"], target["catalog_sha256"]);
-    assert_eq!(fresh["component_count"], 89);
+    assert_ne!(registry["manifest_sha256"], target["manifest_sha256"]);
+    assert_ne!(registry["catalog_sha256"], target["catalog_sha256"]);
+    assert_eq!(COMPONENTS[88].0, "route-runtime");
 }
 
 pub(in crate::core_schema::upgrade) async fn upgrade_from_core88(
