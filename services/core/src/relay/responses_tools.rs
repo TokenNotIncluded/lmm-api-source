@@ -19,10 +19,10 @@ impl ResponsesTools {
         let Some(tools) = request["tools"].as_array() else {
             return Ok(None);
         };
-        if !tools
-            .iter()
-            .any(|tool| matches!(tool["type"].as_str(), Some("custom" | "namespace")))
-        {
+        if !tools.iter().any(|tool| {
+            matches!(tool["type"].as_str(), Some("custom" | "namespace"))
+                || tool.get("defer_loading").is_some()
+        }) {
             return Ok(None);
         }
         let mut count = 0;
@@ -31,6 +31,11 @@ impl ResponsesTools {
             let kind = tool["type"]
                 .as_str()
                 .ok_or(RelayError::Invalid("missing Responses tool type"))?;
+            if !matches!(kind, "function" | "custom" | "namespace") {
+                return Err(RelayError::Unsupported(
+                    "unsupported Responses client tool type",
+                ));
+            }
             let name = name(&tool["name"])?;
             if top_level.insert(name, kind).is_some() {
                 return Err(RelayError::Invalid("duplicate Responses tool name"));
@@ -117,7 +122,14 @@ fn validate_leaf(tool: &Value) -> Result<(), RelayError> {
         Some("function") => {
             keys(
                 tool,
-                &["type", "name", "description", "parameters", "strict"],
+                &[
+                    "type",
+                    "name",
+                    "description",
+                    "parameters",
+                    "strict",
+                    "defer_loading",
+                ],
             )?;
             if tool
                 .get("parameters")
@@ -128,7 +140,10 @@ fn validate_leaf(tool: &Value) -> Result<(), RelayError> {
             boolean(tool.get("strict"))?;
         }
         Some("custom") => {
-            keys(tool, &["type", "name", "description", "format"])?;
+            keys(
+                tool,
+                &["type", "name", "description", "format", "defer_loading"],
+            )?;
             if let Some(format) = tool.get("format") {
                 match format["type"].as_str() {
                     Some("text") => keys(format, &["type"])?,
@@ -145,6 +160,7 @@ fn validate_leaf(tool: &Value) -> Result<(), RelayError> {
         }
         _ => return Err(RelayError::Unsupported("unsupported Responses client tool")),
     }
+    boolean(tool.get("defer_loading"))?;
     if let Some(description) = tool.get("description") {
         string(description)?;
     }
@@ -298,6 +314,45 @@ mod tests {
                 &Limits::default(),
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn responses_preserves_deferred_tool_declarations() {
+        let body = json!({"model":"m","input":"hi","tools":[
+            {"type":"function","name":"lookup","parameters":{},"defer_loading":true},
+            {"type":"namespace","name":"docs","description":"Docs","tools":[
+                {"type":"custom","name":"read","defer_loading":false}
+            ]}
+        ]});
+        let payload = serde_json::to_vec(&body).unwrap();
+        let request =
+            Request::parse_deferred_openai(ClientProtocol::Responses, &payload, &Limits::default())
+                .unwrap();
+        let sent: Value = serde_json::from_slice(
+            &request
+                .upstream_body_to(UpstreamProtocol::Responses, "m")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(sent["tools"], body["tools"]);
+        assert!(
+            request
+                .upstream_body_to(UpstreamProtocol::Chat, "m")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn unsupported_field_reports_only_a_bounded_field_name() {
+        let body = br#"{"model":"m","input":"hi","unknown_option":"private value"}"#;
+        let error =
+            Request::parse_deferred_openai(ClientProtocol::Responses, body, &Limits::default())
+                .err()
+                .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "unsupported_feature: unsupported field unknown_option"
         );
     }
 

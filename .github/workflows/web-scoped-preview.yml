@@ -148,6 +148,11 @@ jobs:
             cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/scoped-core-test.log"
             grep -Fx -- "test $test ... ok" "$RUNNER_TEMP/scoped-core-test.log"
           done
+          if grep -q 'fn responses_preserves_deferred_tool_declarations' src/relay/responses_tools.rs; then
+            cargo +1.100.0 test --locked --lib relay::request::responses_tools::tests:: -- --color=never 2>&1 | tee "$RUNNER_TEMP/responses-tools-test.log"
+            grep -Fx 'test relay::request::responses_tools::tests::responses_preserves_deferred_tool_declarations ... ok' "$RUNNER_TEMP/responses-tools-test.log"
+            grep -Fx 'test relay::request::responses_tools::tests::unsupported_field_reports_only_a_bounded_field_name ... ok' "$RUNNER_TEMP/responses-tools-test.log"
+          fi
           if grep -q 'async fn registered_client_login_refresh_and_disable' tests/oauth2_lmm_author.rs; then
             cargo +1.100.0 test --locked --test oauth2_lmm_author \
               registered_client_login_refresh_and_disable -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/oauth-registry-test.log"

@@ -341,7 +341,18 @@ impl<'de> Deserialize<'de> for StreamOptions {
     }
 }
 fn keys(v: &Value, allowed: &[&str]) -> Result<(), RelayError> {
-    if object(v)?.keys().any(|k| !allowed.contains(&k.as_str())) {
+    if let Some(field) = object(v)?
+        .keys()
+        .find(|key| !allowed.contains(&key.as_str()))
+    {
+        if !field.is_empty()
+            && field.len() <= 64
+            && field
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return Err(RelayError::UnsupportedField(field.clone()));
+        }
         return Err(RelayError::Unsupported(
             "request contains an unsupported field",
         ));
