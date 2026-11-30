@@ -31,6 +31,7 @@ import { CheckinHistoryCard } from './components/checkin-history-card'
 import { GiftCard } from './components/gift-card'
 import { LanguagePreferencesCard } from './components/language-preferences-card'
 import { LoginSessionsCard } from './components/login-sessions-card'
+import { OAuthClientsCard } from './components/oauth-clients-card'
 import { OAuthGrantsCard } from './components/oauth-grants-card'
 import { PasskeyCard } from './components/passkey-card'
 import {
@@ -65,6 +66,9 @@ export function ProfilePasskeyCapability({
 }
 
 export function Profile() {
+  const canManagePlatformClients = useAuthStore(
+    (state) => (state.auth.user?.role ?? 0) >= 10
+  )
   const { t } = useTranslation()
   const navigate = useNavigate()
   const search = useSearch({ strict: false })
@@ -146,6 +150,8 @@ export function Profile() {
               <ProfileIPAllowlistCard />
               <LoginSessionsCard />
               <OAuthGrantsCard />
+              <OAuthClientsCard />
+              {canManagePlatformClients && <OAuthClientsCard platform />}
             </TabsContent>
             <TabsContent value='teams'>
               <TeamsPanel />
