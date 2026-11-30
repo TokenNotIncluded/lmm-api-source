@@ -3,7 +3,9 @@
 
 Run with local PostgreSQL peer credentials and the original legacy user store.
 Preview first, then pass its plan digest to --apply-plan. Mailbox ownership is
-still unverified. Only the existing password may authenticate an imported alias.
+still unverified. Only the existing password may authenticate an imported alias. Privileged
+accounts must already be active with password login enabled and a matching
+legacy role.
 """
 
 import argparse
@@ -36,9 +38,10 @@ SELECT jsonb_build_object(
     'password_login', EXISTS (SELECT 1 FROM :"legacy_schema".options
         WHERE key = 'PasswordLoginEnabled' AND value = 'true'),
     'aliases', COALESCE(jsonb_agg(jsonb_build_object(
-        'user_id', id, 'username', username, 'email', email, 'email_key', email_key)), '[]'))
+        'user_id', id, 'username', username, 'email', email, 'email_key', email_key,
+        'platform_role', CASE role WHEN 1 THEN 'user' WHEN 10 THEN 'admin' WHEN 100 THEN 'superadmin' END)), '[]'))
 FROM mail
-WHERE owners = 1 AND status = 1 AND deleted_at IS NULL AND role = 1 AND has_password;
+WHERE owners = 1 AND status = 1 AND deleted_at IS NULL AND role IN (1, 10, 100) AND has_password;
 ROLLBACK;
 """, legacy_schema=schema)
 
@@ -48,7 +51,7 @@ CREATE TEMP TABLE email_login_plan ON COMMIT DROP AS
 SELECT p.user_id, s.email_key
 FROM jsonb_to_recordset((SELECT convert_from(decode(payload, 'hex'), 'UTF8')::jsonb
                          FROM legacy_email_input))
-    AS s(user_id bigint, username text, email text, email_key text)
+    AS s(user_id bigint, username text, email text, email_key text, platform_role text)
 JOIN core_identity.user_profiles p ON (p.user_id, p.username, p.email) = (s.user_id, s.username, s.email)
 JOIN core_identity.users u ON u.id = p.user_id
 JOIN core_identity.accounts a ON a.id = u.personal_account_id
@@ -58,7 +61,7 @@ JOIN core_migration.import_runs i ON i.migration_id = :'identity_import'
 WHERE i.manifest->>'scope' = 'identity-only'
     AND split_part(d.source_reference, ':', 1) = 'legacy'
     AND split_part(d.source_reference, ':', 2) = i.source_archive_sha256
-    AND u.platform_role = 'user' AND u.active AND a.active AND a.kind = 'personal'
+    AND u.platform_role = s.platform_role AND u.active AND a.active AND a.kind = 'personal'
     AND l.login_name = 'legacy-' || p.user_id
     AND p.password_login_allowed AND NOT p.email_login_allowed AND p.email_version = 0
     AND NOT EXISTS (SELECT 1 FROM core_identity.email_addresses e
