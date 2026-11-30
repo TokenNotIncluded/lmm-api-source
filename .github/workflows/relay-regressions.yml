@@ -44,6 +44,11 @@ jobs:
           binary="$(cat "$RUNNER_TEMP/relay-test-bin")"
           "$binary" --test-threads=1 model_http::catalog::tests:: | tee "$RUNNER_TEMP/relay-catalog.log"
           grep -Fx 'test model_http::catalog::tests::oauth_catalog_admits_portable_text_across_all_eligible_supplier_targets ... ok' "$RUNNER_TEMP/relay-catalog.log"
+      - name: Check recovered channel pricing and browser image session rotation
+        run: |
+          binary="$(cat "$RUNNER_TEMP/relay-test-bin")"
+          "$binary" --test-threads=1 pending_models_survive_recovery_and_require_confirmed_priced_routes image_drawing_refresh_family_ | tee "$RUNNER_TEMP/core-recovery-regressions.log"
+          grep -F 'test result: ok. 7 passed;' "$RUNNER_TEMP/core-recovery-regressions.log"
       - name: Check protocol ordering, streaming delivery, cache affinity and failover
         if: ${{ !cancelled() && steps.build_relay.outcome == 'success' }}
         run: |

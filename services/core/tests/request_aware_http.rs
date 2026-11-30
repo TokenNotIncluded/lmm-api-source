@@ -57,6 +57,7 @@ fn gateway(pool: PgPool, key_id: i64, attempts: u8, endpoints: [&str; 3]) -> Mod
             config.upstreams[index].endpoint = endpoint.to_owned().try_into().unwrap();
             contracts.push(ExternalModelContext {
                 metadata: None,
+                enforces_output_token_limit: None,
                 responses_compaction: false,
                 responses_continuity: None,
                 pre_acceptance_rejection_statuses: Vec::new(),
