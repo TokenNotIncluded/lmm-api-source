@@ -36,6 +36,17 @@ IP 字符串 `localization` 和布尔 `need_content`；Fetch 接受最长 8192 �
 `response_format = "base64_only"`。生成和编辑请求都会省略该字段，要求 URL 的请求会在发送前被拒绝。
 升级使用此类上游的配置时，为相应条目补上 `base64_only`。同一模型的不同上游可以使用各自的设置。
 
+## 统计预扣
+
+已有文本阶梯钱包合同可以配置 `legacy_precharge.statistical_precharge`。
+按渠道、模型、分组、当前费率版本和请求档位，以已结算的实测费用计算分位数。
+配置包含 `price_version`、`group`、`sample_count`、
+`max_request_bytes`、`max_output_tokens` 和 `hold_credits`。
+每个档位至少需要 100 笔可比的样本。上线前用后续请求验证覆盖率，费率变动后重新计算。
+小额统计预扣适用于档位内的无工具纯文本钱包请求，且不会提高该请求的既有预扣。
+最终结算按冻结费率和供应商回执。若可用余额不足，保存回执并等待充值后重试，
+钱包不会因统计预扣产生负数。订阅和其他用量合同仍按自己的合同预留。
+
 ## 历史成功调用补结
 
 `lmm-core --config /absolute/core.toml reconcile-model-usage` 从标准输入

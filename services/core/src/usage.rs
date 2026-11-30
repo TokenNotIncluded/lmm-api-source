@@ -1244,7 +1244,11 @@ pub(crate) async fn read_oauth_usage(
                 return Err(());
             }
             summary
-                .include(&request, now, request.provider_status())
+                .include(
+                    &request,
+                    now,
+                    log_details::LogDetails::default().request_result(&request),
+                )
                 .map_err(|_| ())?;
             let item = request.log();
             encoded_bytes = oauth_item_bytes(encoded_bytes, &item)?;

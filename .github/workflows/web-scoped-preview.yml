@@ -139,6 +139,11 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          if grep -q 'fn statistical_precharge_retries_after_recharge_without_creating_debt' src/billing/charging/legacy_wallet_tests.rs; then
+            cargo +1.100.0 test --locked --lib statistical_precharge_ -- --color=never 2>&1 | tee "$RUNNER_TEMP/statistical-precharge.log"
+            grep -E 'test .*::statistical_precharge_matches_only_the_reviewed_price_and_request_class \.\.\. ok' "$RUNNER_TEMP/statistical-precharge.log"
+            grep -E 'test .*::statistical_precharge_retries_after_recharge_without_creating_debt \.\.\. ok' "$RUNNER_TEMP/statistical-precharge.log"
+          fi
           usage_test=usage::index_tests::observed_upstream_errors_remain_visible_while_money_is_unsettled
           if grep -q "unrecognized_code" src/usage/index_tests.rs; then
             cargo +1.100.0 test --locked --lib "$usage_test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/usage-result-test.log"

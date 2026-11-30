@@ -14,6 +14,8 @@ pub(crate) struct LegacyTieredEstimate {
     pub group_ratio_bits: u64,
     pub source_free_model: bool,
     pub trust: Option<FrozenTrustPrice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistical_hold: Option<i64>,
 }
 
 impl LegacyTieredEstimate {
@@ -35,6 +37,14 @@ impl LegacyTieredEstimate {
         // In cc52 only a zero effective group can bypass tiered preconsume.
         if self.source_free_model && group != 0.0 {
             return Err(Error::Invalid);
+        }
+        if let Some(hold) = self.statistical_hold {
+            return if hold > 0 && group > 0.0 && !self.source_free_model && self.prompt_tokens == 0
+            {
+                Ok(hold)
+            } else {
+                Err(Error::Invalid)
+            };
         }
         let completion = crate::billing::charging::legacy_precharge::tiered_text_completion(
             self.explicit_max_tokens,
@@ -272,6 +282,7 @@ mod tests {
             group_ratio_bits: 0.04_f64.to_bits(),
             source_free_model: false,
             trust: None,
+            statistical_hold: None,
         }
     }
 

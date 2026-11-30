@@ -373,6 +373,13 @@ async fn legacy_terminal_reconcile_uses_original_authorization(pool: PgPool) {
 }
 
 fn prepared_expression(id: &str) -> (Request, ReservationBasis, PreparedReservation) {
+    prepared_expression_with_hold(id, None)
+}
+
+fn prepared_expression_with_hold(
+    id: &str,
+    statistical_hold: Option<i64>,
+) -> (Request, ReservationBasis, PreparedReservation) {
     let (mut spec, basis, proof) = prepared_legacy(id, 125);
     let expression = r#"tier("standard",p*2+c*4)"#;
     spec.price.rounding = None;
@@ -405,20 +412,22 @@ fn prepared_expression(id: &str) -> (Request, ReservationBasis, PreparedReservat
             get_media_token: true,
             get_media_token_not_stream: false,
         },
-        prompt_tokens: 5,
+        prompt_tokens: if statistical_hold.is_some() { 0 } else { 5 },
         explicit_max_tokens: Some(20),
         group_ppm: 1_000_000,
         group_ratio_bits: 1.0_f64.to_bits(),
         source_free_model: false,
         trust: None,
+        statistical_hold,
     };
-    assert_eq!(estimate.hold(), Ok(45));
+    let estimated_hold = statistical_hold.unwrap_or(45);
+    assert_eq!(estimate.hold(), Ok(estimated_hold));
     estimate.verify_price(&spec.price).unwrap();
     let proof = proof
         .with_legacy_precharge(LegacyPrechargeAuthorization::Cc52TieredWalletV1 {
             source_contract_sha256: "05".repeat(32),
             estimate_sha256: contract::typed_digest(&estimate).unwrap(),
-            estimated_hold: 45,
+            estimated_hold,
             operator_max_billable: 125,
             derive_native_reservation: false,
             estimate,
@@ -485,6 +494,47 @@ async fn legacy_expression_wallet_borrows_only_with_original_hash_and_terminal(p
         .unwrap();
     let balance = wallet.balance(102).await.unwrap();
     assert_eq!((balance.spendable_units, balance.debt_units), (50, 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn statistical_precharge_retries_after_recharge_without_creating_debt(pool: PgPool) {
+    fixture(&pool).await;
+    let wallet = WalletLedger::from_pool(pool.clone());
+    wallet.open_wallet(102).await.unwrap();
+    credit_wallet(&wallet, "statistical-initial", 50).await;
+    let engine = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
+    let (spec, basis, proof) = prepared_expression_with_hold("statistical-recharge", Some(20));
+    let charge = engine
+        .reserve_prepared_model_with_context(PERSONAL, &spec, &WORKER, None, None, basis, &proof)
+        .await
+        .unwrap();
+    assert_eq!(charge.reserved, 20);
+    engine.start(&spec.id, &WORKER).await.unwrap();
+    let usage = Usage {
+        input: 80,
+        output: 20,
+        ..Usage::default()
+    };
+    terminal(&pool, &spec, usage).await;
+    assert_eq!(
+        engine
+            .settle_legacy_wallet_terminal(&spec.id, &WORKER, usage, Outcome::Completed)
+            .await
+            .unwrap_err(),
+        Error::NoFunds
+    );
+    let charge = engine.resolve(&spec.id).await.unwrap().unwrap();
+    assert_eq!((charge.reserved, charge.settled), (20, 0));
+    let balance = wallet.balance(102).await.unwrap();
+    assert_eq!((balance.spendable_units, balance.debt_units), (30, 0));
+    credit_wallet(&wallet, "statistical-recharge", 75).await;
+    let settled = engine
+        .settle_legacy_wallet_terminal(&spec.id, &WORKER, usage, Outcome::Completed)
+        .await
+        .unwrap();
+    assert_eq!(settled.settled, 120);
+    let balance = wallet.balance(102).await.unwrap();
+    assert_eq!((balance.spendable_units, balance.debt_units), (5, 0));
 }
 
 #[sqlx::test(migrations = false)]
@@ -1313,6 +1363,7 @@ async fn operator_reconcile_caps_output_and_posts_once_on_real_wallet(pool: PgPo
         group_ratio_bits: 1.0_f64.to_bits(),
         source_free_model: false,
         trust: None,
+        statistical_hold: None,
     };
     let proof = proof
         .with_legacy_precharge(LegacyPrechargeAuthorization::Cc52TieredWalletV1 {

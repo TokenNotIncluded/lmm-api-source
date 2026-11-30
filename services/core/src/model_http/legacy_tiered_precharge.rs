@@ -16,6 +16,44 @@ pub(super) fn authorization(
     trust: Option<FrozenTrustPrice>,
     operator_max_billable: i64,
 ) -> Result<LegacyPrechargeAuthorization, RelayError> {
+    prepare(
+        source,
+        request,
+        prompt_tokens,
+        group_ppm,
+        trust,
+        operator_max_billable,
+        None,
+    )
+}
+
+pub(super) fn statistical_authorization(
+    source: &SourceContract,
+    request: &Request,
+    group_ppm: u32,
+    operator_max_billable: i64,
+    hold_credits: i64,
+) -> Result<LegacyPrechargeAuthorization, RelayError> {
+    prepare(
+        source,
+        request,
+        0,
+        group_ppm,
+        None,
+        operator_max_billable,
+        Some(hold_credits),
+    )
+}
+
+fn prepare(
+    source: &SourceContract,
+    request: &Request,
+    prompt_tokens: u32,
+    group_ppm: u32,
+    trust: Option<FrozenTrustPrice>,
+    operator_max_billable: i64,
+    statistical_hold: Option<i64>,
+) -> Result<LegacyPrechargeAuthorization, RelayError> {
     let estimate = LegacyTieredEstimate {
         source_expression: source
             .source_expression
@@ -29,6 +67,7 @@ pub(super) fn authorization(
         group_ratio_bits: (f64::from(group_ppm) / 1_000_000.0).to_bits(),
         source_free_model: source.source_free_model,
         trust,
+        statistical_hold,
     };
     let estimated_hold = estimate.hold().map_err(super::billing::error)?;
     if estimated_hold > operator_max_billable {

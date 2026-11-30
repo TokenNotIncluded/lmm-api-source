@@ -392,3 +392,39 @@ fn ordinary_estimate_cannot_raise_a_smaller_native_cap() {
         ))
     ));
 }
+
+#[test]
+fn statistical_precharge_matches_only_the_reviewed_price_and_request_class() {
+    let body = br#"{"model":"gpt-6.1-sol","input":"hello","max_output_tokens":16}"#;
+    let request = Request::parse(ClientProtocol::Responses, body, &Limits::default()).unwrap();
+    let mut source = source();
+    source.derive_native_reservation = true;
+    source.operator_max_billable = 0;
+    source.source_expression = Some(r#"tier("standard", p * 2 + c * 4)"#.into());
+    let price = fable_price(&fable_source());
+    let profile = StatisticalPrecharge {
+        price_version: price.version.clone(),
+        group: price.group.clone(),
+        sample_count: 100,
+        max_request_bytes: 128,
+        max_output_tokens: 32,
+        hold_credits: 20,
+    };
+    assert!(profile.applies(&request, body, &price));
+    let mut changed_price = price.clone();
+    changed_price.version.push_str("-changed");
+    assert!(!profile.applies(&request, body, &changed_price));
+    assert!(!profile.applies(&request, &[0; 129], &price));
+    let mut longer_request = request.clone();
+    longer_request.max_output_tokens = 64;
+    assert!(!profile.applies(&longer_request, body, &price));
+    source.statistical_precharge = Some(profile);
+    source.validate().unwrap();
+    let authorization = super::super::legacy_tiered_precharge::statistical_authorization(
+        &source, &request, 1_000_000, 105_000, 20,
+    )
+    .unwrap();
+    assert_eq!(authorization.estimated_hold(), 20);
+    source.statistical_precharge.as_mut().unwrap().sample_count = 99;
+    assert!(source.validate().is_err());
+}

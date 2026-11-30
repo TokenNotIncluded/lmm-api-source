@@ -137,6 +137,10 @@ impl Charging {
                 "legacy-wallet-supplement:v1",
                 json!({
                     "kind": "legacy_wallet_supplement",
+                    "available_balance_only": matches!(legacy,
+                        contract::LegacyPrechargeAuthorization::Cc52TieredWalletV1 { estimate, .. }
+                        if estimate.statistical_hold.is_some()
+                    ),
                     "prepared_sha256": proof.prepared_digest(),
                     "terminal": terminal,
                     "usage": usage,

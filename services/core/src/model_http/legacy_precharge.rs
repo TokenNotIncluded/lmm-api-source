@@ -22,6 +22,35 @@ pub(crate) struct SourceContract {
     pub source_tariff: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_expression: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistical_precharge: Option<StatisticalPrecharge>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StatisticalPrecharge {
+    pub price_version: String,
+    pub group: String,
+    pub sample_count: u32,
+    pub max_request_bytes: usize,
+    pub max_output_tokens: u32,
+    pub hold_credits: i64,
+}
+
+impl StatisticalPrecharge {
+    fn applies(
+        &self,
+        request: &crate::relay::Request,
+        body: &[u8],
+        price: &charging::Price,
+    ) -> bool {
+        self.price_version == price.version
+            && self.group == price.group
+            && body.len() <= self.max_request_bytes
+            && request.max_output_tokens <= self.max_output_tokens
+            && request.tools.is_empty()
+            && request.responses_tool_bytes() == 0
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -40,6 +69,19 @@ impl SourceContract {
             || self.operator_max_billable > 9_007_199_254_740_991
         {
             return Err(RelayError::Invalid("legacy precharge source contract"));
+        }
+        if let Some(profile) = &self.statistical_precharge
+            && (self.source_expression.is_none()
+                || !self.derive_native_reservation
+                || self.source_free_model
+                || profile.price_version.trim().is_empty()
+                || profile.group.trim().is_empty()
+                || profile.sample_count < 100
+                || profile.max_request_bytes == 0
+                || profile.max_output_tokens == 0
+                || profile.hold_credits <= 0)
+        {
+            return Err(RelayError::Invalid("statistical precharge profile"));
         }
         if let Some(expression) = &self.source_expression {
             let program = crate::billing::legacy_tiered::Program::compile(expression)
@@ -129,10 +171,15 @@ impl super::Bridge {
         let quote = selected.attempt.quote();
         let rates = quote.rates();
         let (group, speed) = quote.multipliers_ppm();
-        if !matches!(
-            request.client,
-            crate::relay::ClientProtocol::Responses | crate::relay::ClientProtocol::Chat
-        ) || selected.price.upstream_cost_group_ppm.is_some()
+        let statistical = source.statistical_precharge.as_ref().filter(|profile| {
+            profile.applies(request, body, &selected.price) && !request.google_search
+        });
+        if (statistical.is_none()
+            && !matches!(
+                request.client,
+                crate::relay::ClientProtocol::Responses | crate::relay::ClientProtocol::Chat
+            ))
+            || selected.price.upstream_cost_group_ppm.is_some()
             || selected.price.grounding.is_some()
             || selected.price.text_request.is_some()
             || selected.price.tool.is_some()
@@ -178,7 +225,22 @@ impl super::Bridge {
         if source.derive_native_reservation && maximum == 0 {
             return Ok(None);
         }
-        match authorization(source, request, body, rates.input, group, None, maximum) {
+        let usual = authorization(source, request, body, rates.input, group, None, maximum);
+        if let Some(profile) = statistical
+            && group != 0
+            && profile.hold_credits < maximum
+        {
+            let hold = match usual {
+                Ok(authorization) => profile.hold_credits.min(authorization.estimated_hold()),
+                Err(RelayError::Unsupported(_)) => profile.hold_credits,
+                Err(error) => return Err(error),
+            };
+            return super::legacy_tiered_precharge::statistical_authorization(
+                source, request, group, maximum, hold,
+            )
+            .map(Some);
+        }
+        match usual {
             Ok(authorization) => Ok(Some(authorization)),
             Err(RelayError::Unsupported(_)) => Ok(None),
             Err(error) => Err(error),
