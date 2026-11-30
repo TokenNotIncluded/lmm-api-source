@@ -99,7 +99,10 @@ pub(super) fn promote_pending(
                 .as_ref()
                 .is_some_and(|official| official.has_price(public_model))
             {
-                return Err(ManagementError::Invalid);
+                return Err(ManagementError::OfficialPricingIncomplete {
+                    models: vec![public_model.to_owned()],
+                    groups: vec![],
+                });
             }
             promoted.push((id, raw_model));
         }

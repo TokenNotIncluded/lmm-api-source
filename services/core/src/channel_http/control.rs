@@ -42,6 +42,7 @@ use std::{collections::BTreeSet, sync::Arc};
 pub enum ManagementError {
     Storage,
     Invalid,
+    InvalidConfiguration(String),
     OfficialPricingIncomplete {
         models: Vec<String>,
         groups: Vec<String>,
@@ -311,9 +312,20 @@ impl ManagedChannels {
         document
             .clone()
             .into_router()
-            .map_err(|_| ManagementError::Invalid)?;
-        crate::model_http::channel_operations::validate_publication_prices(document)
-            .map_err(|_| ManagementError::Invalid)?;
+            .map_err(|error| match error {
+                crate::routing::store::StoreError::Routing(error) => {
+                    ManagementError::InvalidConfiguration(error.to_string())
+                }
+                _ => ManagementError::Invalid,
+            })?;
+        crate::model_http::channel_operations::validate_publication_prices(document).map_err(
+            |error| match error {
+                crate::relay::RelayError::Invalid(reason) => {
+                    ManagementError::InvalidConfiguration(reason.into())
+                }
+                _ => ManagementError::Invalid,
+            },
+        )?;
         if let Some(gateway) = &self.gateway {
             let required_min_timeout_ms = gateway.channel_total_timeout_ms();
             let enabled_upstreams: BTreeSet<_> = document
@@ -749,6 +761,11 @@ impl IntoResponse for Failure {
                 "CHANNEL_CONTROL_INVALID",
                 "Invalid routing or price configuration",
             ),
+            Self::Management(ManagementError::InvalidConfiguration(reason)) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({
+                    "success": false, "code": "CHANNEL_CONTROL_INVALID", "message": reason,
+                }))).into_response();
+            }
             Self::Management(ManagementError::OfficialPricingIncomplete { models, groups }) => {
                 return (StatusCode::BAD_REQUEST, Json(json!({
                     "success": false, "code": "OFFICIAL_PRICING_INCOMPLETE",

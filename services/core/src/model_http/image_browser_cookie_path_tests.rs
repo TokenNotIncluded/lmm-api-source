@@ -59,6 +59,12 @@ impl Drop for HttpServer {
 async fn python(script: &'static str, input: Value) -> Value {
     // Access tokens, CSRF and response bodies stay in the captured pipes and
     // process memory. Do not attach child output to assertions or test logs.
+    let phase = match script {
+        LOGIN => "login",
+        NEGATIVE_REQUESTS => "confirmation access checks",
+        CONFIRM => "quote and confirmation",
+        _ => "session rotation",
+    };
     tokio::task::spawn_blocking(move || {
         let mut child = Command::new("python3")
             .args(["-I", "-c", script])
@@ -76,7 +82,8 @@ async fn python(script: &'static str, input: Value) -> Value {
         let output = child.wait_with_output().unwrap();
         assert!(
             output.status.success(),
-            "HTTP CookieJar subprocess failed; private output withheld"
+            "HTTP CookieJar {phase} failed ({}); private output withheld",
+            output.status
         );
         serde_json::from_slice(&output.stdout)
             .expect("HTTP CookieJar subprocess returns private JSON")

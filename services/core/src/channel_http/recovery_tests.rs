@@ -938,14 +938,16 @@ async fn pending_models_survive_recovery_and_require_confirmed_priced_routes(poo
         json!(["model-b", "model-c"])
     );
     assert_eq!(priced["routing"]["routes"], current["routing"]["routes"]);
-    assert_eq!(priced["prices"]["rules"], current["prices"]["rules"]);
+    let mut existing_price = current["prices"]["rules"][0].clone();
+    existing_price["group_multiplier_ppm"] = json!(1_250_000);
+    assert_eq!(priced["prices"]["rules"], json!([existing_price]));
 
     let mut publish = proposal(&priced, true);
     add_route(&mut publish);
     let preview = success(&app, "POST", PREVIEW, &admin, publish.clone()).await;
     let rules = preview["prices"]["rules"].as_array().unwrap();
     assert_eq!(rules.len(), 2);
-    assert_eq!(rules[0], current["prices"]["rules"][0]);
+    assert_eq!(rules[0], existing_price);
     assert_eq!(rules[1]["model"], "public-b");
     assert_eq!(
         preview["bindings"]["official_prices"]["models"]["public-b"]["rates"]["input"],

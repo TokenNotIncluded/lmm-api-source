@@ -109,7 +109,12 @@ impl RefreshFixture {
         assert_eq!(page["page_status"], 200);
         assert_eq!(page["wrong_origin_status"], 403);
         assert_eq!(page["wrong_csrf_status"], 403);
-        let confirmed = python(CONFIRM,json!({"origin":self.origin,"jar":self.jar.path,"path":p.confirmation_path,"csrf":page["csrf"]})).await;
+        let confirmed = python(
+            CONFIRM,
+            json!({"origin":self.origin,"jar":self.jar.path,"path":p.confirmation_path,
+                   "operation_id":p.operation_id,"reservation_credits":p.reservation_credits}),
+        )
+        .await;
         assert_eq!(confirmed["status"], 200);
         assert_eq!(confirmed["operation_id"], p.operation_id);
     }
