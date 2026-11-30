@@ -1,6 +1,7 @@
 //! Public `lmm` client codec. Persisted authorization belongs to the issuer.
 //! OAuth secrets are independent of the existing native credential generator.
 use super::*;
+use crate::identity::oauth_client_registry::is_registered_id;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::TryRng as _;
 use rand::rngs::SysRng;
@@ -167,6 +168,7 @@ impl LmmProfile {
     }
     pub(super) fn binding(&self, client: &str, resource: &str) -> Result<()> {
         if (client != CLIENT
+            && !is_registered_id(client)
             && !is_managed_client(client)
             && !(is_model_client(client) && self.model_budget_limit(client).is_some()))
             || resource != self.resource
@@ -188,8 +190,8 @@ impl LmmProfile {
         &self,
         input: AuthorizationRequest,
     ) -> Result<AuthorizationRequest> {
-        // Managed authorization must also validate its mandatory installation fields.
-        if is_managed_client(&input.client_id) {
+        // Registered and managed clients have additional persisted bindings.
+        if is_managed_client(&input.client_id) || is_registered_id(&input.client_id) {
             return Err(IdentityError::Invalid);
         }
         self.validate_request(input)
@@ -205,6 +207,16 @@ impl LmmProfile {
         }
         self.validate_request(input)
     }
+    pub(super) fn validate_registered_authorization(
+        &self,
+        input: AuthorizationRequest,
+    ) -> Result<AuthorizationRequest> {
+        if !is_registered_id(&input.client_id) {
+            return Err(IdentityError::Invalid);
+        }
+        self.validate_request(input)
+    }
+
     fn validate_request(&self, input: AuthorizationRequest) -> Result<AuthorizationRequest> {
         self.binding(&input.client_id, &input.resource)?;
         if input.response_type != "code"
@@ -215,11 +227,16 @@ impl LmmProfile {
         {
             return Err(IdentityError::Invalid);
         }
-        super::redirect(&input.redirect_uri)?;
+        let registered = is_registered_id(&input.client_id);
+        if !registered {
+            super::redirect(&input.redirect_uri)?;
+        }
         let mut scopes: Vec<_> = input.scope.split(' ').collect();
         scopes.sort_unstable();
         let unique: BTreeSet<_> = scopes.iter().copied().collect();
-        let valid = if input.client_id == CLIENT {
+        let valid = if registered {
+            scopes == ["openid"]
+        } else if input.client_id == CLIENT {
             scopes == ["balance:read", "catalog:read"]
         } else if is_managed_client(&input.client_id) {
             scopes
@@ -307,7 +324,9 @@ impl TokenForm {
                 let redirect = self.redirect_uri.ok_or(IdentityError::Invalid)?;
                 let verifier = self.code_verifier.ok_or(IdentityError::Invalid)?;
                 canonical(&code, "lmm_oc_")?;
-                super::redirect(&redirect)?;
+                if !is_registered_id(&self.client_id) {
+                    super::redirect(&redirect)?;
+                }
                 if !(43..=128).contains(&verifier.len())
                     || !verifier
                         .bytes()
@@ -353,7 +372,9 @@ pub struct RevokeForm {
 }
 impl RevokeForm {
     pub fn validate(&self) -> Result<()> {
-        if (self.client_id != CLIENT && !is_model_client(&self.client_id))
+        if (self.client_id != CLIENT
+            && !is_model_client(&self.client_id)
+            && !is_registered_id(&self.client_id))
             || self
                 .token_type_hint
                 .as_ref()

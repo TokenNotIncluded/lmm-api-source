@@ -1336,3 +1336,126 @@ async fn oidc_runtime_role_can_issue_and_revocation_denies_userinfo(pool: PgPool
     role.cleanup().await;
     checks.unwrap();
 }
+
+#[sqlx::test(migrations = false)]
+async fn registered_client_login_refresh_and_disable(pool: PgPool) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    let f = fixture(&pool).await;
+    let router = lmm_core::identity_http::router(f.store.clone());
+    let bearer = format!(
+        "Bearer {}",
+        f.session.data["access_token"].as_str().unwrap()
+    );
+    let redirect = "https://app.example.test/sign-in/lmm";
+    let input = json!({"name":"Example Login","kind":"web","redirect_uris":[redirect]});
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post("/core/v1/oauth-clients")
+                .header("authorization", &bearer)
+                .header("content-type", "application/json")
+                .body(Body::from(input.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let registration: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 16384).await.unwrap()).unwrap();
+    let client = registration["client_id"].as_str().unwrap();
+    assert_eq!(registration["owner_user_id"], f.user);
+    let forbidden = router
+        .clone()
+        .oneshot(
+            Request::post("/core/v1/admin/oauth-clients")
+                .header("authorization", &bearer)
+                .header("content-type", "application/json")
+                .body(Body::from(input.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let issuer = f
+        .issuer
+        .with_oidc_signing_keys(oidc_keys("registered"))
+        .await
+        .unwrap();
+    let request = |redirect_uri: &str| {
+        let mut input = oidc_request(Some("registered-nonce"));
+        input.client_id = client.into();
+        input.redirect_uri = redirect_uri.into();
+        input.scope = "openid".into();
+        input
+    };
+    assert!(
+        issuer
+            .begin_oidc(request("https://app.example.test/other"))
+            .await
+            .is_err()
+    );
+    let first = issuer.begin_oidc(request(redirect)).await.unwrap();
+    assert_eq!(first.display_label.as_deref(), Some("Example Login"));
+    let page = issuer
+        .continue_authorization(&first.binding, &first.csrf, Some(&f.session.refresh_token))
+        .await
+        .unwrap();
+    let callback = issuer
+        .consent(
+            &page.binding,
+            &page.csrf,
+            Some(&f.session.refresh_token),
+            true,
+        )
+        .await
+        .unwrap();
+    let url = reqwest::Url::parse(&callback.uri).unwrap();
+    let code = url
+        .query_pairs()
+        .find(|(key, _)| key == "code")
+        .unwrap()
+        .1
+        .into_owned();
+    let mut form = code_form(&code);
+    form.client_id = client.into();
+    form.redirect_uri = Some(redirect.into());
+    let issued = exchange(&issuer, form).await.unwrap();
+    assert_eq!(issued.scope, "openid");
+    assert!(issued.id_token.is_some());
+    assert_eq!(
+        issuer.userinfo(&issued.access_token).await.unwrap()["sub"],
+        f.user.to_string()
+    );
+    assert!(issuer.balance(&issued.access_token).await.is_err());
+
+    let mut refresh = refresh_form(&issued.refresh_token, Some("openid".into()));
+    refresh.client_id = client.into();
+    let rotated = exchange(&issuer, refresh).await.unwrap();
+    assert_eq!(rotated.scope, "openid");
+    let disabled = router
+        .oneshot(
+            Request::delete(format!("/core/v1/oauth-clients/{client}"))
+                .header("authorization", bearer)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(disabled.status(), StatusCode::NO_CONTENT);
+    assert!(issuer.begin_oidc(request(redirect)).await.is_err());
+    assert!(issuer.userinfo(&rotated.access_token).await.is_err());
+    let mut refresh = refresh_form(&rotated.refresh_token, None);
+    refresh.client_id = client.into();
+    assert!(exchange(&issuer, refresh).await.is_err());
+    issuer
+        .revoke_for_client(client, &rotated.access_token)
+        .await
+        .unwrap();
+}

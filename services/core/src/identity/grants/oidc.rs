@@ -1,5 +1,6 @@
 //! OIDC code-flow overlay on the existing native consent and grant lifecycle.
 use super::*;
+use crate::identity::oauth_client_registry::is_registered_id;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use rsa::{
@@ -105,7 +106,9 @@ fn openid_scope<'de, D: serde::Deserializer<'de>>(
 impl OidcAuthorizationRequest {
     fn native(self) -> Result<(AuthorizationRequest, Option<String>)> {
         let mut scopes: Vec<_> = self.scope.split(' ').collect();
-        if self.client_id != protocol::CLIENT
+        let registered = is_registered_id(&self.client_id);
+        if (self.client_id != protocol::CLIENT && !registered)
+            || (registered && scopes.as_slice() != ["openid"])
             || scopes.iter().filter(|s| **s == "openid").count() != 1
             || self
                 .nonce
@@ -114,7 +117,9 @@ impl OidcAuthorizationRequest {
         {
             return Err(IdentityError::Invalid);
         }
-        scopes.retain(|s| *s != "openid");
+        if !registered {
+            scopes.retain(|s| *s != "openid");
+        }
         Ok((
             AuthorizationRequest {
                 response_type: self.response_type,
@@ -151,8 +156,12 @@ impl LmmIssuer {
     pub async fn begin_oidc(&self, input: OidcAuthorizationRequest) -> Result<ConsentPage> {
         self.oidc_keys.as_ref().ok_or(IdentityError::Forbidden)?;
         let (request, nonce) = input.native()?;
-        let request = self.profile.validate_authorization(request)?;
         let mut tx = transaction(&self.identity.pool).await?;
+        let request = if is_registered_id(&request.client_id) {
+            self.profile.validate_registered_authorization(request)?
+        } else {
+            self.profile.validate_authorization(request)?
+        };
         let mut page = self.pending(&mut tx, &request, None, &[], None).await?;
         sqlx::query(
             "INSERT INTO core_oidc.authorization_requests(binding_digest,nonce) VALUES($1,$2)",
@@ -222,7 +231,9 @@ impl LmmIssuer {
             nonce: binding.try_get::<Option<String>, _>("nonce")?.as_deref(),
             auth_time: binding.try_get("auth_time")?,
         })?);
-        wire.scope.push_str(" openid");
+        if !is_registered_id(&f.try_get::<String, _>("client_id")?) {
+            wire.scope.push_str(" openid");
+        }
         sqlx::query(
             "INSERT INTO core_oidc.tokens(access_digest,refresh_digest,family_id) VALUES($1,$2,$3)",
         )

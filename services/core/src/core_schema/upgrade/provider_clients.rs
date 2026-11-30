@@ -109,11 +109,35 @@ pub(super) async fn advance_oauth_contract(
     expected_data: &mut BTreeMap<String, Vec<u8>>,
 ) -> Result<(), UpgradeError> {
     let target = captured()?;
+    advance_oauth_contract_to(
+        c,
+        expected_data,
+        &target.oauth_predecessor_catalog_sha256,
+        &target.oauth_catalog_sha256,
+    )
+    .await?;
+    check_oauth_contract(c)
+        .await
+        .map_err(|_| UpgradeError::Storage)?;
+    #[cfg(test)]
+    if FAIL_AFTER_OAUTH_CAS
+        .try_with(|value| *value)
+        .unwrap_or(false)
+    {
+        return Err(reject("PROVIDER_CLIENTS_INJECTED_AFTER_OAUTH_CAS"));
+    }
+    Ok(())
+}
+
+pub(super) async fn advance_oauth_contract_to(
+    c: &mut PgConnection,
+    expected_data: &mut BTreeMap<String, Vec<u8>>,
+    predecessor_catalog: &str,
+    successor_catalog: &str,
+) -> Result<(), UpgradeError> {
     let ddl = Sha256::digest(crate::identity::grants::SCHEMA).to_vec();
-    let old = crate::hex_codec::decode(&target.oauth_predecessor_catalog_sha256)
-        .map_err(|_| UpgradeError::Storage)?;
-    let new = crate::hex_codec::decode(&target.oauth_catalog_sha256)
-        .map_err(|_| UpgradeError::Storage)?;
+    let old = crate::hex_codec::decode(predecessor_catalog).map_err(|_| UpgradeError::Storage)?;
+    let new = crate::hex_codec::decode(successor_catalog).map_err(|_| UpgradeError::Storage)?;
     let rows: Vec<serde_json::Value> =
         sqlx::query_scalar("SELECT to_jsonb(c) FROM core_oauth.contract c")
             .fetch_all(&mut *c)
@@ -136,16 +160,6 @@ pub(super) async fn advance_oauth_contract(
         .bind(new).bind(ddl).bind(old).execute(&mut *c).await?;
     if changed.rows_affected() != 1 || singleton_hash(c, None).await? != expected {
         return Err(reject("PROVIDER_CLIENTS_OAUTH_CAS_MISMATCH"));
-    }
-    check_oauth_contract(c)
-        .await
-        .map_err(|_| UpgradeError::Storage)?;
-    #[cfg(test)]
-    if FAIL_AFTER_OAUTH_CAS
-        .try_with(|value| *value)
-        .unwrap_or(false)
-    {
-        return Err(reject("PROVIDER_CLIENTS_INJECTED_AFTER_OAUTH_CAS"));
     }
     *expected_data
         .get_mut("core_oauth.contract")

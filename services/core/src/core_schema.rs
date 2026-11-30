@@ -274,13 +274,17 @@ const COMPONENTS: &[(&str, &str)] = &[
             include_str!("../schema/route_runtime_receipt.sql")
         ),
     ),
+    (
+        "oauth-client-registry",
+        crate::identity::oauth_client_registry::SCHEMA,
+    ),
 ];
 
 /// Verify the installed managed contract without installing or repairing it.
 pub async fn managed_applications_ready(pool: &PgPool) -> Result<(), IdentityError> {
     check(pool).await?;
     let mut connection = pool.acquire().await?;
-    upgrade::provider_clients::check_oauth_contract(&mut connection).await
+    upgrade::oauth_client_registry::check_oauth_contract(&mut connection).await
 }
 
 /// The compiled fresh-install contract, including explicitly disabled modules.

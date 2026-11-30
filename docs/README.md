@@ -19,7 +19,7 @@
 
 | 领域 | 稳定指南 |
 | --- | --- |
-| 身份与跨进程授权 | [核心身份](core-identity.md)、[核心协议](core-protocol.md) |
+| 身份与跨进程授权 | [核心身份](core-identity.md)、[核心协议](core-protocol.md)、[OAuth 开发者指南](oauth-developer-guide.md) |
 | 地域和来源网络限制 | [原生地域与 IP 访问控制](network-access.md) |
 | 模型计费与用量 | [供应商计费与原生用量](model-billing.md)、[路由计费合同](../services/core/src/routing/README.md) |
 | 请求限制与模型目录 | [限速与 Auto](request-limits.md)、[按次计费与原生模型](text-request-and-native-models.md) |

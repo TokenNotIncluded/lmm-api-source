@@ -59,13 +59,24 @@ async fn public_provider_http_lifecycle_preserves_client_and_financial_binding(p
             .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
         let supported = metadata["lmm_client_ids_supported"].as_array().unwrap();
         assert_eq!(supported.len(), PROVIDER_CLIENTS.len() + 2);
+        let clients = metadata["lmm_clients"].as_array().unwrap();
+        assert_eq!(clients.len(), supported.len());
+        assert!(
+            clients
+                .iter()
+                .zip(supported)
+                .all(|(client, id)| client["client_id"] == *id && client["kind"] == "native")
+        );
         assert!(metadata.get("lmm_managed_clients").is_none());
         let before_keys: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM core_identity.credentials WHERE kind='api_key'",
         ).fetch_one(&f.owner).await.unwrap();
 
-        for (index, (client, _)) in PROVIDER_CLIENTS.iter().enumerate() {
+        for (index, (client, name)) in PROVIDER_CLIENTS.iter().enumerate() {
             assert!(supported.contains(&json!(client)));
+            assert!(clients.iter().any(|entry| {
+                entry["client_id"] == json!(client) && entry["client_name"] == json!(name)
+            }));
             let mut request = f.request();
             request.client_id = (*client).into();
             let first = f.issuer.begin(request).await.unwrap();

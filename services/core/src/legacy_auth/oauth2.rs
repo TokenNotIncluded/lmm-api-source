@@ -171,6 +171,12 @@ fn page(page: ConsentPage, config: &LegacyAuthConfig, preference: Option<usize>)
             .find_map(|(client, name)| (*client == id).then_some(*name))
             .unwrap_or(id),
     };
+    let registered = crate::identity::oauth_client_registry::is_registered_id(&page.client_id);
+    let client_name = if registered {
+        page.display_label.as_deref().unwrap_or(client_name)
+    } else {
+        client_name
+    };
     let signed_in = page.account.is_some();
     let lang = LANGUAGES[locale].0;
     let mut body = format!(
@@ -203,7 +209,9 @@ fn page(page: ConsentPage, config: &LegacyAuthConfig, preference: Option<usize>)
         localized(heading)
     ));
     detail(&mut body, &copy::APPLICATION, client_name);
-    if let Some(issuer) = &config.oauth2 {
+    if registered {
+        detail(&mut body, &copy::RESOURCE, &page.redirect_uri);
+    } else if let Some(issuer) = &config.oauth2 {
         detail(&mut body, &copy::RESOURCE, issuer.profile().resource());
     }
     if let Some(account) = &page.account {
@@ -216,10 +224,12 @@ fn page(page: ConsentPage, config: &LegacyAuthConfig, preference: Option<usize>)
     body.push_str("</dl>");
     let action = if signed_in {
         body.push_str(&format!(
-            "<section><h2>{}</h2><ul class=permissions><li>{}</li>",
-            localized(&copy::PERMISSIONS),
-            localized(&copy::READ)
+            "<section><h2>{}</h2><ul class=permissions>",
+            localized(&copy::PERMISSIONS)
         ));
+        if !registered {
+            body.push_str(&format!("<li>{}</li>", localized(&copy::READ)));
+        }
         if page.openid {
             body.push_str(&format!("<li>{}</li>", localized(&copy::OPENID)));
         }

@@ -31,6 +31,7 @@ pub(super) enum DataProjection {
     SubscriptionEpay,
     ManagedApplications,
     ProviderClients,
+    OAuthClientRegistry,
     AssistantConfirmedActions,
 }
 #[derive(Clone, Copy)]
@@ -256,6 +257,7 @@ registrations! {
         ASSISTANT_INVITATION_CONFIRMATION => assistant_invitation_confirmation, "ASSISTANT_INVITATION_CONFIRMATION_", no_grants, owner_receipt, SuffixPolicy::DEFAULT;
         ASSISTANT_WEEKLY_DISCOUNTS => assistant_weekly_discounts, "ASSISTANT_WEEKLY_DISCOUNTS_", |c,r| Box::pin(assistant_weekly_discounts::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         ROUTE_RUNTIME => route_runtime, "ROUTE_RUNTIME_", |c,r| Box::pin(route_runtime::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
+        OAUTH_CLIENT_REGISTRY => oauth_client_registry, "OAUTH_CLIENT_REGISTRY_", |c,r| Box::pin(oauth_client_registry::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy { target: TargetSource::Captured(oauth_client_registry::captured_target), projection: DataProjection::OAuthClientRegistry, ..SuffixPolicy::DEFAULT };
         CHECKIN_CHALLENGES => checkin_challenges, "CHECKIN_CHALLENGES_", |c,r| Box::pin(checkin_challenges::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         NETWORK_ACCESS => network_access, "NETWORK_ACCESS_", |c,r| Box::pin(network_access::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         CONNECTION_HISTORY_IMPORT => connection_history_import, "CONNECTION_HISTORY_IMPORT_", no_grants, owner_receipt, SuffixPolicy::DEFAULT;
@@ -319,6 +321,7 @@ mod tests {
             "core-assistant-invitation-confirmation-v1",
             "core-assistant-weekly-discounts-v1",
             "core-route-runtime-v1",
+            "core-oauth-client-registry-v1",
         ]
         .into_iter()
         .collect();
@@ -394,6 +397,10 @@ mod tests {
                 assistant_weekly_discounts::validate,
             ),
             (route_runtime::PROCEDURE, route_runtime::validate),
+            (
+                oauth_client_registry::PROCEDURE,
+                oauth_client_registry::validate,
+            ),
             (
                 connection_history_import::PROCEDURE,
                 connection_history_import::validate,
@@ -481,6 +488,7 @@ mod tests {
                 "ASSISTANT_WEEKLY_DISCOUNTS_",
             ),
             ("core-route-runtime-v1", "ROUTE_RUNTIME_"),
+            ("core-oauth-client-registry-v1", "OAUTH_CLIENT_REGISTRY_"),
             ("core-checkin-challenges-v1", "CHECKIN_CHALLENGES_"),
             ("core-network-access-v1", "NETWORK_ACCESS_"),
             (
@@ -563,6 +571,8 @@ mod tests {
                     DataProjection::ManagedApplications
                 } else if name == "core-provider-clients-v1" {
                     DataProjection::ProviderClients
+                } else if name == "core-oauth-client-registry-v1" {
+                    DataProjection::OAuthClientRegistry
                 } else if name == "core-assistant-confirmed-actions-v1" {
                     DataProjection::AssistantConfirmedActions
                 } else {
@@ -573,6 +583,7 @@ mod tests {
                 TargetSource::Captured(parse) => {
                     let expected = match name {
                         "core-59-to-62-v1" => core59_to62::captured_target,
+                        "core-oauth-client-registry-v1" => oauth_client_registry::captured_target,
                         "core-managed-applications-v1" => managed_applications::captured_target,
                         "core-provider-clients-v1" => provider_clients::captured_target,
                         _ => panic!("unexpected captured target {name}"),
@@ -616,6 +627,8 @@ mod tests {
                             as fn() -> Result<(), UpgradeError>,
                     "core-route-runtime-v1" =>
                         route_runtime::authorize_target as fn() -> Result<(), UpgradeError>,
+                    "core-oauth-client-registry-v1" =>
+                        oauth_client_registry::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-assistant-weekly-discounts-v1" =>
                         assistant_weekly_discounts::authorize_target
                             as fn() -> Result<(), UpgradeError>,
@@ -714,6 +727,7 @@ mod tests {
             "core-legacy-affiliate-aliases-v1",
             "core-assistant-weekly-discounts-v1",
             "core-route-runtime-v1",
+            "core-oauth-client-registry-v1",
         ];
         for entry in ENTRIES
             .iter()

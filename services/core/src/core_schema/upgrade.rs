@@ -34,6 +34,7 @@ mod legacy_gift;
 pub(super) mod managed_applications;
 mod navigation_options;
 mod network_access;
+pub(super) mod oauth_client_registry;
 mod oidc;
 mod payment_discount_management;
 mod payment_discounts;

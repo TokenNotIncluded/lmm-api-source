@@ -43,6 +43,7 @@ pub use compat::{DashboardKeyInput, DashboardKeyQuery, ProfileUpdate};
 pub mod grants;
 mod lifecycle;
 mod mfa;
+pub(crate) mod oauth_client_registry;
 pub use mfa::{
     BrowserLoginOutcome, LoginOutcome, MfaChallenge, MfaCompletion, MfaError, MfaResult, MfaSetup,
     MfaStatus,

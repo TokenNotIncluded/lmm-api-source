@@ -869,6 +869,14 @@ GRANT USAGE ON SCHEMA core_oidc TO :"runtime_role";
 GRANT SELECT,INSERT ON core_oidc.authorization_requests,core_oidc.families,core_oidc.tokens TO :"runtime_role";
 \endif
 -- END oidc runtime grants
+-- BEGIN OAuth client registry runtime grants
+SELECT to_regclass('core_oauth_registry.clients') IS NOT NULL AS has_oauth_client_registry \gset
+\if :has_oauth_client_registry
+GRANT USAGE ON SCHEMA core_oauth_registry TO :"runtime_role";
+GRANT SELECT,INSERT ON core_oauth_registry.clients TO :"runtime_role";
+GRANT UPDATE (disabled_at,disabled_by) ON core_oauth_registry.clients TO :"runtime_role";
+\endif
+-- END OAuth client registry runtime grants
 -- BEGIN legacy-gift continuation runtime grants
 -- Immutable source authority is installed only by the fenced owner procedure.
 GRANT SELECT ON core_gift.legacy_installations,core_gift.legacy_bindings,

@@ -1,6 +1,7 @@
 //! Durable native-browser issuer, isolated from the unissued Pi fixture adapter.
 use super::protocol::{self, AuthorizationRequest, LmmProfile, TokenRequest, TokenWire};
 use super::*;
+use crate::identity::oauth_client_registry::{is_registered_id, require_active_client};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -247,8 +248,15 @@ impl LmmIssuer {
     ) -> Result<ConsentPage> {
         let binding = protocol::secret("")?;
         let csrf = protocol::secret("")?;
+        let display_label = if is_registered_id(&request.client_id) {
+            Some(require_active_client(c, &request.client_id, Some(&request.redirect_uri)).await?)
+        } else {
+            None
+        };
         let mut granted = Vec::new();
-        if identity.is_some() {
+        if identity.is_some() && is_registered_id(&request.client_id) {
+            granted = vec!["openid".into()];
+        } else if identity.is_some() {
             granted = vec!["catalog:read".into(), "balance:read".into()];
             if protocol::is_model_client(&request.client_id) {
                 granted.extend(["usage:read".into(), "models:invoke".into()]);
@@ -291,7 +299,7 @@ impl LmmIssuer {
             },
             groups: groups.to_vec(),
             installation_id: None,
-            display_label: None,
+            display_label,
         })
     }
     pub(super) async fn consume(
@@ -303,7 +311,12 @@ impl LmmIssuer {
         protocol::canonical(binding, "")?;
         protocol::canonical(csrf, "")?;
         let row=sqlx::query("UPDATE core_oauth.authorization_requests SET consumed_at=clock_timestamp() WHERE binding_digest=$1 AND csrf_digest=$2 AND consumed_at IS NULL AND expires_at>clock_timestamp() RETURNING *")
-            .bind(digest(binding)?).bind(digest(csrf)?).fetch_optional(c).await?.ok_or(IdentityError::Unauthorized)?;
+            .bind(digest(binding)?).bind(digest(csrf)?).fetch_optional(&mut *c).await?.ok_or(IdentityError::Unauthorized)?;
+        let client: String = row.try_get("client_id")?;
+        if is_registered_id(&client) {
+            require_active_client(c, &client, Some(&row.try_get::<String, _>("redirect_uri")?))
+                .await?;
+        }
         self.profile.binding(
             &row.try_get::<String, _>("client_id")?,
             &row.try_get::<String, _>("resource")?,
@@ -341,6 +354,8 @@ impl LmmIssuer {
         let request = if protocol::is_managed_client(&original.client_id) {
             self.require_managed_issuance(&original.client_id)?;
             self.profile.validate_managed_authorization(original)?
+        } else if is_registered_id(&original.client_id) {
+            self.profile.validate_registered_authorization(original)?
         } else {
             self.profile.validate_authorization(original)?
         };
@@ -354,7 +369,11 @@ impl LmmIssuer {
             None => None,
         };
         let groups = if let Some(identity) = &identity {
-            let result = if protocol::is_model_client(&request.client_id) {
+            let result = if is_registered_id(&request.client_id) {
+                Self::current_identity(&mut tx, identity.user, identity.account, identity.version)
+                    .await
+                    .map(|()| Vec::new())
+            } else if protocol::is_model_client(&request.client_id) {
                 self.current_model_groups(
                     &mut tx,
                     identity.user,
@@ -443,7 +462,11 @@ impl LmmIssuer {
         if protocol::is_managed_client(&client) {
             self.require_managed_issuance(&client)?;
         }
-        let authority = if protocol::is_model_client(&client) {
+        let authority = if is_registered_id(&client) {
+            Self::current_identity(&mut tx, identity.user, identity.account, identity.version)
+                .await
+                .map(|()| Vec::new())
+        } else if protocol::is_model_client(&client) {
             self.current_model_groups(&mut tx, identity.user, identity.account, identity.version)
                 .await
         } else {
@@ -531,6 +554,20 @@ impl LmmIssuer {
     ) -> Result<Vec<String>> {
         self.current_groups(c, user, account, version).await
     }
+    async fn current_identity(
+        c: &mut PgConnection,
+        user: i64,
+        account: i64,
+        version: i64,
+    ) -> Result<()> {
+        let live: Option<bool> = sqlx::query_scalar("SELECT u.active AND a.active AND a.kind='personal' AND u.auth_version=$3 AND u.personal_account_id=$2 FROM core_identity.users u JOIN core_identity.accounts a ON a.id=u.personal_account_id WHERE u.id=$1 FOR SHARE OF u,a NOWAIT")
+            .bind(user).bind(account).bind(version).fetch_optional(c).await.map_err(auth::password_change_error)?;
+        if live != Some(true) {
+            return Err(IdentityError::Unauthorized);
+        }
+        Ok(())
+    }
+
     pub(super) async fn current_groups(
         &self,
         c: &mut PgConnection,
@@ -538,11 +575,7 @@ impl LmmIssuer {
         account: i64,
         version: i64,
     ) -> Result<Vec<String>> {
-        let r=sqlx::query("SELECT u.active AND a.active AND a.kind='personal' AND u.auth_version=$3 AND u.personal_account_id=$2 AS live,u.platform_role FROM core_identity.users u JOIN core_identity.accounts a ON a.id=u.personal_account_id WHERE u.id=$1 FOR SHARE OF u,a NOWAIT")
-            .bind(user).bind(account).bind(version).fetch_optional(&mut *c).await.map_err(auth::password_change_error)?.ok_or(IdentityError::Unauthorized)?;
-        if !r.try_get::<bool, _>("live")? {
-            return Err(IdentityError::Unauthorized);
-        }
+        Self::current_identity(c, user, account, version).await?;
         // Routing policy revocations advance the locked user generation.
         let candidates = crate::identity::routing_group_names_in_transaction(c, user).await?;
         let enabled: Vec<String> = if let Some(router) = &self.identity.dashboard_routing {
@@ -604,7 +637,18 @@ impl LmmIssuer {
             self.profile
                 .validate_model_budget(&client, f.try_get("budget_credits")?)?;
         }
-        let current = if protocol::is_model_client(&client) {
+        let current = if is_registered_id(&client) {
+            self.oidc_keys.as_ref().ok_or(IdentityError::Forbidden)?;
+            require_active_client(c, &client, None).await?;
+            Self::current_identity(
+                c,
+                f.try_get("user_id")?,
+                f.try_get("owner_account_id")?,
+                f.try_get("user_version")?,
+            )
+            .await?;
+            Vec::new()
+        } else if protocol::is_model_client(&client) {
             self.current_model_groups(
                 c,
                 f.try_get("user_id")?,
@@ -631,7 +675,7 @@ impl LmmIssuer {
             .into_iter()
             .filter(|g| current.contains(g))
             .collect();
-        if groups.is_empty() {
+        if groups.is_empty() && !is_registered_id(&client) {
             return Err(IdentityError::Forbidden);
         }
         Ok(groups)
@@ -681,7 +725,9 @@ impl LmmIssuer {
         verifier: &str,
     ) -> Result<TokenWire> {
         protocol::canonical(code, "lmm_oc_")?;
-        super::redirect(redirect)?;
+        if !is_registered_id(client) {
+            super::redirect(redirect)?;
+        }
         let hash = digest(code)?;
         let mut tx = transaction(&self.identity.pool).await?;
         let id: String = sqlx::query_scalar(
@@ -715,6 +761,9 @@ impl LmmIssuer {
             Some("S256"),
             Some(verifier),
         )?;
+        if is_registered_id(client) {
+            require_active_client(&mut tx, client, Some(redirect)).await?;
+        }
         let current = self
             .live(&mut tx, &f, code.try_get("consent_version")?)
             .await?;
@@ -760,15 +809,23 @@ impl LmmIssuer {
         let current = self
             .live(&mut tx, &f, token.try_get("consent_version")?)
             .await?;
-        let (openid, native_scope) = self.oidc_refresh_scope(&mut tx, refresh, scope).await?;
+        let (openid, native_scope) = if is_registered_id(client) {
+            if scope.is_some_and(|value| value != "openid") || self.oidc_keys.is_none() {
+                return Err(IdentityError::Forbidden);
+            }
+            (true, None)
+        } else {
+            self.oidc_refresh_scope(&mut tx, refresh, scope).await?
+        };
         let scope = native_scope.as_deref();
         let previous: Vec<String> = token.try_get("scopes")?;
         let selected: Vec<String> = scope
             .map(|s| s.split(' ').map(str::to_owned).collect())
             .unwrap_or(previous.clone());
-        if !scope_groups(&selected)?
-            .iter()
-            .any(|group| current.contains(group))
+        if !is_registered_id(client)
+            && !scope_groups(&selected)?
+                .iter()
+                .any(|group| current.contains(group))
         {
             return Err(IdentityError::Forbidden);
         }
@@ -797,7 +854,10 @@ impl LmmIssuer {
     pub async fn revoke_for_client(&self, client: &str, token: &str) -> Result<()> {
         // Revocation stays available if the operator disables new model issuance.
         // Exact configured issuer/resource/client binding is checked below.
-        if client != protocol::CLIENT && !protocol::is_model_client(client) {
+        if client != protocol::CLIENT
+            && !protocol::is_model_client(client)
+            && !is_registered_id(client)
+        {
             return Err(IdentityError::Invalid);
         }
         let table = if token.starts_with("lmm_at_") {
@@ -844,6 +904,9 @@ pub(super) fn scope_subset_is_current(
 }
 
 pub(super) fn scope_groups(scopes: &[String]) -> Result<Vec<String>> {
+    if scopes == ["openid"] {
+        return Ok(Vec::new());
+    }
     if scopes.is_empty() || scopes.len() > 68 {
         return Err(IdentityError::Invalid);
     }

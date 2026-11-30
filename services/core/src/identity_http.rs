@@ -1,6 +1,7 @@
 mod auth;
 mod email;
 mod lifecycle;
+mod oauth_client_registry;
 use crate::{
     accounts::{Account, AccountKind},
     funding::FundingPolicy,
@@ -24,6 +25,7 @@ pub fn router(store: IdentityStore) -> Router {
     Router::new()
         .merge(auth::routes(store.clone()))
         .merge(lifecycle::routes())
+        .merge(oauth_client_registry::routes())
         .route("/core/v1/identity", get(identity))
         .route("/core/v1/keys", post(issue_key))
         .route(

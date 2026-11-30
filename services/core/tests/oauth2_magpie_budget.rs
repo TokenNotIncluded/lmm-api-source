@@ -331,6 +331,8 @@ async fn magpie_configuration_and_discovery_are_independent(pool: PgPool) {
                 .unwrap();
             let meta: Value = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(meta["lmm_client_ids_supported"], json!(["lmm", client]));
+            assert_eq!(meta["lmm_clients"][1]["client_id"], client);
+            assert_eq!(meta["lmm_clients"][1]["kind"], "managed");
             assert_eq!(meta["lmm_managed_clients"][0]["application"], application);
             assert_eq!(meta["lmm_managed_clients"].as_array().unwrap().len(), 1);
         }

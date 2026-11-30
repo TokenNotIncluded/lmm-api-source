@@ -1,0 +1,7 @@
+{
+  "manifest_sha256": "794c2b5a3caeb8743b851c57397126025bf39fb5caa9feca3e6bf8e199a12685",
+  "catalog_sha256": "a353c4c192eb528737e9e4c3ed9e635935251cd64432eec6d1f883ac77e1890a",
+  "oauth_predecessor_catalog_sha256": "0727dcc3465ede90e1c4fc708ea2b223e7b297d672fb3e7952eda8afcda0ecaa",
+  "oauth_catalog_sha256": "c174615605e6a1742e3a62ce9d61624194f86afd5d85fd33ad76d238ee2f1fcc",
+  "raw_schema_sha256": "4c28277124fa02285f5fed190ad2157f685f72de8d1646675234b84184226d42"
+}

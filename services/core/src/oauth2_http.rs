@@ -95,13 +95,13 @@ async fn metadata(State(issuer): State<LmmIssuer>) -> Response {
     let mut document = json!({"issuer":p.issuer(),"authorization_endpoint":format!("{resource}/authorize"),"token_endpoint":format!("{resource}/token"),"revocation_endpoint":format!("{resource}/revoke"),"response_types_supported":["code"],"grant_types_supported":["authorization_code","refresh_token"],"code_challenge_methods_supported":["S256"],"token_endpoint_auth_methods_supported":["none"],"authorization_response_iss_parameter_supported":true,"scopes_supported":["catalog:read","balance:read"],"lmm_client_ids_supported":["lmm"]});
     document["lmm_deployment_contract"] = json!(p.deployment_contract());
     document["lmm_isolated_loopback_test"] = json!(p.is_isolated_loopback_test());
-    let mut clients = vec!["lmm"];
+    let mut clients = vec![("lmm", "LMM CLI", "native")];
     if p.pi_budget_limit().is_some() {
-        clients.push("lmm-pi");
+        clients.push(("lmm-pi", "LMM Pi", "native"));
     }
-    for (client, _) in crate::identity::grants::PROVIDER_CLIENTS {
+    for &(client, name) in crate::identity::grants::PROVIDER_CLIENTS {
         if p.model_budget_limit(client).is_some() {
-            clients.push(client);
+            clients.push((client, name, "native"));
         }
     }
     if clients.len() > 1 || managed {
@@ -114,9 +114,12 @@ async fn metadata(State(issuer): State<LmmIssuer>) -> Response {
     }
     if managed {
         let mut applications = Vec::new();
-        for (client, application) in [("lmm-cc-switch", "cc-switch"), ("lmm-magpie", "magpie")] {
+        for (client, name, application) in [
+            ("lmm-cc-switch", "LMM CC Switch", "cc-switch"),
+            ("lmm-magpie", "LMM Magpie", "magpie"),
+        ] {
             if p.model_budget_limit(client).is_some() {
-                clients.push(client);
+                clients.push((client, name, "managed"));
                 applications.push(json!({
                     "client_id":client, "application":application,
                     "status_endpoint":format!("{resource}/application"),
@@ -126,7 +129,14 @@ async fn metadata(State(issuer): State<LmmIssuer>) -> Response {
         }
         document["lmm_managed_clients"] = json!(applications);
     }
-    document["lmm_client_ids_supported"] = json!(clients);
+    document["lmm_client_ids_supported"] =
+        json!(clients.iter().map(|(id, _, _)| id).collect::<Vec<_>>());
+    document["lmm_clients"] = json!(
+        clients
+            .into_iter()
+            .map(|(id, name, kind)| json!({"client_id":id,"client_name":name,"kind":kind}))
+            .collect::<Vec<_>>()
+    );
     if let Some(oidc) = issuer.oidc_metadata() {
         document["jwks_uri"] = oidc["jwks_uri"].clone();
         document["userinfo_endpoint"] = oidc["userinfo_endpoint"].clone();
