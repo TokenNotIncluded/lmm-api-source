@@ -931,6 +931,15 @@ async fn pending_models_survive_recovery_and_require_confirmed_priced_routes(poo
         "group_multipliers_ppm":{"default":1250000},
         "speed_multipliers_ppm":{"fast":1600000,"ultrafast":2400000}
     });
+    let (status, error) = request(app.clone(), "POST", PREVIEW, &admin, tariff.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        error["message"],
+        "price cannot be represented exactly in integer credits"
+    );
+    // Keep the legacy route live at the new group multiplier with exact rates.
+    tariff["prices"]["rules"][0]["rates"]["input"] = json!(8);
+    tariff["prices"]["rules"][0]["rates"]["output"] = json!(16);
     confirm(&app, &admin, tariff).await;
     let priced = success(&app, "GET", CONFIG, &admin, Value::Null).await;
     assert_eq!(
@@ -940,6 +949,8 @@ async fn pending_models_survive_recovery_and_require_confirmed_priced_routes(poo
     assert_eq!(priced["routing"]["routes"], current["routing"]["routes"]);
     let mut existing_price = current["prices"]["rules"][0].clone();
     existing_price["group_multiplier_ppm"] = json!(1_250_000);
+    existing_price["rates"]["input"] = json!(8);
+    existing_price["rates"]["output"] = json!(16);
     assert_eq!(priced["prices"]["rules"], json!([existing_price]));
 
     let mut publish = proposal(&priced, true);

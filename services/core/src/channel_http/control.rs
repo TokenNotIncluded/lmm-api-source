@@ -320,7 +320,8 @@ impl ManagedChannels {
             })?;
         crate::model_http::channel_operations::validate_publication_prices(document).map_err(
             |error| match error {
-                crate::relay::RelayError::Invalid(reason) => {
+                crate::relay::RelayError::Invalid(reason)
+                | crate::relay::RelayError::Unsupported(reason) => {
                     ManagementError::InvalidConfiguration(reason.into())
                 }
                 _ => ManagementError::Invalid,
