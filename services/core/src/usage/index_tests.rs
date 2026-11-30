@@ -294,7 +294,7 @@ async fn receipt_stream_validates_past_2048_without_silent_truncation(pool: PgPo
 #[sqlx::test(migrations = false)]
 async fn observed_upstream_errors_remain_visible_while_money_is_unsettled(pool: PgPool) {
     let f = fixture(&pool).await;
-    requests(&f, "provider-", 4, f.now).await;
+    requests(&f, "provider-", 7, f.now).await;
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
         .execute(&mut *tx)
@@ -324,29 +324,50 @@ async fn observed_upstream_errors_remain_visible_while_money_is_unsettled(pool: 
         sqlx::query("INSERT INTO core_charging.usage_events (request_id,event_id,detail) VALUES ($1,'performance-v1',$2)")
             .bind(id).bind(sample).execute(&mut *tx).await.unwrap();
     }
+    for (id, code) in [
+        ("provider-000004", "request_cancelled"),
+        ("provider-000003", "relay_timeout"),
+        ("provider-000005", "settlement_pending"),
+        ("provider-000006", "unrecognized_code"),
+    ] {
+        let observation = json!({
+            "inbound_protocol": "chat",
+            "error_code": code,
+            "error_stage": null,
+            "sse_frame": null,
+        });
+        sqlx::query("INSERT INTO core_charging.usage_events (request_id,event_id,detail) VALUES ($1,'relay-protocol:v1',$2)")
+            .bind(id).bind(observation).execute(&mut *tx).await.unwrap();
+    }
     tx.commit().await.unwrap();
 
     let (status, body) = endpoint(&f, "/api/log/self/stat", "").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["data"]["total_count"], 4);
-    assert_eq!(body["data"]["pending_count"], 4);
-    assert_eq!(body["data"]["error_count"], 2);
-    assert_eq!(body["data"]["reserved_credits"], 4);
+    assert_eq!(body["data"]["total_count"], 7);
+    assert_eq!(body["data"]["pending_count"], 7);
+    assert_eq!(body["data"]["error_count"], 4);
+    assert_eq!(body["data"]["reserved_credits"], 7);
 
     let (status, body) = endpoint(&f, "/api/log/self", "status=error").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let items = body["data"]["items"].as_array().unwrap();
-    assert_eq!(items.len(), 2);
-    assert_eq!(items[0]["status_code"], 503);
-    assert_eq!(items[1]["status_code"], 404);
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[0]["request_result"], "disconnected");
+    assert_eq!(items[1]["request_result"], "error");
+    assert_eq!(items[1]["status_code"], 200);
+    assert_eq!(items[2]["status_code"], 503);
+    assert_eq!(items[3]["status_code"], 404);
     assert!(
         items
             .iter()
-            .all(|item| item["billing_basis"] == "incomplete")
+            .all(|item| item["billing_basis"] == "incomplete"
+                && item["settlement_status"] == "pending"
+                && item["quota"].is_null()
+                && item.get("relay_diagnostics").is_none())
     );
     let (status, body) = endpoint(&f, "/api/log/self", "status=pending").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["data"]["total"], 4);
+    assert_eq!(body["data"]["total"], 7);
 }
 
 #[sqlx::test(migrations = false)]

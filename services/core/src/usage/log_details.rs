@@ -45,10 +45,16 @@ impl LogDetails {
     }
 
     pub(super) fn request_result(&self, request: &ValidatedRequest) -> Option<&'static str> {
+        let error_code = self
+            .observation
+            .as_ref()
+            .and_then(|obs| obs.error_code.as_deref());
         match request.outcome.as_deref() {
             Some("cancelled") => Some("disconnected"),
             Some("failed") => Some("error"),
             Some("completed") => Some("success"),
+            _ if error_code == Some("request_cancelled") => Some("disconnected"),
+            _ if error_code.is_some_and(|code| code != "settlement_pending") => Some("error"),
             _ if self.status_code(request).is_some_and(|code| code >= 400) => Some("error"),
             _ if self.sample.as_ref().is_some_and(|sample| sample.success) => Some("success"),
             _ => None,
@@ -156,9 +162,9 @@ pub(super) async fn load(
          LEFT JOIN core_charging.usage_events performance ON performance.request_id=r.id AND performance.event_id='performance-v1'
          LEFT JOIN core_charging.usage_events contract ON contract.request_id=r.id AND contract.event_id='reservation-contract:v1'
          LEFT JOIN core_charging.usage_events admission ON admission.request_id=r.id AND admission.event_id='reservation-admission:v1'
-         LEFT JOIN core_charging.usage_events diag ON $2 AND diag.request_id=r.id AND diag.event_id='relay-protocol:v1'
+         LEFT JOIN core_charging.usage_events diag ON diag.request_id=r.id AND diag.event_id='relay-protocol:v1'
          WHERE r.id=ANY($1)",
-    ).bind(&ids).bind(administrator).fetch_all(&mut *connection).await?;
+    ).bind(&ids).fetch_all(&mut *connection).await?;
     let mut attempts: HashMap<String, Vec<channel_projection::AttemptEvent>> = HashMap::new();
     if administrator {
         for row in sqlx::query("SELECT request_id,event_id,detail FROM core_charging.usage_events WHERE request_id=ANY($1) AND (event_id LIKE 'route-dispatch:%' OR event_id LIKE 'route-failure:%') ORDER BY request_id,event_id")
@@ -182,6 +188,10 @@ pub(super) async fn load(
             .filter(Sample::valid);
         let mut details = LogDetails {
             sample,
+            observation: row
+                .try_get::<Option<Value>, _>("relay_observation")?
+                .and_then(|value| serde_json::from_value::<Observation>(value).ok())
+                .filter(Observation::valid),
             username: administrator
                 .then(|| row.try_get("username"))
                 .transpose()?
@@ -189,10 +199,6 @@ pub(super) async fn load(
             ..Default::default()
         };
         if administrator {
-            details.observation = row
-                .try_get::<Option<Value>, _>("relay_observation")?
-                .and_then(|value| serde_json::from_value::<Observation>(value).ok())
-                .filter(Observation::valid);
             let proof = contract::read_attribution(
                 row.try_get("contract")?,
                 row.try_get("admission")?,

@@ -139,6 +139,11 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          usage_test=usage::index_tests::observed_upstream_errors_remain_visible_while_money_is_unsettled
+          if grep -q "unrecognized_code" src/usage/index_tests.rs; then
+            cargo +1.100.0 test --locked --lib "$usage_test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/usage-result-test.log"
+            grep -Fx "test $usage_test ... ok" "$RUNNER_TEMP/usage-result-test.log"
+          fi
           for test in \
             model_http::image_execution::drawing_tests::image_drawing_real_cookie_confirmation_dispatch_and_context_receipt \
             model_http::image_execution::drawing_tests::browser_cookie_path_tests::image_drawing_http_cookie_jar_scopes_confirmation_without_bearer_or_money_dispatch \
