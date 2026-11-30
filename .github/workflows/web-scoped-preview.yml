@@ -106,6 +106,10 @@ jobs:
             ./src/features/keys/lib/__tests__/api-base-url.test.ts \
             ./src/features/keys/components/created-api-key.test.tsx \
             ./src/features/keys/components/__tests__/api-keys-mutate-drawer.test.tsx)
+          if grep -q 'does not request or display reward tools disabled on this installation' apps/web/src/features/assistant/assistant-panel.test.tsx; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
+              ./src/features/assistant/assistant-panel.test.tsx -t 'does not request or display reward tools disabled on this installation')
+          fi
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
@@ -144,6 +148,11 @@ jobs:
             cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/scoped-core-test.log"
             grep -Fx -- "test $test ... ok" "$RUNNER_TEMP/scoped-core-test.log"
           done
+          if grep -q 'async fn registered_client_login_refresh_and_disable' tests/oauth2_lmm_author.rs; then
+            cargo +1.100.0 test --locked --test oauth2_lmm_author \
+              registered_client_login_refresh_and_disable -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/oauth-registry-test.log"
+            grep -Fx 'test registered_client_login_refresh_and_disable ... ok' "$RUNNER_TEMP/oauth-registry-test.log"
+          fi
       - name: Build Core using the pinned Docker compiler stage
         if: inputs.component == 'core'
         run: |
