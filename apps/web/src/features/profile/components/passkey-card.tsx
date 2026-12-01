@@ -341,10 +341,12 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                   <p role='status' className='text-sm text-muted-foreground'>
                     {t('Sign in again to manage account security.')}
                   </p>
-                  <Button asChild size='sm' variant='outline'>
-                    <a href={signInHref(window.location, true)}>
-                      {t('Sign in again')}
-                    </a>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    render={<a href={signInHref(window.location, true)} />}
+                  >
+                    {t('Sign in again')}
                   </Button>
                 </div>
               )}
