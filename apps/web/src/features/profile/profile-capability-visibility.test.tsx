@@ -241,7 +241,14 @@ describe('profile passkey capability visibility', () => {
         data: {
           enabled: true,
           management: 'core_recent_session',
-          credentials: [{ id: '8', name: 'Phone', last_used_at: null }],
+          credentials: [
+            {
+              id: '8',
+              name: 'Phone',
+              created_at: '2026-11-01T12:00:00Z',
+              last_used_at: null,
+            },
+          ],
         },
       },
     })) as typeof api.get
