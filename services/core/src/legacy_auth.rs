@@ -990,6 +990,9 @@ fn auth_failure(error: BrowserAuthError) -> Response {
             "AUTH_SESSION_REVOKED",
             "Session is no longer active",
         ),
+        BrowserAuthError::RecentSignInRequired | BrowserAuthError::LastSignInMethod => {
+            auth_failure(IdentityError::Forbidden.into())
+        }
         BrowserAuthError::Identity(error) => match error {
             IdentityError::Unauthorized => failure(
                 StatusCode::UNAUTHORIZED,

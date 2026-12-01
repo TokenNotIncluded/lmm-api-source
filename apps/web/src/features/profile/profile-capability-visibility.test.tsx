@@ -57,6 +57,7 @@ const { ReferralOverviewCard } =
 
 const originalGet = api.get
 const originalPost = api.post
+const originalDelete = api.delete
 const reactTestGlobals = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean
 }
@@ -76,6 +77,7 @@ afterEach(() => {
   useAuthStore.setState({ auth: previousAuth })
   api.get = originalGet
   api.post = originalPost
+  api.delete = originalDelete
   document.body.replaceChildren()
 })
 
@@ -229,6 +231,69 @@ describe('profile passkey capability visibility', () => {
 
     await act(async () => root.unmount())
     container.remove()
+  })
+
+  test('offers reauthentication in the Passkey removal dialog', async () => {
+    authenticate()
+    api.get = (async () => ({
+      data: {
+        success: true,
+        data: {
+          enabled: true,
+          management: 'core_recent_session',
+          credentials: [{ id: '8', name: 'Phone', last_used_at: null }],
+        },
+      },
+    })) as typeof api.get
+    const calls: string[] = []
+    api.delete = (async (url: string) => {
+      calls.push(url)
+      throw Object.assign(new Error('Request failed with status code 403'), {
+        isAxiosError: true,
+        response: { status: 403, data: { code: 'PASSKEY_SIGN_IN_REQUIRED' } },
+      })
+    }) as typeof api.delete
+
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <ProfilePasskeyCapability
+              capabilitiesReady
+              passkeyLogin
+              loading={false}
+            />
+          </I18nextProvider>
+        )
+      })
+      const remove = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Remove Phone"]'
+      )
+      assert.ok(remove)
+      await act(async () => remove.click())
+      const dialog = document.querySelector('[role="alertdialog"]')
+      assert.ok(dialog)
+      const confirm = Array.from(dialog.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Remove'
+      )
+      assert.ok(confirm)
+      await act(async () => confirm.click())
+      assert.deepEqual(calls, ['/api/user/passkey/8'])
+      const signIn =
+        dialog.querySelector<HTMLAnchorElement>('a[href*="reauth"]')
+      assert.ok(signIn)
+      const target = new URL(signIn.href)
+      assert.equal(target.searchParams.get('reauth'), '1')
+      assert.equal(
+        target.searchParams.get('redirect'),
+        '/profile?tab=security#passkey'
+      )
+    } finally {
+      await act(async () => root.unmount())
+    }
   })
 
   test('offers reauthentication and returns to the profile after Core denies registration', async () => {

@@ -202,7 +202,7 @@ impl BrowserAuth {
             .bind(actor.credential_id).bind(actor.user_id).bind(actor.user_version).fetch_optional(c).await?
             .ok_or(IdentityError::Unauthorized)?;
         if recent && !row.try_get::<bool, _>("recent")? {
-            return Err(IdentityError::Forbidden.into());
+            return Err(BrowserAuthError::RecentSignInRequired);
         }
         Ok((actor, row.try_get("sid")?))
     }
@@ -352,7 +352,7 @@ impl BrowserAuth {
             )
             .await?;
         if !alternative {
-            return Err(IdentityError::Forbidden.into());
+            return Err(BrowserAuthError::LastSignInMethod);
         }
         let changed=sqlx::query("UPDATE core_passkeys.credentials SET revoked_at=clock_timestamp(),revision=revision+1 WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL")
             .bind(id).bind(actor.user_id).execute(&mut *tx).await?.rows_affected();

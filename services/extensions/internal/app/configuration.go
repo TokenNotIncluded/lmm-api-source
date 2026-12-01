@@ -86,6 +86,7 @@ type AssistantConfig struct {
 	DatabaseName    string                                  `toml:"database_name"`
 	DatabaseURLFile string                                  `toml:"database_url_file"`
 	CursorKeyFile   string                                  `toml:"cursor_key_file"`
+	HumanSupport    bool                                    `toml:"human_support"`
 	AgentRequired   bool                                    `toml:"agent_required"`
 	Search          AssistantSearchConfig                   `toml:"search"`
 	InvitationMail  assistant_services.InvitationSMTPConfig `toml:"invitation_mail"`
@@ -156,7 +157,7 @@ func LoadConfig(path string) (GoConfig, error) {
 		}
 		switch key.String() {
 		case "checkins", "checkins.database_name", "checkins.database_url_file", "core.checkin_token_file", "hero_sms", "hero_sms.core_socket", "hero_sms.core_token_file", "market_review", "market_review.core_socket", "market_review.core_token_file", "market_review.settings_file",
-			"core.user_read_socket", "core.user_read_token_file", "core.assistant_token_file", "assistant", "assistant.database_name", "assistant.database_url_file", "assistant.cursor_key_file", "assistant.agent_required",
+			"core.user_read_socket", "core.user_read_token_file", "core.assistant_token_file", "assistant", "assistant.database_name", "assistant.database_url_file", "assistant.cursor_key_file", "assistant.agent_required", "assistant.human_support",
 			"assistant.search", "assistant.search.provider", "assistant.search.endpoint", "assistant.search.api_key_file", "assistant.search.timeout_ms",
 			"assistant.invitation_mail", "assistant.invitation_mail.smtp_host", "assistant.invitation_mail.smtp_port", "assistant.invitation_mail.tls_mode", "assistant.invitation_mail.from", "assistant.invitation_mail.username", "assistant.invitation_mail.password_file", "assistant.invitation_mail.ca_file",
 			"operations", "operations.database_name", "operations.database_url_file", "ionet", "ionet.key_file",

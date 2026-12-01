@@ -647,12 +647,26 @@ async fn last_primary_method_and_inactive_accounts_cannot_be_used_to_escape_mana
     else {
         panic!("unexpected MFA")
     };
-    assert!(
-        f.browser
-            .remove_passkey(access(&current), id)
-            .await
-            .is_err()
-    );
+    let delete = |access: &str, id: i64| {
+        Request::builder()
+            .method("DELETE")
+            .uri(format!("/api/user/passkey/{id}"))
+            .header("origin", ORIGIN)
+            .header("authorization", format!("Bearer {access}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    let response = f
+        .app
+        .clone()
+        .oneshot(delete(access(&current), id))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let result: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    assert_eq!(result["code"], "PASSKEY_LAST_SIGN_IN_METHOD");
+    let passkey_id = id;
     assert_eq!(
         f.browser.passkey_status(access(&current)).await.unwrap()["enabled"],
         true
@@ -685,6 +699,16 @@ async fn last_primary_method_and_inactive_accounts_cannot_be_used_to_escape_mana
     .unwrap();
     assert!(f.store.authorize(&old_access).await.is_ok());
     assert!(f.browser.passkey_status(&old_access).await.is_ok());
+    let response = f
+        .app
+        .clone()
+        .oneshot(delete(&old_access, passkey_id))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let result: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    assert_eq!(result["code"], "PASSKEY_SIGN_IN_REQUIRED");
     assert!(
         f.browser
             .begin_passkey_registration(&f.config, &old_access, BINDING)

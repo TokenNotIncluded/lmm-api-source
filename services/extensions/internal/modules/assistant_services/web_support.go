@@ -123,6 +123,10 @@ func (s *Service) WebSupportEligibility(ctx context.Context, credential string) 
 	if _, err := s.principal(ctx, credential); err != nil {
 		return false, err
 	}
+	// Standalone human handoff has no appointment eligibility provider.
+	if access.Missing(s.dependencies.SupportEligibility) {
+		return false, nil
+	}
 	proof, err := s.eligibility(ctx, credential)
 	return proof.Eligible, err
 }

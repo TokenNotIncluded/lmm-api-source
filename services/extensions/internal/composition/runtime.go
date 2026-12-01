@@ -75,6 +75,7 @@ type Config struct {
 	Assistant                     StorageConfig
 	AssistantCursorKeyFile        string
 	AssistantTokenFile            string
+	AssistantHumanSupport         bool
 	AssistantAgentRequired        bool
 	AssistantServicesDependencies func(context.Context, *coreclient.AssistantClient) (assistant_services.Dependencies, error)
 	AssistantServicesPolicies     assistant_services.PolicyReader
@@ -119,6 +120,7 @@ type Runtime struct {
 	AssistantTurns              *assistant.DelegatedTurns
 	AssistantChat               assistant.ChatPort
 	AssistantServices           *assistant_services.Service
+	HumanSupport                *assistant_services.Service
 	Operations                  *operations.Service
 	Community                   *community.Service
 	Acquisition                 *acquisition.Service
@@ -494,6 +496,12 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		r.Assistant, err = assistant.New(repo, auth, nil, assistant.Options{})
 		if err != nil {
 			return nil, err
+		}
+		if cfg.AssistantHumanSupport && !cfg.AssistantAgentRequired {
+			r.HumanSupport, err = assistant_services.New(ctx, db, auth, assistant_services.Dependencies{})
+			if err != nil {
+				return nil, err
+			}
 		}
 		if err := r.composeAssistantDelegation(ctx, cfg, db, auth, assistantToken); err != nil {
 			return nil, err

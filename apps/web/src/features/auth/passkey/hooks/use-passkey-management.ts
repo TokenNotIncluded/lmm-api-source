@@ -195,7 +195,10 @@ export function usePasskeyManagement(
   const remove = useCallback(
     async (id: string, proofToken?: string) => {
       setRemoving(true)
+      setSignInRequiredFor(undefined)
+      let scope: PasskeySessionScope | undefined
       try {
+        scope = capturePasskeySession()
         const res = await deletePasskey(id, proofToken)
         if (!res.success) {
           toast.error(res.message || i18next.t('Failed to remove Passkey'))
@@ -206,6 +209,21 @@ export function usePasskeyManagement(
         await fetchStatus()
         return true
       } catch (error) {
+        if (isAxiosError<{ code?: string }>(error)) {
+          const code = error.response?.data?.code
+          if (scope && code === 'PASSKEY_SIGN_IN_REQUIRED') {
+            setSignInRequiredFor(scope)
+            return false
+          }
+          if (code === 'PASSKEY_LAST_SIGN_IN_METHOD') {
+            toast.error(
+              i18next.t(
+                'Add another sign-in method before removing this Passkey.'
+              )
+            )
+            return false
+          }
+        }
         // eslint-disable-next-line no-console
         console.error('[Passkey] Removal error', error)
         toast.error(i18next.t('Failed to remove Passkey'))
@@ -224,7 +242,7 @@ export function usePasskeyManagement(
     status,
     loading,
     registering,
-    registrationSignInRequired:
+    signInRequired:
       signInRequiredFor !== undefined &&
       signInRequiredFor.userId === userId &&
       signInRequiredFor.sessionId === sessionId,

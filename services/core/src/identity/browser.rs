@@ -42,6 +42,8 @@ pub enum BrowserAuthError {
     SessionMismatch,
     RefreshRace,
     SessionRevoked,
+    RecentSignInRequired,
+    LastSignInMethod,
 }
 impl From<IdentityError> for BrowserAuthError {
     fn from(error: IdentityError) -> Self {

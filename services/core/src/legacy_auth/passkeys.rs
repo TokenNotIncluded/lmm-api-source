@@ -142,6 +142,16 @@ async fn remove(
     .await;
     match result {
         Ok(bundle) => bundle_response(bundle, &state.config),
+        Err(BrowserAuthError::RecentSignInRequired) => failure(
+            StatusCode::FORBIDDEN,
+            "PASSKEY_SIGN_IN_REQUIRED",
+            "Sign in again to manage account security.",
+        ),
+        Err(BrowserAuthError::LastSignInMethod) => failure(
+            StatusCode::FORBIDDEN,
+            "PASSKEY_LAST_SIGN_IN_METHOD",
+            "Add another sign-in method before removing this Passkey.",
+        ),
         Err(error) => auth_failure(error),
     }
 }

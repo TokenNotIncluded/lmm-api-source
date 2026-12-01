@@ -7,6 +7,7 @@ fn state() -> EdgeAccess {
         pool: sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgresql://unused:unused@127.0.0.1:1/unused")
             .unwrap(),
+        metadata_only: false,
         proof: Arc::new(vec![b'p'; 48]),
         limiter: Arc::new(Mutex::new(Limiter::default())),
     }
@@ -287,4 +288,58 @@ fn unknown_region_is_explicit_and_preview_uses_runtime_evaluation() {
     }
     assert!(preview_policy("fallback: direct", "invalid", None).is_err());
     assert!(preview_policy("fallback: direct", "192.0.2.1", Some("China")).is_err());
+}
+
+#[tokio::test]
+async fn metadata_only_accepts_direct_connections_and_authenticates_edge_assertions() {
+    let mut state = state();
+    state.metadata_only = true;
+    let app = state.protect(Router::new().route(
+        "/inspect",
+        get(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move { peer.ip().to_string() }),
+    ));
+    for (peer, assertion, status, address) in [
+        ("127.0.0.1:10000", None, StatusCode::OK, Some("127.0.0.1")),
+        (
+            "127.0.0.1:10000",
+            Some(headers()),
+            StatusCode::OK,
+            Some("203.0.113.7"),
+        ),
+        (
+            "198.51.100.8:10000",
+            Some(headers()),
+            StatusCode::FORBIDDEN,
+            None,
+        ),
+        (
+            "127.0.0.1:10000",
+            Some({
+                let mut forged = headers();
+                forged.remove(PROOF_HEADER);
+                forged
+            }),
+            StatusCode::FORBIDDEN,
+            None,
+        ),
+    ] {
+        let mut request = Request::builder()
+            .uri("/inspect")
+            .body(Body::empty())
+            .unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
+        if let Some(assertion) = assertion {
+            *request.headers_mut() = assertion;
+        }
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), status);
+        if let Some(address) = address {
+            let body = axum::body::to_bytes(response.into_body(), 128)
+                .await
+                .unwrap();
+            assert_eq!(body.as_ref(), address.as_bytes());
+        }
+    }
 }

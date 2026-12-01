@@ -30,6 +30,7 @@ type AdditionalServices struct {
 	Assistant             AssistantHistory
 	AssistantChat         AssistantChat
 	AssistantServices     http.Handler
+	HumanSupport          AssistantSupport
 	ToolMarket            ToolMarketService
 	Operations            *operations.Service
 	Payments              PaymentStatusReader
@@ -93,11 +94,15 @@ func Mount(host *modules.Host, auth *Authenticator, catalogue StoreService, supp
 		if !store.Missing(additional.Assistant) {
 			RegisterAssistant(routes.forPlugins("assistant"), auth, additional.Assistant, additional.AssistantChat)
 		}
+		assistantSupport := additional.HumanSupport
+		if store.Missing(assistantSupport) {
+			assistantSupport, _ = additional.AssistantServices.(AssistantSupport)
+		}
+		if !store.Missing(assistantSupport) {
+			RegisterAssistantSupport(routes.forPlugins("assistant"), auth, assistantSupport)
+		}
 		if !store.Missing(additional.AssistantServices) {
 			handler := additional.AssistantServices
-			if support, ok := handler.(AssistantSupport); ok {
-				RegisterAssistantSupport(routes.forPlugins("assistant"), auth, support)
-			}
 			routes.forPlugins("assistant").Handle("/api/assistant/services/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if _, err := auth.Verify(r.Context(), r); err != nil {
 					Respond(w, nil, err)

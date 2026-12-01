@@ -57,6 +57,8 @@ geoip_database = "/var/lib/lmm-api/GeoLite2-Country.mmdb"
 
 真实 IP 来自 TCP 连接，或通过既有 loopback + 专用 proof 验证的 edge 元数据。普通请求里的 `X-Forwarded-For`、`X-Real-IP`、`CF-Connecting-IP` 和伪造 edge 头不会改变判定。通过验证后，edge 的地址与地域写入请求上下文，专用头从下游请求移除。IPv4-mapped IPv6 按对应 IPv4 统一匹配。
 
+在同时保留直连健康检查的安装中，可以使用 `[edge_access]` 的 `metadata_only = true` 和 `proof_file`。Core 对带专用代理标头的请求验证 loopback 对端和 proof，缺少或无效的断言返回 403。未携带专用标头的直连请求使用 TCP 对端。公网反代必须覆盖客户端提交的专用标头，以其确认的来源地址填写 `X-LMM-Edge-Client-IP`，并只将 proof 转发给受控的 Core 上游。
+
 ## 新装与现有站点升级
 
 新安装包含第 76 个组件 `network-access`。它只新增固定键写入函数和不可变升级回执，不自动启用地域限制。用户白名单复用既有用户设置字段。

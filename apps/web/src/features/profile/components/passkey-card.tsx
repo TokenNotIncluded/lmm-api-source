@@ -74,7 +74,7 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
     status,
     loading,
     registering,
-    registrationSignInRequired,
+    signInRequired,
     removing,
     supported,
     enabled,
@@ -336,9 +336,9 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                   {enabled ? t('Add Passkey') : t('Enable Passkey')}
                 </Button>
               </div>
-              {registrationSignInRequired && (
+              {signInRequired && !confirmOpen && (
                 <div className='flex flex-wrap items-center gap-2'>
-                  <p role='status' className='text-sm text-muted-foreground'>
+                  <p role='status' className='text-muted-foreground text-sm'>
                     {t('Sign in again to manage account security.')}
                   </p>
                   <Button
@@ -441,21 +441,34 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                       </>
                     )}
                   </AlertDialogDescription>
+                  {signInRequired && (
+                    <p role='status' className='text-muted-foreground text-sm'>
+                      {t('Sign in again to manage account security.')}
+                    </p>
+                  )}
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel disabled={removing}>
                     {t('Cancel')}
                   </AlertDialogCancel>
-                  <AlertDialogAction
-                    variant='destructive'
-                    disabled={removing || !removeTarget}
-                    onClick={(event) => {
-                      event.preventDefault()
-                      handleRemove()
-                    }}
-                  >
-                    {t('Remove')}
-                  </AlertDialogAction>
+                  {signInRequired ? (
+                    <Button
+                      render={<a href={signInHref(window.location, true)} />}
+                    >
+                      {t('Sign in again')}
+                    </Button>
+                  ) : (
+                    <AlertDialogAction
+                      variant='destructive'
+                      disabled={removing || !removeTarget}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        handleRemove()
+                      }}
+                    >
+                      {t('Remove')}
+                    </AlertDialogAction>
+                  )}
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>

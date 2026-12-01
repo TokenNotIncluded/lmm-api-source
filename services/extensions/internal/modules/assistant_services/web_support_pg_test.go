@@ -26,6 +26,20 @@ func TestWebSupportOriginalContractPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	const owner, other = "session-user-202", "session-user-101"
+	standaloneSupport, err := New(ctx, runtime, pgServiceAuthority{}, Dependencies{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eligible, err := standaloneSupport.WebSupportEligibility(ctx, owner); err != nil || eligible {
+		t.Fatal("standalone handoff should not advertise appointments", eligible, err)
+	}
+	handoff, fresh, err := standaloneSupport.WebCreateSupport(ctx, owner, WebSupportInput{Kind: "handoff"})
+	if err != nil || !fresh || handoff.Status != "pending" {
+		t.Fatal("handoff should work without the agent", err)
+	}
+	if _, err := standaloneSupport.WebCloseSupport(ctx, owner, handoff.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	var conversation int64
 	if err = runtime.QueryRowContext(ctx, `INSERT INTO lmm_assistant.conversations(user_id,title,last_message_preview,created_at,updated_at) VALUES(202,'Support','Support',1,1) RETURNING id`).Scan(&conversation); err != nil {
 		t.Fatal(err)

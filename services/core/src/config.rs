@@ -846,6 +846,10 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
     }
     if let Some(edge) = file.edge_access {
         paths.push(("LMM_CORE_EDGE_PROOF_FILE", edge.proof_file));
+        put(
+            "LMM_CORE_EDGE_METADATA_ONLY",
+            edge.metadata_only.to_string(),
+        );
     }
     if let Some(rpc) = file.rpc {
         if let Some(gid) = rpc.shared_group_id {
@@ -1411,7 +1415,11 @@ pub fn edge_access_config() -> io::Result<Option<crate::edge_access::TypedConfig
         .filter(|(name, _)| edge_service_token_setting(name))
         .map(|(_, path)| PathBuf::from(path))
         .collect::<Vec<_>>();
-    checked_edge_access_config(proof, &tokens)
+    let mut config = checked_edge_access_config(proof, &tokens)?;
+    if let Some(edge) = &mut config {
+        edge.metadata_only = bool_setting("LMM_CORE_EDGE_METADATA_ONLY")?;
+    }
+    Ok(config)
 }
 
 fn edge_service_token_setting(name: &str) -> bool {
@@ -1449,7 +1457,10 @@ fn checked_edge_access_config(
                 ));
             }
         }
-        Ok(Some(crate::edge_access::TypedConfig { proof_file }))
+        Ok(Some(crate::edge_access::TypedConfig {
+            proof_file,
+            metadata_only: false,
+        }))
     }
 }
 

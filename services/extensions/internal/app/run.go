@@ -92,6 +92,7 @@ func Run() error {
 		CommerceTokenFile:             cfg.Core.CommerceTokenFile,
 		DirectoryAdTokenFile:          cfg.Core.DirectoryAdTokenFile,
 		AssistantTokenFile:            cfg.Core.AssistantTokenFile,
+		AssistantHumanSupport:         cfg.Assistant.HumanSupport,
 		AssistantAgentRequired:        cfg.Assistant.AgentRequired,
 		AssistantServicesPolicies:     assistant_services.PublishedLegalReader{Handler: policies},
 		AssistantServicesDependencies: assistantDependencies,
@@ -159,7 +160,7 @@ func Run() error {
 			return errors.New("Web compatibility requires an assembled Web module")
 		}
 		presetDirectory := walletPresetDirectory(os.Getenv("STATE_DIRECTORY"), cfg.Host.PluginStateFile, cfg.Payments.ConfigFile)
-		api = webcompat.Mount(host, auth, runtime.Store, runtime.Support, webcompat.AdditionalServices{SSMCPRelay: runtime.SSMCPRelay, Checkins: runtime.Checkins, HeroSMS: runtime.HeroSMS, MarketReview: runtime.MarketReview, Builtins: builtinHTTP, ToolMarket: runtime.ToolMarket, ToolMarketMCP: runtime.ToolMarketMCP, Assistant: runtime.AssistantHistory, AssistantChat: runtime.AssistantChat, AssistantServices: runtime.AssistantServices, Operations: runtime.Operations, Payments: webcompat.NewPaymentStatusReader(runtime.Payments), PaymentCheckout: runtime.Payments, WalletPresetDirectory: presetDirectory, PaymentPortal: runtime.Payments, PancakeAdmin: runtime.PancakeAdmin, EPayAdmin: runtime.EPayAdmin, ProviderGateways: runtime.ProviderGateways, SubscriptionPayments: subscriptionPayments, Plugins: pluginManager, Community: runtime.Community, Acquisition: runtime.Acquisition})
+		api = webcompat.Mount(host, auth, runtime.Store, runtime.Support, webcompat.AdditionalServices{SSMCPRelay: runtime.SSMCPRelay, Checkins: runtime.Checkins, HeroSMS: runtime.HeroSMS, MarketReview: runtime.MarketReview, Builtins: builtinHTTP, ToolMarket: runtime.ToolMarket, ToolMarketMCP: runtime.ToolMarketMCP, Assistant: runtime.AssistantHistory, AssistantChat: runtime.AssistantChat, AssistantServices: runtime.AssistantServices, HumanSupport: runtime.HumanSupport, Operations: runtime.Operations, Payments: webcompat.NewPaymentStatusReader(runtime.Payments), PaymentCheckout: runtime.Payments, WalletPresetDirectory: presetDirectory, PaymentPortal: runtime.Payments, PancakeAdmin: runtime.PancakeAdmin, EPayAdmin: runtime.EPayAdmin, ProviderGateways: runtime.ProviderGateways, SubscriptionPayments: subscriptionPayments, Plugins: pluginManager, Community: runtime.Community, Acquisition: runtime.Acquisition})
 	}
 	handler := listenerHandler(policies, api)
 	if cfg.Payments.CallbacksEnabled {

@@ -173,6 +173,7 @@ async fn verified_edge_metadata_reaches_the_native_policy(pool: PgPool) {
         pool.clone(),
         crate::edge_access::TypedConfig {
             proof_file: path.clone(),
+            metadata_only: true,
         },
     )
     .await;

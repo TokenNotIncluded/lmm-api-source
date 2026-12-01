@@ -73,13 +73,6 @@ import { supportTicketSchema, type SupportTicketForm } from './validation'
 
 const CATEGORY_META = [
   {
-    value: 'bounty_dispute',
-    labelKey: 'Bounty dispute',
-    descriptionKey:
-      'Request third-party review of a bounty payment or acceptance disagreement.',
-    icon: UserShield01Icon,
-  },
-  {
     value: 'refund',
     labelKey: 'Refund request',
     descriptionKey: 'Request a refund for an eligible payment.',
@@ -155,13 +148,16 @@ export function SupportTicket({
     : CATEGORY_META.filter((category) =>
         NEUTRAL_CATEGORY_VALUES.has(category.value)
       )
-  const requestedInitialCategory = initialSearch?.category
-  const initialCategory =
-    authenticated ||
-    (requestedInitialCategory &&
-      NEUTRAL_CATEGORY_VALUES.has(requestedInitialCategory))
-      ? (requestedInitialCategory ?? 'technical')
-      : 'account'
+  const requestedCategory = initialSearch?.category
+  const dispute =
+    authenticated &&
+    requestedCategory === 'bounty_dispute' &&
+    /^[1-9]\d*$/.test(initialSearch?.referenceId ?? '') &&
+    Number.isSafeInteger(Number(initialSearch?.referenceId))
+  const initialCategory = dispute
+    ? 'bounty_dispute'
+    : (categoryMeta.find((category) => category.value === requestedCategory)
+        ?.value ?? (authenticated ? 'technical' : 'account'))
   const [submitting, setSubmitting] = useState(false)
   const {
     control,
@@ -197,7 +193,10 @@ export function SupportTicket({
     const category = categoryMeta.find((item) => item.value === values.category)
     const draft: SupportTicketDraft = {
       ...values,
-      categoryLabel: t(category?.labelKey ?? 'Other request'),
+      categoryLabel:
+        values.category === 'bounty_dispute'
+          ? t('Bounty dispute')
+          : t(category?.labelKey ?? 'Other request'),
     }
     const text = buildSupportTicketText(
       draft,
@@ -314,57 +313,59 @@ export function SupportTicket({
                   contentClassName='p-3 sm:p-5'
                 >
                   <FieldGroup>
-                    <Controller
-                      control={control}
-                      name='category'
-                      render={({ field }) => (
-                        <FieldSet>
-                          <FieldLegend variant='label'>
-                            {t('Request type')}
-                          </FieldLegend>
-                          <FieldDescription>
-                            {t(
-                              'Choose the topic that best matches your request.'
-                            )}
-                          </FieldDescription>
-                          <ToggleGroup
-                            value={[field.value]}
-                            onValueChange={(values) => {
-                              const nextValue = values.find(
-                                (value) => value !== field.value
-                              ) as SupportTicketCategory | undefined
-                              if (nextValue) field.onChange(nextValue)
-                            }}
-                            aria-label={t('Request type')}
-                            variant='outline'
-                            spacing={2}
-                            className='grid w-full grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3'
-                          >
-                            {categoryMeta.map((category) => (
-                              <ToggleGroupItem
-                                key={category.value}
-                                value={category.value}
-                                className='h-auto min-h-20 w-full items-start justify-start gap-3 px-3 py-3 text-start'
-                              >
-                                <HugeiconsIcon
-                                  icon={category.icon}
-                                  strokeWidth={1.8}
-                                  className='mt-0.5 size-5 shrink-0'
-                                />
-                                <span className='min-w-0'>
-                                  <span className='block text-sm font-semibold'>
-                                    {t(category.labelKey)}
+                    {!dispute && (
+                      <Controller
+                        control={control}
+                        name='category'
+                        render={({ field }) => (
+                          <FieldSet>
+                            <FieldLegend variant='label'>
+                              {t('Request type')}
+                            </FieldLegend>
+                            <FieldDescription>
+                              {t(
+                                'Choose the topic that best matches your request.'
+                              )}
+                            </FieldDescription>
+                            <ToggleGroup
+                              value={[field.value]}
+                              onValueChange={(values) => {
+                                const nextValue = values.find(
+                                  (value) => value !== field.value
+                                ) as SupportTicketCategory | undefined
+                                if (nextValue) field.onChange(nextValue)
+                              }}
+                              aria-label={t('Request type')}
+                              variant='outline'
+                              spacing={2}
+                              className='grid w-full grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3'
+                            >
+                              {categoryMeta.map((category) => (
+                                <ToggleGroupItem
+                                  key={category.value}
+                                  value={category.value}
+                                  className='h-auto min-h-20 w-full items-start justify-start gap-3 px-3 py-3 text-start'
+                                >
+                                  <HugeiconsIcon
+                                    icon={category.icon}
+                                    strokeWidth={1.8}
+                                    className='mt-0.5 size-5 shrink-0'
+                                  />
+                                  <span className='min-w-0'>
+                                    <span className='block text-sm font-semibold'>
+                                      {t(category.labelKey)}
+                                    </span>
+                                    <span className='text-muted-foreground mt-0.5 block text-xs leading-snug font-normal text-wrap'>
+                                      {t(category.descriptionKey)}
+                                    </span>
                                   </span>
-                                  <span className='text-muted-foreground mt-0.5 block text-xs leading-snug font-normal text-wrap'>
-                                    {t(category.descriptionKey)}
-                                  </span>
-                                </span>
-                              </ToggleGroupItem>
-                            ))}
-                          </ToggleGroup>
-                        </FieldSet>
-                      )}
-                    />
+                                </ToggleGroupItem>
+                              ))}
+                            </ToggleGroup>
+                          </FieldSet>
+                        )}
+                      />
+                    )}
 
                     {selectedCategory === 'bounty_dispute' ? (
                       <Controller

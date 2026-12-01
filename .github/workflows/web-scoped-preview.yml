@@ -166,6 +166,11 @@ jobs:
             grep -Fx 'test relay::request::responses_tools::tests::responses_preserves_deferred_tool_declarations ... ok' "$RUNNER_TEMP/responses-tools-test.log"
             grep -Fx 'test relay::request::responses_tools::tests::unsupported_field_reports_only_a_bounded_field_name ... ok' "$RUNNER_TEMP/responses-tools-test.log"
           fi
+          if grep -Fq 'fn metadata_only_accepts_direct_connections_and_authenticates_edge_assertions' src/edge_access/tests.rs; then
+            cargo +1.100.0 test --locked --lib edge_access::tests::
+            cargo +1.100.0 test --locked --lib network_access::tests::
+            cargo +1.100.0 test --locked --test native_passkeys last_primary_method_and_inactive_accounts_cannot_be_used_to_escape_management_policy -- --exact
+          fi
           if grep -q 'async fn registered_client_login_refresh_and_disable' tests/oauth2_lmm_author.rs; then
             cargo +1.100.0 test --locked --test oauth2_lmm_author \
               registered_client_login_refresh_and_disable -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/oauth-registry-test.log"

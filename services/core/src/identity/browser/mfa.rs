@@ -241,6 +241,9 @@ impl BrowserAuth {
 fn mfa_browser_error(error: BrowserAuthError) -> MfaError {
     match error {
         BrowserAuthError::Identity(error) => error.into(),
+        BrowserAuthError::RecentSignInRequired | BrowserAuthError::LastSignInMethod => {
+            IdentityError::Forbidden.into()
+        }
         BrowserAuthError::SessionMismatch
         | BrowserAuthError::RefreshRace
         | BrowserAuthError::SessionRevoked => IdentityError::Unauthorized.into(),

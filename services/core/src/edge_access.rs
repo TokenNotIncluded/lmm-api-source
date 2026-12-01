@@ -34,6 +34,8 @@ const LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
 #[serde(deny_unknown_fields)]
 pub struct TypedConfig {
     pub proof_file: PathBuf,
+    #[serde(default)]
+    pub metadata_only: bool,
 }
 #[derive(Debug)]
 pub struct SetupError;
@@ -54,6 +56,7 @@ pub(crate) struct TrustedCountry(pub(crate) Option<String>);
 #[derive(Clone)]
 pub struct EdgeAccess {
     pool: PgPool,
+    metadata_only: bool,
     proof: Arc<Vec<u8>>,
     limiter: Arc<Mutex<Limiter>>,
 }
@@ -69,9 +72,13 @@ impl EdgeAccess {
         let proof: Vec<u8> = return Err(SetupError);
         let state = Self {
             pool,
+            metadata_only: config.metadata_only,
             proof: Arc::new(proof),
             limiter: Arc::new(Mutex::new(Limiter::default())),
         };
+        if config.metadata_only {
+            return Ok(state);
+        }
         let source: Option<String> =
             sqlx::query_scalar("SELECT value FROM core_console.options WHERE key=$1")
                 .bind(RULE_KEY)
@@ -83,6 +90,9 @@ impl EdgeAccess {
     }
     /// Call once after all public routers are assembled. No private UDS router is wrapped.
     pub fn protect(self, routes: Router) -> Router {
+        if self.metadata_only {
+            return routes.layer(middleware::from_fn_with_state(self, trusted_edge));
+        }
         let internal = Router::new()
             .route("/internal/access-ip-policy", get(check))
             .route("/internal/errors/access-policy", get(error_page))
@@ -190,6 +200,18 @@ async fn trusted_edge(
     mut request: Request,
     next: Next,
 ) -> Response {
+    if state.metadata_only
+        && ![
+            PROOF_HEADER,
+            CLIENT_HEADER,
+            "x-lmm-edge-country",
+            "x-lmm-cn-source",
+        ]
+        .iter()
+        .any(|name| request.headers().contains_key(*name))
+    {
+        return next.run(request).await;
+    }
     let physical = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
