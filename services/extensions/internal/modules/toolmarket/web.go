@@ -317,29 +317,14 @@ func (m *Module) LegacyWeb(ctx context.Context, credential, account string, in W
 	if in.ID != "" && !validID.MatchString(in.ID) && in.Action != "delegation.get" && in.Action != "delegation.set" && in.Action != "call.lookup" {
 		return nil, ErrInvalid
 	}
+	c := webCall{credential: credential, account: account, permission: permission, p: p, user: user, in: in}
 	switch in.Action {
 	case "delegation.get", "delegation.set":
 		return m.legacyWebMetaDelegation(ctx, credential, account, in)
 	case "delegation.clients":
 		return m.LegacyListMarketOAuthClients(ctx, credential, account, true, in.Offset, in.Limit)
 	case "configure":
-		value, err := payload[struct {
-			Enabled     bool  `json:"enabled"`
-			FeeBPS      int64 `json:"fee_bps"`
-			RecipientID int64 `json:"recipient_id"`
-		}](in.Body, "enabled", "fee_bps", "recipient_id")
-		if err != nil {
-			return nil, err
-		}
-		operation := in.OperationID
-		if operation == "" {
-			current, err := m.LegacyReadConfig(ctx)
-			if err != nil {
-				return nil, err
-			}
-			operation = digest([]any{"legacy-toolmarket-config-v2", p, current.Version, string(in.Body)})
-		}
-		return m.LegacySetConfig(ctx, credential, account, operation, LegacyMarketConfigUpdate{Enabled: value.Enabled, FeeBPS: value.FeeBPS, RecipientID: value.RecipientID})
+		return m.webActionConfigure(ctx, c)
 	case "credentials":
 		return m.webCredentialMetadata(user, in.ID, in.VersionID)
 	case "credential.configure":
@@ -349,204 +334,31 @@ func (m *Module) LegacyWeb(ctx context.Context, credential, account string, in W
 		}
 		return m.webConfigureCredential(p, user, in.ID, value)
 	case "save":
-		v, err := payload[WebDraftInput](in.Body, "name", "execution_type", "visibility", "endpoint", "tools")
-		if err != nil {
-			return nil, err
-		}
-		if in.ID != "" {
-			if err := m.invalidateAIReview(ctx, user, in.ID, "", false); err != nil {
-				return nil, err
-			}
-		}
-		return m.webSave(p, user, in.ID, v)
+		return m.webActionSave(ctx, c)
 	case "draft", "review_detail":
-		var out WebDetail
-		err = m.store.view(func(d database) error {
-			w := webState(&d)
-			s, ok := w.Services[in.ID]
-			if !ok || s.Status == "deleted" {
-				return ErrMissing
-			}
-			if in.Action == "draft" && s.OwnerID != user {
-				return ErrMissing
-			}
-			v, e := webDraft(w, s)
-			if e != nil {
-				return e
-			}
-			out = webDetail(s, v, user, true)
-			return nil
-		})
-		return out, err
+		return m.webActionDetail(c)
 	case "mine":
-		if in.Kind == "oauth-clients" {
-			return m.LegacyListMarketOAuthClients(ctx, credential, account, false, in.Offset, in.Limit)
-		}
-		if in.Kind == "income" {
-			income := in
-			income.Action = "income"
-			return m.legacyWebReports(ctx, credential, account, income)
-		}
-		if in.Kind == "grants" || in.Kind == "tokens" || in.Kind == "budgets" {
-			return m.legacyWebMine(ctx, credential, account, user, in.Kind, in.Offset, in.Limit)
-		}
-		return m.webMine(user, in.Kind, in.Offset, in.Limit)
+		return m.webActionMine(ctx, c)
 	case "reviews":
 		return m.webReviews(in.Offset, in.Limit)
 	case "inspect":
-		value, err := m.webInspect(ctx, user, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		if _, err = m.WebAuthorize(ctx, credential, account, permission); err != nil {
-			return nil, err
-		}
-		return value, nil
+		return m.webActionChecked(ctx, c, func() (any, error) { return m.webInspect(ctx, user, in.Body) })
 	case "connection.check":
-		value, err := m.webConnectionCheck(ctx, user, in.Body)
-		if err != nil {
-			return nil, err
-		}
-		if _, err = m.WebAuthorize(ctx, credential, account, permission); err != nil {
-			return nil, err
-		}
-		return value, nil
+		return m.webActionChecked(ctx, c, func() (any, error) { return m.webConnectionCheck(ctx, user, in.Body) })
 	case "validate":
 		return nil, m.webValidate(ctx, p, user, in.ID, "", false, credential, account, permission)
 	case "submit", "activate":
-		v, e := payload[struct {
-			VersionID string `json:"version_id"`
-		}](in.Body, "version_id")
-		if e != nil || !validID.MatchString(v.VersionID) {
-			return nil, ErrInvalid
-		}
-		_, creditQuotes := m.authority.(CoreLegacyQuotes)
-		if in.Action == "activate" || creditQuotes {
-			if e = m.webValidate(ctx, p, user, in.ID, v.VersionID, false, credential, account, permission); e != nil {
-				return nil, e
-			}
-			if _, e = m.WebAuthorize(ctx, credential, account, permission); e != nil {
-				return nil, e
-			}
-		}
-		if creditQuotes {
-			if e = m.legacyRegisterVersionQuotes(ctx, credential, account, in.ID, v.VersionID); e != nil {
-				return nil, e
-			}
-			if in.Action == "activate" {
-				if e = m.legacyApproveVersionQuotes(ctx, credential, account, in.ID, v.VersionID, "private", true); e != nil {
-					return nil, e
-				}
-			}
-		}
-		return nil, m.webTransitionReview(ctx, p, user, in.ID, v.VersionID, in.Action, credential)
+		return m.webActionSubmit(ctx, c)
 	case "review":
-		v, e := payload[struct {
-			VersionID string `json:"version_id"`
-			Approve   bool   `json:"approve"`
-			Note      string `json:"note"`
-		}](in.Body, "version_id", "approve", "note")
-		if e != nil || !validID.MatchString(v.VersionID) || strings.TrimSpace(v.Note) == "" || len(v.Note) > 1000 {
-			return nil, ErrInvalid
-		}
-		if err := m.invalidateAIReview(ctx, user, in.ID, v.VersionID, true); err != nil {
-			return nil, err
-		}
-		if v.Approve {
-			if e = m.webValidate(ctx, p, user, in.ID, v.VersionID, true, credential, account, permission); e != nil {
-				return nil, e
-			}
-			if _, e = m.WebAuthorize(ctx, credential, account, permission); e != nil {
-				return nil, e
-			}
-		}
-		if _, creditQuotes := m.authority.(CoreLegacyQuotes); creditQuotes {
-			_, snapshot, err := m.legacyQuoteSnapshot(in.ID, v.VersionID)
-			if err != nil {
-				return nil, err
-			}
-			visibility := "public"
-			if snapshot.Version.Visibility == "private" {
-				visibility = "private"
-			}
-			if err = m.legacyApproveVersionQuotes(ctx, credential, account, in.ID, v.VersionID, visibility, v.Approve); err != nil {
-				return nil, err
-			}
-		}
-		return nil, m.webReview(p, user, in.ID, v.VersionID, v.Approve, v.Note)
+		return m.webActionReview(ctx, c)
 	case "install":
 		return nil, m.webInstall(p, user, in.Body)
 	case "favorite":
-		v, e := payload[struct {
-			Favorite bool `json:"favorite"`
-		}](in.Body, "favorite")
-		if e != nil {
-			return nil, e
-		}
-		return nil, m.store.update(func(d *database) error {
-			w := webState(d)
-			key := digest([]any{user, in.ID})
-			if v.Favorite {
-				s, ok := w.Services[in.ID]
-				version, found := w.Versions[s.LiveVersionID]
-				if !ok || !found || !webVisible(s, version, user) || !m.builtinVersionAvailable(version) {
-					return ErrMissing
-				}
-				if len(w.Favorites) >= 100000 {
-					return ErrLimit
-				}
-				w.Favorites[key] = m.now().Unix()
-			} else {
-				delete(w.Favorites, key)
-			}
-			d.audit(p, "web.favorite", in.ID, "ok")
-			return nil
-		})
+		return m.webActionFavorite(c)
 	case "pause":
-		v, e := payload[struct {
-			Paused bool `json:"paused"`
-		}](in.Body, "paused")
-		if e != nil {
-			return nil, e
-		}
-		ack, e := m.legacyWebLifecycle(ctx, credential, account, p, user, in, v.Paused, false)
-		if e != nil {
-			return nil, e
-		}
-		return nil, m.store.update(func(d *database) error {
-			w := webState(d)
-			s, e := webOwned(w, user, in.ID)
-			if e != nil {
-				return e
-			}
-			if s.Status != "published" && s.Status != "paused" {
-				return ErrConflict
-			}
-			if ack != nil {
-				if err := legacyValidateLifecycleAck(s.CoreLifecycleRevision, s.Status, *ack); err != nil {
-					return err
-				}
-				s.CoreLifecycleRevision = ack.Revision
-			}
-			if v.Paused {
-				s.Status = "paused"
-			} else {
-				s.Status = "published"
-			}
-			s.UpdatedAt = m.now().Unix()
-			w.Services[s.ID] = s
-			d.audit(p, "web.pause", s.ID, "ok")
-			return nil
-		})
+		return m.webActionPause(ctx, c)
 	case "delete":
-		if err := m.invalidateAIReview(ctx, user, in.ID, "", false); err != nil {
-			return nil, err
-		}
-		ack, err := m.legacyWebLifecycle(ctx, credential, account, p, user, in, false, true)
-		if err != nil {
-			return nil, err
-		}
-		return nil, m.webDelete(p, user, in.ID, ack)
+		return m.webActionDelete(ctx, c)
 	case "grant", "budget", "grant.revoke", "grant.hide", "token", "token.revoke", "token.hide", "client.disconnect", "client.remove":
 		return m.legacyWebAccess(ctx, credential, account, p, user, in)
 	case "invoke":

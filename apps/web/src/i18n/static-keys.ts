@@ -782,4 +782,12 @@ export const STATIC_I18N_KEYS = [
   'Short chat',
   'Long document',
   'Code review',
+
+  // Channel override form validation messages
+  'Enter a number from 0 to 2',
+  'Enter a number above 0 and up to 1',
+  'Unsupported header for this channel',
+  'Use printable ASCII, up to 256 characters',
+  'Use letters, digits, dots, underscores and hyphens',
+  'Use a status code from 400 to 599',
 ] as const

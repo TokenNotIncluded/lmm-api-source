@@ -897,25 +897,46 @@ export function NativeChannelFields({
       )}
     </>
   )
+  const sectionHeading = 'text-base font-semibold'
   return (
-    <div className='min-w-0 space-y-4'>
-      <div className='grid min-w-0 gap-x-5 gap-y-4 @min-[40rem]/routing:grid-cols-2'>
-        <label className='block min-w-0 space-y-2'>
-          <span className='text-sm font-medium'>{t('Name')}</span>
-          <Input
-            className='min-h-11'
-            value={typeof draft.name === 'string' ? draft.name : ''}
-            required
-            disabled={disabled}
-            onChange={(event) => change('name', event.target.value)}
-          />
-        </label>
-        {connectionFields}
-        {enabledField}
-      </div>
-      {routingFields}
-      <section className='min-w-0 space-y-2' aria-label={t('Models')}>
-        <h4 className='text-sm font-semibold'>{t('Models')}</h4>
+    <div className='min-w-0 space-y-8'>
+      <section className='min-w-0 space-y-4' aria-label={t('Basic Information')}>
+        <h4 className={sectionHeading}>{t('Basic Information')}</h4>
+        <div className='grid min-w-0 gap-x-5 gap-y-4 @min-[40rem]/routing:grid-cols-2'>
+          <label className='block min-w-0 space-y-2'>
+            <span className='text-sm font-medium'>{t('Name')}</span>
+            <Input
+              className='min-h-11'
+              value={typeof draft.name === 'string' ? draft.name : ''}
+              required
+              disabled={disabled}
+              onChange={(event) => change('name', event.target.value)}
+            />
+          </label>
+          {enabledField}
+        </div>
+      </section>
+      <section
+        className='min-w-0 space-y-4 border-t pt-6'
+        aria-label={t('Connection')}
+      >
+        <h4 className={sectionHeading}>{t('Connection')}</h4>
+        <div className='grid min-w-0 gap-x-5 gap-y-4 @min-[40rem]/routing:grid-cols-2'>
+          {connectionFields}
+        </div>
+      </section>
+      <section
+        className='min-w-0 space-y-4 border-t pt-6'
+        aria-label={t('Routing')}
+      >
+        <h4 className={sectionHeading}>{t('Routing')}</h4>
+        {routingFields}
+      </section>
+      <section
+        className='min-w-0 space-y-3 border-t pt-6'
+        aria-label={t('Models')}
+      >
+        <h4 className={sectionHeading}>{t('Models')}</h4>
         {!catalogMatchesDraft && !previewDraftCatalog && (
           <p className='text-muted-foreground text-sm'>
             {t('Save the channel before fetching its upstream models.')}

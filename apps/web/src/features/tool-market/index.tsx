@@ -4,14 +4,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  CheckCircle2,
-  ChevronRight,
-  CircleDashed,
-  CircleX,
-  Clock,
   PackageSearch,
   PackageX,
-  PauseCircle,
   Search,
   Store,
   XCircle,
@@ -48,7 +42,6 @@ import {
   type CallResponse,
   type Grant,
   type Installation,
-  type MarketConfig,
   type MarketService,
   type MarketSummary,
   type MarketTool,
@@ -57,81 +50,26 @@ import {
   type MarketOAuthClient,
 } from './api'
 import { marketErrorKey } from './call-utils'
+import { MarketCatalogGrid } from './catalog-grid'
 import { MarketConnections } from './connections'
 import { marketStatus, marketPermissionList } from './copy'
 import { MarketMetaToolCard } from './meta-tool-card'
 import { useMarketTranslation as useTranslation } from './provider-i18n'
 import { ProviderOAuthConnections } from './provider-oauth-connections'
+import { MarketRecords } from './records-panel'
 import {
   remoteOAuthRedirectURI,
   readRemoteOAuthCallback,
   clearRemoteOAuthFragment,
 } from './remote-server-api'
 import { RemoteServers } from './remote-servers'
-import { MarketReports, ReportCallButton } from './reports'
+import { MarketReviewQueue } from './review-queue'
 import { ServiceEditor } from './service-editor'
 import { parseMarketServiceID } from './service-link'
 import { MarketNextStep, MarketUsageGuide } from './setup-guide'
-import { CallDialog, CallResult, GrantDialog } from './tool-actions'
-import {
-  usagePriceLabel,
-  usageQuantityLabel,
-  usageSourceLabel,
-} from './usage-pricing'
-
-/** A small icon paired with the status text, so state reads at a glance. */
-function MarketStatusIcon({ value }: { value: string }) {
-  switch (value) {
-    case 'published':
-    case 'settled':
-    case 'succeeded':
-    case 'released':
-      return (
-        <CheckCircle2
-          aria-hidden='true'
-          className='text-success size-3.5 shrink-0'
-        />
-      )
-    case 'pending':
-    case 'reserved':
-    case 'held':
-    case 'running':
-    case 'awaiting_confirmation':
-      return (
-        <Clock aria-hidden='true' className='text-warning size-3.5 shrink-0' />
-      )
-    case 'paused':
-    case 'suspended':
-      return (
-        <PauseCircle
-          aria-hidden='true'
-          className='text-muted-foreground size-3.5 shrink-0'
-        />
-      )
-    case 'rejected':
-    case 'failed':
-      return (
-        <XCircle
-          aria-hidden='true'
-          className='text-destructive size-3.5 shrink-0'
-        />
-      )
-    case 'cancelled':
-      return (
-        <CircleX
-          aria-hidden='true'
-          className='text-muted-foreground size-3.5 shrink-0'
-        />
-      )
-    default:
-      return (
-        <CircleDashed
-          aria-hidden='true'
-          className='text-muted-foreground size-3.5 shrink-0'
-        />
-      )
-  }
-}
+import { MarketStatusIcon } from './status-icon'
+import { CallDialog, GrantDialog } from './tool-actions'
+import { usagePriceLabel } from './usage-pricing'
 
 export function ToolMarket({
   initialServiceID,
@@ -428,68 +366,11 @@ function ToolMarketWorkspace({
     chooseTab('market')
   }
   const browse = (items: MarketSummary[]) => (
-    <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-3'>
-      {items.map((item) => (
-        <button
-          type='button'
-          key={item.id}
-          className='hover:bg-muted/40 focus-visible:ring-ring group flex min-h-52 w-full min-w-0 flex-col gap-6 rounded-xl border p-5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
-          onClick={() => setSelected({ id: item.id, mode: 'published' })}
-        >
-          <span className='min-w-0'>
-            <strong className='block text-base font-semibold break-words group-hover:underline group-hover:underline-offset-4'>
-              {item.name}
-            </strong>
-            <span className='text-muted-foreground mt-1.5 line-clamp-2 block max-w-[70ch] text-sm leading-6 break-words'>
-              {item.description}
-            </span>
-            <span className='text-muted-foreground mt-2 block text-xs'>
-              {item.execution_type === 'builtin'
-                ? t('Platform builtin')
-                : t('Provider account {{id}}', { id: item.owner_id })}
-            </span>
-          </span>
-          <span className='mt-auto flex w-full min-w-0 items-center justify-between gap-3'>
-            <span className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5'>
-              <Badge variant='outline' className='max-w-full whitespace-normal'>
-                {item.execution_type === 'builtin'
-                  ? t('Free tool calls')
-                  : item.execution_type === 'remote'
-                    ? 'Remote MCP'
-                    : 'Serverless MCP'}
-              </Badge>
-              {item.tool_count !== undefined && (
-                <span className='text-muted-foreground text-xs tabular-nums'>
-                  {t('{{count}} tools', { count: item.tool_count })}
-                </span>
-              )}
-              {item.execution_type !== 'builtin' &&
-                item.min_price_quota !== undefined &&
-                item.max_price_quota !== undefined && (
-                  <span className='basis-full text-sm font-medium break-words tabular-nums'>
-                    {(item.provider_tools ?? 0) > 0
-                      ? t('Live upstream price × multiplier; capped per call')
-                      : (item.metered_tools ?? 0) > 0
-                        ? t('Usage-based billing')
-                        : item.max_price_quota === 0
-                          ? t('Free tool')
-                          : t('{{amount}} per successful call', {
-                              amount:
-                                item.min_price_quota === item.max_price_quota
-                                  ? formatQuota(item.min_price_quota)
-                                  : `${formatQuota(item.min_price_quota)} – ${formatQuota(item.max_price_quota)}`,
-                            })}
-                  </span>
-                )}
-            </span>
-            <ChevronRight
-              aria-hidden='true'
-              className='text-muted-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none'
-            />
-          </span>
-        </button>
-      ))}
-    </div>
+    <MarketCatalogGrid
+      items={items}
+      formatQuota={formatQuota}
+      onSelect={(id) => setSelected({ id, mode: 'published' })}
+    />
   )
   return (
     <SectionPageLayout>
@@ -1581,209 +1462,33 @@ function ToolMarketWorkspace({
                     )}
                   </TabsContent>
                   <TabsContent value='records' className='space-y-6 pt-4'>
-                    {(calls.isPending || income.isPending) && (
-                      <p role='status' className='text-muted-foreground'>
-                        {t('Loading…')}
-                      </p>
-                    )}
-                    {(calls.isError || income.isError) && (
-                      <div role='alert' className='space-y-2'>
-                        <p>{t('Could not load records.')}</p>
-                        <Button
-                          variant='outline'
-                          onClick={() =>
-                            void Promise.allSettled([
-                              calls.refetch(),
-                              income.refetch(),
-                            ])
-                          }
-                        >
-                          {t('Retry')}
-                        </Button>
-                      </div>
-                    )}
-                    <h3 className='font-semibold'>{t('Recent calls')}</h3>
-                    {calls.isSuccess && calls.data.length === 0 && (
-                      <p className='text-muted-foreground'>
-                        {t('No calls yet')}
-                      </p>
-                    )}
-                    {calls.data?.map((item) => (
-                      <div
-                        key={item.id}
-                        className='flex flex-wrap items-center justify-between gap-3 border-b py-3 text-sm'
-                      >
-                        <div className='min-w-0'>
-                          <p>
-                            {new Date(item.created_at * 1000).toLocaleString()}{' '}
-                            · {item.client_id}
-                          </p>
-                          <p className='text-muted-foreground break-all'>
-                            {item.id}
-                          </p>
-                          <p className='flex flex-wrap items-center gap-1 tabular-nums'>
-                            <MarketStatusIcon value={item.execution_status} />
-                            {marketStatus(item.execution_status, t)} /{' '}
-                            {marketStatus(item.settlement_status, t)} ·{' '}
-                            {['held', 'reserved'].includes(
-                              item.settlement_status
-                            )
-                              ? t('Reserved')
-                              : t('Amount')}
-                            :{' '}
-                            {item.price_quota === undefined
-                              ? t('Unknown')
-                              : formatQuota(
-                                  item.settlement_status === 'released'
-                                    ? 0
-                                    : item.price_quota
-                                )}
-                          </p>
-                          {item.usage_quantities && (
-                            <p className='text-muted-foreground'>
-                              {t(usageSourceLabel(item.usage_source))}:{' '}
-                              {usageQuantityLabel(item.usage_quantities, t)}
-                            </p>
-                          )}
-                        </div>
-                        <Button
-                          variant='outline'
-                          onClick={() =>
-                            action.mutate(async () => {
-                              setRecord(await marketAPI.result(item.id))
-                            })
-                          }
-                        >
-                          {t('View result')}
-                        </Button>
-                        {['settled', 'released'].includes(
-                          item.settlement_status
-                        ) && <ReportCallButton callID={item.id} />}
-                      </div>
-                    ))}
-                    <div className='flex justify-end gap-2'>
-                      <Button
-                        variant='outline'
-                        disabled={callsOffset === 0 || calls.isPending}
-                        onClick={() =>
-                          setCallsOffset(Math.max(0, callsOffset - 30))
-                        }
-                      >
-                        {t('Previous')}
-                      </Button>
-                      <Button
-                        variant='outline'
-                        disabled={calls.data?.length !== 30 || calls.isPending}
-                        onClick={() => setCallsOffset(callsOffset + 30)}
-                      >
-                        {t('Next')}
-                      </Button>
-                    </div>
-                    {record && <CallResult response={record} />}
-                    <h3 className='font-semibold'>{t('Income transfers')}</h3>
-                    {income.data?.length === 0 && (
-                      <p className='text-muted-foreground'>
-                        {t('No income transfers yet')}
-                      </p>
-                    )}
-                    {income.data?.map((item) => (
-                      <div
-                        key={item.id}
-                        className='flex flex-wrap justify-between gap-2 border-b py-3 text-sm'
-                      >
-                        <span className='text-muted-foreground break-all'>
-                          {item.call_id}
-                        </span>
-                        <span className='tabular-nums'>
-                          +{formatQuota(item.quota)}
-                        </span>
-                      </div>
-                    ))}
-                    <div className='flex justify-end gap-2'>
-                      <Button
-                        variant='outline'
-                        disabled={incomeOffset === 0 || income.isPending}
-                        onClick={() =>
-                          setIncomeOffset(Math.max(0, incomeOffset - 30))
-                        }
-                      >
-                        {t('Previous')}
-                      </Button>
-                      <Button
-                        variant='outline'
-                        disabled={
-                          income.data?.length !== 30 || income.isPending
-                        }
-                        onClick={() => setIncomeOffset(incomeOffset + 30)}
-                      >
-                        {t('Next')}
-                      </Button>
-                    </div>
+                    <MarketRecords
+                      calls={calls}
+                      income={income}
+                      callsOffset={callsOffset}
+                      incomeOffset={incomeOffset}
+                      onCallsOffset={setCallsOffset}
+                      onIncomeOffset={setIncomeOffset}
+                      record={record}
+                      formatQuota={formatQuota}
+                      onViewResult={(id) =>
+                        action.mutate(async () => {
+                          setRecord(await marketAPI.result(id))
+                        })
+                      }
+                    />
                   </TabsContent>
                   {(user?.role ?? 0) >= 10 && (
                     <TabsContent value='review' className='space-y-6 pt-4'>
-                      {reviews.isError && (
-                        <div
-                          role='alert'
-                          className='flex flex-wrap items-center gap-2 text-sm'
-                        >
-                          <XCircle
-                            aria-hidden='true'
-                            className='text-destructive size-4'
-                          />
-                          <p>{t('Could not load tools.')}</p>
-                          <Button
-                            variant='outline'
-                            onClick={() => void reviews.refetch()}
-                          >
-                            {t('Retry')}
-                          </Button>
-                        </div>
-                      )}
-                      {reviews.data?.length === 0 && (
-                        <p className='text-muted-foreground'>
-                          {t('No pending reviews')}
-                        </p>
-                      )}
-                      {reviews.data?.map((item) => (
-                        <div
-                          key={item.id}
-                          className='flex flex-wrap items-center justify-between gap-3 border-b py-4'
-                        >
-                          <span className='text-sm break-all'>
-                            {item.id} ·{' '}
-                            {t('Provider account {{id}}', {
-                              id: item.owner_id,
-                            })}
-                          </span>
-                          <div className='flex flex-wrap gap-2'>
-                            <Button
-                              variant='outline'
-                              onClick={() =>
-                                setSelected({ id: item.id, mode: 'review' })
-                              }
-                            >
-                              {t('Review')}
-                            </Button>
-                            {serviceDeletionSupported && (
-                              <Button
-                                variant='outline'
-                                disabled={deletion.isPending}
-                                onClick={() => requestDelete(item)}
-                              >
-                                {t('Delete')}
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      <MarketReports />
-                      {(user?.role ?? 0) >= 100 && config.data && (
-                        <MarketSettings
-                          key={`${config.data.enabled}:${config.data.fee_bps}:${config.data.recipient_id}`}
-                          config={config.data}
-                        />
-                      )}
+                      <MarketReviewQueue
+                        reviews={reviews}
+                        config={config.data}
+                        canConfigure={(user?.role ?? 0) >= 100}
+                        deleteSupported={serviceDeletionSupported}
+                        deleting={deletion.isPending}
+                        onReview={(id) => setSelected({ id, mode: 'review' })}
+                        onDelete={requestDelete}
+                      />
                     </TabsContent>
                   )}
                 </>
@@ -1836,106 +1541,5 @@ function ToolMarketWorkspace({
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>
-  )
-}
-
-function MarketSettings({ config }: { config: MarketConfig }) {
-  const { t } = useTranslation()
-  const cache = useQueryClient()
-  const userID = useAuthStore((state) => state.auth.user?.id)
-  const [enabled, setEnabled] = useState(config.enabled)
-  const [fee, setFee] = useState(String(config.fee_bps / 100))
-  const [recipient, setRecipient] = useState(
-    String(config.recipient_id || userID || '')
-  )
-  const save = useMutation({
-    retry: false,
-    mutationFn: () => {
-      const bps = Math.round(Number(fee) * 100),
-        id = Number(recipient)
-      if (
-        !Number.isSafeInteger(bps) ||
-        bps < 0 ||
-        bps > 10000 ||
-        !Number.isSafeInteger(id) ||
-        id <= 0
-      ) {
-        throw new Error('Invalid settings')
-      }
-      return marketAPI.configure({ enabled, fee_bps: bps, recipient_id: id })
-    },
-    onSuccess: () => {
-      void cache.invalidateQueries({ queryKey: ['tool-market'] })
-      void cache.invalidateQueries({ queryKey: ['market-ai-reviews'] })
-    },
-  })
-  return (
-    <section className='max-w-xl space-y-4 border-t pt-6'>
-      <h3 className='font-semibold'>{t('Market settings')}</h3>
-      <p className='text-muted-foreground text-sm'>
-        {t(
-          'Successful calls transfer the fee to this super administrator account and the remainder directly to the author.'
-        )}
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          save.mutate()
-        }}
-      >
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor='market-enabled'>{t('New calls')}</FieldLabel>
-            <select
-              id='market-enabled'
-              className='border-input bg-background h-9 rounded-md border px-3 text-sm'
-              value={enabled ? 'enabled' : 'paused'}
-              onChange={(e) => setEnabled(e.target.value === 'enabled')}
-            >
-              <option value='paused'>{t('Paused')}</option>
-              <option value='enabled'>{t('Enabled')}</option>
-            </select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor='market-fee'>
-              {t('Platform fee (%)')}
-            </FieldLabel>
-            <Input
-              id='market-fee'
-              type='number'
-              min={0}
-              max={100}
-              step={0.01}
-              required
-              value={fee}
-              onChange={(e) => setFee(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor='market-recipient'>
-              {t('Super administrator account ID')}
-            </FieldLabel>
-            <Input
-              id='market-recipient'
-              type='number'
-              min={1}
-              required
-              value={recipient}
-              onChange={(e) => setRecipient(e.target.value)}
-            />
-          </Field>
-          {save.isError && (
-            <p role='alert' className='text-destructive text-sm'>
-              {t(
-                'Settings could not be saved. Check the fee and recipient account.'
-              )}
-            </p>
-          )}
-          <Button type='submit' disabled={save.isPending}>
-            {t('Confirm market settings')}
-          </Button>
-        </FieldGroup>
-      </form>
-    </section>
   )
 }
