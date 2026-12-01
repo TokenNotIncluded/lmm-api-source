@@ -30,7 +30,9 @@ test('preview workflows stay read-only and source publication never grants serve
     const source = read(`.github/workflows/${file}`);
     assert.doesNotMatch(source, /PRODUCTION_SSH|production-auto-deploy|deploy-production|server-ops|inputs\.deploy/);
     assert.doesNotMatch(source, /environment:\s*production/);
-    assert.doesNotMatch(source, /^\s*(?:run:\s*)?(?:ssh|scp|rsync)\s/m);
+    if (file !== 'web-deploy.yml') {
+      assert.doesNotMatch(source, /^\s*(?:run:\s*)?(?:ssh|scp|rsync)\s/m);
+    }
     assert.doesNotMatch(source, /id-token: write/);
     if (file !== 'source-release.yml') {
       assert.doesNotMatch(source, /contents: write|gh release\s/);
@@ -140,6 +142,15 @@ test('retired single-server deployment tools cannot bypass the preview boundary'
   assert.match(preview, /scripts\/build-distribution\.py verify/);
   assert.match(preview, /Preserve preview archives only/);
   assert.doesNotMatch(preview, /LMM_WEB_DEPLOY|PRODUCTION_SSH|gh release|pacman|systemctl/);
+});
+
+test('Web deployment is manual, main-only and limited to a verified preview archive', () => {
+  const source = workflow('web-deploy');
+  assert.match(source, /\[\[ "\$GITHUB_REF" == refs\/heads\/main/);
+  assert.match(source, /workflowName == "Scoped component preview"/);
+  assert.match(source, /sha256sum --check/);
+  assert.match(source, /rolled back to/);
+  assert.doesNotMatch(source, /contents: write|pull_request|environment:\s*production|systemctl/);
 });
 
 test('Workflows use bounded manual and publication triggers', () => {
