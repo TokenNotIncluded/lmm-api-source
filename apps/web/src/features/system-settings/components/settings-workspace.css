@@ -451,3 +451,41 @@
     transition: none;
   }
 }
+
+/* Pricing and ratio editors: aligned numerals, tidy tables, comfortable targets. */
+.settings-workspace :is(input[type='number'], input[inputmode='numeric'], input[inputmode='decimal']) {
+  font-variant-numeric: tabular-nums;
+}
+.settings-workspace [data-slot='table-container'] {
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}
+.settings-workspace [data-slot='table-head'] {
+  background: color-mix(in oklch, var(--muted) 50%, var(--background));
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.settings-workspace [data-slot='table-cell'] {
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.settings-workspace [data-slot='table-row']:hover {
+  background: color-mix(in oklch, var(--muted) 35%, transparent);
+}
+.settings-workspace [data-slot='form-message'] {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+@media (max-width: 767px) {
+  .settings-workspace [data-slot='table'] button,
+  .settings-workspace [data-slot='table'] [role='combobox'],
+  .settings-workspace [data-slot='table'] input:not([type='checkbox']):not([type='radio']) {
+    min-height: 2.75rem;
+  }
+  .settings-workspace [data-slot='table'] button:not([role='combobox']) {
+    min-width: 2.75rem;
+  }
+}

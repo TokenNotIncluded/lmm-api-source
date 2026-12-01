@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   ChevronDown,
+  Ellipsis,
   CircleCheck,
   CircleOff,
   Columns3,
@@ -15,12 +16,14 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { EntityQuickActions } from '@/components/entity-quick-actions'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -184,21 +187,24 @@ function UserRecord({
           </TableCell>
         )}
         <TableCell className='native-user-status'>
-          <p
-            className={`flex items-center gap-1.5 text-xs ${suspended ? 'text-destructive' : ''}`}
+          <Badge
+            variant={
+              historyOnly
+                ? 'secondary'
+                : user.active
+                  ? 'success'
+                  : suspended
+                    ? 'destructive'
+                    : 'warning'
+            }
+            className='h-6 gap-1.5 px-2.5'
           >
             {historyOnly ? (
-              <History
-                className='text-muted-foreground size-3.5 shrink-0'
-                aria-hidden='true'
-              />
+              <History aria-hidden='true' />
             ) : user.active ? (
-              <CircleCheck
-                className='text-success size-3.5 shrink-0'
-                aria-hidden='true'
-              />
+              <CircleCheck aria-hidden='true' />
             ) : (
-              <CircleOff className='size-3.5 shrink-0' aria-hidden='true' />
+              <CircleOff aria-hidden='true' />
             )}
             {historyOnly
               ? t('History only')
@@ -207,7 +213,7 @@ function UserRecord({
                 : suspended
                   ? t('Disabled user')
                   : t('Sign-in inactive')}
-          </p>
+          </Badge>
           {!user.account_active && (
             <p className='text-muted-foreground mt-1 text-xs'>
               {historyOnly
@@ -326,8 +332,9 @@ function UserRecord({
           </TableCell>
         )}
         <TableCell className='native-user-actions'>
+          <div className='flex items-center justify-end gap-1'>
           <Button
-            variant='ghost'
+            variant='secondary'
             size='sm'
             type='button'
             className='min-h-11 gap-1 sm:min-h-9'
@@ -342,6 +349,49 @@ function UserRecord({
               aria-hidden='true'
             />
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant='ghost'
+                  size='icon'
+                  className='size-11 shrink-0 sm:size-9'
+                  aria-label={t('Actions')}
+                />
+              }
+            >
+              <Ellipsis aria-hidden='true' />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end'>
+              {user.username && (
+                <DropdownMenuItem
+                  className='min-h-11 sm:min-h-8'
+                  render={
+                    <a
+                      href={`/usage-logs/common${defaultStringifySearch({
+                        username: user.username,
+                        source: 'native',
+                        scope: 'all',
+                      })}`}
+                    />
+                  }
+                >
+                  {t('View logs')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                className='min-h-11 sm:min-h-8'
+                onClick={async () => {
+                  const copied = await copyToClipboard(user.id)
+                  if (copied) toast.success(t('Copied'))
+                  else toast.error(t('Failed to copy'))
+                }}
+              >
+                {[t('Copy'), t('User ID')].join(' ')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          </div>
         </TableCell>
       </TableRow>
       <tr className='native-user-expanded-row' hidden={!expanded}>
@@ -357,24 +407,6 @@ function UserRecord({
                 </p>
               </div>
               <div className='flex flex-wrap gap-2 [&_button]:min-h-11 sm:[&_button]:min-h-9'>
-                {user.username && (
-                  <Button
-                    variant='ghost'
-                    size='sm'
-                    className='min-h-11 sm:min-h-9'
-                    render={
-                      <a
-                        href={`/usage-logs/common${defaultStringifySearch({
-                          username: user.username,
-                          source: 'native',
-                          scope: 'all',
-                        })}`}
-                      />
-                    }
-                  >
-                    {t('View logs')}
-                  </Button>
-                )}
                 {user.platform_role === 'user' && (
                   <>
                     <NativeDisplayNameEditor

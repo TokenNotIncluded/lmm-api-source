@@ -89,7 +89,10 @@ export function LogsFilterInput(props: ComponentProps<typeof Input>) {
     <Input
       {...props}
       aria-label={props['aria-label'] ?? props.placeholder}
-      className={cn('h-9 min-w-0 text-sm leading-5', props.className)}
+      className={cn(
+        'h-11 min-w-0 text-sm leading-5 sm:h-9',
+        props.className
+      )}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.nativeEvent.isComposing) return
         props.onKeyDown?.(event)
@@ -132,7 +135,7 @@ export function LogsFilterToolbar<TData extends RowData>(
       aria-expanded={advancedOpen}
       aria-controls={advancedPanelId}
       className={cn(
-        'text-muted-foreground hover:text-foreground gap-1 px-2',
+        'text-muted-foreground hover:text-foreground min-h-11 gap-1 px-2 sm:min-h-8',
         props.hasAdvancedActiveFilters &&
           !advancedOpen &&
           'text-primary hover:text-primary'
@@ -312,7 +315,7 @@ export function LogsFilterToolbar<TData extends RowData>(
           id={advancedPanelId}
           hidden={!advancedOpen}
           style={{ display: advancedOpen ? undefined : 'none' }}
-          className='grid max-h-[35vh] grid-cols-1 gap-4 overflow-y-auto py-1 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]'
+          className='bg-muted/30 grid max-h-[35vh] grid-cols-1 gap-4 overflow-y-auto rounded-lg p-3 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]'
         >
           {props.advancedFilters}
         </div>
@@ -325,7 +328,7 @@ export function LogsFilterToolbar<TData extends RowData>(
       )}
       <div className='flex flex-wrap items-center gap-2'>
         {props.stats}
-        <div className='ms-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2'>
+        <div className='ms-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 [&_button]:max-sm:min-h-11'>
           {props.actionStart}
           <Button
             type='button'

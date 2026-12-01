@@ -16,7 +16,9 @@
   display: flex;
 }
 .native-user-record {
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.5rem;
+  background: var(--card);
+  border-radius: var(--radius);
 }
 .native-user-row {
   display: grid;
@@ -95,7 +97,11 @@
     display: table-row;
   }
   .native-user-row {
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid color-mix(in oklch, var(--muted) 70%, transparent);
+  }
+  .native-user-record {
+    background: transparent;
+    margin: 0;
   }
   .native-user-row > td,
   .native-users-heading th {
@@ -136,7 +142,7 @@
     width: 7rem;
   }
   .native-user-actions {
-    width: 6.5rem;
+    width: 9rem;
     text-align: right;
   }
   .native-user-expanded-row > td {

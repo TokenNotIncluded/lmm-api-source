@@ -557,7 +557,7 @@ function UsersWorkspace({
         </div>
       </div>
       <div
-        className='flex flex-wrap gap-1'
+        className='bg-muted/60 flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1'
         role='group'
         aria-label={t('User status')}
       >
@@ -571,8 +571,8 @@ function UsersWorkspace({
           <Button
             key={status}
             type='button'
-            variant={query.status === status ? 'secondary' : 'ghost'}
-            className='min-h-11'
+            variant={query.status === status ? 'default' : 'ghost'}
+            className='min-h-11 rounded-lg sm:min-h-9'
             aria-pressed={query.status === status}
             onClick={() => applyQuery({ ...draft, status, page: 1 })}
           >

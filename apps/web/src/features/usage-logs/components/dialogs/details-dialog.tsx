@@ -179,10 +179,10 @@ function DetailSection(props: {
   const isDanger = props.variant === 'danger'
   const iconTone = isDanger ? 'destructive' : props.iconTone
   return (
-    <div className='min-w-0 space-y-1.5'>
+    <section className='bg-muted/30 min-w-0 space-y-1.5 rounded-lg px-3 py-2.5'>
       <Label
         className={cn(
-          'flex items-center gap-1.5 text-xs font-semibold',
+          'text-muted-foreground flex items-center gap-1.5 text-xs font-semibold tracking-wide',
           isDanger && 'console-status-danger-text'
         )}
       >
@@ -195,13 +195,13 @@ function DetailSection(props: {
       </Label>
       <div
         className={cn(
-          'min-w-0 space-y-2 overflow-hidden py-2',
+          'min-w-0 space-y-2 overflow-hidden py-1 tabular-nums',
           isDanger && 'console-log-danger-panel rounded-md px-3'
         )}
       >
         {props.children}
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -809,7 +809,7 @@ function DetailsDialogContent(props: DetailsDialogProps) {
       contentHeight='min(72dvh, 720px)'
       bodyClassName='pr-2 sm:pr-4'
     >
-      <div className='w-full max-w-full min-w-0 space-y-6 overflow-x-hidden py-2'>
+      <div className='w-full max-w-full min-w-0 space-y-4 overflow-x-hidden py-2'>
         <RequestFailureFacts
           log={props.log}
           other={other}

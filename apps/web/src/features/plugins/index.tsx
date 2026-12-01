@@ -11,6 +11,8 @@ import { SectionPageLayout } from '@/components/layout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DataTableRowActionMenu } from '@/components/data-table/core/row-action-menu'
 import { Input } from '@/components/ui/input'
 import { useRuntimeCapabilities } from '@/context/runtime-capabilities-context'
 import {
@@ -542,14 +544,27 @@ function PluginInventory({
             <article
               key={plugin.name}
               data-plugin={plugin.name}
-              className={`bg-card grid min-w-0 gap-4 rounded-xl p-5 ${configOpen ? 'col-span-full' : ''}`}
+              className={`bg-card grid min-w-0 gap-4 rounded-xl p-5 sm:p-6 ${configOpen ? 'col-span-full' : ''}`}
             >
               <div className='min-w-0 space-y-3'>
                 <div className='flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2'>
-                  <h3 className='text-base font-semibold [overflow-wrap:anywhere]'>
+                  <h3 className='text-base leading-snug font-semibold [overflow-wrap:anywhere]'>
                     {presentation.title}
                   </h3>
-                  <Badge variant='secondary' className='text-muted-foreground'>
+                  <Badge
+                    variant={
+                      !plugin.available
+                        ? 'warning'
+                        : plugin.enabled
+                          ? 'success'
+                          : 'secondary'
+                    }
+                    className={
+                      plugin.available && !plugin.enabled
+                        ? 'text-muted-foreground'
+                        : undefined
+                    }
+                  >
                     {!plugin.available
                       ? t('Setup required')
                       : plugin.enabled
@@ -674,7 +689,7 @@ function PluginInventory({
                   canOpenConfiguration(defaultPanel, root) && (
                     <Button
                       type='button'
-                      variant={plugin.available ? 'ghost' : 'outline'}
+                      variant='outline'
                       className='min-h-11'
                       data-configure-plugin={plugin.name}
                       aria-expanded={configOpen}
@@ -690,16 +705,20 @@ function PluginInventory({
                     </Button>
                   )}
                 {plugin.installed && !plugin.enabled && (
-                  <Button
-                    variant='ghost'
-                    className='text-muted-foreground min-h-11'
-                    disabled={!writable}
-                    onClick={() =>
-                      setSelection({ action: 'uninstall', plugin })
-                    }
-                  >
-                    {t('Uninstall')}
-                  </Button>
+                  <div className='ms-auto'>
+                    <DataTableRowActionMenu ariaLabel={t('Actions')}>
+                      <DropdownMenuItem
+                        variant='destructive'
+                        className='min-h-11 sm:min-h-8'
+                        disabled={!writable}
+                        onClick={() =>
+                          setSelection({ action: 'uninstall', plugin })
+                        }
+                      >
+                        {t('Uninstall')}
+                      </DropdownMenuItem>
+                    </DataTableRowActionMenu>
+                  </div>
                 )}
               </div>
               {configOpen && activePanel && (
@@ -708,8 +727,21 @@ function PluginInventory({
                   ref={focusPanel}
                   tabIndex={-1}
                   aria-label={t('Configuration')}
-                  className='min-w-0 scroll-mt-16 border-t pt-4 focus-visible:outline-offset-2'
+                  className='bg-muted/40 min-w-0 scroll-mt-16 space-y-4 rounded-xl p-4 focus-visible:outline-offset-2 sm:p-5'
                 >
+                  <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <h4 className='text-sm font-medium [overflow-wrap:anywhere]'>
+                      {t('Configuration')} · {presentation.title}
+                    </h4>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      className='min-h-11'
+                      onClick={() => changePanel(undefined)}
+                    >
+                      {t('Close')}
+                    </Button>
+                  </div>
                   {configReady ? (
                     <PluginObservationContext.Provider value={report}>
                       <PluginConfiguration
@@ -736,14 +768,6 @@ function PluginInventory({
                       {lifecycleControl}
                     </div>
                   )}
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    className='mt-4 min-h-11'
-                    onClick={() => changePanel(undefined)}
-                  >
-                    {t('Close')}
-                  </Button>
                 </section>
               )}
             </article>

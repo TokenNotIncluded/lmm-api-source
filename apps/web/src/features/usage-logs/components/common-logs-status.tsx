@@ -39,6 +39,7 @@ export function CommonLogsStatus(props: {
         type='button'
         variant={props.automatic ? 'secondary' : 'ghost'}
         size='sm'
+        className='max-sm:min-h-11'
         aria-pressed={props.automatic}
         disabled={!props.canAutoRefresh}
         title={
@@ -59,6 +60,7 @@ export function CommonLogsStatus(props: {
         type='button'
         variant='ghost'
         size='sm'
+        className='max-sm:min-h-11'
         onClick={props.refreshing ? props.onCancel : props.onRefresh}
       >
         {props.refreshing ? (

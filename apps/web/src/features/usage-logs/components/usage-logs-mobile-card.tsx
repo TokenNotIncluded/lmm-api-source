@@ -79,7 +79,7 @@ interface UsageLogsMobileListProps<TData extends RowData> {
 
 function UsageLogsMobileSkeleton() {
   return (
-    <div className='border-border/50 bg-card overflow-hidden rounded-none border'>
+    <div className='bg-card overflow-hidden rounded-xl'>
       {[1, 2, 3].map((i) => (
         <div
           key={i}
@@ -500,7 +500,7 @@ export function UsageLogsMobileList<TData extends RowData>({
 
   if (!rows || rows.length === 0) {
     return (
-      <div className='rounded-none border p-6'>
+      <div className='bg-card rounded-xl p-6'>
         <Empty className='border-none p-0'>
           <EmptyHeader>
             <EmptyMedia variant='icon'>
@@ -522,7 +522,7 @@ export function UsageLogsMobileList<TData extends RowData>({
   }
 
   return (
-    <div className='border-border/50 bg-card overflow-hidden rounded-none border'>
+    <div className='bg-card overflow-hidden rounded-xl'>
       {rows.map((row) => {
         const cells = new Map(
           row.getVisibleCells().map((cell) => [cell.column.id, cell])
@@ -538,7 +538,7 @@ export function UsageLogsMobileList<TData extends RowData>({
           <div
             key={row.id}
             className={cn(
-              'border-border/40 border-b border-l-2 border-l-transparent p-3 transition-colors last:border-b-0',
+              'border-border/40 border-b border-l-2 border-l-transparent p-3.5 transition-colors last:border-b-0',
               tintClass
             )}
           >
