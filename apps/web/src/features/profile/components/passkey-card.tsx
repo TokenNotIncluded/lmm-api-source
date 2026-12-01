@@ -44,6 +44,7 @@ import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { signInHref } from '@/features/auth/lib/auth-redirect'
 import {
   usePasskeyManagement,
   type PasskeyCredentialSummary,
@@ -73,6 +74,7 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
     status,
     loading,
     registering,
+    registrationSignInRequired,
     removing,
     supported,
     enabled,
@@ -334,6 +336,18 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                   {enabled ? t('Add Passkey') : t('Enable Passkey')}
                 </Button>
               </div>
+              {registrationSignInRequired && (
+                <div className='flex flex-wrap items-center gap-2'>
+                  <p role='status' className='text-sm text-muted-foreground'>
+                    {t('Sign in again to manage account security.')}
+                  </p>
+                  <Button asChild size='sm' variant='outline'>
+                    <a href={signInHref(window.location, true)}>
+                      {t('Sign in again')}
+                    </a>
+                  </Button>
+                </div>
+              )}
             </div>
 
             {credentials.length > 0 && (

@@ -97,6 +97,9 @@ jobs:
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
+          if grep -Fq 'offers reauthentication and returns to the profile' apps/web/src/features/profile/profile-capability-visibility.test.tsx; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/profile/profile-capability-visibility.test.tsx)
+          fi
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/native-operation.test.ts)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \

@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { isAxiosError } from 'axios'
 import i18next from 'i18next'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -34,6 +35,7 @@ import {
   deletePasskey,
   finishPasskeyRegistration,
   getPasskeyStatus,
+  type PasskeySessionScope,
 } from '../api'
 import type { PasskeyStatus } from '../types'
 
@@ -49,6 +51,8 @@ export function usePasskeyManagement(
   const [status, setStatus] = useState<PasskeyStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [registering, setRegistering] = useState(false)
+  const [signInRequiredFor, setSignInRequiredFor] =
+    useState<PasskeySessionScope>()
   const [removing, setRemoving] = useState(false)
   const [supported, setSupported] = useState(false)
   const statusRequest = useRef(0)
@@ -105,8 +109,10 @@ export function usePasskeyManagement(
       }
 
       setRegistering(true)
+      setSignInRequiredFor(undefined)
+      let scope: PasskeySessionScope | undefined
       try {
-        const scope = capturePasskeySession()
+        scope = capturePasskeySession()
         const beginResponse = await beginPasskeyRegistration(scope, proofToken)
         if (!beginResponse.success) {
           toast.error(
@@ -157,6 +163,16 @@ export function usePasskeyManagement(
         await fetchStatus()
         return true
       } catch (error: unknown) {
+        if (
+          scope &&
+          status?.management === 'core_recent_session' &&
+          isAxiosError<{ code?: string }>(error) &&
+          error.response?.status === 403 &&
+          error.response.data?.code === 'AUTH_FORBIDDEN'
+        ) {
+          setSignInRequiredFor(scope)
+          return false
+        }
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           toast.info(i18next.t('Passkey registration was cancelled'))
           return false
@@ -173,7 +189,7 @@ export function usePasskeyManagement(
         setRegistering(false)
       }
     },
-    [supported, fetchStatus]
+    [supported, fetchStatus, status?.management]
   )
 
   const remove = useCallback(
@@ -208,6 +224,10 @@ export function usePasskeyManagement(
     status,
     loading,
     registering,
+    registrationSignInRequired:
+      signInRequiredFor !== undefined &&
+      signInRequiredFor.userId === userId &&
+      signInRequiredFor.sessionId === sessionId,
     removing,
     supported,
     enabled,

@@ -11,7 +11,11 @@ import { after, afterEach, describe, test } from 'node:test'
 
 import { Window } from 'happy-dom'
 
-const domWindow = new Window()
+import { installSupportedAuthBrowser } from '@/test-support/supported-auth-browser'
+
+const domWindow = new Window({
+  url: 'https://console.example.test/profile?tab=security#passkey',
+})
 domWindow.document.write(
   '<!doctype html><html><head></head><body></body></html>'
 )
@@ -38,6 +42,7 @@ for (const key of [
     value: domWindow[key],
   })
 }
+installSupportedAuthBrowser({ window: domWindow })
 
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
@@ -51,6 +56,7 @@ const { ReferralOverviewCard } =
   await import('./components/referral-overview-card')
 
 const originalGet = api.get
+const originalPost = api.post
 const reactTestGlobals = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean
 }
@@ -69,6 +75,7 @@ async function flushEffects() {
 afterEach(() => {
   useAuthStore.setState({ auth: previousAuth })
   api.get = originalGet
+  api.post = originalPost
   document.body.replaceChildren()
 })
 
@@ -222,6 +229,100 @@ describe('profile passkey capability visibility', () => {
 
     await act(async () => root.unmount())
     container.remove()
+  })
+
+  test('offers reauthentication and returns to the profile after Core denies registration', async () => {
+    authenticate()
+    let credentialRequests = 0
+    const capabilities = [
+      [domWindow, 'isSecureContext', true],
+      [domWindow, 'PublicKeyCredential', class {}],
+      [
+        navigator,
+        'credentials',
+        {
+          create: async () => {
+            credentialRequests++
+            return null
+          },
+          get: async () => null,
+        },
+      ],
+    ] as const
+    const originalCapabilities = capabilities.map(([target, key, value]) => {
+      const descriptor = Object.getOwnPropertyDescriptor(target, key)
+      Object.defineProperty(target, key, { configurable: true, value })
+      return descriptor
+    })
+    api.get = (async () => ({
+      data: {
+        success: true,
+        data: {
+          enabled: false,
+          management: 'core_recent_session',
+          credentials: [],
+        },
+      },
+    })) as typeof api.get
+    const calls: string[] = []
+    api.post = (async (url: string) => {
+      calls.push(url)
+      throw Object.assign(new Error('Request failed with status code 403'), {
+        isAxiosError: true,
+        response: { status: 403, data: { code: 'AUTH_FORBIDDEN' } },
+      })
+    }) as typeof api.post
+
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <ProfilePasskeyCapability
+              capabilitiesReady
+              passkeyLogin
+              loading={false}
+            />
+          </I18nextProvider>
+        )
+      })
+      assert.equal(container.querySelector('a[href*="reauth"]'), null)
+      const enable = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Enable Passkey'
+      )
+      assert.ok(enable)
+      assert.equal(enable.disabled, false)
+      await act(async () => enable.click())
+
+      assert.deepEqual(calls, ['/api/user/passkey/register/begin'])
+      assert.equal(credentialRequests, 0)
+      assert.equal(
+        Array.from(container.querySelectorAll('[role="status"]')).some(
+          (element) =>
+            element.textContent === 'Sign in again to manage account security.'
+        ),
+        true
+      )
+      const signIn =
+        container.querySelector<HTMLAnchorElement>('a[href*="reauth"]')
+      assert.ok(signIn)
+      const target = new URL(signIn.href)
+      assert.equal(target.pathname, '/sign-in')
+      assert.equal(target.searchParams.get('reauth'), '1')
+      assert.equal(
+        target.searchParams.get('redirect'),
+        '/profile?tab=security#passkey'
+      )
+    } finally {
+      await act(async () => root.unmount())
+      capabilities.forEach(([target, key], index) => {
+        const descriptor = originalCapabilities[index]
+        if (descriptor) Object.defineProperty(target, key, descriptor)
+        else Reflect.deleteProperty(target, key)
+      })
+    }
   })
 })
 
