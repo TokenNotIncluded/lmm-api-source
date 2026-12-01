@@ -52,6 +52,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { FeedbackWidget } from '@/components/feedback-widget'
 import { Footer } from '@/components/layout/components/footer'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { Toaster } from '@/components/ui/sonner'
@@ -136,6 +137,7 @@ function RootComponent() {
       <Outlet />
       {!hasConsoleLayout && <SourceConsent />}
       {isHomeIntroSurface && <Footer />}
+      <FeedbackWidget />
       <Toaster closeButton duration={5000} position='top-center' richColors />
       {PersonaDebugPanel &&
       document.documentElement.dataset.personaDebug === 'true' ? (
