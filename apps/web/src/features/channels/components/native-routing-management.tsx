@@ -300,6 +300,11 @@ function NativeRoutingWorkspace({
   }, [editor?.path, editor?.channelId])
   const [secret, setSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const errorAlertRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // The alert sits above a scrolling form; keep it visible after a failed save.
+    if (error) errorAlertRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error])
   const [busy, setBusy] = useState(false)
   const writeDisabled = busy || !configurationWritable
   const operationPending = useRef(false)
@@ -1084,7 +1089,7 @@ function NativeRoutingWorkspace({
       >
         {!editor.channelId && <h3 className='font-medium'>{editor.title}</h3>}
         {editor.channelId && error && (
-          <Alert variant='destructive' role='alert'>
+          <Alert variant='destructive' role='alert' ref={errorAlertRef}>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
