@@ -1907,6 +1907,7 @@ function NativeRoutingWorkspace({
                     </dl>
                     <div className='native-channel-actions'>
                       <Button
+                        data-action='routing'
                         type='button'
                         variant='outline'
                         className='min-h-11 px-2'
@@ -1920,6 +1921,7 @@ function NativeRoutingWorkspace({
                         {t('Edit routing')}
                       </Button>
                       <Button
+                        data-action='delete'
                         type='button'
                         variant='ghost'
                         className='text-destructive min-h-11 px-2'
@@ -1938,6 +1940,7 @@ function NativeRoutingWorkspace({
                         {t('Delete Channel')}
                       </Button>
                       <Button
+                        data-action='onboarding'
                         type='button'
                         variant='outline'
                         className='min-h-11 px-2'
@@ -1947,6 +1950,7 @@ function NativeRoutingWorkspace({
                         {t('Model onboarding')}
                       </Button>
                       <Button
+                        data-action='fetch'
                         type='button'
                         variant='ghost'
                         className='min-h-11 px-2'
@@ -1960,6 +1964,7 @@ function NativeRoutingWorkspace({
                         <span>{t('Fetch Models')}</span>
                       </Button>
                       <Button
+                        data-action='edit'
                         type='button'
                         variant='secondary'
                         className='min-h-11 px-2'
@@ -1978,6 +1983,7 @@ function NativeRoutingWorkspace({
                         'channel_overrides'
                       ) && (
                         <Button
+                        data-action='override'
                           variant='ghost'
                           size='sm'
                           className='min-h-11 px-2'
@@ -1988,6 +1994,7 @@ function NativeRoutingWorkspace({
                         </Button>
                       )}
                       <Button
+                        data-action='test'
                         type='button'
                         variant='ghost'
                         className='min-h-11 px-2'
@@ -2008,6 +2015,7 @@ function NativeRoutingWorkspace({
                         </span>
                       </Button>
                       <Button
+                        data-action='keys'
                         type='button'
                         variant='ghost'
                         className='min-h-11 px-2'
@@ -2030,6 +2038,7 @@ function NativeRoutingWorkspace({
                         </span>
                       </Button>
                       <Button
+                        data-action='toggle'
                         type='button'
                         variant='ghost'
                         className='min-h-11 px-2'

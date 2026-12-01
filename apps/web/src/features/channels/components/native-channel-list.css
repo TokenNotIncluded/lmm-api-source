@@ -52,8 +52,7 @@
     grid-template-columns: subgrid;
     gap: 1rem;
   }
-  .native-channel-list[data-layout='list'] .native-channel-metrics dt,
-  .native-channel-list[data-layout='list'] .native-channel-action-label {
+  .native-channel-list[data-layout='list'] .native-channel-metrics dt {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -62,13 +61,33 @@
     white-space: nowrap;
   }
   .native-channel-list[data-layout='list'] .native-channel-actions {
-    grid-column: auto;
+    grid-column: 1 / -1;
     align-items: center;
     gap: 0.25rem;
+    padding-top: 0.5rem;
   }
 }
 @container routing (min-width: 61rem) {
   .native-channel-list[data-layout='cards'] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container routing (min-width: 40rem) {
+  .native-channel-actions > button {
+    min-height: 2.25rem;
+    font-size: 0.8125rem;
+  }
+  .native-channel-actions [data-action='edit'] { order: 1; }
+  .native-channel-actions [data-action='toggle'] { order: 2; }
+  .native-channel-actions [data-action='test'] { order: 3; }
+  .native-channel-actions [data-action='fetch'] { order: 4; }
+  .native-channel-actions [data-action='routing'] { order: 5; }
+  .native-channel-actions [data-action='onboarding'] { order: 6; }
+  .native-channel-actions [data-action='override'] { order: 7; }
+  .native-channel-actions [data-action='keys'] { order: 8; }
+  .native-channel-actions [data-action='delete'] {
+    order: 9;
+    margin-inline-start: auto;
   }
 }
