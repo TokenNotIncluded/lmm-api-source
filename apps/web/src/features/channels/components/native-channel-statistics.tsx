@@ -127,15 +127,30 @@ export function NativeChannelOperationsSummary({
   ]
   return (
     <section
-      className='bg-card space-y-3 rounded-lg p-4'
+      className='bg-card rounded-lg px-4 py-3'
       aria-label={t('Summary')}
     >
-      <h3 className='text-sm font-medium'>{t('Summary')}</h3>
-      <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5'>
-        {metrics.map((metric) => (
-          <div key={metric.label} className='min-w-0'>
-            <dt className='text-muted-foreground text-xs'>{metric.label}</dt>
-            <dd className='text-lg font-medium tabular-nums'>{metric.value}</dd>
+      <h3 className='sr-only'>{t('Summary')}</h3>
+      <dl className='flex flex-wrap items-baseline gap-x-6 gap-y-2'>
+        {metrics.map((metric, index) => (
+          <div
+            key={metric.label}
+            className={
+              index < 4
+                ? 'flex min-w-0 items-baseline gap-1.5'
+                : 'text-muted-foreground flex min-w-0 items-baseline gap-1.5'
+            }
+          >
+            <dd
+              className={
+                index < 4
+                  ? 'order-1 text-xl font-semibold tabular-nums'
+                  : 'text-foreground order-1 text-sm font-medium tabular-nums'
+              }
+            >
+              {metric.value}
+            </dd>
+            <dt className='order-2 text-xs'>{metric.label}</dt>
           </div>
         ))}
       </dl>
