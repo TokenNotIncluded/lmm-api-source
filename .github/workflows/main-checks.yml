@@ -46,7 +46,7 @@ jobs:
             services/extensions/internal/webcompat/route_registry_test.go \
             services/extensions/internal/webcompat/ssmcp_relay.go \
             services/extensions/internal/webcompat/ssmcp_relay_lifecycle_test.go \
-            services/extensions/internal/webcompat/ssmcp_relay_test.go \
+            services/extensions/internal/webcompat/ssmcp_relay_refund_test.go \
             services/extensions/go.mod services/extensions/go.sum \
             .github/workflows/main-checks.yml; then
             echo 'relay_lifecycle=true' >> "$GITHUB_OUTPUT"
