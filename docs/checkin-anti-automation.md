@@ -8,8 +8,8 @@
 ## 设计结论与范围
 
 实现保留稳定接口，将随机性放在每次领取的短期挑战上，由 Core 验证挑战、
-限制领取次数并原子记账。默认严格模式要求每次新领取完成 Turnstile 和 Passkey
-确认；管理员显式设置 `require_passkey=false` 时只要求当次 Turnstile。严格模式
+限制领取次数并原子记账。每次新领取默认只要求当次 Turnstile 验证，无需绑定
+Passkey。管理员可显式设置 `require_passkey=true` 额外要求 Passkey 确认。严格模式
 更接近“每天都需要用户确认”的交互目标，普通 Passkey 的来源可信度仍决定
 实际防自动化强度。已到账操作的回执恢复不再要求新的验证。
 
@@ -248,7 +248,8 @@ Cookie 自动附带的入口应按现有身份架构落实 CSRF 保护；Bearer 
 Core 的 `[checkin_rewards]` 继续使用独立 funding token 和配置文件；示例见
 [Core 配置](../config/core.example.toml) 与
 [奖励配置](../config/checkin-rewards.example.toml)。`require_passkey` 缺省为
-`true`，示例奖励上限均为零，管理员需要设置实际额度。奖励配置文件可在 `[turnstile]` 设置签到专用 site key 和 secret 文件路径。
+`false`。已显式设置为 `true` 的站点可将其改为 `false` 使用默认验证方式。
+示例奖励上限为零，管理员需要设置实际额度。奖励配置文件可在 `[turnstile]` 设置签到专用 site key 和 secret 文件路径。
 省略此节时复用 `[identity.turnstile]`。Passkey 复用 `[identity.web]` 的可信 origin 和可选 RP ID。
 
 启用奖励但缺少 Turnstile 配置时启动失败；严格模式缺少可用 Passkey origin

@@ -1,13 +1,19 @@
 use super::*;
 #[test]
-fn checkin_rewards_default_to_explicit_user_verification() {
+fn checkin_rewards_require_passkeys_only_when_configured() {
     let config: RewardFundingConfig =
         serde_json::from_str(r#"{"version":1,"max_daily_units":4}"#).unwrap();
-    assert!(config.require_passkey);
-    let config: RewardFundingConfig =
-        serde_json::from_str(r#"{"version":1,"max_daily_units":4,"require_passkey":false}"#)
-            .unwrap();
     assert!(!config.require_passkey);
+    for limit in [
+        "max_daily_units = 4",
+        "max_daily_units_by_trust = [0, 1, 2, 3, 4]",
+    ] {
+        for required in [false, true] {
+            let document = format!("version = 1\n{limit}\nrequire_passkey = {required}\n");
+            let config: RewardFundingConfig = parse_document(document.as_bytes()).unwrap();
+            assert_eq!(config.require_passkey, required);
+        }
+    }
     assert!(
         serde_json::from_str::<RewardFundingConfig>(
             r#"{"version":1,"max_daily_units":4,"require_passkey":null}"#
@@ -21,10 +27,10 @@ fn checkin_reward_limits_read_legacy_caps_and_write_only_the_scalar() {
         serde_json::from_str(r#"{"version":1,"max_daily_units_by_trust":[100,200,300,400,4]}"#)
             .unwrap();
     assert_eq!(config.max_daily_units, 4);
-    assert!(config.require_passkey);
+    assert!(!config.require_passkey);
     assert_eq!(
         serde_json::to_value(&config).unwrap(),
-        serde_json::json!({"version":1,"max_daily_units":4,"require_passkey":true})
+        serde_json::json!({"version":1,"max_daily_units":4,"require_passkey":false})
     );
 
     for maximum in [0, i64::MAX] {
@@ -77,7 +83,7 @@ fn checkin_reward_limits_validate_the_production_toml_boundary() {
     ] {
         let config: RewardFundingConfig = parse_document(document.as_bytes()).unwrap();
         assert_eq!(config.max_daily_units, expected);
-        assert!(config.require_passkey);
+        assert!(!config.require_passkey);
     }
     for document in [
         "version = 1\nmax_daily_units = 4\nmax_daily_units_by_trust = [0,1,2,3,4]\n",
@@ -124,14 +130,14 @@ fn checkin_turnstile_configuration_is_strict_and_preserves_legacy_limits() {
         );
         let config: RewardFundingConfig = parse_document(document.as_bytes()).unwrap();
         assert_eq!(config.max_daily_units, 4);
-        assert!(config.require_passkey);
+        assert!(!config.require_passkey);
         let verifier = config.turnstile.as_ref().unwrap();
         assert_eq!(verifier.site_key, "checkin-public-key");
         verifier.validate().unwrap();
         assert_eq!(
             serde_json::to_value(&config).unwrap(),
             serde_json::json!({
-                "version": 1, "max_daily_units": 4, "require_passkey": true,
+                "version": 1, "max_daily_units": 4, "require_passkey": false,
                 "turnstile": {
                     "site_key": "checkin-public-key",
                     "secret_key_file": "/nonexistent-test/checkin-secret"

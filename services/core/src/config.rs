@@ -3128,7 +3128,7 @@ impl<'de> Deserialize<'de> for RewardFundingConfig {
         struct Scalar {
             version: u32,
             max_daily_units: crate::billing::Credits,
-            #[serde(default = "require_checkin_passkey")]
+            #[serde(default)]
             require_passkey: bool,
             turnstile: Option<turnstile_config::TurnstileFile>,
         }
@@ -3137,7 +3137,7 @@ impl<'de> Deserialize<'de> for RewardFundingConfig {
         struct Legacy {
             version: u32,
             max_daily_units_by_trust: [crate::billing::Credits; 5],
-            #[serde(default = "require_checkin_passkey")]
+            #[serde(default)]
             require_passkey: bool,
             turnstile: Option<turnstile_config::TurnstileFile>,
         }
@@ -3166,10 +3166,6 @@ impl<'de> Deserialize<'de> for RewardFundingConfig {
             },
         })
     }
-}
-
-fn require_checkin_passkey() -> bool {
-    true
 }
 
 fn web_passkeys(

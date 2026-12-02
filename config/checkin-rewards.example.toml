@@ -1,6 +1,6 @@
 version = 1
 max_daily_units = 0
-require_passkey = true
+require_passkey = false
 
 # When set, this verifier applies only to check-in rewards.
 # [turnstile]
