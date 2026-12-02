@@ -2,6 +2,21 @@
 
 ## 当前状态
 
+### 代码质量修正与云端验证（2026-12-02，台北时间）
+
+本轮修正三处跨层状态错误。插件卸载以 `ErrPluginEnabled` 和 `errors.Is` 识别“仍在启用”的状态，保留既有 `409 / PLUGIN_ENABLED` 响应；错误文案相同的其他错误不会被误分类。空配置、仅含 `params` 及默认去重选项的简单 GET 继续共享在途请求；带其他显式配置的 GET 独立执行，保留各自的超时、取消、认证和错误处理配置。亲和缓存命中时同步规则名称，使规则改名后的统计与按规则清理使用同一归属。[插件错误身份](https://github.com/TokenNotIncluded/lmm-api-source/commit/48d913804c633a4fd04c3590876740b31a5f409f) · [GET 请求配置](https://github.com/TokenNotIncluded/lmm-api-source/commit/020cc1eb0919bf965af78c6f1f6edb0ab0e9263e) · [亲和规则归属](https://github.com/TokenNotIncluded/lmm-api-source/commit/b537bf9b1f266be6910cf5c7f014d13d97c9edcc)
+
+| 开发自测范围 | 固定源码与证据 | 实际结果 |
+| --- | --- | --- |
+| Core、Go 与恢复 | `b537bf9b` · [组合运行](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46895527456) | 8 个 Rust 分片、Clippy、Go 合同与竞态检查、Store/support PostgreSQL、跨语言事件恢复及服务边界检查通过；原生 protobuf 容器与财务导入通过。组合运行整体为 `success`。 |
+| Web 与隔离浏览器 | `a5e3a4d0` · [Web 复验](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46896053913) | 类型检查、32 个指定测试文件（436 项通过、0 项失败）和生产构建通过；隔离 Chromium 注册、钱包与同请求结算场景通过。其中 HTTP 客户端的 21 项测试全部通过。 |
+
+本次新增的插件错误身份测试及其四个子用例、启用中卸载的无副作用断言、亲和规则改名后的统计与清理用例均有具名通过记录。Go 竞态步骤记录 1,409 个顶层测试和 1,950 个子测试通过，98 个顶层测试因隔离 fixture 条件跳过；另有 6 个包无测试文件。顶层与子测试分别统计；各 job 的跳过项及条件未执行项见原日志，后续数据库步骤成功不改变前述跳过记录。[插件具名回归](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46895527456/job/143510865259) · [亲和具名回归](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46895527456/job/143510865024)
+
+此前 Web 门禁未列入 `http-client.test.ts`，本轮已将其加入现有测试清单。已核对 `b537bf9b` 与 `a5e3a4d0` 的 `services/core`、`services/extensions`、`apps/web` 目录 Git tree SHA 一致，后一个提交仅增加这一门禁项。Core/Go 验证证据绑定 `b537bf9b`，Web 验证证据绑定 `a5e3a4d0`。[门禁补齐](https://github.com/TokenNotIncluded/lmm-api-source/commit/a5e3a4d0048580b58e7a0799611f81f61b19a3a1)
+
+另确认一项待修复问题：下调亲和缓存 `max_entries` 后，持续命中已有映射的路径仍可能保留超出新上限的条目。该问题单独跟进；修复前需核对配置发布入口与缓存写入的并发协调，并验证旧 Binding、bootstrap、关闭亲和及回滚路径。本批未修复此问题。以上为本批云端开发自测；生产部署和独立业务验收继续按下文记录的各自版本与状态列示。
+
 ### 本轮维护与回归验证（2026-12-02，台北时间）
 
 本轮已修复工具市场的 Go 方法重名、OAuth registry schema 检查与回归夹具，并更新 7 个 Rust、3 个 Go、1 个 Web 直接依赖及对应锁文件。工具链、固定 Git 依赖和 Go 本地 replace 保持原值；一次性依赖解析工作流已移除。[编译与边界修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/4ccba1935059a1d12e00bd02efbaa5b10302baf0) · [回归夹具修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/e4e038ae0a202300ff238e1d4ee8d38e3b79291a) · [依赖更新](https://github.com/TokenNotIncluded/lmm-api-source/commit/867939ee0264fb0aa8f3e99352d5fb8c5eb0ec03) · [Rust 依赖说明](rust-dependencies.md)
