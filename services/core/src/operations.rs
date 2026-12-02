@@ -3,7 +3,7 @@ use crate::identity::{self, CredentialKind, IdentityError};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -409,12 +409,13 @@ pub fn router(store: OperationsStore) -> Router {
         .layer(axum::middleware::from_fn(
             |request: axum::extract::Request, next: axum::middleware::Next| async move {
                 let mut response = next.run(request).await;
+                response.headers_mut().insert(
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static("private, no-store"),
+                );
                 response
                     .headers_mut()
-                    .insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
-                response
-                    .headers_mut()
-                    .insert(header::VARY, "Authorization".parse().unwrap());
+                    .insert(header::VARY, HeaderValue::from_static("Authorization"));
                 response
             },
         ))
