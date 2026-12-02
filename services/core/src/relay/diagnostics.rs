@@ -157,6 +157,7 @@ impl Observation {
                     | "insufficient_funds"
                     | "request_conflict"
                     | "upstream_error"
+                    | "upstream_stream_failed"
                     | "upstream_connection_error"
                     | "settlement_pending"
             )

@@ -530,6 +530,46 @@ fn packets(s: &str) -> Vec<Value> {
         .map(|s| serde_json::from_str(s).unwrap())
         .collect()
 }
+
+#[tokio::test]
+async fn chat_to_responses_accepts_large_echo_and_keeps_the_terminal_receipt() {
+    let limits = Limits::default();
+    let protocol = UpstreamProtocol::Responses;
+    let mut body = input(ClientProtocol::Chat, true);
+    body["tools"][0]["function"]["description"] = json!("x".repeat(limits.event_bytes + 1));
+    let request = Request::parse(
+        ClientProtocol::Chat,
+        &serde_json::to_vec(&body).unwrap(),
+        &limits,
+    )
+    .unwrap();
+
+    let tools = json!([{
+        "type":"function", "name":"weather",
+        "description":body["tools"][0]["function"]["description"]
+    }]);
+    let opening = event(json!({
+        "type":"response.created",
+        "response":{"id":"up_1","status":"in_progress","tools":tools}
+    }));
+    assert!(opening.len() > limits.event_bytes);
+    let closing = event(json!({
+        "type":"response.completed",
+        "response":{"id":"up_1","status":"completed","tools":tools,"output":[],
+            "usage":openai_usage(false)}
+    }));
+    let upstream = Upstream::start(Script::sse(cat(vec![opening, closing]))).await;
+    let money = Arc::new(Money::default());
+    let relay = relay(&upstream, protocol, limits, money.clone());
+    let (_, output, done) = collect(relay.start(request, context()).unwrap()).await;
+
+    assert_eq!(done.error, None);
+    assert!(output.contains("data: [DONE]"));
+    assert!(done.report.provider_complete);
+    assert_eq!(done.report.usage.input_tokens, Some(10));
+    assert_eq!(done.report.usage.output_tokens, Some(5));
+    assert_eq!(money.finals.lock().unwrap().len(), 1);
+}
 fn assert_reasoning_output(provider: UpstreamProtocol, item: &Value) {
     assert_eq!(item["type"], "reasoning");
     if matches!(

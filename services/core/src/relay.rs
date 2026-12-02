@@ -1147,7 +1147,20 @@ impl Worker {
         if self.request.stream {
             self.stop_keepalive().await?;
             self.send_head()?;
-            let mut parser = sse::Parser::new(self.inner.limits.event_bytes);
+            let limits = &self.inner.limits;
+            let event_bytes = if route.protocol == UpstreamProtocol::Responses
+                && body.len() > limits.event_bytes
+            {
+                // Responses lifecycle events can echo the request's instructions
+                // and tool definitions. Allow room for that echo and the envelope.
+                limits
+                    .event_bytes
+                    .saturating_add(body.len())
+                    .min(limits.output_bytes)
+            } else {
+                limits.event_bytes
+            };
+            let mut parser = sse::Parser::new(event_bytes);
             let mut frame_ordinal = 0u64;
             'read: loop {
                 let next = if self.sse_interval().is_some() {
@@ -1282,8 +1295,12 @@ impl Worker {
             && (failure.status() >= 500
                 || (self.report.upstream_attempted && settlement == Settlement::Pending))
         {
+            let limit = match failure {
+                RelayError::Limit(kind) => Some(*kind),
+                _ => None,
+            };
             eprintln!(
-                "core_model_failure code={} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
+                "core_model_failure code={} limit={limit:?} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
                 failure.code(),
                 self.report.upstream_status.unwrap_or(0),
                 self.report.upstream_attempted,

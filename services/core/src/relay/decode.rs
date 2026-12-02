@@ -821,6 +821,17 @@ impl Decoder {
         }
         let mut value: Value = serde_json::from_str(&frame.data)
             .map_err(|_| RelayError::Protocol("invalid SSE JSON"))?;
+        if self.openrouter_stream
+            && let Some(error) = value.get("error")
+            && error["code"]
+                .as_u64()
+                .is_some_and(|code| (400..600).contains(&code))
+            && error["message"].is_string()
+        {
+            // OpenRouter can report a provider failure after sending HTTP 200.
+            // The envelope carries no proof of completion or non-acceptance.
+            return Err(RelayError::UpstreamStreamFailed);
+        }
         if !value.is_object() || value.get("error").is_some_and(|e| !e.is_null()) {
             return Err(RelayError::Protocol("invalid upstream event"));
         }

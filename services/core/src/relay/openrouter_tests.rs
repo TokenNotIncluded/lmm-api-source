@@ -40,6 +40,33 @@ fn route(policy: crate::routing::PayloadPolicy) -> Route {
     .unwrap()
     .with_payload_policy(policy)
 }
+
+#[test]
+fn openrouter_http_200_error_is_a_failed_stream_before_or_after_output() {
+    let limits = Limits::default();
+    for with_output in [false, true] {
+        let mut decoder =
+            Decoder::new(UpstreamProtocol::Chat, &limits).with_openrouter_stream(true);
+        if with_output {
+            decoder
+                .frame(frame(
+                    json!({"id":"gen-1","choices":[{"index":0,"delta":{"content":"partial"}}]}),
+                ))
+                .unwrap();
+        }
+        let failure = decoder
+            .frame(frame(json!({
+                "id":"gen-1","object":"chat.completion.chunk","provider":"Example",
+                "error":{"code":429,"message":"private provider details"},
+                "choices":[{"index":0,"delta":{"content":""},"finish_reason":"error"}]
+            })))
+            .unwrap_err();
+        assert_eq!(failure, super::RelayError::UpstreamStreamFailed);
+        assert!(!failure.to_string().contains("private provider details"));
+        assert!(!decoder.is_done());
+        assert_eq!(decoder.eof().unwrap_err(), super::RelayError::Truncated);
+    }
+}
 #[test]
 fn openrouter_full_image_only_and_mixed_output_preserve_usage() {
     for content in [Value::Null, json!("rendered")] {
