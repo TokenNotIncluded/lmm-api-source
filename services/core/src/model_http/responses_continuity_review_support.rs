@@ -314,10 +314,7 @@ pub(super) async fn oauth_fixture(
         .unwrap();
     let quoted = format!("\"{}\"", role.replace('"', "\"\""));
     let runtime_grants = include_str!("../../../../deployment/postgres/grant-core-runtime.sql");
-    for marker in [
-        "\\if :enable_oauth2\n",
-        "\\if :has_oauth_client_registry\n",
-    ] {
+    for marker in ["\\if :enable_oauth2\n", "\\if :has_oauth_client_registry\n"] {
         let grants = runtime_grants
             .split_once(marker)
             .unwrap()
