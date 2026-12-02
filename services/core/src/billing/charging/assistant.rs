@@ -3,6 +3,28 @@
 use super::*;
 
 impl Charging {
+    /// Preserve authenticated terminal usage before the answer and payment
+    /// transaction, which can fail when a reduced wallet hold needs a top-up.
+    pub(crate) async fn checkpoint_reduced_assistant(
+        &self,
+        id: &str,
+        worker: &[u8; 32],
+        usage: Usage,
+    ) -> Result<()> {
+        let reduced: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM core_charging.usage_events WHERE request_id=$1 AND event_id=$2)",
+        )
+        .bind(id)
+        .bind(WALLET_INITIAL_HOLD_EVENT)
+        .fetch_one(&self.pool)
+        .await?;
+        if reduced {
+            self.checkpoint(id, worker, "assistant-provider-final", usage)
+                .await?;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn reserve_assistant(
         &self,
         c: &mut PgConnection,

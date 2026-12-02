@@ -7,6 +7,7 @@ pub(crate) mod legacy_precharge;
 mod limits;
 mod types;
 
+pub(crate) use engine::WALLET_INITIAL_HOLD_EVENT;
 pub(crate) use engine::operator_reconcile::{
     EVENT as OPERATOR_RECONCILE_EVENT, corrected_observation,
 };

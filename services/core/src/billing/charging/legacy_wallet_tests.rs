@@ -497,6 +497,134 @@ async fn legacy_expression_wallet_borrows_only_with_original_hash_and_terminal(p
 }
 
 #[sqlx::test(migrations = false)]
+async fn wallet_initial_hold_retries_after_recharge_without_creating_debt(pool: PgPool) {
+    fixture(&pool).await;
+    let wallet = WalletLedger::from_pool(pool.clone());
+    wallet.open_wallet(102).await.unwrap();
+    credit_wallet(&wallet, "reduced-initial", 50).await;
+    let engine = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
+    engine.configure_wallet_initial_hold(1_250).unwrap();
+    let spec = request("reduced-wallet-hold", 120);
+    let charge = engine.reserve(PERSONAL, &spec, &WORKER).await.unwrap();
+    assert_eq!(charge.reserved, 120);
+    let balance = wallet.balance(102).await.unwrap();
+    assert_eq!(
+        (
+            balance.spendable_units,
+            balance.reserved_units,
+            balance.debt_units
+        ),
+        (35, 15, 0)
+    );
+
+    // Recovery must work across a restart and a configuration change.
+    let engine = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
+    engine.start(&spec.id, &WORKER).await.unwrap();
+    let usage = Usage {
+        input: 80,
+        ..Usage::default()
+    };
+    engine
+        .checkpoint(&spec.id, &WORKER, "provider-final", usage)
+        .await
+        .unwrap();
+    assert_eq!(
+        engine
+            .settle(&spec.id, &WORKER, usage, Outcome::Completed)
+            .await
+            .unwrap_err(),
+        Error::NoFunds
+    );
+    engine.mark_unknown(&spec.id, &WORKER).await.unwrap();
+    let pending = engine.resolve(&spec.id).await.unwrap().unwrap();
+    assert_eq!(
+        (pending.state.as_str(), pending.reserved, pending.settled),
+        ("reconcile", 120, 0)
+    );
+    assert_eq!(wallet.balance(102).await.unwrap(), balance);
+    credit_wallet(&wallet, "reduced-recharge", 50).await;
+    for _ in 0..2 {
+        let settled = engine
+            .reconcile(
+                &spec.id,
+                pending.revision,
+                usage,
+                Outcome::Completed,
+                "synthetic-terminal",
+            )
+            .await
+            .unwrap();
+        assert_eq!(settled.settled, 80);
+    }
+    let balance = wallet.balance(102).await.unwrap();
+    assert_eq!(
+        (
+            balance.spendable_units,
+            balance.reserved_units,
+            balance.debt_units
+        ),
+        (20, 0, 0)
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn wallet_initial_hold_disables_legacy_overdraft_for_new_requests(pool: PgPool) {
+    fixture(&pool).await;
+    let wallet = WalletLedger::from_pool(pool.clone());
+    wallet.open_wallet(102).await.unwrap();
+    credit_wallet(&wallet, "reduced-legacy-initial", 8).await;
+    let engine = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
+    engine.configure_wallet_initial_hold(1_250).unwrap();
+    let (spec, basis, proof) = prepared_legacy("reduced-legacy-hold", 20);
+    engine
+        .reserve_prepared_model_with_context(PERSONAL, &spec, &WORKER, None, None, basis, &proof)
+        .await
+        .unwrap();
+    engine.start(&spec.id, &WORKER).await.unwrap();
+    let usage = Usage {
+        input: 10,
+        output: 5,
+        ..Usage::default()
+    };
+    terminal(&pool, &spec, usage).await;
+    let balance = wallet.balance(102).await.unwrap();
+    assert_eq!(
+        (
+            balance.spendable_units,
+            balance.reserved_units,
+            balance.debt_units
+        ),
+        (7, 1, 0)
+    );
+    assert_eq!(
+        engine
+            .settle_legacy_wallet_terminal(&spec.id, &WORKER, usage, Outcome::Completed)
+            .await
+            .unwrap_err(),
+        Error::NoFunds
+    );
+    assert_eq!(wallet.balance(102).await.unwrap(), balance);
+    credit_wallet(&wallet, "reduced-legacy-recharge", 7).await;
+    assert_eq!(
+        engine
+            .settle_legacy_wallet_terminal(&spec.id, &WORKER, usage, Outcome::Completed)
+            .await
+            .unwrap()
+            .settled,
+        15
+    );
+    let balance = wallet.balance(102).await.unwrap();
+    assert_eq!(
+        (
+            balance.spendable_units,
+            balance.reserved_units,
+            balance.debt_units
+        ),
+        (0, 0, 0)
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn statistical_precharge_retries_after_recharge_without_creating_debt(pool: PgPool) {
     fixture(&pool).await;
     let wallet = WalletLedger::from_pool(pool.clone());

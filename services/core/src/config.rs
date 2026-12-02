@@ -3351,6 +3351,7 @@ struct ModelConfig {
     lease_seconds: i64,
     timeout_seconds: u64,
     max_output_tokens: u32,
+    wallet_initial_hold_bps: Option<u16>,
     // Callable Chat/Responses declarations, independent of stream blocks.
     max_tools: Option<usize>,
     #[serde(default)]
@@ -3591,13 +3592,17 @@ fn model_gateway_with_origins(
                     response_format: provider.response_format,
                 });
             }
+            let charging = crate::billing::charging::Charging::new(
+                pool.clone(),
+                Arc::new(crate::billing::transactional_ledger::TransactionalLedger),
+            );
+            charging
+                .configure_wallet_initial_hold(config.wallet_initial_hold_bps.unwrap_or(10_000))
+                .map_err(|_| invalid_config("invalid wallet_initial_hold_bps"))?;
             Some(
                 crate::model_http::image_execution::ImageService::new(
                     pool.clone(),
-                    crate::billing::charging::Charging::new(
-                        pool.clone(),
-                        Arc::new(crate::billing::transactional_ledger::TransactionalLedger),
-                    ),
+                    charging,
                     prices,
                     specs,
                     &limits,
@@ -3619,6 +3624,10 @@ fn model_gateway_with_origins(
         provider_policy,
     )
     .map_err(|_| invalid_config("unsafe or incomplete model gateway configuration"))?;
+    gateway
+        .model_charging()
+        .configure_wallet_initial_hold(config.wallet_initial_hold_bps.unwrap_or(10_000))
+        .map_err(|_| invalid_config("invalid wallet_initial_hold_bps"))?;
     let gateway = gateway
         .with_legacy_precharge(config.legacy_precharge)
         .map_err(|_| invalid_config("invalid legacy precharge source contracts"))?

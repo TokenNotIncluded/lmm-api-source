@@ -486,7 +486,11 @@ impl Bridge {
                         .await
                         .map_err(super::billing::error)?
                 }
-                Err(charging::Error::Invalid | charging::Error::NeedReservation) => continue,
+                Err(
+                    charging::Error::Invalid
+                    | charging::Error::NeedReservation
+                    | charging::Error::NoFunds,
+                ) => continue,
                 Err(error) => return Err(super::billing::error(error)),
             };
             let Some(charge) = confirmed.as_ref() else {

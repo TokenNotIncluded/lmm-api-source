@@ -337,6 +337,10 @@ impl AgentService {
         worker: &[u8; 32],
         observation: AgentObservation,
     ) -> Result<(), Error> {
+        self.base
+            .charging
+            .checkpoint_reduced_assistant(request_id, worker, observation.usage)
+            .await?;
         let mut tx = self.base.begin().await?;
         let conversation: String = sqlx::query_scalar(
             "SELECT conversation_id FROM core_assistant.agent_turns WHERE id=$1",

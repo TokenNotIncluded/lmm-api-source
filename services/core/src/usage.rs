@@ -397,7 +397,7 @@ impl ValidatedRequest {
         let tool = self.price.tool.is_some();
         let text = self.measured_text();
         let mut other = json!({"credential_source":self.credential_source,"request_state":self.state,"usage_status":if self.settled() {"settled"}else{"incomplete"},
-            "reserved_credits":if self.held() {self.reserved}else{0},
+            "reserved_credits":if self.held() {self.held_credits}else{0},
             "pricing_dimension":if image {"image"}else if tool {"tool"}else{"text"},
             "billing_method":self.billing_method(),
             "completed_requests":self.usage.text_request.filter(|_|self.settled()).map(|u|u.completed_requests()),
@@ -542,7 +542,7 @@ impl Summary {
         self.session_sources |=
             matches!(r.credential_source, "drawing_session" | "assistant_session");
         if r.held() {
-            add(&mut self.reserved, r.reserved)?;
+            add(&mut self.reserved, r.held_credits)?;
             add(&mut self.incomplete, 1)?;
         }
         if r.settled() {

@@ -107,6 +107,7 @@ pub(crate) struct ValidatedRequest {
     pub(crate) payer_kind: String,
     pub(crate) source: Source,
     pub(crate) reserved: i64,
+    pub(crate) held_credits: i64,
     pub(crate) usage: Usage,
     pub(crate) amounts: Amounts,
 }
@@ -315,6 +316,7 @@ impl ReceiptValidation {
                 payer_kind: row.try_get("payer_kind")?,
                 source,
                 reserved,
+                held_credits: reserved,
                 usage,
                 amounts,
             },
@@ -388,6 +390,20 @@ impl ReceiptValidation {
         let outcome = &request.outcome;
         let price = &request.price;
         let amounts = request.amounts;
+        if request.source == Source::Wallet
+            && let Some(total) = receipts
+                .values()
+                .filter_map(|change| match change {
+                    Change::Reserve { total } => Some(*total),
+                    _ => None,
+                })
+                .max()
+        {
+            if !(0..=request.reserved).contains(&total) {
+                return Err(InvalidReceipt);
+            }
+            request.held_credits = total;
+        }
         let mut usage = request.usage;
         if state == "settled" {
             let event: FinalEvent = decode(final_event.ok_or(InvalidReceipt)?)?;
@@ -404,7 +420,7 @@ impl ReceiptValidation {
                     || entry.payer_account_id != payer
                     || entry.model != price.model
                     || entry.group != price.group
-                    || entry.release_credits != request.reserved
+                    || entry.release_credits != request.held_credits
                     || entry.revision.checked_add(1) != Some(revision)
                     || request.source != Source::Wallet
                     || request.credential_source != "api_key"

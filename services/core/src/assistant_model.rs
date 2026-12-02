@@ -11,10 +11,7 @@ pub mod service_funding;
 pub use service_funding::ServiceFundingPolicy;
 
 use crate::{
-    billing::{
-        charging::{self, Charging},
-        transactional_ledger::TransactionalLedger,
-    },
+    billing::charging::{self, Charging},
     identity::{self, CredentialKind},
     model_http::ModelGateway,
 };
@@ -305,7 +302,7 @@ impl AssistantModel {
         policy: PersonalTextPolicy,
     ) -> Result<Self, Error> {
         let capacity = gateway.assistant_parallelism();
-        let charging = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
+        let charging = gateway.model_charging();
         let service = Self {
             charging,
             pool,
@@ -340,6 +337,10 @@ impl AssistantModel {
         observation: crate::model_http::assistant_execution::AssistantObservation,
         stage: &mut &'static str,
     ) -> Result<(), Error> {
+        *stage = "provider_checkpoint";
+        self.charging
+            .checkpoint_reduced_assistant(request_id, worker, observation.usage)
+            .await?;
         *stage = "settlement_begin";
         let mut tx = self.begin().await?;
         *stage = "settlement_conversation";

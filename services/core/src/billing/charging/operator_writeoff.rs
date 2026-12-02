@@ -187,26 +187,32 @@ async fn prepare(c: &mut PgConnection, charge: &Charge) -> Result<Entry> {
     {
         return Err(Error::WrongState);
     }
-    let eligible: bool = sqlx::query_scalar(
-        "SELECT COALESCE(sum(reserved),0)=$2 \
-         AND COALESCE(bool_and(NOT closed AND captured=0 AND refunded=0),false) \
-         FROM core_charging.ledger_holds WHERE request_id=$1",
-    )
-    .bind(&charge.id)
-    .bind(charge.reserved)
-    .fetch_one(c)
-    .await?;
-    if !eligible {
-        return Err(Error::Conflict);
-    }
     Ok(Entry {
         request_id: charge.id.clone(),
         model: charge.price.model.clone(),
         group: charge.price.group.clone(),
         payer_account_id: charge.payer_account_id,
         revision: charge.revision,
-        release_credits: charge.reserved,
+        release_credits: writeoff_hold(c, charge, false).await?,
     })
+}
+
+async fn writeoff_hold(c: &mut PgConnection, charge: &Charge, closed: bool) -> Result<i64> {
+    let (held, intact, scaled): (i64, bool, bool) = sqlx::query_as(
+        "SELECT COALESCE(sum(reserved),0)::bigint,
+         COALESCE(bool_and(closed=$2 AND captured=0 AND refunded=0),false),
+         EXISTS(SELECT 1 FROM core_charging.usage_events WHERE request_id=$1 AND event_id=$3)
+         FROM core_charging.ledger_holds WHERE request_id=$1",
+    )
+    .bind(&charge.id)
+    .bind(closed)
+    .bind(WALLET_INITIAL_HOLD_EVENT)
+    .fetch_one(c)
+    .await?;
+    if !intact || held <= 0 || held > charge.reserved || (!scaled && held != charge.reserved) {
+        return Err(Error::Conflict);
+    }
+    Ok(held)
 }
 
 async fn replayed(
@@ -220,7 +226,7 @@ async fn replayed(
     )
     .bind(&charge.id)
     .bind(KIND)
-    .fetch_optional(c)
+    .fetch_optional(&mut *c)
     .await?
     .ok_or(Error::Conflict)?;
     let audit: Audit = serde_json::from_value(event).map_err(|_| Error::Conflict)?;
@@ -230,7 +236,7 @@ async fn replayed(
         || audit.reason != reason
         || entry.request_id != charge.id
         || entry.payer_account_id != charge.payer_account_id
-        || entry.release_credits != charge.reserved
+        || entry.release_credits != writeoff_hold(c, charge, true).await?
         || entry.revision.checked_add(1) != Some(charge.revision)
     {
         return Err(Error::Conflict);

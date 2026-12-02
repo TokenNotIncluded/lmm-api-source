@@ -171,8 +171,9 @@ async fn apply_wallet(c: &mut PgConnection, command: &LedgerCommand) -> Result<(
                         .await
                         .map_err(database)?;
                 let legacy_terminal: bool = sqlx::query_scalar(
-                    "SELECT EXISTS(SELECT 1 FROM core_charging.usage_events WHERE request_id=$1 AND event_id='legacy-wallet-supplement:v1' AND detail->>'available_balance_only' IS DISTINCT FROM 'true')"
-                ).bind(&command.request_id).fetch_one(&mut *c).await.map_err(database)?;
+                    "SELECT EXISTS(SELECT 1 FROM core_charging.usage_events WHERE request_id=$1 AND event_id='legacy-wallet-supplement:v1' AND detail->>'available_balance_only' IS DISTINCT FROM 'true')
+                        AND NOT EXISTS(SELECT 1 FROM core_charging.usage_events WHERE request_id=$1 AND event_id=$2)"
+                ).bind(&command.request_id).bind(super::charging::WALLET_INITIAL_HOLD_EVENT).fetch_one(&mut *c).await.map_err(database)?;
                 let action = if legacy_terminal {
                     Action::LegacyWalletReserve {
                         request_id: command.request_id.clone(),

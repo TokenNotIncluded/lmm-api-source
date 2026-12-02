@@ -17,6 +17,7 @@ fn request(state: &str) -> ValidatedRequest {
         payer_kind: "personal".into(),
         source: Source::Wallet,
         reserved: 100,
+        held_credits: 100,
         price: Price {
             rounding: None,
             tool: None,

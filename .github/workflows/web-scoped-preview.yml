@@ -142,6 +142,11 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          if grep -Fq 'fn wallet_initial_hold_retries_after_recharge_without_creating_debt' src/billing/charging/legacy_wallet_tests.rs; then
+            cargo +1.100.0 test --locked --lib wallet_initial_hold_ -- --color=never |
+              tee "$RUNNER_TEMP/wallet-initial-hold.log"
+            grep -F 'test result: ok. 2 passed;' "$RUNNER_TEMP/wallet-initial-hold.log"
+          fi
           if grep -Fq 'fn openrouter_http_200_error_is_a_failed_stream_before_or_after_output' src/relay/openrouter_tests.rs; then
             cargo +1.100.0 test --locked --lib openrouter_http_200_error_is_a_failed_stream_before_or_after_output -- --color=never |
               tee "$RUNNER_TEMP/openrouter-stream-error.log"

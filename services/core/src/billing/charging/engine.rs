@@ -23,13 +23,28 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction, postgres::PgRow};
-use std::{net::IpAddr, sync::Arc};
+use std::{
+    net::IpAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicU16, Ordering},
+    },
+};
 use subtle::ConstantTimeEq;
 
 #[derive(Clone)]
 pub struct Charging {
     pool: PgPool,
     ledger: Arc<dyn Ledger>,
+    wallet_initial_hold_bps: Arc<AtomicU16>,
+}
+pub(crate) const WALLET_INITIAL_HOLD_EVENT: &str = "wallet-initial-hold:v1";
+const FULL_WALLET_HOLD_BPS: u16 = 10_000;
+
+fn wallet_hold_amount(maximum: i64, bps: u16) -> i64 {
+    // A nonzero quote always holds at least one unit. Using i128 keeps the
+    // calculation exact even at the largest supported credit amount.
+    ((i128::from(maximum) * i128::from(bps) + 9_999) / 10_000) as i64
 }
 struct Stored {
     charge: Charge,
@@ -503,7 +518,19 @@ async fn event(c: &mut PgConnection, id: &str, event_id: &str, detail: Value) ->
 impl Charging {
     /// No default ledger. Supplying a test double never enables production.
     pub fn new(pool: PgPool, ledger: Arc<dyn Ledger>) -> Self {
-        Self { pool, ledger }
+        Self {
+            pool,
+            ledger,
+            wallet_initial_hold_bps: Arc::new(AtomicU16::new(FULL_WALLET_HOLD_BPS)),
+        }
+    }
+
+    pub(crate) fn configure_wallet_initial_hold(&self, bps: u16) -> Result<()> {
+        if !(1..=FULL_WALLET_HOLD_BPS).contains(&bps) {
+            return Err(Error::Invalid);
+        }
+        self.wallet_initial_hold_bps.store(bps, Ordering::Relaxed);
+        Ok(())
     }
     /// Authenticate the preparation without changing configured prices.
     /// Admission reauthenticates inside its SERIALIZABLE funding transaction.
@@ -797,15 +824,28 @@ impl Charging {
         contract::channel_identity::reserve(c, charge).await?;
         limits::budgets(c, charge, charge.reserved).await?;
         limits::entitlement(c, charge, charge.reserved, at).await?;
+        let bps = self.wallet_initial_hold_bps.load(Ordering::Relaxed);
+        let total =
+            if charge.source == Source::Wallet
+                && charge.state == "reserved"
+                && charge.revision == 1
+                && bps < FULL_WALLET_HOLD_BPS
+            {
+                let total = wallet_hold_amount(charge.reserved, bps);
+                event(c, &charge.id, WALLET_INITIAL_HOLD_EVENT,
+                json!({"kind":WALLET_INITIAL_HOLD_EVENT,"basis_points":bps,"initial_credits":total,
+                    "authorized_credits":charge.reserved})).await?;
+                total
+            } else {
+                charge.reserved
+            };
         self.ledger
             .apply(
                 c,
                 command(
                     charge,
-                    &format!("reserve:{}", charge.reserved),
-                    Change::Reserve {
-                        total: charge.reserved,
-                    },
+                    &format!("reserve:{total}"),
+                    Change::Reserve { total },
                 )?,
             )
             .await?;
@@ -1229,6 +1269,32 @@ impl Charging {
             && matches!(outcome, Outcome::Failed | Outcome::Cancelled);
         if amount > charge.reserved {
             return Err(Error::NeedReservation);
+        }
+        if charge.source == Source::Wallet && amount > 0 {
+            let held: Option<i64> = sqlx::query_scalar(
+                "SELECT CASE WHEN EXISTS(SELECT 1 FROM core_charging.usage_events
+                   WHERE request_id=$1 AND event_id=$2) THEN
+                   (SELECT COALESCE(sum(reserved),0)::bigint FROM core_charging.ledger_holds
+                    WHERE request_id=$1 AND NOT closed) END",
+            )
+            .bind(&charge.id)
+            .bind(WALLET_INITIAL_HOLD_EVENT)
+            .fetch_one(&mut *c)
+            .await?;
+            if held.is_some_and(|held| held < amount) {
+                // The original full spending limit and budgets were checked at
+                // dispatch. Fund only the proven charge from spendable credits.
+                self.ledger
+                    .apply(
+                        c,
+                        command(
+                            &charge,
+                            &format!("reserve:{amount}"),
+                            Change::Reserve { total: amount },
+                        )?,
+                    )
+                    .await?;
+            }
         }
         if image_no_receipt {
             if amount != 0 {

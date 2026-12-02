@@ -152,6 +152,10 @@ pub struct ModelGateway {
 }
 
 impl ModelGateway {
+    pub(crate) fn model_charging(&self) -> Charging {
+        self.bridge.charging.clone()
+    }
+
     pub(crate) fn with_legacy_precharge(
         self,
         contracts: Vec<legacy_precharge::SourceContract>,
