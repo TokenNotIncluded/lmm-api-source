@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/store"
@@ -178,7 +177,7 @@ func pluginRespond(w http.ResponseWriter, value any, err error) {
 			code, label, message = http.StatusConflict, "PLUGIN_DEPENDENCY_REQUIRED", "Enable required plugins first; disable their dependents before disabling them."
 		case errors.Is(err, modules.ErrPluginAlreadyEnabled), errors.Is(err, modules.ErrPluginAlreadyOff):
 			code, label, message = http.StatusConflict, "PLUGIN_STATE_UNCHANGED", "The plugin already has that state."
-		case strings.Contains(err.Error(), "disable plugin before uninstall"):
+		case errors.Is(err, modules.ErrPluginEnabled):
 			code, label, message = http.StatusConflict, "PLUGIN_ENABLED", "Disable the plugin before uninstalling it."
 		}
 		body = map[string]any{"success": false, "code": label, "message": message}

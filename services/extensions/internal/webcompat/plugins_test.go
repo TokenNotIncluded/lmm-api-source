@@ -2,6 +2,9 @@ package webcompat
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -149,6 +152,35 @@ func TestPluginAdminRoutesRequirePlatformAdministratorAndSupportLifecycle(t *tes
 	}
 	if response := pluginRequest(handler, http.MethodPost, "/api/extensions/plugins/alpha/enable", "", webToken); response.Code != http.StatusOK || !manager.enabled["alpha"] {
 		t.Fatalf("enable status=%d body=%s", response.Code, response.Body)
+	}
+}
+
+func TestPluginUninstallErrorResponseUsesErrorIdentity(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"enabled", modules.ErrPluginEnabled, http.StatusConflict, "PLUGIN_ENABLED"},
+		{"wrapped", fmt.Errorf("uninstall: %w", modules.ErrPluginEnabled), http.StatusConflict, "PLUGIN_ENABLED"},
+		{"same text", errors.New("disable plugin before uninstall"), http.StatusServiceUnavailable, "PLUGIN_UNAVAILABLE"},
+		{"contained text", errors.New("storage failed: disable plugin before uninstall"), http.StatusServiceUnavailable, "PLUGIN_UNAVAILABLE"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			pluginRespond(response, nil, tt.err)
+			var body struct {
+				Success bool   `json:"success"`
+				Code    string `json:"code"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if response.Code != tt.status || body.Success || body.Code != tt.code {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body)
+			}
+		})
 	}
 }
 

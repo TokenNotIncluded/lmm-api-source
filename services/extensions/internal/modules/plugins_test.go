@@ -224,6 +224,18 @@ func TestPluginManagerLifecyclePersistsAndHotReloads(t *testing.T) {
 	if len(info) != 2 || info[0].Name != "alpha" || !info[0].Installed || !info[0].Enabled {
 		t.Fatalf("inventory=%v", info)
 	}
+	before, err := os.ReadFile(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloadCalls := reloader.calls
+	if _, err := manager.Uninstall("alpha"); !errors.Is(err, ErrPluginEnabled) {
+		t.Fatalf("uninstall enabled err=%v", err)
+	}
+	after, err := os.ReadFile(state)
+	if err != nil || !bytes.Equal(before, after) || !reflect.DeepEqual(info, manager.List()) || reloader.calls != reloadCalls {
+		t.Fatalf("rejected uninstall changed plugin state: err=%v", err)
+	}
 	if _, err := manager.Disable("alpha"); err != nil {
 		t.Fatal(err)
 	}

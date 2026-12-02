@@ -26,6 +26,7 @@ var (
 	ErrPluginNotInstalled   = errors.New("plugin is not installed")
 	ErrPluginUnavailable    = errors.New("plugin is not assembled in this host")
 	ErrPluginDependency     = errors.New("plugin dependency is not enabled")
+	ErrPluginEnabled        = errors.New("disable plugin before uninstall")
 	ErrPluginAlreadyEnabled = errors.New("plugin is already enabled")
 	ErrPluginAlreadyOff     = errors.New("plugin is already disabled")
 	ErrPluginManifest       = errors.New("invalid plugin manifest")
@@ -338,7 +339,7 @@ func (m *PluginManager) Uninstall(name string) (PluginInfo, error) {
 		return PluginInfo{}, ErrPluginNotFound
 	}
 	if m.enabled[name] {
-		return PluginInfo{}, errors.New("disable plugin before uninstall")
+		return PluginInfo{}, ErrPluginEnabled
 	}
 	wasInstalled := m.installed[name]
 	m.installed[name] = false
