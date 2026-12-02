@@ -566,7 +566,7 @@ fn chat_image_config_rejects_unknown_fields_and_non_gemini_routes() {
             &serde_json::to_vec(&invalid).unwrap(),
             &Limits::default(),
         ),
-        Err(RelayError::Unsupported(_))
+        Err(RelayError::UnsupportedField(field)) if field == "unknown"
     ));
 
     for value in ["", " 4K", "4K\n"] {
@@ -878,7 +878,7 @@ fn extra_tool_result_fields_are_not_silently_discarded() {
                 &serde_json::to_vec(&body).unwrap(),
                 &Limits::default()
             ),
-            Err(RelayError::Unsupported(_))
+            Err(RelayError::UnsupportedField(actual)) if actual == field
         ));
     }
 }

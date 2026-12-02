@@ -240,7 +240,8 @@ async fn runtime_issuer(pool: &PgPool) -> (runtime::RuntimeRole, LmmIssuer) {
         // These are issuer-state privileges; policy tables remain SELECT-only.
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             r#"
-        GRANT USAGE ON SCHEMA core_oauth TO {0};
+        GRANT USAGE ON SCHEMA core_oauth,core_oauth_registry TO {0};
+        GRANT SELECT ON core_oauth_registry.clients TO {0};
         GRANT SELECT ON core_oauth.contract TO {0};
         GRANT SELECT,INSERT ON core_oauth.authorization_requests,core_oauth.authorization_codes,
             core_oauth.families,core_oauth.access_tokens,core_oauth.refresh_tokens TO {0};

@@ -353,7 +353,9 @@ async fn provider78_fresh_catalog_and_scope_boundaries(pool: PgPool) {
         .await
         .unwrap();
     let mut c = pool.acquire().await.unwrap();
-    check_oauth_contract(&mut c).await.unwrap();
+    super::super::oauth_client_registry::check_oauth_contract(&mut c)
+        .await
+        .unwrap();
     for client in [
         "lmm-dsh",
         "lmm-opencode",

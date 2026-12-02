@@ -307,24 +307,30 @@ pub(super) async fn oauth_fixture(
     supplier_bases: &[String],
 ) -> OAuthFixture {
     let gateway = factory(runtime, supplier_bases, [Some(true), Some(true)], [0, 1]);
-    // Install only the normal OAuth runtime grant block, using the actual restricted role.
+    // Install the normal OAuth and client registry grants for the restricted role.
     let role: String = sqlx::query_scalar("SELECT current_user::text")
         .fetch_one(runtime)
         .await
         .unwrap();
     let quoted = format!("\"{}\"", role.replace('"', "\"\""));
-    let grants = include_str!("../../../../deployment/postgres/grant-core-runtime.sql")
-        .split_once("\\if :enable_oauth2\n")
-        .unwrap()
-        .1
-        .split_once("\\endif")
-        .unwrap()
-        .0
-        .replace(":\"runtime_role\"", &quoted);
-    sqlx::raw_sql(sqlx::AssertSqlSafe::<&str>(&grants))
-        .execute(&fixture.pool)
-        .await
-        .unwrap();
+    let runtime_grants = include_str!("../../../../deployment/postgres/grant-core-runtime.sql");
+    for marker in [
+        "\\if :enable_oauth2\n",
+        "\\if :has_oauth_client_registry\n",
+    ] {
+        let grants = runtime_grants
+            .split_once(marker)
+            .unwrap()
+            .1
+            .split_once("\\endif")
+            .unwrap()
+            .0
+            .replace(":\"runtime_role\"", &quoted);
+        sqlx::raw_sql(sqlx::AssertSqlSafe::<&str>(&grants))
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
     let identity = IdentityStore::from_pool(runtime.clone())
         .with_dashboard_routing(gateway.bridge.routing.clone());
     let actor = identity.authorize(&fixture.session).await.unwrap();
