@@ -2,6 +2,20 @@
 
 ## 当前状态
 
+### 插件开关与错误通知修正（2026-12-02，台北时间）
+
+SSMCP 中继订单接口现由 `ssmcpd` 自身的启用状态控制。关闭该插件后，即使 `store` 和 `toolmarket` 仍启用，订单读取、确认和退款请求也会在认证前返回 `503 / STORE_UNAVAILABLE`；重新启用后恢复正常认证，再次关闭立即阻止新请求。依赖检查继续由插件管理器负责，共享管理入口保留既有的多插件归属规则。
+
+Web HTTP 客户端现读取 Core 响应内的 `error.message`，用于 HTTP 错误和 `200 + success:false` 的业务失败通知。通知标识包含业务错误码及说明，同一失败继续合并，说明不同的失败分别显示；Core 与旧格式响应对同一失败产生相同标识。响应数据、失败传播和既有认证处理保持原有语义。[修复提交](https://github.com/TokenNotIncluded/lmm-api-source/commit/e8c0de1f6cf655642bb5ec126fce2fbe5a0a80c2)
+
+| 云端开发自测范围 | 固定源码与证据 | 实际结果 |
+| --- | --- | --- |
+| Go 中继与插件生命周期 | `7783e977` · [具名回归](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46909321416/job/143560688199) | 插件关闭、开启、再次关闭的 3 个阶段，以及既有退款认证和共享入口测试通过；合计 3 个顶层测试、11 个子测试通过。Go 格式检查通过。 |
+| Web HTTP 客户端与通知 | `7783e977` · [Web 检查](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46909321416/job/143560688163) | HTTP 客户端 23 项、通知标识 6 项测试通过，0 项失败；Web 类型检查通过。 |
+| 工作流与调度合同 | `7783e977` · [快速检查](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46909321416/job/143560102594) | 22 项工作流拓扑测试、5 项调度测试、Actions 定义检查及 Core 格式检查通过；[组合运行](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46909321416) 整体为 `success`。 |
+
+现有主线快速检查已加入按相关路径触发的 Go 与 Web 任务，并明确检查三个 Go 测试均有通过记录。[路径过滤修正](https://github.com/TokenNotIncluded/lmm-api-source/commit/7783e97731096494a15f298d9c5058989b30acb0) 只调整退款回归测试的文件名。以上记录属于本批云端开发自测；生产部署和独立业务验收仍按各自版本核验。
+
 ### 代码质量修正与云端验证（2026-12-02，台北时间）
 
 本轮修正三处跨层状态错误。插件卸载以 `ErrPluginEnabled` 和 `errors.Is` 识别“仍在启用”的状态，保留既有 `409 / PLUGIN_ENABLED` 响应；错误文案相同的其他错误不会被误分类。空配置、仅含 `params` 及默认去重选项的简单 GET 继续共享在途请求；带其他显式配置的 GET 独立执行，保留各自的超时、取消、认证和错误处理配置。亲和缓存命中时同步规则名称，使规则改名后的统计与按规则清理使用同一归属。[插件错误身份](https://github.com/TokenNotIncluded/lmm-api-source/commit/48d913804c633a4fd04c3590876740b31a5f409f) · [GET 请求配置](https://github.com/TokenNotIncluded/lmm-api-source/commit/020cc1eb0919bf965af78c6f1f6edb0ab0e9263e) · [亲和规则归属](https://github.com/TokenNotIncluded/lmm-api-source/commit/b537bf9b1f266be6910cf5c7f014d13d97c9edcc)
