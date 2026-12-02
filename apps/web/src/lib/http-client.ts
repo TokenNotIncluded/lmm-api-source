@@ -89,9 +89,13 @@ const originalGet = api.get.bind(api)
 const refreshBeforeSeconds = 60
 
 api.get = ((url: string, config: ApiRequestConfig = {}) => {
-  // AbortSignal belongs to one observer's lifecycle. Sharing its promise can
-  // cancel a newly mounted page when the previous observer is disposed.
-  if (config.disableDuplicate || config.signal || config.authScope) {
+  // Share only plain reads; request-specific options belong to each caller.
+  if (
+    config.disableDuplicate ||
+    Object.keys(config).some(
+      (key) => key !== 'params' && key !== 'disableDuplicate'
+    )
+  ) {
     return originalGet(url, config)
   }
 

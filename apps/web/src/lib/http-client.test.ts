@@ -418,6 +418,28 @@ describe('route navigation request cancellation', () => {
     assert.equal(releases.length, 2)
   })
 
+  test('concurrent reads preserve per-request timeout and error handling', async () => {
+    const configs: Array<{ timeout?: number; skipErrorHandler?: boolean }> = []
+    api.defaults.adapter = async (config) => {
+      configs.push({
+        timeout: config.timeout,
+        skipErrorHandler: config.skipErrorHandler,
+      })
+      return response(config, 200, { success: true, data: [] })
+    }
+    await Promise.all([
+      api.get('/api/user/self'),
+      api.get('/api/user/self', {
+        timeout: 10_000,
+        skipErrorHandler: true,
+      }),
+    ])
+    assert.deepEqual(configs, [
+      { timeout: 0, skipErrorHandler: undefined },
+      { timeout: 10_000, skipErrorHandler: true },
+    ])
+  })
+
   test('signal-free concurrent reads still share a single request', async () => {
     let calls = 0
     api.defaults.adapter = async (config) => {
