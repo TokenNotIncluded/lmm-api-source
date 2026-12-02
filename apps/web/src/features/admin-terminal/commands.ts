@@ -16,6 +16,7 @@ const identifier = z
   .string()
   .min(1)
   .max(200)
+  // oxlint-disable-next-line no-control-regex -- Control characters are rejected intentionally.
   .regex(/^[^\s\x00-\x1f\x7f]+$/u)
 const positive = z.number().int().positive().safe()
 const list = <T extends z.ZodType>(schema: T, limit = 100) =>
@@ -97,31 +98,28 @@ export function parseScript(script: string): ParsedCommand[] {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#')) continue
     const match = /^([a-z.]+)(?:\s+(.+))?$/.exec(trimmed)
-    if (!match || !Object.hasOwn(schemas, match[1]))
-      throw new Error('line ' + (index + 1) + ': unknown_command')
+    if (!match || !Object.hasOwn(schemas, match[1])) {
+      throw new Error(`line ${index + 1}: unknown_command`)
+    }
     const name = match[1] as CommandName
     let args: unknown
     try {
       args = JSON.parse(match[2] ?? '{}')
     } catch {
-      throw new Error('line ' + (index + 1) + ' ' + name + ': invalid_json')
+      throw new Error(`line ${index + 1} ${name}: invalid_json`)
     }
     const result = schemas[name].safeParse(args)
-    if (!result.success)
-      throw new Error(
-        'line ' +
-          (index + 1) +
-          ' ' +
-          name +
-          ': ' +
-          result.error.issues
-            .map((i) => [i.path.join('.'), i.code].join(' '))
-            .join(', ')
-      )
+    if (!result.success) {
+      const issues = result.error.issues
+        .map((i) => [i.path.join('.'), i.code].join(' '))
+        .join(', ')
+      throw new Error(`line ${index + 1} ${name}: ${issues}`)
+    }
     commands.push({ line: index + 1, name, args: result.data })
   }
-  if (!commands.length || commands.length > 100)
+  if (!commands.length || commands.length > 100) {
     throw new Error('command_count_must_be_1_to_100')
+  }
   return commands
 }
 export async function executeCommand(
@@ -189,11 +187,14 @@ export async function executeCommand(
 // Only validated commands enter history. Never copy raw input, error bodies or headers.
 export function safeText(text: string) {
   return text
-    .replace(
+    .replaceAll(
       /(?:Bearer\s+|(?:sk-|sk_|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza|eyJ[A-Za-z0-9_-]*\.))[A-Za-z0-9._~+/=-]+/gi,
       '[redacted]'
     )
-    .replace(/([?&](?:token|key|secret|password)=)[^&\s"]+/gi, '$1[redacted]')
+    .replaceAll(
+      /([?&](?:token|key|secret|password)=)[^&\s"]+/gi,
+      '$1[redacted]'
+    )
 }
 export const safeScript = (cmds: ParsedCommand[]) =>
   cmds
@@ -201,7 +202,7 @@ export const safeScript = (cmds: ParsedCommand[]) =>
       (c) =>
         c.name +
         (Object.keys(c.args).length
-          ? ' ' + safeText(JSON.stringify(c.args))
+          ? ` ${safeText(JSON.stringify(c.args))}`
           : '')
     )
     .join('\n')

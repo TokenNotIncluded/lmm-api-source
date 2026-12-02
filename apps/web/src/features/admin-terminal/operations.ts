@@ -172,8 +172,9 @@ async function priceChange(
           .map((row) => row.model)
       ),
     ]
-    if (publicModels.length)
-      throw new Error('use_public_model_ids: ' + publicModels.join(', '))
+    if (publicModels.length) {
+      throw new Error(`use_public_model_ids: ${publicModels.join(', ')}`)
+    }
   }
   const sourceModel = [...upstreamIds][0] ?? id
   const fetched = officialModelsDevQuote(catalog, sourceModel, args.provider)
@@ -210,12 +211,13 @@ async function priceChange(
     cacheWriteTariffTarget(price, destinations)
   )
   if (missing.length) throw new Error(missing.join(', '))
-  if (price.unmapped_rates)
+  if (price.unmapped_rates) {
     throw new Error(
       Object.keys(price.unmapped_rates)
-        .map((key) => 'unmapped_rates.' + key)
+        .map((key) => `unmapped_rates.${key}`)
         .join(', ')
     )
+  }
   const issue = cacheWriteCoverageError(price, destinations)
   if (issue) throw new Error(issue)
   return { kind: 'price', id, toml }
@@ -253,8 +255,9 @@ function protocolChange(
     throw new Error('supplier_preset_does_not_offer_target_protocol')
   }
   const endpoint = supplied ?? row.endpoint
-  if (new URL(endpoint).origin !== new URL(row.endpoint).origin)
+  if (new URL(endpoint).origin !== new URL(row.endpoint).origin) {
     throw new Error('destination_origin_change_requires_channel_review')
+  }
   return {
     kind: 'protocol',
     id: String(id),
@@ -293,7 +296,7 @@ function publication(
         : row
     }),
   }
-  if (channels.size)
+  if (channels.size) {
     bindings = {
       ...bindings,
       contexts: bindings.contexts.map((row) => {
@@ -303,6 +306,7 @@ function publication(
           : row
       }),
     }
+  }
   return {
     expected_version: config.version,
     routing,
@@ -322,7 +326,7 @@ async function previewBody(
   const response = await nativeRequest<ServerPreview>(
     context.scope,
     'POST',
-    configuration + '/preview',
+    `${configuration}/preview`,
     body,
     { signal: context.signal }
   )
@@ -344,7 +348,7 @@ function effectiveRates(price: OfficialPrice, group: number, speed: number) {
       numerator: String(BigInt(String(n)) * scale),
       denominator: String(BigInt(String(d)) * 1_000_000_000_000n),
     })
-  if (price.tiered)
+  if (price.tiered) {
     return price.tiered.tiers.map((t) => ({
       up_to_input_tokens: t.up_to_input_tokens ?? null,
       rates: Object.fromEntries(
@@ -354,6 +358,7 @@ function effectiveRates(price: OfficialPrice, group: number, speed: number) {
         ])
       ),
     }))
+  }
   return Object.fromEntries(
     Object.entries(price.rates).map(([meter, rate]) => [
       meter,
@@ -392,16 +397,18 @@ function changeDetails(
     }
   }
   const official = server.bindings.official_prices
-  if (!official || !Object.hasOwn(official.models, change.id))
+  if (!official || !Object.hasOwn(official.models, change.id)) {
     throw new Error('invalid_price_preview')
+  }
   const price = official.models[change.id]
   const effective = server.prices.rules
     .filter((rule) => rule.model === change.id)
     .map((rule) => {
       const group = Number(rule.group_multiplier_ppm),
         speed = Number(rule.speed_multiplier_ppm)
-      if (!Number.isSafeInteger(group) || !Number.isSafeInteger(speed))
+      if (!Number.isSafeInteger(group) || !Number.isSafeInteger(speed)) {
         throw new Error('invalid_multipliers')
+      }
       return {
         group: rule.group,
         speed: rule.speed,
@@ -417,10 +424,12 @@ function changeDetails(
     if (
       !row.models.includes(change.id) &&
       !row.pending_models?.includes(change.id)
-    )
+    ) {
       continue
-    for (const group of config.bindings.channel_groups?.[channel] ?? [])
+    }
+    for (const group of config.bindings.channel_groups?.[channel] ?? []) {
       declared.add(group)
+    }
   }
   const planned = effective.length
     ? []
@@ -484,8 +493,9 @@ async function prepare(
         response?.status !== 400 &&
         response?.status !== 422 &&
         !rowConflict
-      )
+      ) {
         throw error
+      }
       rows.push({ id, status: 'blocked', reason: failure(error) })
     }
   }
@@ -521,8 +531,9 @@ async function prepare(
         .filter((u) => u.protocol === args.from)
         .map((u) => u.id)
     if (new Set(ids).size !== ids.length) throw new Error('duplicate_channel')
-    for (const id of ids)
+    for (const id of ids) {
       await validate(String(id), () => protocolChange(config, id, args))
+    }
   }
   if (changes.length > 1) {
     const combined = await previewBody(
@@ -564,19 +575,23 @@ export async function executeTerminalOperation(
   raw: Record<string, unknown>,
   context: TerminalOperationContext
 ) {
-  if (command === 'prices.preview' || command === 'protocols.preview')
+  if (command === 'prices.preview' || command === 'protocols.preview') {
     return prepare(command, raw, context)
-  if (command !== 'changes.confirm')
+  }
+  if (command !== 'changes.confirm') {
     throw new Error('unknown_terminal_operation')
+  }
   const args = confirmation.parse(raw),
     plan = context.previews.get(args.preview)
-  if (!plan || !sameActor(plan.actor, context.scope))
+  if (!plan || !sameActor(plan.actor, context.scope)) {
     throw new Error('preview_missing_or_expired')
+  }
   const selected = plan.changes.filter((change) =>
     args.items.includes(change.id)
   )
-  if (selected.length !== args.items.length)
+  if (selected.length !== args.items.length) {
     throw new Error('selection_contains_unapproved_item')
+  }
   // Consume before the first await: a duplicated click cannot dispatch another write.
   context.previews.delete(args.preview)
   const refresh = async () => ({
@@ -592,8 +607,9 @@ export async function executeTerminalOperation(
     if (
       selected.length === plan.changes.length &&
       preview.confirmation_digest !== plan.digest
-    )
+    ) {
       return refresh()
+    }
     const receipt = await nativeRequest<{ version: NativeVersion }>(
       context.scope,
       'PUT',
@@ -603,7 +619,7 @@ export async function executeTerminalOperation(
     )
     const actual = await readConfig(context)
     const current = sameVersion(receipt.version, actual.version)
-    if (current)
+    if (current) {
       for (const change of selected) {
         const matches =
           change.kind === 'price'
@@ -617,9 +633,11 @@ export async function executeTerminalOperation(
                   row.protocol === change.protocol &&
                   row.endpoint === change.endpoint
               )
-        if (!matches)
+        if (!matches) {
           throw new Error('published_configuration_readback_mismatch')
+        }
       }
+    }
     return {
       status: current ? 'published' : 'published_version_advanced',
       readback: current
@@ -640,8 +658,9 @@ export async function executeTerminalOperation(
       confirmed_digest: preview.confirmation_digest,
     }
   } catch (error) {
-    if (serverFailure(error)?.data?.code === 'CHANNEL_VERSION_CONFLICT')
+    if (serverFailure(error)?.data?.code === 'CHANNEL_VERSION_CONFLICT') {
       return refresh()
+    }
     throw error
   }
 }

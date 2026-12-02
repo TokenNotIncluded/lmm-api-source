@@ -7,7 +7,6 @@ import {
   type NativeConfiguration,
   type NativeVersion,
 } from '@/features/channels/native-api'
-
 import { effectiveOfficialPrice } from '@/features/system-settings/billing/official-price-api'
 
 import type { TerminalOperationContext } from './operations'
@@ -28,7 +27,7 @@ function read(context: CatalogContext) {
   return nativeRequest<NativeConfiguration>(
     context.scope,
     'GET',
-    NATIVE_ROOT + '/configuration',
+    `${NATIVE_ROOT}/configuration`,
     undefined,
     { signal: context.signal }
   )
@@ -68,7 +67,8 @@ export function catalogCoverage(
       route.targets
         .filter(
           (target) =>
-            target.upstream_id === channel && observed.has(target.upstream_model)
+            target.upstream_id === channel &&
+            observed.has(target.upstream_model)
         )
         .map((target) => ({
           model: route.model,
@@ -119,7 +119,7 @@ export async function previewCatalog(
     : candidates.slice(0, catalogPageSize)
   const next =
     candidates.length > channels.length
-      ? { all: true, after: channels[channels.length - 1], reason }
+      ? { all: true, after: channels.at(-1), reason }
       : null
   const models = new Map<number, string[]>()
   const rows = []
@@ -134,7 +134,7 @@ export async function previewCatalog(
         await nativeRequest(
           context.scope,
           'GET',
-          '/api/channel/fetch_models/' + channel,
+          `/api/channel/fetch_models/${channel}`,
           undefined,
           { signal: context.signal }
         )
@@ -152,8 +152,10 @@ export async function previewCatalog(
   }
   const preview = crypto.randomUUID()
   if (models.size) {
-    if (context.catalogs.size >= 16)
-      context.catalogs.delete(context.catalogs.keys().next().value!)
+    if (context.catalogs.size >= 16) {
+      const oldest = context.catalogs.keys().next().value
+      if (oldest) context.catalogs.delete(oldest)
+    }
     context.catalogs.set(preview, {
       channels,
       models,
@@ -175,8 +177,9 @@ export async function confirmCatalog(
   context: CatalogContext
 ) {
   const plan = context.catalogs.get(preview)
-  if (!plan || channels.some((id) => !plan.models.has(id)))
+  if (!plan || channels.some((id) => !plan.models.has(id))) {
     throw new Error('preview_missing_or_unapproved_channel')
+  }
   context.catalogs.delete(preview)
   let version = plan.version
   const applied: number[] = []
@@ -186,7 +189,7 @@ export async function confirmCatalog(
       const result = await nativeRequest<{ version: NativeVersion }>(
         context.scope,
         'POST',
-        NATIVE_ROOT + '/channels/' + channel + '/models/synchronize',
+        `${NATIVE_ROOT}/channels/${channel}/models/synchronize`,
         {
           expected_version: version,
           expected_models: plan.models.get(channel),
@@ -226,22 +229,21 @@ export async function confirmCatalog(
   }
 }
 export function terminalError(e: unknown): string {
-  if (e instanceof z.ZodError)
+  if (e instanceof z.ZodError) {
     return e.issues
       .map((i) => `${i.path.join('.') || 'arguments'}: ${i.code}`)
       .join(', ')
+  }
   const http = e as {
     response?: { status?: number; data?: { code?: unknown } }
   }
   if (http?.response?.status) {
     const code = http.response.data?.code
-    return (
-      'HTTP ' +
-      http.response.status +
-      (typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code)
-        ? ' ' + code
-        : '')
-    )
+    const suffix =
+      typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code)
+        ? ` ${code}`
+        : ''
+    return `HTTP ${http.response.status}${suffix}`
   }
   if (e instanceof Error && e.name === 'AbortError') return 'cancelled'
   return e instanceof Error && /^[\w .:/,()[\]-]{1,200}$/.test(e.message)

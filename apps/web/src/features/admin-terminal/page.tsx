@@ -49,13 +49,13 @@ function TerminalWorkspace({ scope }: { scope: NativeRoutingScope }) {
     const context = state.current
     const registration = new AbortController()
     const register = document.modelContext
-    if (register)
+    if (register) {
       for (const [name, inputSchema] of Object.entries(help)) {
         const command = name as CommandName
         void Promise.resolve(
           register.registerTool(
             {
-              name: 'lmm_terminal_' + name.replace('.', '_'),
+              name: `lmm_terminal_${name.replace('.', '_')}`,
               title: name,
               description:
                 'Run this registered management terminal command using the current administrator session. A confirmation requires a previously reviewed preview ID and explicit selected items.',
@@ -71,7 +71,7 @@ function TerminalWorkspace({ scope }: { scope: NativeRoutingScope }) {
                 active.current = controller
                 setBusy(true)
                 try {
-                  const [row] = parseScript(name + ' ' + JSON.stringify(input))
+                  const [row] = parseScript(`${name} ${JSON.stringify(input)}`)
                   const result = await executeCommand(row, {
                     ...context,
                     signal: AbortSignal.any([
@@ -112,6 +112,7 @@ function TerminalWorkspace({ scope }: { scope: NativeRoutingScope }) {
           )
         ).catch(() => {})
       }
+    }
     return () => {
       registration.abort()
       active.current?.abort()
@@ -294,7 +295,7 @@ export function ManagementTerminal() {
       <SectionPageLayout.Content>
         {scope ? (
           <TerminalWorkspace
-            key={scope.userId + ':' + scope.sessionId + ':' + scope.role}
+            key={`${scope.userId}:${scope.sessionId}:${scope.role}`}
             scope={scope}
           />
         ) : (
