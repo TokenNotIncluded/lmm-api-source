@@ -17,13 +17,18 @@ export function getRequestErrorToastId(error: unknown): string | undefined {
     return
   }
 
-  const message = (isRecord(data) && data.message) || error.message
-  if (typeof message !== 'string' || !message.trim()) return
+  const nested = isRecord(data) && isRecord(data.error) ? data.error : null
+  const message = [
+    nested?.message,
+    isRecord(data) ? data.message : null,
+    error.message,
+  ].find((value) => typeof value === 'string' && value.trim())
+  if (typeof message !== 'string') return
   const code = isRecord(data)
     ? typeof data.code === 'string'
       ? data.code
-      : isRecord(data.error) && typeof data.error.code === 'string'
-        ? data.error.code
+      : typeof nested?.code === 'string'
+        ? nested.code
         : null
     : null
 

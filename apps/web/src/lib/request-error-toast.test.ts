@@ -80,3 +80,24 @@ test('does not mutate frozen responses', () => {
   assert.equal(getRequestErrorToastId(error), first)
   assert.equal(JSON.stringify(error), snapshot)
 })
+
+test('Core descriptions distinguish failures with the same transport error', () => {
+  const coreError = (message: string) => ({
+    response: {
+      status: 422,
+      data: { error: { code: 'invalid_request', message } },
+    },
+    message: 'Request failed with status code 422',
+  })
+  const first = getRequestErrorToastId(coreError('Invalid notification revision'))
+  assert.notEqual(
+    first,
+    getRequestErrorToastId(coreError('Invalid notification threshold'))
+  )
+  assert.equal(
+    first,
+    getRequestErrorToastId(
+      httpError(422, 'Invalid notification revision', 'invalid_request')
+    )
+  )
+})

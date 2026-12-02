@@ -910,3 +910,80 @@ test('refresh 429 without Retry-After waits 30 seconds without clearing identity
     Date.now = originalNow
   }
 })
+
+test('Core error descriptions retain distinct notification identities', async () => {
+  const originalToast = toast.error
+  const notifications: Array<{ message: unknown; id?: unknown }> = []
+  let payload: unknown
+  toast.error = ((message: unknown, options?: { id?: unknown }) => {
+    notifications.push({ message, id: options?.id })
+    return 'core-error-test'
+  }) as typeof toast.error
+  api.defaults.adapter = async (config) => {
+    throw new AxiosError(
+      'Request failed with status code 422',
+      'ERR_BAD_REQUEST',
+      config,
+      undefined,
+      response(config, 422, payload)
+    )
+  }
+  try {
+    const first = 'The notification revision is outdated.'
+    const second = 'The notification threshold is invalid.'
+    const cases = [
+      { error: { code: 'invalid_request', message: first } },
+      { error: { code: 'invalid_request', message: second } },
+      { error: { code: 'invalid_request', message: first } },
+      { code: 'invalid_request', message: first },
+    ]
+    for (const data of cases) {
+      payload = data
+      await assert.rejects(
+        api.get('/core/v1/notifications/preferences', {
+          skipAuthRefresh: true,
+        }),
+        (error: unknown) =>
+          error instanceof AxiosError &&
+          error.response?.status === 422 &&
+          error.response.data === data
+      )
+    }
+    assert.deepEqual(
+      notifications.map(({ message }) => message),
+      [first, second, first, first]
+    )
+    assert.equal(typeof notifications[0].id, 'string')
+    assert.notEqual(notifications[0].id, notifications[1].id)
+    assert.equal(notifications[0].id, notifications[2].id)
+    assert.equal(notifications[0].id, notifications[3].id)
+  } finally {
+    toast.error = originalToast
+  }
+})
+
+test('business failures preserve Core descriptions and response semantics', async () => {
+  const originalToast = toast.error
+  const messages: unknown[] = []
+  const payload = {
+    success: false,
+    error: {
+      code: 'invalid_request',
+      message: 'The notification revision is outdated.',
+    },
+  }
+  toast.error = ((message: unknown) => {
+    messages.push(message)
+    return 'core-business-error-test'
+  }) as typeof toast.error
+  api.defaults.adapter = async (config) => response(config, 200, payload)
+  try {
+    const result = await api.get('/core/v1/notifications/preferences', {
+      skipAuthRefresh: true,
+    })
+    assert.equal(result.data, payload)
+    assert.deepEqual(messages, [payload.error.message])
+  } finally {
+    toast.error = originalToast
+  }
+})

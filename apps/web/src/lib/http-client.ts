@@ -51,6 +51,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { rateLimitMessage } from '@/lib/request-rate-limit'
 import {
+  getServerErrorMessage,
   getServerErrorMessageKey,
   getServerErrorToastId,
 } from '@/lib/server-error-message'
@@ -246,7 +247,7 @@ api.interceptors.response.use(
       toast.error(
         messageKey
           ? t(messageKey)
-          : response.data.message || t('Request failed')
+          : getServerErrorMessage(response.data) ?? t('Request failed')
       )
     }
     return response
@@ -351,7 +352,7 @@ api.interceptors.response.use(
         rateLimitMessage(error) ??
         (messageKey
           ? t(messageKey)
-          : error?.response?.data?.message ||
+          : getServerErrorMessage(error?.response?.data) ||
             error?.message ||
             t('Request failed'))
       toast.error(message, { id: getServerErrorToastId(error) })
