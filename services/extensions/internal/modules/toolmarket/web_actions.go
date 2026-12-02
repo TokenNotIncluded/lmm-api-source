@@ -15,8 +15,8 @@ type webCall struct {
 	in                              WebRequest
 }
 
-// reauthorize repeats the exact-action check after a slow upstream operation.
-func (m *Module) reauthorize(ctx context.Context, c webCall) error {
+// reauthorizeWebCall repeats the exact-action check after a slow upstream operation.
+func (m *Module) reauthorizeWebCall(ctx context.Context, c webCall) error {
 	_, err := m.WebAuthorize(ctx, c.credential, c.account, c.permission)
 	return err
 }
@@ -96,7 +96,7 @@ func (m *Module) webActionChecked(ctx context.Context, c webCall, run func() (an
 	if err != nil {
 		return nil, err
 	}
-	if err = m.reauthorize(ctx, c); err != nil {
+	if err = m.reauthorizeWebCall(ctx, c); err != nil {
 		return nil, err
 	}
 	return value, nil
@@ -115,7 +115,7 @@ func (m *Module) webActionSubmit(ctx context.Context, c webCall) (any, error) {
 		if e = m.webValidate(ctx, c.p, c.user, in.ID, v.VersionID, false, c.credential, c.account, c.permission); e != nil {
 			return nil, e
 		}
-		if e = m.reauthorize(ctx, c); e != nil {
+		if e = m.reauthorizeWebCall(ctx, c); e != nil {
 			return nil, e
 		}
 	}
@@ -149,7 +149,7 @@ func (m *Module) webActionReview(ctx context.Context, c webCall) (any, error) {
 		if e = m.webValidate(ctx, c.p, c.user, in.ID, v.VersionID, true, c.credential, c.account, c.permission); e != nil {
 			return nil, e
 		}
-		if e = m.reauthorize(ctx, c); e != nil {
+		if e = m.reauthorizeWebCall(ctx, c); e != nil {
 			return nil, e
 		}
 	}

@@ -739,6 +739,7 @@ CORE_SCHEMAS = (
     "core_migration.",
     "core_model.",
     "core_oauth.",
+    "core_oauth_registry.",
     "core_payments.",
     "core_runtime.",
     "core_schema.",

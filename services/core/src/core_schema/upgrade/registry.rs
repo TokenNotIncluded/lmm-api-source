@@ -257,7 +257,7 @@ registrations! {
         ASSISTANT_INVITATION_CONFIRMATION => assistant_invitation_confirmation, "ASSISTANT_INVITATION_CONFIRMATION_", no_grants, owner_receipt, SuffixPolicy::DEFAULT;
         ASSISTANT_WEEKLY_DISCOUNTS => assistant_weekly_discounts, "ASSISTANT_WEEKLY_DISCOUNTS_", |c,r| Box::pin(assistant_weekly_discounts::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         ROUTE_RUNTIME => route_runtime, "ROUTE_RUNTIME_", |c,r| Box::pin(route_runtime::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
-        OAUTH_CLIENT_REGISTRY => oauth_client_registry, "OAUTH_CLIENT_REGISTRY_", |c,r| Box::pin(oauth_client_registry::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy { target: TargetSource::Captured(oauth_client_registry::captured_target), projection: DataProjection::OAuthClientRegistry, ..SuffixPolicy::DEFAULT };
+        OAUTH_CLIENT_REGISTRY => oauth_client_registry, "OAUTH_CLIENT_REGISTRY_", |c,r| Box::pin(oauth_client_registry::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy { target: TargetSource::Captured(oauth_client_registry::captured_target), projection: DataProjection::OAuthClientRegistry, #[cfg(test)] after_ddl: SuffixPolicy::DEFAULT.after_ddl };
         CHECKIN_CHALLENGES => checkin_challenges, "CHECKIN_CHALLENGES_", |c,r| Box::pin(checkin_challenges::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         NETWORK_ACCESS => network_access, "NETWORK_ACCESS_", |c,r| Box::pin(network_access::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         CONNECTION_HISTORY_IMPORT => connection_history_import, "CONNECTION_HISTORY_IMPORT_", no_grants, owner_receipt, SuffixPolicy::DEFAULT;
