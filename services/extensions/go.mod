@@ -4,11 +4,11 @@ go 1.26.0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/expr-lang/expr v1.17.8
+	github.com/expr-lang/expr v1.18.1
 	github.com/lib/pq v1.12.3
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/waffo-com/waffo-go/v2 v2.3.0
+	github.com/waffo-com/waffo-go/v2 v2.4.0
 	github.com/waffo-com/waffo-pancake-sdk-go v0.19.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/sync v0.25.0

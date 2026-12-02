@@ -203,10 +203,9 @@ where
             loop {
                 tokio::select! {
                     result = &mut connection => {
-                        // Locked Hyper 1.12.0 http1 Connection::poll (572-586)
-                        // returns the error while retaining its IO; hyper-util
-                        // 0.1.21 auto (699-705) and graceful wrappers retain that
-                        // connection until Drop. Mark the IO before dropping it.
+                        // The locked Hyper HTTP/1 connection returns errors while
+                        // retaining its IO; hyper-util's auto and graceful wrappers
+                        // retain it until Drop. Mark the IO before dropping it.
                         // Only the configured native HTTP/1 header timer uses
                         // Hyper timeouts here: no H2 keepalive/total timer is set.
                         if let Err(error) = result

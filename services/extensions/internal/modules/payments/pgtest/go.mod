@@ -9,7 +9,7 @@ require (
 )
 
 require (
-	github.com/waffo-com/waffo-go/v2 v2.3.0 // indirect
+	github.com/waffo-com/waffo-go/v2 v2.4.0 // indirect
 	github.com/waffo-com/waffo-pancake-sdk-go v0.19.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
