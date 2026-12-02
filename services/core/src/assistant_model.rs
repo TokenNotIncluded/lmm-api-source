@@ -333,20 +333,28 @@ impl AssistantModel {
         &self,
         session: &str,
         request_id: &str,
-        worker: &[u8; 32],
+        worker: Option<&[u8; 32]>,
         observation: crate::model_http::assistant_execution::AssistantObservation,
         stage: &mut &'static str,
     ) -> Result<(), Error> {
         *stage = "provider_checkpoint";
-        self.charging
-            .checkpoint_reduced_assistant(request_id, worker, observation.usage)
-            .await?;
+        if let Some(worker) = worker {
+            self.charging
+                .checkpoint_reduced_assistant(request_id, worker, observation.usage, &observation)
+                .await?;
+        }
         *stage = "settlement_begin";
         let mut tx = self.begin().await?;
         *stage = "settlement_conversation";
         let conversation: String = sqlx::query_scalar("SELECT g.conversation_id FROM core_charging.requests r JOIN core_assistant.grants g ON g.id=r.assistant_grant_id WHERE r.id=$1")
             .bind(request_id).fetch_one(&mut *tx).await?;
-        lock_conversation_id(&mut tx, &conversation).await?;
+        if worker.is_none() {
+            let principal = actor(&mut tx, session).await?;
+            self.lock_conversation(&mut tx, &principal, &conversation)
+                .await?;
+        } else {
+            lock_conversation_id(&mut tx, &conversation).await?;
+        }
         let answer = match observation.answer {
             crate::model_http::assistant_execution::AssistantAnswer::Text(answer) => answer,
             crate::model_http::assistant_execution::AssistantAnswer::Gift(call) => {
@@ -629,6 +637,30 @@ impl AssistantModel {
             .await?
             .ok_or(Error::NotFound)?;
         tx.commit().await?;
+        if op.state == State::Unknown
+            && let Some(observation) = self.charging.assistant_terminal(&op.request_id).await?
+        {
+            let mut stage = "recovery";
+            match self
+                .finalize(session, &op.request_id, None, observation, &mut stage)
+                .await
+            {
+                Ok(()) => {
+                    let mut tx = self.begin().await?;
+                    let principal = actor(&mut tx, session).await?;
+                    self.lock_conversation(&mut tx, &principal, &b.core_conversation_id)
+                        .await?;
+                    let settled = self
+                        .lookup_locked(&mut tx, b)
+                        .await?
+                        .ok_or(Error::NotFound)?;
+                    tx.commit().await?;
+                    return Ok(settled);
+                }
+                Err(Error::NoFunds) => {}
+                Err(error) => return Err(error),
+            }
+        }
         Ok(op)
     }
     pub async fn revoke(&self, session: &str, id: &str) -> Result<(), Error> {
@@ -778,7 +810,7 @@ impl AssistantModel {
             let settled = match service.gateway.execute_assistant(prepared).await {
                 Ok(observation) => {
                     let mut stage = "settlement_begin";
-                    service.finalize(&original, &request_id, &worker, observation, &mut stage)
+                    service.finalize(&original, &request_id, Some(&worker), observation, &mut stage)
                         .await.inspect_err(|_| eprintln!("core_assistant_personal_text_failure request_id={request_id} stage={stage}"))
                         .is_ok()
                 }

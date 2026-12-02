@@ -152,6 +152,15 @@ pub struct ModelGateway {
 }
 
 impl ModelGateway {
+    /// Configure the initial wallet hold in basis points for every model and group.
+    pub fn with_wallet_initial_hold(self, bps: u16) -> Result<Self, RelayError> {
+        self.bridge
+            .charging
+            .configure_wallet_initial_hold(bps)
+            .map_err(|_| RelayError::Invalid("invalid wallet_initial_hold_bps"))?;
+        Ok(self)
+    }
+
     pub(crate) fn model_charging(&self) -> Charging {
         self.bridge.charging.clone()
     }

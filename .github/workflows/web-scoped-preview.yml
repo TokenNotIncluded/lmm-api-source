@@ -146,6 +146,11 @@ jobs:
             cargo +1.100.0 test --locked --lib wallet_initial_hold_ -- --color=never |
               tee "$RUNNER_TEMP/wallet-initial-hold.log"
             grep -F 'test result: ok. 2 passed;' "$RUNNER_TEMP/wallet-initial-hold.log"
+            if grep -Fq 'fn assistant_reduced_wallet_hold_retries_saved_answer_after_recharge' tests/assistant_model.rs; then
+              cargo +1.100.0 test --locked --test assistant_model assistant_reduced_wallet_hold_retries_saved_answer_after_recharge -- --exact --color=never |
+                tee "$RUNNER_TEMP/assistant-wallet-recovery.log"
+              grep -F 'test result: ok. 1 passed;' "$RUNNER_TEMP/assistant-wallet-recovery.log"
+            fi
           fi
           if grep -Fq 'fn openrouter_http_200_error_is_a_failed_stream_before_or_after_output' src/relay/openrouter_tests.rs; then
             cargo +1.100.0 test --locked --lib openrouter_http_200_error_is_a_failed_stream_before_or_after_output -- --color=never |

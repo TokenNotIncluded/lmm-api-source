@@ -721,15 +721,25 @@ impl AgentService {
         let turn_id:String=sqlx::query_scalar("SELECT id FROM core_assistant.agent_turns WHERE conversation_id=$1 AND client_turn_id=$2").bind(conversation_id).bind(client_turn_id).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;
         // Charging recovery may have marked the original attempt UNKNOWN after
         // process death. Reflect that durable evidence without any redispatch.
-        let unknown=sqlx::query("UPDATE core_assistant.agent_rounds r SET state='unknown' FROM core_charging.requests q WHERE r.turn_id=$1 AND q.id=r.model_request_id AND q.state='reconcile' AND r.state='streaming'").bind(&turn_id).execute(&mut *tx).await?.rows_affected();
+        let unknown=sqlx::query("UPDATE core_assistant.agent_rounds r SET state='unknown' FROM core_charging.requests q WHERE r.turn_id=$1 AND q.id=r.model_request_id AND q.state='reconcile' AND r.state='streaming' AND NOT EXISTS(SELECT 1 FROM core_charging.usage_events e WHERE e.request_id=q.id AND e.event_id='assistant-provider-terminal:v1')").bind(&turn_id).execute(&mut *tx).await?.rows_affected();
         if unknown > 0 {
             sqlx::query("UPDATE core_assistant.agent_turns SET phase='unknown',revision=revision+1 WHERE id=$1 AND phase='model_running'").bind(&turn_id).execute(&mut *tx).await?;
         }
         let result = self.snapshot(&mut tx, &turn_id).await?;
+        let pending_terminal = if result.phase == "model_running" {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM core_assistant.agent_rounds r
+                 JOIN core_charging.requests q ON q.id=r.model_request_id
+                 JOIN core_charging.usage_events e ON e.request_id=q.id AND e.event_id='assistant-provider-terminal:v1'
+                 WHERE r.turn_id=$1 AND r.state='streaming' AND q.state='reconcile')",
+            ).bind(&turn_id).fetch_one(&mut *tx).await?
+        } else {
+            false
+        };
         tx.commit().await?;
         // Wake only still-unclaimed work. A durable dispatched/unknown model
         // operation is never sent again by this wakeup.
-        if result.phase == "new" || result.phase == "tools_pending" {
+        if result.phase == "new" || result.phase == "tools_pending" || pending_terminal {
             self.kick(session, &turn_id);
         }
         Ok(result)

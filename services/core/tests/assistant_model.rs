@@ -250,6 +250,79 @@ async fn answer_settles_once_and_replays_without_dispatch(pool: PgPool) {
     );
 }
 #[sqlx::test]
+async fn assistant_reduced_wallet_hold_retries_saved_answer_after_recharge(pool: PgPool) {
+    use lmm_core::billing::{
+        Credits,
+        ledger::{Action, Request},
+    };
+
+    let (_, ledger, session, _, _, account) = fixture(&pool, 3).await;
+    let p = Provider::start(true).await;
+    let policy = PersonalTextPolicy {
+        model: "local-model".into(),
+        group: "allowed".into(),
+        budget_credits: 10000,
+        max_output_tokens: 32,
+        ttl_seconds: 300,
+        gift_tools: false,
+        service_funding: None,
+        sponsor: None,
+    };
+    let service = AssistantModel::new(
+        pool.clone(),
+        gateway(&pool, &p).with_wallet_initial_hold(1).unwrap(),
+        policy.clone(),
+    )
+    .unwrap();
+    let b = binding(&service, &session, "reduced-hold-conversation", "hello").await;
+    let pending = service.reserve_text(&session, &b, "hello").await.unwrap();
+    assert_eq!(pending.state, State::Unknown);
+    assert!(pending.answer_text.is_none());
+    let balance = ledger.balance(account).await.unwrap();
+    assert_eq!(
+        (
+            balance.spendable_units,
+            balance.reserved_units,
+            balance.debt_units
+        ),
+        (2, 1, 0)
+    );
+
+    ledger
+        .execute(&Request {
+            scope: "assistant-reduced-hold".into(),
+            operation_key: "recharge".into(),
+            actor_user_id: Some(7),
+            reason: "Synthetic assistant wallet recharge".into(),
+            action: Action::Credit {
+                account_id: account,
+                amount_units: Credits::try_from(47_i64).unwrap(),
+                payment_reference: "synthetic:assistant-reduced-hold".into(),
+            },
+        })
+        .await
+        .unwrap();
+    let recovered = AssistantModel::new(pool.clone(), gateway(&pool, &p), policy).unwrap();
+    for _ in 0..2 {
+        let paid = recovered.operation(&session, &b).await.unwrap();
+        assert_eq!(paid.request_id, pending.request_id);
+        assert_eq!(paid.state, State::Settled);
+        assert_eq!(paid.settled_credits, Some(49));
+        assert_eq!(paid.answer_text.as_deref(), Some("local synthetic answer"));
+    }
+    assert_eq!(p.hits.load(Ordering::SeqCst), 1);
+    let balance = ledger.balance(account).await.unwrap();
+    assert_eq!(
+        (
+            balance.spendable_units,
+            balance.reserved_units,
+            balance.debt_units
+        ),
+        (1, 0, 0)
+    );
+}
+
+#[sqlx::test]
 async fn missing_usage_is_unknown_and_never_replayed_after_reconstruction(pool: PgPool) {
     let (_, _, session, _, _, _) = fixture(&pool, 100000).await;
     let p = Provider::start(false).await;

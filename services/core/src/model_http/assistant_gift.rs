@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 use sha2::{Digest, Sha256};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GiftArguments {
     pub amount_credits: i64,
@@ -16,12 +16,14 @@ pub(crate) struct GiftArguments {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EmptyArguments {}
+#[derive(Deserialize, serde::Serialize)]
 pub(crate) enum GiftAction {
     Prepare(GiftArguments),
     Status,
 }
 /// Fields are private to the model transport. A backend consumer can read the
 /// decision, but Go cannot construct this provenance or choose its operation.
+#[derive(Deserialize, serde::Serialize)]
 pub(crate) struct GiftToolCall {
     id: String,
     response_sha256: [u8; 32],

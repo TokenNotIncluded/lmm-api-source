@@ -52,6 +52,7 @@ impl AgentService {
         });
     }
     async fn run_turn(&self, session: &str, turn_id: &str) -> Result<(), Error> {
+        self.retry_terminal_round(session, turn_id).await?;
         for _ in 0..=self.policy.max_rounds {
             if !self.run_core_reads(session, turn_id).await? {
                 return Ok(());
@@ -100,7 +101,7 @@ impl AgentService {
                             turn_id,
                             &work.request_id,
                             &work.round_id,
-                            &work.worker,
+                            Some(&work.worker),
                             observation,
                         )
                         .await
@@ -334,13 +335,15 @@ impl AgentService {
         turn_id: &str,
         request_id: &str,
         round_id: &str,
-        worker: &[u8; 32],
+        worker: Option<&[u8; 32]>,
         observation: AgentObservation,
     ) -> Result<(), Error> {
-        self.base
-            .charging
-            .checkpoint_reduced_assistant(request_id, worker, observation.usage)
-            .await?;
+        if let Some(worker) = worker {
+            self.base
+                .charging
+                .checkpoint_reduced_assistant(request_id, worker, observation.usage, &observation)
+                .await?;
+        }
         let mut tx = self.base.begin().await?;
         let conversation: String = sqlx::query_scalar(
             "SELECT conversation_id FROM core_assistant.agent_turns WHERE id=$1",
@@ -465,6 +468,27 @@ impl AgentService {
         tx.commit().await.map_err(|_| Error::Unavailable)?;
         Ok(())
     }
+
+    async fn retry_terminal_round(&self, session: &str, turn_id: &str) -> Result<(), Error> {
+        let mut tx = self.base.begin().await?;
+        let principal = actor(&mut tx, session).await?;
+        let pending: Option<(String, String)> = sqlx::query_as(
+            "SELECT q.id,r.id FROM core_assistant.agent_rounds r
+             JOIN core_assistant.agent_turns t ON t.id=r.turn_id
+             JOIN core_charging.requests q ON q.id=r.model_request_id
+             JOIN core_charging.usage_events e ON e.request_id=q.id AND e.event_id='assistant-provider-terminal:v1'
+             WHERE t.id=$1 AND t.owner_user_id=$2 AND t.phase='model_running'
+               AND r.state='streaming' AND q.state='reconcile'",
+        ).bind(turn_id).bind(principal.user_id).fetch_optional(&mut *tx).await?;
+        tx.commit().await?;
+        if let Some((request_id, round_id)) = pending
+            && let Some(observation) = self.base.charging.assistant_terminal(&request_id).await?
+        {
+            self.settle_round(session, turn_id, &request_id, &round_id, None, observation)
+                .await?;
+        }
+        Ok(())
+    }
     async fn unknown_round(
         &self,
         turn_id: &str,
@@ -484,7 +508,7 @@ impl AgentService {
             .charging
             .unknown_assistant(&mut tx, request_id, worker)
             .await?;
-        let changed=sqlx::query("UPDATE core_assistant.agent_rounds r SET state='unknown' FROM core_charging.requests q WHERE r.id=$1 AND q.id=r.model_request_id AND q.state='reconcile' AND r.state='streaming'").bind(round_id).execute(&mut *tx).await?.rows_affected();
+        let changed=sqlx::query("UPDATE core_assistant.agent_rounds r SET state='unknown' FROM core_charging.requests q WHERE r.id=$1 AND q.id=r.model_request_id AND q.state='reconcile' AND r.state='streaming' AND NOT EXISTS(SELECT 1 FROM core_charging.usage_events e WHERE e.request_id=q.id AND e.event_id='assistant-provider-terminal:v1')").bind(round_id).execute(&mut *tx).await?.rows_affected();
         if changed > 0 {
             sqlx::query("UPDATE core_assistant.agent_turns SET phase='unknown',revision=revision+1 WHERE id=$1 AND phase='model_running'").bind(turn_id).execute(&mut *tx).await?;
         }

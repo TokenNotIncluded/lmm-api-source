@@ -23,16 +23,19 @@ impl PreparedAgent {
         self.inner.fingerprint
     }
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct AgentToolCall {
     pub id: String,
     pub name: String,
     pub arguments: Vec<u8>,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) enum AgentAnswer {
     Text(String),
     Tools(Vec<AgentToolCall>),
     Refused,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct AgentObservation {
     pub answer: AgentAnswer,
     pub response_json: Vec<u8>,

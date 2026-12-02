@@ -28,10 +28,12 @@ pub(crate) struct PreparedAssistant {
     attempt: Arc<crate::routing::Attempt>,
     gift_tools: bool,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) enum AssistantAnswer {
     Text(String),
     Gift(super::assistant_gift::GiftToolCall),
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct AssistantObservation {
     pub answer: AssistantAnswer,
     pub usage: crate::billing::charging::Usage,

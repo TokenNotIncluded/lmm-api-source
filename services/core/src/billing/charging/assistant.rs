@@ -1,6 +1,7 @@
 //! Personal assistant admission. Called only inside Core's durable grant transaction.
 //! No API key, synthetic OAuth source, caller-selected account or standalone commit.
 use super::*;
+const ASSISTANT_TERMINAL_EVENT: &str = "assistant-provider-terminal:v1";
 
 impl Charging {
     /// Preserve authenticated terminal usage before the answer and payment
@@ -10,6 +11,7 @@ impl Charging {
         id: &str,
         worker: &[u8; 32],
         usage: Usage,
+        observation: &impl Serialize,
     ) -> Result<()> {
         let reduced: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM core_charging.usage_events WHERE request_id=$1 AND event_id=$2)",
@@ -19,10 +21,47 @@ impl Charging {
         .fetch_one(&self.pool)
         .await?;
         if reduced {
-            self.checkpoint(id, worker, "assistant-provider-final", usage)
-                .await?;
+            let mut tx = self.begin().await?;
+            lock(&mut tx, id).await?;
+            let stored = load(&mut tx, id).await?;
+            worker_matches(&stored, worker)?;
+            live(&stored.charge, now(&mut tx).await?)?;
+            if stored.charge.state != "streaming"
+                || stored.charge.key_id.is_some()
+                || stored.charge.oauth_source.is_some()
+            {
+                return Err(Error::WrongState);
+            }
+            Self::check_usage(&stored.charge, usage)?;
+            event(
+                &mut tx,
+                id,
+                ASSISTANT_TERMINAL_EVENT,
+                json!({"usage":usage,"observation":json(observation)?}),
+            )
+            .await?;
+            commit(tx).await?;
         }
         Ok(())
+    }
+
+    /// Internal recovery input. Callers first authorize the owner of the
+    /// conversation and resolve its original operation ID.
+    pub(crate) async fn assistant_terminal<T: serde::de::DeserializeOwned>(
+        &self,
+        id: &str,
+    ) -> Result<Option<T>> {
+        let observation: Option<Value> = sqlx::query_scalar(
+            "SELECT detail->'observation' FROM core_charging.usage_events
+             WHERE request_id=$1 AND event_id=$2",
+        )
+        .bind(id)
+        .bind(ASSISTANT_TERMINAL_EVENT)
+        .fetch_optional(&self.pool)
+        .await?;
+        observation
+            .map(|value| serde_json::from_value(value).map_err(|_| Error::Storage))
+            .transpose()
     }
 
     pub(crate) async fn reserve_assistant(
@@ -238,7 +277,7 @@ impl Charging {
         &self,
         c: &mut PgConnection,
         id: &str,
-        worker: &[u8; 32],
+        worker: Option<&[u8; 32]>,
         usage: Usage,
         answer: &str,
     ) -> Result<Charge> {
@@ -247,12 +286,21 @@ impl Charging {
         }
         lock(c, id).await?;
         let stored = load(c, id).await?;
-        worker_matches(&stored, worker)?;
-        live(&stored.charge, now(c).await?)?;
-        if stored.charge.state != "streaming"
-            || stored.charge.key_id.is_some()
-            || stored.charge.oauth_source.is_some()
-        {
+        if let Some(worker) = worker {
+            worker_matches(&stored, worker)?;
+            live(&stored.charge, now(c).await?)?;
+            if stored.charge.state != "streaming" {
+                return Err(Error::WrongState);
+            }
+        } else {
+            let recorded: Option<Value> = sqlx::query_scalar(
+                "SELECT detail->'usage' FROM core_charging.usage_events WHERE request_id=$1 AND event_id=$2",
+            ).bind(id).bind(ASSISTANT_TERMINAL_EVENT).fetch_optional(&mut *c).await?;
+            if stored.charge.state != "reconcile" || recorded != Some(json(&usage)?) {
+                return Err(Error::WrongState);
+            }
+        }
+        if stored.charge.key_id.is_some() || stored.charge.oauth_source.is_some() {
             return Err(Error::WrongState);
         }
         let count=sqlx::query("UPDATE core_assistant.operations o SET answer_text=$2,completed_at=extract(epoch FROM clock_timestamp())::bigint FROM core_charging.requests r WHERE o.request_id=$1 AND r.id=o.request_id AND r.assistant_grant_id=o.grant_id AND o.answer_text IS NULL")

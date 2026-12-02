@@ -33,7 +33,7 @@ pub(super) async fn execute(
     if actor.credential_kind != identity::CredentialKind::Session {
         return Err(super::Error::Forbidden);
     }
-    let binding=sqlx::query("SELECT g.conversation_id,g.session_id,g.revoked,g.expires_at,v.owner_user_id,v.owner_account_id FROM core_charging.requests r JOIN core_assistant.grants g ON g.id=r.assistant_grant_id JOIN core_assistant.conversations v ON v.id=g.conversation_id JOIN core_assistant.operations o ON o.request_id=r.id AND o.grant_id=g.id WHERE r.id=$1 AND r.state='streaming' AND r.actor_user_id=$2 AND r.owner_account_id=$3 FOR UPDATE OF r,g,o").bind(request_id).bind(actor.user_id).bind(actor.owner_account_id).fetch_optional(&mut *c).await?.ok_or(super::Error::Forbidden)?;
+    let binding=sqlx::query("SELECT g.conversation_id,g.session_id,g.revoked,g.expires_at,v.owner_user_id,v.owner_account_id FROM core_charging.requests r JOIN core_assistant.grants g ON g.id=r.assistant_grant_id JOIN core_assistant.conversations v ON v.id=g.conversation_id JOIN core_assistant.operations o ON o.request_id=r.id AND o.grant_id=g.id WHERE r.id=$1 AND (r.state='streaming' OR (r.state='reconcile' AND EXISTS(SELECT 1 FROM core_charging.usage_events e WHERE e.request_id=r.id AND e.event_id='assistant-provider-terminal:v1'))) AND r.actor_user_id=$2 AND r.owner_account_id=$3 FOR UPDATE OF r,g,o").bind(request_id).bind(actor.user_id).bind(actor.owner_account_id).fetch_optional(&mut *c).await?.ok_or(super::Error::Forbidden)?;
     let now: i64 = sqlx::query_scalar("SELECT extract(epoch FROM clock_timestamp())::bigint")
         .fetch_one(&mut *c)
         .await?;

@@ -3624,11 +3624,9 @@ fn model_gateway_with_origins(
         provider_policy,
     )
     .map_err(|_| invalid_config("unsafe or incomplete model gateway configuration"))?;
-    gateway
-        .model_charging()
-        .configure_wallet_initial_hold(config.wallet_initial_hold_bps.unwrap_or(10_000))
-        .map_err(|_| invalid_config("invalid wallet_initial_hold_bps"))?;
     let gateway = gateway
+        .with_wallet_initial_hold(config.wallet_initial_hold_bps.unwrap_or(10_000))
+        .map_err(|_| invalid_config("invalid wallet_initial_hold_bps"))?
         .with_legacy_precharge(config.legacy_precharge)
         .map_err(|_| invalid_config("invalid legacy precharge source contracts"))?
         .with_audio_rules(config.audio_rules)
