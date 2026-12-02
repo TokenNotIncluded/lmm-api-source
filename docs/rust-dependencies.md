@@ -1,6 +1,6 @@
 # Rust Core 依赖审查
 
-zconv 固定版本更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken 更新于 2026-11-17，maxminddb 新增审查于同日，其余版本审查日期为 2026-11-13。范围为 `services/core/Cargo.toml` 的运行、构建及开发直接依赖；当前共有 64 个不同 crate、66 条声明（SQLx、TOML 同时用于运行和测试）。版本以当前 `Cargo.lock` 为准，统一构建与业务回归尚未完成。不是传递依赖全量审计、安全漏洞扫描或性能测试。
+hyper、ipnet、psl、sha2、sysinfo、toml 和 zstd 的固定版本于 2026-12-02 更新。此前 zconv 更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken 更新于 2026-11-17，maxminddb 新增审查于同日，其余用途审查沿用 2026-11-13 的记录。范围为 `services/core/Cargo.toml` 的运行、构建及开发直接依赖；当前清单共有 67 个不同 crate、69 条声明（SQLx、TOML 同时用于运行和测试）。版本以当前 [Cargo.lock](../services/core/Cargo.lock) 为准，本轮构建与回归结果见[新架构进度](progress.md)。本页不代表传递依赖全量审计、安全漏洞扫描或性能测试。
 
 按用户决定，结合所属领域的成熟度判断，不设固定星数线。表中星数来自 GitHub REST `GET /repos/{owner}/{repo}`，属于上游仓库，不是单个 crate；下载数来自 crates.io `GET /api/v1/crates/{name}`，只作采用程度参考，不证明正确性。未发现这些上游被标为 archived。采用度数据采样于 2026-11-12；新增 webpki-root-certs 采样于 2026-11-13。稳定版本按注册表更新，受兼容约束的例外单列。
 
@@ -54,13 +54,13 @@ zconv 固定版本更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken �
 | [`futures-util`](https://crates.io/crates/futures-util) | `0.3.34` | Future/Stream 组合 | [5943](https://github.com/rust-lang/futures-rs) | 1124698061 | 保留 |
 | [`http-body`](https://crates.io/crates/http-body) | `1.1.0` | HTTP body 抽象 | [173](https://github.com/hyperium/http-body) | 1070716557 | 保留 |
 | [`http-body-util`](https://crates.io/crates/http-body-util) | `0.1.5` | HTTP body 适配 | [173](https://github.com/hyperium/http-body) | 611650431 | 保留 |
-| [`hyper`](https://crates.io/crates/hyper) | `1.12.0` | HTTP 协议连接 | [16425](https://github.com/hyperium/hyper) | 1117876681 | 保留 |
+| [`hyper`](https://crates.io/crates/hyper) | `1.13.0` | HTTP 协议连接 | [16425](https://github.com/hyperium/hyper) | 1117876681 | 保留 |
 | [`hyper-util`](https://crates.io/crates/hyper-util) | `0.1.21` | Hyper 连接/运行时适配 | [182](https://github.com/hyperium/hyper-util) | 627716666 | 保留 |
-| [`ipnet`](https://crates.io/crates/ipnet) | `2.12.2` | IP 网段计算 | [171](https://github.com/krisprice/ipnet) | 728326681 | 保留 |
-| [`psl`](https://crates.io/crates/psl) | `2.1.256` | 公共后缀列表与域名边界 | 未采集 | 未采集 | 更新固定版本 |
+| [`ipnet`](https://crates.io/crates/ipnet) | `2.12.3` | IP 网段计算 | [171](https://github.com/krisprice/ipnet) | 728326681 | 保留 |
+| [`psl`](https://crates.io/crates/psl) | `2.1.269` | 公共后缀列表与域名边界 | 未采集 | 未采集 | 更新固定版本 |
 | [`maxminddb`](https://crates.io/crates/maxminddb) | `0.33.0` | 进程内 MMDB 国家字段读取 | [280](https://github.com/oschwald/maxminddb-rust)（2026-11-17） | 未采集 | 新增，ISC，专用离线地域查询 |
 | [`rand`](https://crates.io/crates/rand) | `0.10.4` | 随机数生成 | [2105](https://github.com/rust-random/rand) | 2155428171 | 更新固定版本 |
-| [`sysinfo`](https://crates.io/crates/sysinfo) | `0.40.4` | 主机与进程资源计数（仅 system feature） | 未采集 | 未采集 | 用户指定，更新固定版本 |
+| [`sysinfo`](https://crates.io/crates/sysinfo) | `0.40.5` | 主机与进程资源计数（仅 system feature） | 未采集 | 未采集 | 用户指定，更新固定版本 |
 | [`regex`](https://crates.io/crates/regex) | `1.13.1` | 正则匹配 | [4056](https://github.com/rust-lang/regex) | 1380838359 | 保留 |
 | [`tiktoken-rs`](https://crates.io/crates/tiktoken-rs) | `0.12.1` | 旧 OpenAI BPE 预扣估算 | [411](https://github.com/zurawiki/tiktoken-rs) | 24776336 | 保留 |
 | [`fancy-regex`](https://crates.io/crates/fancy-regex) | `0.20.2` | 兼容分词的扩展正则 | [646](https://github.com/fancy-regex/fancy-regex) | 301795196 | 保留 |
@@ -69,12 +69,12 @@ zconv 固定版本更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken �
 | [`ring`](https://crates.io/crates/ring) | `0.17.14` | 密码学原语 | [4131](https://github.com/briansmith/ring) | 895972663 | 保留 |
 | [`serde`](https://crates.io/crates/serde) | `1.0.229` | 序列化抽象 | [10974](https://github.com/serde-rs/serde) | 1692169549 | 保留 |
 | [`serde_json`](https://crates.io/crates/serde_json) | `1.0.154` | JSON 编解码 | [5679](https://github.com/serde-rs/json) | 1598517471 | 保留 |
-| [`sha2`](https://crates.io/crates/sha2) | `0.11.1` | SHA-2 摘要 | [2312](https://github.com/RustCrypto/hashes) | 1214221305 | 保留 |
+| [`sha2`](https://crates.io/crates/sha2) | `0.11.3` | SHA-2 摘要 | [2312](https://github.com/RustCrypto/hashes) | 1214221305 | 保留 |
 | [`sqlx`](https://crates.io/crates/sqlx) | `0.9.0` | 类型化 PostgreSQL 访问 | [17659](https://github.com/launchbadge/sqlx) | 187649319 | 保留 |
 | [`tokio`](https://crates.io/crates/tokio) | `1.54.1` | 异步运行时 | [33664](https://github.com/tokio-rs/tokio) | 1181375534 | 保留 |
 | [`fs2`](https://crates.io/crates/fs2) | `0.4.3` | RPC socket 排他文件锁 | [161](https://github.com/danburkert/fs2-rs) | 102837251 | 移除，改用标准库 |
 | [`flate2`](https://crates.io/crates/flate2) | `1.1.11` | DEFLATE/gzip | [1132](https://github.com/rust-lang/flate2-rs) | 843396163 | 保留 |
-| [`zstd`](https://crates.io/crates/zstd) | `0.14.4` | Zstandard 压缩 | [668](https://github.com/gyscos/zstd-rs) | 475586502 | 保留 |
+| [`zstd`](https://crates.io/crates/zstd) | `0.14.5` | Zstandard 压缩 | [668](https://github.com/gyscos/zstd-rs) | 475586502 | 保留 |
 | [`prost`](https://crates.io/crates/prost) | `0.14.6` | Protobuf 编解码 | [4809](https://github.com/tokio-rs/prost) | 705631565 | 保留 |
 | [`subtle`](https://crates.io/crates/subtle) | `2.6.1` | 常数时间比较 | [314](https://github.com/dalek-cryptography/subtle) | 864804634 | 保留 |
 | [`totp-rs`](https://crates.io/crates/totp-rs) | `6.0.0` | TOTP 认证码 | [281](https://github.com/constantoine/totp-rs) | 12679356 | 保留 |
@@ -82,7 +82,7 @@ zconv 固定版本更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken �
 | [`webauthn-rs`](https://crates.io/crates/webauthn-rs) | `0.5.5` | WebAuthn 验证 | [722](https://github.com/kanidm/webauthn-rs) | 9144888 | 保留 |
 | [`webauthn-rs-core`](https://crates.io/crates/webauthn-rs-core) | `0.5.5` | WebAuthn 底层协议类型 | [722](https://github.com/kanidm/webauthn-rs) | 10586963 | 保留 |
 | [`tokio-stream`](https://crates.io/crates/tokio-stream) | `0.1.19` | Tokio Stream 适配 | [33664](https://github.com/tokio-rs/tokio) | 578095575 | 保留 |
-| [`toml`](https://crates.io/crates/toml) | `1.2.1+spec-1.1.0` | TOML 配置编解码 | [1091](https://github.com/toml-rs/toml) | 1129232431 | 保留 |
+| [`toml`](https://crates.io/crates/toml) | `1.2.3+spec-1.1.0` | TOML 配置编解码 | [1091](https://github.com/toml-rs/toml) | 1129232431 | 保留 |
 | [`tonic`](https://crates.io/crates/tonic) | `0.14.9` | gRPC 传输 | [12543](https://github.com/hyperium/tonic) | 470373986 | 保留 |
 | [`tonic-prost`](https://crates.io/crates/tonic-prost) | `0.14.9` | gRPC Protobuf codec | [12543](https://github.com/hyperium/tonic) | 146454795 | 保留 |
 | [`tower`](https://crates.io/crates/tower) | `0.5.3` | Service 中间件抽象 | [4353](https://github.com/tower-rs/tower) | 831177172 | 保留 |
@@ -95,7 +95,7 @@ zconv 固定版本更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken �
 
 - 十六进制使用用户指定的 [`zhex = 0.1.3`](https://crates.io/crates/zhex/0.1.3)，上游为 [LIghtJUNction/zhex](https://github.com/LIghtJUNction/zhex)，MIT，无传递依赖。已移除 hex 直接依赖；固定缓冲区解码直接调用 zhex，`hex_codec` 只为 String/Vec 返回值分配缓冲区，保留入口长度、大小写和错误分类。
 - 百分号解码使用 [percent-encoding 2.3.2](https://docs.rs/percent-encoding/2.3.2/percent_encoding/)，HTML 转义使用 [html-escape 0.3.1](https://docs.rs/html-escape/0.3.1/html_escape/)，保留原 HTML 实体表示。
-- 用户指定的 [sysinfo](https://github.com/GuillaumeGomez/sysinfo) 0.40.4（仅 system feature）承接资源计数，保留 250ms 快照、整机 CPU 归一化和权限下的进程识别，不收集命令行或环境。
+- 用户指定的 [sysinfo](https://github.com/GuillaumeGomez/sysinfo) 0.40.5（仅 system feature）承接资源计数，保留 250ms 快照、整机 CPU 归一化和权限下的进程识别，不收集命令行或环境。
 - 用户指定的 [zclap](https://github.com/LIghtJUNction/zclap) 0.1.4 以 parse_os 保留非 UTF-8 绝对路径及原命令互斥；[tokio-util](https://github.com/tokio-rs/tokio) 0.7.20（rt feature）的 CancellationToken 替代 watch 手写实现，资金收尾仍不随上游取消。
 - [serde_json RawValue](https://docs.rs/serde_json/latest/serde_json/value/struct.RawValue.html) 配合 Seed/Visitor 替代 receipt Scan 词法扫描，保留逐层重复键拒绝、深度、数字拼写和签名字节；其余业务验证仍由 Core 负责。
 

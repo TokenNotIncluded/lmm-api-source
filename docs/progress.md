@@ -2,6 +2,25 @@
 
 ## 当前状态
 
+### 本轮维护与回归验证（2026-12-02，台北时间）
+
+本轮已修复工具市场的 Go 方法重名、OAuth registry schema 检查与回归夹具，并更新 7 个 Rust、3 个 Go、1 个 Web 直接依赖及对应锁文件。工具链、固定 Git 依赖和 Go 本地 replace 保持原值；一次性依赖解析工作流已移除。[编译与边界修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/4ccba1935059a1d12e00bd02efbaa5b10302baf0) · [回归夹具修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/e4e038ae0a202300ff238e1d4ee8d38e3b79291a) · [依赖更新](https://github.com/TokenNotIncluded/lmm-api-source/commit/867939ee0264fb0aa8f3e99352d5fb8c5eb0ec03) · [Rust 依赖说明](rust-dependencies.md)
+
+| 开发自测范围 | 固定源码与证据 | 实际结果 |
+| --- | --- | --- |
+| Core、Go 与恢复 | `867939ee` · [组合运行](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46881655997) | 8 个 Rust 分片、Clippy、Go 合同与竞态检查、Store/support PostgreSQL、跨语言事件恢复及服务边界检查均通过。原生 protobuf 容器与财务导入也通过；忽略与跳过范围保留在各任务日志中。 |
+| Web 与隔离浏览器 | `eb0d35f9` · [Web 复验](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46884012168) | 类型检查、31 个指定测试文件（415 项通过、0 项失败）和生产构建通过。隔离 Chromium 场景通过，同请求的钱包结算与日志一致，保留额归零，页面检查无问题。 |
+
+组合运行的整体结论仍为 `failure`，其唯一失败 job 来自两项未同步页面布局的 Web 测试。后续修复让测试区分启用开关与字段标题，并从用户行的 Actions 菜单读取日志链接；保留必填 API key、草稿保护及数字形式用户名的精确断言。修复提交只改两份测试文件，后台源码与锁文件内容和 `867939ee` 相同，因此后台结果按原版本复用。[Web 测试修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/eb0d35f97c17a728a82c04bf043c1dfdfa9443b8)
+
+此前 [首轮](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46870022150) 的 63 个失败用例已在 [第二轮](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/46875654192) 通过；第二轮仍因一项 Rustfmt 布局差异失败，该格式问题已在本轮消除。各次原始失败结论保留，以上开发自测不替代最终生产组合的独立业务验收。
+
+本轮主机检查读回的 Core 候选为 `ef8f0576577baf5bfc4fbea735dcab553923a9ae`，组件数为 90；本轮源码提交尚未部署。Ubuntu 已移出不兼容的退役 sudoers 规则，修复 hosts 与 cloud-init 主机名别名，两套 visudo、主机名解析和非交互 sudo 检查通过。工作区五个历史点目录已归档，用户原有 35 项暂存或未暂存改动保持完整；可再生缓存清理后的即时可用空间增量为 434.5 MiB。运维与清理回执保留在父项目的 `out/coordination/tasks/cleanup-runtime-47633496/`。
+
+实时管理页尚未取得可验证的逐笔记录。此前渠道 #10 的两笔零收费关闭保留原回执，本轮没有重放；渠道 #54 的 24 笔历史请求仍缺可信供应商终态用量，继续保持 `UNKNOWN`。本轮测试使用隔离数据和合成上游，真实供应商调用为 0，不改变历史资金结论。
+
+### 既有架构基线（2026-11-26）
+
 截至 2026-11-26（台北时间），原生渠道和控制台的整合候选 E 已合入主线，渠道标签草稿和编辑器焦点修复也已合入。生产切流仍缺最终停写快照、资金对账和恢复回执。以下结论基于源码与已有验收记录，目标主机的实际版本以带时间的生产回执为准。[主线 04eb2fce](https://github.com/TokenNotIncluded/lmm-api-source/commit/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7) · [整合 PR #18](https://github.com/TokenNotIncluded/lmm-api-source/pull/18)
 
 ### 路由可靠性与渠道亲和
