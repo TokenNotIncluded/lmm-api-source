@@ -263,6 +263,51 @@ async fn rule_affinity_pg_scopes_expiry_capacity_and_rule_eviction(pool: PgPool)
             ["total"],
         0
     );
+
+    let mut shared_config = policy.config.clone().unwrap();
+    shared_config.rules[0].include_rule_name = false;
+    shared_config.switch_on_success = false;
+    let input = Input {
+        model: "gpt-test",
+        path: "/v1/test",
+        tenant_id: 7,
+        user_id: 11,
+        key_id: Some(15),
+        headers: &headers,
+        body: &body,
+    };
+    let shared_binding = |config| {
+        Runtime::compile(Some(config), None)
+            .unwrap()
+            .bind(&input, "primary")
+            .unwrap()
+    };
+    let original = shared_binding(shared_config.clone());
+    store::success(&f.pool, &original, 1, &revision)
+        .await
+        .unwrap();
+    shared_config.rules[0].name = "renamed-gpt".into();
+    let renamed = shared_binding(shared_config);
+    assert_eq!(original.key, renamed.key);
+    store::success(&f.pool, &renamed, 1, &revision)
+        .await
+        .unwrap();
+    let stats =
+        serde_json::to_value(store::stats(&f.pool, policy.config.as_ref()).await.unwrap()).unwrap();
+    assert_eq!(stats["by_rule_name"], json!({"renamed-gpt": 1}));
+    store::success(&f.pool, &renamed, 2, &revision)
+        .await
+        .unwrap();
+    store::success(&f.pool, &renamed, 1, &[4; 32])
+        .await
+        .unwrap();
+    let mapping = store::lookup(&f.pool, &renamed.key).await.unwrap().unwrap();
+    assert_eq!(mapping.channel, 1);
+    assert_eq!(mapping.revision, revision);
+    let mut tx = f.pool.begin().await.unwrap();
+    assert_eq!(store::clear(&mut tx, Some("gpt")).await.unwrap(), 0);
+    assert_eq!(store::clear(&mut tx, Some("renamed-gpt")).await.unwrap(), 1);
+    tx.commit().await.unwrap();
 }
 
 #[sqlx::test(migrations = false)]

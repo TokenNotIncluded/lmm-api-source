@@ -52,9 +52,9 @@ pub(crate) async fn success(
         .execute(&mut *tx)
         .await?;
     let updated = sqlx::query(
-        "UPDATE core_channels.affinity_cache SET expires_at=clock_timestamp()+make_interval(secs=>$4),touched_at=clock_timestamp()
+        "UPDATE core_channels.affinity_cache SET rule_name=$5,expires_at=clock_timestamp()+make_interval(secs=>$4),touched_at=clock_timestamp()
          WHERE key_sha256=$1 AND channel_id=$2 AND binding_sha256=$3",
-    ).bind(binding.key.as_slice()).bind(channel as i64).bind(revision.as_slice()).bind(f64::from(binding.ttl)).execute(&mut *tx).await?;
+    ).bind(binding.key.as_slice()).bind(channel as i64).bind(revision.as_slice()).bind(f64::from(binding.ttl)).bind(&binding.rule).execute(&mut *tx).await?;
     if updated.rows_affected() == 0 {
         sqlx::query(
             "INSERT INTO core_channels.affinity_cache AS a(key_sha256,rule_name,channel_id,binding_sha256,expires_at,touched_at)
