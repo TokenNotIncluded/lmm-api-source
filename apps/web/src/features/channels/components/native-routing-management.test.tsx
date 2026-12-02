@@ -3157,14 +3157,25 @@ test('channel drafts survive current-section clicks and require confirmation bef
     container.querySelector('form[aria-label="Create Channel"]')
   )
   const primary = [...form.querySelectorAll('label')].filter(
-    (label) => !label.closest('details')
+    (label) =>
+      !label.closest('details') &&
+      label.querySelector(
+        ':scope > input:not([type=hidden]):not([type=checkbox]), :scope > select'
+      )
   )
   assert.deepEqual(
     primary
       .slice(0, 4)
-      .map((label) => label.querySelector('span')?.textContent),
+      .map((label) => label.querySelector(':scope > span')?.textContent),
     ['Name', 'Upstream API', 'Base URL', 'API key']
   )
+  const enabled = required(
+    form.querySelector(
+      'section[aria-label="Basic Information"] [role=checkbox]'
+    )
+  )
+  assert.equal(enabled.closest('label')?.textContent?.trim(), 'Enabled')
+  assert.equal(enabled.getAttribute('aria-checked'), 'false')
   assert.ok(
     form.querySelector<HTMLInputElement>('input[type=password]')?.required
   )

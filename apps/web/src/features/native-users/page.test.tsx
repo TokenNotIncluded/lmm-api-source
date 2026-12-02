@@ -1362,12 +1362,21 @@ test('user filters notify navigation and restore browser history without losing 
   expect(container.querySelector('.native-user-email')).toBeNull()
   expect(container.textContent).toContain('Page 1 of 3')
   expect(navigated).toHaveLength(1)
-  const link = container.querySelector<HTMLAnchorElement>(
-    '.native-user-expanded-row a[href^="/usage-logs/common"]'
+  const actions = container.querySelector<HTMLButtonElement>(
+    `[data-native-user-id="${user.id}"] button[aria-label="Actions"]`
   )
-  assert.ok(link)
+  assert.ok(actions)
+  await act(async () => actions.click())
+  const logLinkSelector = '[role="menu"] a[href^="/usage-logs/common"]'
+  const link = await waitForElement(document.body, logLinkSelector)
+  expect(document.querySelectorAll(logLinkSelector)).toHaveLength(1)
+  expect(link.textContent).toBe('View logs')
+  const href = link.getAttribute('href')
+  assert.ok(href)
+  const destination = new URL(href, dom.location.href)
+  expect(destination.pathname).toBe('/usage-logs/common')
   const { defaultParseSearch } = await import('@tanstack/react-router')
-  expect(defaultParseSearch(new URL(link.href).search)).toEqual({
+  expect(defaultParseSearch(destination.search)).toEqual({
     username: '9007199254740993',
     source: 'native',
     scope: 'all',
