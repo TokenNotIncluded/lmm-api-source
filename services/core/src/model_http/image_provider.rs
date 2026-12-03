@@ -1043,8 +1043,17 @@ fn observe_wire(
             "output_format",
             "quality",
             "size",
+            "safety_identifier",
         ],
     )?;
+    // The upstream may echo its safety identifier even on a per-image quote.
+    // It is transport metadata and must never be returned or stored.
+    if let Some(identifier) = v.get("safety_identifier").filter(|value| !value.is_null()) {
+        let identifier = text(identifier, 512)?;
+        if identifier.contains(secret) {
+            return Err(RelayError::SettlementPending);
+        }
+    }
     let native_tokens = v
         .get("usage")
         .map(|usage| ImageTokenUsage::from_native_with_contract(usage, usage_contract))
@@ -1637,8 +1646,10 @@ mod tests {
     fn image_provider_observation_ignores_vendor_image_metadata_and_zero_reasoning() {
         let raw = serde_json::to_vec(&json!({
             "created": 1,
+            "safety_identifier": "synthetic-opaque-safety-id",
             "data": [{
                 "b64_json": "aW1hZ2U=",
+                "generation_id": "synthetic-image-id",
                 "revised_prompt": "keep",
                 "format": "png",
                 "mime_type": "image/png",
@@ -1667,6 +1678,8 @@ mod tests {
         .unwrap();
         let o = observe(&raw, 1, "synthetic-secret").unwrap();
         assert_eq!(o.output_images, 1);
+        assert!(o.data.get("safety_identifier").is_none());
+        assert!(o.data["data"][0].get("generation_id").is_none());
         assert_eq!(o.data["data"][0]["b64_json"], "aW1hZ2U=");
         assert_eq!(o.data["data"][0]["revised_prompt"], "keep");
         assert!(o.data["data"][0].get("c2pa").is_none());
@@ -1693,6 +1706,8 @@ mod tests {
             r#"{"data":[{"url":"https://example.com/?key=synthetic%2Dsecret"}]}"#,
             r#"{"data":[{"b64_json":"c3ludGhldGljLXNlY3JldA=="}]}"#,
             r#"{"data":[{"b64_json":"aQ==","revised_prompt":"synthetic-secret"}]}"#,
+            r#"{"data":[{"b64_json":"aQ=="}],"safety_identifier":{"invalid":true}}"#,
+            r#"{"data":[{"b64_json":"aQ=="}],"safety_identifier":"synthetic-\u0073ecret"}"#,
             r#"{"data":[{"b64_json":"aQ=="}],"api_key":"redacted"}"#,
         ] {
             assert!(matches!(
