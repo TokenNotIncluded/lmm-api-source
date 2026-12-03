@@ -35,6 +35,10 @@ on:
         description: Run the scoped marketplace regressions before packaging
         type: boolean
         default: false
+      verify_ssmcp_relay:
+        description: Run the SSMCP wallet admission regression in isolated PostgreSQL
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -125,6 +129,9 @@ jobs:
               for test in src/features/tool-market/*.test.ts src/features/tool-market/*.test.tsx; do
                 bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
               done
+              for test in src/lib/top-nav-policy.test.ts src/features/forge/forge-public-shell.test.ts src/features/forge/forge-home.test.tsx; do
+                bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
+              done
             )
           fi
           if grep -Fq 'offers reauthentication and returns to the profile' apps/web/src/features/profile/profile-capability-visibility.test.tsx; then
@@ -193,6 +200,12 @@ jobs:
             cargo +1.100.0 test --locked --lib tool_market::credit_reports:: -- --color=never
             cargo +1.100.0 test --locked --test market_oauth -- --color=never
             cargo +1.100.0 test --locked --test market_oauth_independent -- --color=never
+            exit 0
+          fi
+          if [[ "${{ inputs.verify_ssmcp_relay }}" == true ]]; then
+            cargo +1.100.0 test --locked --lib ssmcp_relay::tests:: -- --color=never |
+              tee "$RUNNER_TEMP/ssmcp-relay-test.log"
+            grep -Fx 'test ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event ... ok' "$RUNNER_TEMP/ssmcp-relay-test.log"
             exit 0
           fi
           if [[ "${{ inputs.verify_site_statistics }}" == true ]]; then
@@ -336,7 +349,7 @@ jobs:
             grep -Fx 'test registered_client_login_refresh_and_disable ... ok' "$RUNNER_TEMP/oauth-registry-test.log"
           fi
       - name: Build Core using the pinned Docker compiler stage
-        if: inputs.component == 'core' && !inputs.capture_core_schema && !inputs.verify_email_registration
+        if: inputs.component == 'core' && !inputs.capture_core_schema && !inputs.verify_email_registration && !inputs.verify_ssmcp_relay
         run: |
           set -euo pipefail
           docker buildx build -f deployment/docker/core.Dockerfile --target binaries --output type=local,dest=out/core .
@@ -347,7 +360,7 @@ jobs:
             test -s /usr/share/licenses/lmm/THIRD-PARTY-LICENSES.md
           '
       - name: Package and verify the scoped preview archive
-        if: '!inputs.capture_core_schema && !inputs.verify_email_registration'
+        if: '!inputs.capture_core_schema && !inputs.verify_email_registration && !inputs.verify_ssmcp_relay'
         run: |
           set -euo pipefail
           case "$COMPONENT" in
@@ -360,7 +373,7 @@ jobs:
           python3 -B scripts/build-distribution.py verify "$archive" --revision "$SOURCE_REVISION"
           (cd out/distributions && sha256sum --check -- *.sha256)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: '!inputs.capture_core_schema && !inputs.verify_email_registration'
+        if: '!inputs.capture_core_schema && !inputs.verify_email_registration && !inputs.verify_ssmcp_relay'
         with:
           name: lmm-${{ env.COMPONENT }}-scoped-preview-${{ env.SOURCE_REVISION }}
           path: out/distributions/*

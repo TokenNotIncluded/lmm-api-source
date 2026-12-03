@@ -796,6 +796,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         || config::image_host_configured()
         || config::community_configured()
         || config::hero_sms_configured()
+        || config::ssmcp_relay_configured()
     {
         return Err("internal RPC requires a Unix socket on this release".into());
     }
@@ -811,9 +812,10 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
             || config::bounties_configured()
             || config::image_host_configured()
             || config::community_configured()
-            || config::hero_sms_configured() =>
+            || config::hero_sms_configured()
+            || config::ssmcp_relay_configured() =>
         {
-            return Err("tool market requires the Core database".into());
+            return Err("private services require the Core database".into());
         }
         None => None,
     };

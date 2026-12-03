@@ -364,6 +364,7 @@ struct CoreFile {
     tool_market: Option<ToolMarketFile>,
     market_oauth: Option<market_oauth_config::MarketOAuthFile>,
     support_projection: Option<SupportProjectionFile>,
+    ssmcp_relay: Option<SupportProjectionFile>,
     wallet: Option<SupportProjectionFile>,
     bounties: Option<SupportProjectionFile>,
     images: Option<SupportProjectionFile>,
@@ -481,6 +482,7 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
             || file.tool_market.is_some()
             || file.market_oauth.is_some()
             || file.support_projection.is_some()
+            || file.ssmcp_relay.is_some()
             || file.wallet.is_some()
             || file.bounties.is_some()
             || file.images.is_some()
@@ -949,6 +951,18 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
                 "LMM_CORE_SUPPORT_PROJECTION_SHARED_GROUP_ID",
                 gid.to_string(),
             );
+        }
+    }
+    if let Some(relay) = file.ssmcp_relay {
+        paths.push(("LMM_CORE_SSMCP_RELAY_TOKEN_FILE", relay.token_file));
+        if let Some(socket) = relay.socket {
+            paths.push(("LMM_CORE_SSMCP_RELAY_SOCKET", socket));
+        }
+        if let Some(gid) = relay.shared_group_id {
+            if gid == 0 {
+                return Err(invalid_config("SSMCP relay private group must not be root"));
+            }
+            put("LMM_CORE_SSMCP_RELAY_SHARED_GROUP_ID", gid.to_string());
         }
     }
     if let Some(hero) = file.hero_sms {
@@ -1630,6 +1644,16 @@ pub fn support_projection_configured() -> bool {
         || setting_os("LMM_CORE_SUPPORT_PROJECTION_SOCKET").is_some()
         || setting_os("LMM_CORE_SUPPORT_PROJECTION_SHARED_GROUP_ID").is_some()
 }
+pub fn ssmcp_relay_configured() -> bool {
+    [
+        "LMM_CORE_SSMCP_RELAY_TOKEN_FILE",
+        "LMM_CORE_SSMCP_RELAY_SOCKET",
+        "LMM_CORE_SSMCP_RELAY_SHARED_GROUP_ID",
+    ]
+    .into_iter()
+    .any(|key| setting_os(key).is_some())
+}
+
 #[cfg(unix)]
 pub async fn tool_market_server(
     url: &str,
@@ -1643,6 +1667,7 @@ pub async fn tool_market_server(
         && !image_host_configured()
         && !community_configured()
         && !hero_sms_configured()
+        && !ssmcp_relay_configured()
     {
         return Ok(None);
     }
@@ -1693,6 +1718,12 @@ pub async fn tool_market_server(
     let hero_sms = setting_os("LMM_CORE_HERO_SMS_TOKEN_FILE")
         .map(|p| service_token(Path::new(&p)))
         .transpose()?;
+    let ssmcp_relay = setting_os("LMM_CORE_SSMCP_RELAY_TOKEN_FILE")
+        .map(|p| service_token(Path::new(&p)))
+        .transpose()?;
+    if ssmcp_relay_configured() && ssmcp_relay.is_none() {
+        return Err(invalid_config("SSMCP relay requires its own credential"));
+    }
     let witness = setting_os("LMM_CORE_TOOL_MARKET_FIXED_WITNESS_TOKEN_FILE")
         .map(|p| service_token(Path::new(&p)))
         .transpose()?;
@@ -1710,6 +1741,7 @@ pub async fn tool_market_server(
         setting_os("LMM_CORE_IMAGES_SOCKET"),
         setting_os("LMM_CORE_COMMUNITY_SOCKET"),
         setting_os("LMM_CORE_HERO_SMS_SOCKET"),
+        setting_os("LMM_CORE_SSMCP_RELAY_SOCKET"),
     ]
     .into_iter()
     .flatten()
@@ -1734,9 +1766,16 @@ pub async fn tool_market_server(
     if let Some(token) = &wallet {
         credentials.push(token.as_slice());
     }
-    for token in [&bounties, &images, &community, &hero_sms, &witness]
-        .into_iter()
-        .flatten()
+    for token in [
+        &bounties,
+        &images,
+        &community,
+        &hero_sms,
+        &witness,
+        &ssmcp_relay,
+    ]
+    .into_iter()
+    .flatten()
     {
         credentials.push(token.as_slice());
     }
@@ -1792,6 +1831,7 @@ pub async fn tool_market_server(
         group_setting("LMM_CORE_IMAGES_SHARED_GROUP_ID")?,
         group_setting("LMM_CORE_COMMUNITY_SHARED_GROUP_ID")?,
         group_setting("LMM_CORE_HERO_SMS_SHARED_GROUP_ID")?,
+        group_setting("LMM_CORE_SSMCP_RELAY_SHARED_GROUP_ID")?,
     ]
     .into_iter()
     .flatten()
@@ -1971,6 +2011,9 @@ pub async fn tool_market_server(
                 .map_err(|_| invalid_config("invalid private HeroSMS service"))?,
         );
     }
+    if let Some(token) = &ssmcp_relay {
+        app = app.merge(crate::ssmcp_relay::router(pool, token).await?);
+    }
     let binding_token = tool
         .as_ref()
         .map(|v| v.1.as_slice())
@@ -1980,6 +2023,7 @@ pub async fn tool_market_server(
         .or(images.as_deref())
         .or(community.as_deref())
         .or(hero_sms.as_deref())
+        .or(ssmcp_relay.as_deref())
         .ok_or_else(|| invalid_config("missing private binding credential"))?;
     crate::tool_market::server::ToolMarketServer::bind_with_router(
         Path::new(&socket),

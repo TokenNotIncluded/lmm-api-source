@@ -1014,7 +1014,7 @@ describe('Primary next step follows account access', () => {
     const rendered = await renderHome(null)
     const actions = rendered.container.querySelectorAll('.lmm-intro-actions a')
     assert.equal(actions[0]?.getAttribute('href'), '/tool-market')
-    assert.ok(actions[0]?.textContent?.includes('Browse MCP tools'))
+    assert.ok(actions[0]?.textContent?.includes('Open ssmcpd'))
     assert.equal(
       actions[1]?.getAttribute('href'),
       '/sign-in?redirect=%2Fdashboard'
