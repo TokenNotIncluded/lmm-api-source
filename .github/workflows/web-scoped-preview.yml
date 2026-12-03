@@ -122,6 +122,12 @@ jobs:
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
               ./src/features/assistant/assistant-panel.test.tsx -t 'does not request or display reward tools disabled on this installation')
           fi
+          if grep -Fq 'restricted Core editor saves email' apps/web/src/features/system-settings/auth/basic-auth-section.test.tsx; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
+              ./src/features/system-settings/auth/basic-auth-section.test.tsx \
+              ./src/features/system-settings/hooks/option-writability.test.ts)
+            bun run --filter @lmm/web i18n:sync
+          fi
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check

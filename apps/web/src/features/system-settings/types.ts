@@ -42,6 +42,13 @@ export type SystemOptionsResponse = {
   capabilities?: SystemOptionsCapabilities
 }
 
+export const REGISTRATION_OPTION_KEYS = [
+  'RegisterEnabled',
+  'PasswordRegisterEnabled',
+  'OAuthRegisterEnabled',
+  'RegistrationDisabledMethods',
+] as const
+
 export const WRITABLE_SYSTEM_OPTION_KEYS = [
   'Notice',
   'HeaderNavModules',
@@ -49,6 +56,7 @@ export const WRITABLE_SYSTEM_OPTION_KEYS = [
   'console_setting.announcements',
   'USDExchangeRate',
   'IPAccessRoutingRules',
+  ...REGISTRATION_OPTION_KEYS,
 ] as const
 
 export type WritableSystemOptionKey =

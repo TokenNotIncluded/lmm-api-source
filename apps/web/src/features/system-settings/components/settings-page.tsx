@@ -60,7 +60,11 @@ import {
   parseHeaderNavModules,
   serializeHeaderNavModules,
 } from '../maintenance/config'
-import type { SystemOption, SystemOptionsCapabilities } from '../types'
+import {
+  REGISTRATION_OPTION_KEYS,
+  type SystemOption,
+  type SystemOptionsCapabilities,
+} from '../types'
 import { lazyNamedSection } from '../utils/lazy-section'
 import { getSettingsErrorMessage } from '../utils/settings-error-message'
 import { SettingsPageProvider } from './settings-page-context'
@@ -180,6 +184,10 @@ const LimitedIPAccessSection = lazyNamedSection(
   () => import('../security/ip-access-routing-section'),
   'IPAccessRoutingSection'
 )
+const LimitedRegistrationEditor = lazyNamedSection(
+  () => import('../auth/basic-auth-section'),
+  'BasicAuthSection'
+)
 const LimitedOAuthRegistrationPolicy = lazyNamedSection(
   () => import('../auth/oauth-registration-policy'),
   'OAuthRegistrationPolicy'
@@ -286,8 +294,20 @@ function LimitedSettings({
     ipAccessOption !== undefined &&
     writableOptionKey(capabilities, 'IPAccessRoutingRules') ===
       'IPAccessRoutingRules'
+  const registrationEditor =
+    !readOnly &&
+    activeSection === 'basic-auth' &&
+    REGISTRATION_OPTION_KEYS.every(
+      (key) =>
+        writableOptionKey(capabilities, key) === key &&
+        options.some((option) => option.key === key)
+    )
   const visibleOptions = options.filter((option) => {
     if (fields[option.key]?.section !== activeSection) return false
+    if (
+      registrationEditor &&
+      REGISTRATION_OPTION_KEYS.some((key) => key === option.key)
+    ) return false
     if (writableExchangeRate && option.key === 'USDExchangeRate') return false
     if (writableIPAccess && option.key === 'IPAccessRoutingRules') return false
     if (writableNavigation && option.key === 'HeaderNavModules') return false
@@ -305,7 +325,8 @@ function LimitedSettings({
     writableNotice ||
     writableAnnouncements ||
     writableExchangeRate ||
-    writableIPAccess
+    writableIPAccess ||
+    registrationEditor
   const hasContent =
     hasEditor || visibleOptions.length > 0 || activeSection === 'basic-auth'
   const deploymentNote =
@@ -393,7 +414,17 @@ function LimitedSettings({
           </dl>
         </section>
       ) : null}
-      {activeSection === 'basic-auth' ? (
+      {registrationEditor ? (
+        <LimitedRegistrationEditor
+          registrationOnly
+          defaultValues={getOptionValue(options, {
+            RegisterEnabled: false,
+            PasswordRegisterEnabled: false,
+            OAuthRegisterEnabled: false,
+            RegistrationDisabledMethods: '',
+          })}
+        />
+      ) : activeSection === 'basic-auth' ? (
         <LimitedOAuthRegistrationPolicy />
       ) : null}
       {!hasContent ? (

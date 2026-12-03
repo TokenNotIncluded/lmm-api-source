@@ -36,6 +36,7 @@ for (const key of [
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let status: SystemStatus
 const writes: Array<{ key: string; value: string | boolean }> = []
+const batches: Record<string, string>[] = []
 mock.module('@/hooks/use-status', () => ({
   useStatus: () => ({
     status,
@@ -45,6 +46,12 @@ mock.module('@/hooks/use-status', () => ({
   }),
 }))
 mock.module('../hooks/use-update-option', () => ({
+  useUpdateOptions: () => ({
+    isPending: false,
+    mutateAsync: async (values: Record<string, string>) => {
+      batches.push(values)
+    },
+  }),
   useUpdateOption: () => ({
     isPending: false,
     mutateAsync: async (update: (typeof writes)[number]) => {
@@ -88,7 +95,8 @@ const defaults = {
 let root: ReturnType<typeof createRoot> | undefined
 async function render(
   patch: Partial<typeof defaults> = {},
-  policyOnly = false
+  policyOnly = false,
+  registrationOnly = false
 ) {
   status = {
     native_federated_auth: true,
@@ -104,6 +112,11 @@ async function render(
       <I18nextProvider i18n={i18n}>
         {policyOnly ? (
           <OAuthRegistrationPolicy />
+        ) : registrationOnly ? (
+          <BasicAuthSection
+            registrationOnly
+            defaultValues={{ ...defaults, ...patch }}
+          />
         ) : (
           <BasicAuthSection defaultValues={{ ...defaults, ...patch }} />
         )}
@@ -123,6 +136,7 @@ afterEach(async () => {
   await act(async () => root?.unmount())
   root = undefined
   writes.length = 0
+  batches.length = 0
   document.body.replaceChildren()
 })
 after(() => dom.close())
@@ -168,4 +182,29 @@ test('native read-only policy shows the server capability rather than editable d
   assert.equal(rows.length, 2)
   assert.match(rows[0].textContent ?? '', /Google.*Sign in or register/)
   assert.match(rows[1].textContent ?? '', /Company SSO.*Sign in only/)
+})
+
+test('restricted Core editor saves email and one OAuth channel in one batch', async () => {
+  const host = await render({}, false, true)
+  assert.doesNotMatch(host.textContent ?? '', /Password Login|Email Domain Restriction/)
+  const emailLabel = [...host.querySelectorAll('label')].find(
+    (label) => label.textContent === 'Email registration'
+  )
+  assert.ok(emailLabel?.htmlFor)
+  const email = document.getElementById(emailLabel.htmlFor)
+  assert.ok(email)
+  await act(async () => {
+    email.click()
+    channel(host, 'Google').click()
+  })
+  const form = host.querySelector('form')
+  assert.ok(form)
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  assert.deepEqual(writes, [])
+  assert.deepEqual(batches, [
+    { PasswordRegisterEnabled: 'false', RegistrationDisabledMethods: 'google' },
+  ])
 })

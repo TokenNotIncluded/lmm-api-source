@@ -34,6 +34,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { federatedProviders } from '@/features/auth/lib/federated-oauth'
+import { isOAuthProviderConfigured } from '@/features/auth/lib/registration'
 import { useStatus } from '@/hooks/use-status'
 
 import {
@@ -44,7 +45,8 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useResetForm } from '../hooks/use-reset-form'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOption, useUpdateOptions } from '../hooks/use-update-option'
+import { REGISTRATION_OPTION_KEYS } from '../types'
 
 const basicAuthSchema = z.object({
   PasswordLoginEnabled: z.boolean(),
@@ -60,17 +62,34 @@ const basicAuthSchema = z.object({
 
 type BasicAuthFormValues = z.infer<typeof basicAuthSchema>
 
-type BasicAuthSectionProps = {
-  defaultValues: BasicAuthFormValues
-}
+type BasicAuthSectionProps =
+  | { defaultValues: BasicAuthFormValues; registrationOnly?: false }
+  | {
+      defaultValues: Pick<BasicAuthFormValues, (typeof REGISTRATION_OPTION_KEYS)[number]>
+      registrationOnly: true
+    }
 
-export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
+export function BasicAuthSection({
+  defaultValues,
+  registrationOnly,
+}: BasicAuthSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions(
+    registrationOnly
+      ? Object.fromEntries(
+          REGISTRATION_OPTION_KEYS.map((key) => [key, String(defaultValues[key])])
+        )
+      : undefined
+  )
   const { status } = useStatus()
 
   const formDefaults = useMemo<BasicAuthFormValues>(
     () => ({
+      PasswordLoginEnabled: false,
+      EmailVerificationEnabled: false,
+      EmailDomainRestrictionEnabled: false,
+      EmailAliasRestrictionEnabled: false,
       ...defaultValues,
       RegistrationDisabledMethods:
         defaultValues.RegistrationDisabledMethods.split(/[\n,\r]/)
@@ -78,7 +97,12 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
           .filter(Boolean)
           .sort((left, right) => left.localeCompare(right))
           .join(','),
-      EmailDomainWhitelist: defaultValues.EmailDomainWhitelist.split(',')
+      EmailDomainWhitelist: (
+        'EmailDomainWhitelist' in defaultValues
+          ? defaultValues.EmailDomainWhitelist
+          : ''
+      )
+        .split(',')
         .map((domain) => domain.trim())
         .filter(Boolean)
         .join('\n'),
@@ -102,6 +126,16 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
 
   const onSubmit = async (data: BasicAuthFormValues) => {
     const updates: Array<{ key: string; value: string | boolean }> = []
+
+    if (registrationOnly) {
+      const values = Object.fromEntries(
+        REGISTRATION_OPTION_KEYS.filter(
+          (key) => data[key] !== formDefaults[key]
+        ).map((key) => [key, String(data[key])])
+      )
+      if (Object.keys(values).length > 0) await updateOptions.mutateAsync(values)
+      return
+    }
 
     Object.entries(data).forEach(([key, value]) => {
       if (key === 'EmailDomainWhitelist') {
@@ -141,28 +175,32 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
         <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
           <SettingsPageFormActions
             onSave={form.handleSubmit(onSubmit)}
-            isSaving={updateOption.isPending}
+            isSaving={
+              registrationOnly ? updateOptions.isPending : updateOption.isPending
+            }
           />
-          <FormField
-            control={form.control}
-            name='PasswordLoginEnabled'
-            render={({ field }) => (
-              <SettingsSwitchItem>
-                <SettingsSwitchContent>
-                  <FormLabel>{t('Password Login')}</FormLabel>
-                  <FormDescription>
-                    {t('Allow users to log in with password')}
-                  </FormDescription>
-                </SettingsSwitchContent>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </SettingsSwitchItem>
-            )}
-          />
+          {!registrationOnly && (
+            <FormField
+              control={form.control}
+              name='PasswordLoginEnabled'
+              render={({ field }) => (
+                <SettingsSwitchItem>
+                  <SettingsSwitchContent>
+                    <FormLabel>{t('Password Login')}</FormLabel>
+                    <FormDescription>
+                      {t('Allow users to log in with password')}
+                    </FormDescription>
+                  </SettingsSwitchContent>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </SettingsSwitchItem>
+              )}
+            />
+          )}
 
           <FormField
             control={form.control}
@@ -191,9 +229,15 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
             render={({ field }) => (
               <SettingsSwitchItem>
                 <SettingsSwitchContent>
-                  <FormLabel>{t('Password Registration')}</FormLabel>
+                  <FormLabel>
+                    {registrationOnly
+                      ? t('Email registration')
+                      : t('Password Registration')}
+                  </FormLabel>
                   <FormDescription>
-                    {t('Allow registration with password')}
+                    {registrationOnly
+                      ? t('Allow new accounts with an email verification code')
+                      : t('Allow registration with password')}
                   </FormDescription>
                 </SettingsSwitchContent>
                 <FormControl>
@@ -239,6 +283,7 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
                   .map((method) => method.trim().toLowerCase())
                   .filter(Boolean)
               )
+              const providers = federatedProviders(status)
               const methods = [
                 {
                   id: 'google',
@@ -288,7 +333,7 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
                   parentIds: [],
                   aliases: [],
                 },
-                ...federatedProviders(status).map((provider) => ({
+                ...providers.map((provider) => ({
                   id: `federated:${provider.id}`,
                   label: provider.name,
                   parentIds: [provider.kind],
@@ -297,7 +342,13 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
                       ? [`custom:${provider.slug}`]
                       : [],
                 })),
-              ]
+              ].filter(
+                (method) =>
+                  !registrationOnly ||
+                  method.id.startsWith('federated:') ||
+                  providers.some((provider) => provider.kind === method.id) ||
+                  isOAuthProviderConfigured(status, method.id)
+              )
 
               return (
                 <FormItem className='lg:col-span-2'>
@@ -383,91 +434,95 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
             }}
           />
 
-          <FormField
-            control={form.control}
-            name='EmailVerificationEnabled'
-            render={({ field }) => (
-              <SettingsSwitchItem>
-                <SettingsSwitchContent>
-                  <FormLabel>{t('Email Verification')}</FormLabel>
-                  <FormDescription>
-                    {t('Require email verification for new accounts')}
-                  </FormDescription>
-                </SettingsSwitchContent>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </SettingsSwitchItem>
-            )}
-          />
+          {!registrationOnly && (
+            <>
+              <FormField
+                control={form.control}
+                name='EmailVerificationEnabled'
+                render={({ field }) => (
+                  <SettingsSwitchItem>
+                    <SettingsSwitchContent>
+                      <FormLabel>{t('Email Verification')}</FormLabel>
+                      <FormDescription>
+                        {t('Require email verification for new accounts')}
+                      </FormDescription>
+                    </SettingsSwitchContent>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </SettingsSwitchItem>
+                )}
+              />
 
-          <FormField
-            control={form.control}
-            name='EmailDomainRestrictionEnabled'
-            render={({ field }) => (
-              <SettingsSwitchItem>
-                <SettingsSwitchContent>
-                  <FormLabel>{t('Email Domain Restriction')}</FormLabel>
-                  <FormDescription>
-                    {t('Only allow specific email domains')}
-                  </FormDescription>
-                </SettingsSwitchContent>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </SettingsSwitchItem>
-            )}
-          />
+              <FormField
+                control={form.control}
+                name='EmailDomainRestrictionEnabled'
+                render={({ field }) => (
+                  <SettingsSwitchItem>
+                    <SettingsSwitchContent>
+                      <FormLabel>{t('Email Domain Restriction')}</FormLabel>
+                      <FormDescription>
+                        {t('Only allow specific email domains')}
+                      </FormDescription>
+                    </SettingsSwitchContent>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </SettingsSwitchItem>
+                )}
+              />
 
-          <FormField
-            control={form.control}
-            name='EmailAliasRestrictionEnabled'
-            render={({ field }) => (
-              <SettingsSwitchItem>
-                <SettingsSwitchContent>
-                  <FormLabel>{t('Email Alias Restriction')}</FormLabel>
-                  <FormDescription>
-                    {t('Block email aliases (e.g., user+alias@domain.com)')}
-                  </FormDescription>
-                </SettingsSwitchContent>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </SettingsSwitchItem>
-            )}
-          />
+              <FormField
+                control={form.control}
+                name='EmailAliasRestrictionEnabled'
+                render={({ field }) => (
+                  <SettingsSwitchItem>
+                    <SettingsSwitchContent>
+                      <FormLabel>{t('Email Alias Restriction')}</FormLabel>
+                      <FormDescription>
+                        {t('Block email aliases (e.g., user+alias@domain.com)')}
+                      </FormDescription>
+                    </SettingsSwitchContent>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </SettingsSwitchItem>
+                )}
+              />
 
-          <FormField
-            control={form.control}
-            name='EmailDomainWhitelist'
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('Email Domain Whitelist')}</FormLabel>
-                <FormControl>
-                  <Textarea
-                    placeholder={t('example.com&#10;company.com')}
-                    rows={4}
-                    {...field}
-                  />
-                </FormControl>
-                <FormDescription>
-                  {t(
-                    'One domain per line (only used when domain restriction is enabled)'
-                  )}
-                </FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+              <FormField
+                control={form.control}
+                name='EmailDomainWhitelist'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Email Domain Whitelist')}</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder={t('example.com&#10;company.com')}
+                        rows={4}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'One domain per line (only used when domain restriction is enabled)'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </>
+          )}
         </SettingsForm>
       </Form>
     </SettingsSection>

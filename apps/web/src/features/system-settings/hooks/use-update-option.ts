@@ -250,13 +250,15 @@ export function useUpdateOption() {
   })
 }
 
-export function useUpdateOptions() {
+export function useUpdateOptions(expectedValues?: Record<string, string>) {
   const queryClient = useQueryClient()
   return useMutation({
     retry: false,
     mutationFn: async (values: Record<string, string>) => {
       const options = requireCurrentOptions(queryClient)
       const allowedValues: Record<string, string> = {}
+      const expected: Record<string, string> | undefined =
+        expectedValues && {}
       for (const [key, value] of Object.entries(values)) {
         const allowedKey = writableOptionKey(options?.capabilities, key)
         if (!allowedKey) throw new Error(i18next.t('Read only'))
@@ -267,9 +269,12 @@ export function useUpdateOptions() {
           throw new Error(i18next.t('Read only'))
         }
         allowedValues[allowedKey] = value
+        if (expected && expectedValues && Object.hasOwn(expectedValues, key)) {
+          expected[allowedKey] = expectedValues[key]
+        }
       }
       return acceptSettingsSave(
-        await updateSystemOptions(allowedValues, { silent: true })
+        await updateSystemOptions(allowedValues, { silent: true }, expected)
       )
     },
     onSuccess: (data, variables) =>

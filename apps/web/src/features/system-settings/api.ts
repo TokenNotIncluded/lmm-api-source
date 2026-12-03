@@ -186,7 +186,8 @@ export async function validateSystemOptions(
 
 export async function updateSystemOptions(
   values: Record<string, string>,
-  options?: SettingsRequestOptions
+  options?: SettingsRequestOptions,
+  expectedValues?: Record<string, string>
 ) {
   if (
     Object.keys(values).length === 1 &&
@@ -202,6 +203,7 @@ export async function updateSystemOptions(
     '/api/option/bulk',
     {
       values,
+      expected_values: expectedValues,
     },
     settingsRequestConfig(options)
   )
