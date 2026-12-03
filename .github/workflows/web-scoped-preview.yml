@@ -170,7 +170,7 @@ jobs:
               --env POSTGRES_PASSWORD=postgres \
               postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
             trap 'result=$?; if (( result != 0 )); then docker logs "$email_db" --tail 40; fi;
-              docker rm --force "$email_db" "$db" >/dev/null; rm -rf -- "$email_fixture" "$CARGO_TARGET_DIR"; exit "$result"' EXIT
+              docker rm --force "$email_db" "$db" >/dev/null; sudo rm -rf -- "$email_fixture"; rm -rf -- "$CARGO_TARGET_DIR"; exit "$result"' EXIT
             export PGHOST="$email_fixture/s" PGUSER=postgres PGDATABASE=postgres PGSSLMODE=disable
             for _ in {1..60}; do
               if docker exec "$email_db" pg_isready -h 127.0.0.1 -U postgres -q &&

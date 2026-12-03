@@ -47,15 +47,17 @@ async fn fixture() -> Fixture {
         .await
         .unwrap();
     let database = format!("email_business_{:016x}", rand::random::<u64>());
-    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {database}")))
-        .execute(&admin)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "CREATE DATABASE {database} OWNER lmm_core_owner"
+    )))
+    .execute(&admin)
+    .await
+    .unwrap();
     let options = admin.connect_options().as_ref().clone().database(&database);
     admin.close().await;
     let owner = PgPoolOptions::new()
         .max_connections(4)
-        .connect_with(options.clone())
+        .connect_with(options.clone().options([("role", "lmm_core_owner")]))
         .await
         .unwrap();
     core_schema::init(&owner).await.unwrap();
@@ -77,7 +79,11 @@ async fn fixture() -> Fixture {
         .env("PGDATABASE", &database)
         .output()
         .unwrap();
-    assert!(grants.status.success(), "canonical runtime grants failed");
+    assert!(
+        grants.status.success(),
+        "canonical runtime grants failed: {}",
+        String::from_utf8_lossy(&grants.stderr)
+    );
     // Precisely the new business writer's additional authority. Test-only until
     // the official identity revision and runtime contract are reviewed.
     sqlx::raw_sql(
