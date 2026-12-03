@@ -284,6 +284,10 @@ async fn retained_snapshot_import_and_runtime_funnel(pool: PgPool) {
             crate::core_schema::upgrade::oauth_client_registry::PROCEDURE,
             include_str!("oauth_client_registry_target.json"),
         ),
+        (
+            crate::core_schema::upgrade::registration_options::PROCEDURE,
+            include_str!("registration_options_target.json"),
+        ),
     ];
     assert_eq!(core_schema::component_count(), 78 + stages.len());
     let replay = upgrade_database(upgrade_url.as_str(), request.clone())
