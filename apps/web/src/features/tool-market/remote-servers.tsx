@@ -175,7 +175,7 @@ export function RemoteServers({
   }
 
   return (
-    <section className='bg-card mb-8 max-w-3xl space-y-5 rounded-xl border p-4 sm:p-6'>
+    <section className='bg-card max-w-3xl space-y-5 rounded-xl p-4 sm:p-6'>
       <h3 className='text-lg font-semibold'>
         {t('Connect a remote MCP server')}
       </h3>
@@ -186,7 +186,7 @@ export function RemoteServers({
         }}
       >
         <fieldset disabled={busy}>
-          <FieldGroup>
+          <FieldGroup className='grid gap-4 sm:grid-cols-[minmax(0,1fr)_13rem]'>
             <Field>
               <FieldLabel htmlFor='remote-mcp-url'>
                 {t('Remote MCP endpoint')}
@@ -273,7 +273,7 @@ export function RemoteServers({
               </>
             )}
             {auth === 'oauth' && !selected && (
-              <details className='border-t pt-2'>
+              <details className='border-t pt-2 sm:col-span-2'>
                 <summary className='min-h-11 cursor-pointer py-3 text-sm font-medium'>
                   {t('Advanced options')}
                 </summary>
@@ -313,7 +313,7 @@ export function RemoteServers({
                 </FieldGroup>
               </details>
             )}
-            <div className='flex flex-wrap gap-2'>
+            <div className='flex flex-wrap gap-2 sm:col-span-2'>
               <Button
                 type='submit'
                 disabled={

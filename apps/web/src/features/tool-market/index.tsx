@@ -108,6 +108,9 @@ function ToolMarketWorkspace({
   const [providerCallback, setProviderCallback] = useState(
     readRemoteOAuthCallback
   )
+  const [connectionPage, setConnectionPage] = useState(
+    providerCallback ? 'servers' : 'clients'
+  )
   const clearProviderCallback = useCallback(() => setProviderCallback(null), [])
   useEffect(() => {
     if (providerCallback) clearRemoteOAuthFragment()
@@ -414,7 +417,7 @@ function ToolMarketWorkspace({
             </p>
           )}
         </ConfirmDialog>
-        <div className='mx-auto w-full max-w-6xl space-y-5'>
+        <div className='w-full max-w-6xl space-y-5'>
           {config.isError && (
             <Alert variant='destructive'>
               <AlertTitle>{t('Could not load market settings')}</AlertTitle>
@@ -425,20 +428,11 @@ function ToolMarketWorkspace({
               </AlertDescription>
             </Alert>
           )}
-          {config.data && !config.data.enabled && (
-            <Alert>
+          {config.data && !config.data.enabled && tab !== 'connections' && (
+            <Alert className='flex flex-wrap items-center justify-between gap-3 px-4 py-3'>
               <AlertTitle>{t('Remote tool calls are paused.')}</AlertTitle>
-              <AlertDescription>
-                {t(
-                  'Remote tool calls are paused. Free platform tools remain available; model generation and transfers keep their own charges.'
-                )}
-              </AlertDescription>
               {(user?.role ?? 0) >= 100 && (
-                <Button
-                  variant='outline'
-                  className='mt-3'
-                  onClick={() => chooseTab('review')}
-                >
+                <Button variant='outline' onClick={() => chooseTab('review')}>
                   {t('Configure market')}
                 </Button>
               )}
@@ -1415,44 +1409,67 @@ function ToolMarketWorkspace({
                       </div>
                     ))}
                   </TabsContent>
-                  <TabsContent value='connections' className='space-y-8 pt-4'>
-                    {config.data && (
-                      <MarketConnections
-                        config={config.data}
-                        onChooseClient={chooseClient}
-                      />
-                    )}
-                    {marketSupports(config.data, 'native_runtime') && user && (
-                      <RemoteServers
-                        key={user.id}
-                        redirectURI={
-                          marketSupports(config.data, 'provider_mcp_oauth')
-                            ? remoteOAuthRedirectURI(
-                                config.data?.provider_mcp_oauth_redirect_uri
-                              )
-                            : undefined
-                        }
-                        callback={providerCallback}
-                        clearCallback={clearProviderCallback}
-                      />
-                    )}
-                    {config.isSuccess &&
-                      !marketSupports(config.data, 'native_runtime') && (
-                        <Button
-                          className='mb-6'
-                          variant='outline'
-                          onClick={openPublisher}
-                        >
-                          {t('Connect a remote MCP server')}
-                        </Button>
-                      )}
-                    <ProviderOAuthConnections
-                      available={marketSupports(
-                        config.data,
-                        'provider_mcp_oauth'
-                      )}
-                      redirectURI={config.data?.provider_mcp_oauth_redirect_uri}
-                    />
+                  <TabsContent value='connections' className='pt-4'>
+                    <Tabs
+                      value={connectionPage}
+                      onValueChange={(value) =>
+                        setConnectionPage(String(value))
+                      }
+                      className='gap-5'
+                    >
+                      <TabsList aria-label={t('Connections and limits')}>
+                        <TabsTrigger value='clients' className='min-h-10'>
+                          {t('AI clients')}
+                        </TabsTrigger>
+                        <TabsTrigger value='servers' className='min-h-10'>
+                          {t('Remote tools')}
+                        </TabsTrigger>
+                      </TabsList>
+                      <TabsContent value='clients'>
+                        {config.data && (
+                          <MarketConnections
+                            config={config.data}
+                            onChooseClient={chooseClient}
+                          />
+                        )}
+                      </TabsContent>
+                      <TabsContent value='servers' className='space-y-5'>
+                        {marketSupports(config.data, 'native_runtime') &&
+                          user && (
+                            <RemoteServers
+                              key={user.id}
+                              redirectURI={
+                                marketSupports(
+                                  config.data,
+                                  'provider_mcp_oauth'
+                                )
+                                  ? remoteOAuthRedirectURI(
+                                      config.data
+                                        ?.provider_mcp_oauth_redirect_uri
+                                    )
+                                  : undefined
+                              }
+                              callback={providerCallback}
+                              clearCallback={clearProviderCallback}
+                            />
+                          )}
+                        {config.isSuccess &&
+                          !marketSupports(config.data, 'native_runtime') && (
+                            <Button variant='outline' onClick={openPublisher}>
+                              {t('Connect a remote MCP server')}
+                            </Button>
+                          )}
+                        <ProviderOAuthConnections
+                          available={marketSupports(
+                            config.data,
+                            'provider_mcp_oauth'
+                          )}
+                          redirectURI={
+                            config.data?.provider_mcp_oauth_redirect_uri
+                          }
+                        />
+                      </TabsContent>
+                    </Tabs>
                   </TabsContent>
                   <TabsContent value='records' className='space-y-6 pt-4'>
                     <MarketRecords

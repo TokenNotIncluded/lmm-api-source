@@ -34,8 +34,11 @@ export function MarketOAuthConnection({ endpoint }: { endpoint: string }) {
           'Add this server URL in an MCP client, choose OAuth, and approve access in your browser. No pasted token is needed.'
         )}
       </p>
-      <div className='flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center'>
-        <code className='bg-muted min-w-0 flex-1 rounded-lg p-3 text-sm break-all'>
+      <div className='min-w-0 space-y-2'>
+        <code
+          className='bg-muted block overflow-x-auto rounded-lg p-3 text-sm whitespace-nowrap'
+          tabIndex={0}
+        >
           {target}
         </code>
         <Button className='min-h-11 shrink-0' onClick={() => void copy(target)}>

@@ -264,7 +264,9 @@ function ConnectionWorkspace({
         >
           <div className='flex flex-wrap items-start justify-between gap-3'>
             <div className='min-w-0 flex-1 basis-40 space-y-1'>
-              <h4 className='font-semibold break-all'>{id}</h4>
+              <h4 className='font-semibold break-all'>
+                {id === 'web-market' ? t('This browser') : id}
+              </h4>
               {!history && connectedOAuth.has(id) && (
                 <Badge variant='secondary'>{t('OAuth')}</Badge>
               )}
@@ -485,7 +487,7 @@ function ConnectionWorkspace({
           {m('saved')}
         </p>
       )}
-      <div className='grid items-start gap-8 lg:grid-cols-2'>
+      <div className='grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'>
         <section className='bg-card min-w-0 space-y-5 rounded-xl p-4 sm:p-6'>
           <div className='space-y-2'>
             <h3 className='text-lg font-semibold'>
@@ -553,141 +555,151 @@ function ConnectionWorkspace({
         </section>
       </div>
 
-      <section className='min-w-0 space-y-5 border-t pt-6'>
-        <div className='space-y-2'>
-          <h3 className='text-lg font-semibold'>{t('Spending budgets')}</h3>
-          <p className='text-muted-foreground max-w-[70ch] text-sm leading-6'>
-            {t(
-              'Budgets include reserved and spent credits. These are cumulative limits; changing them does not reset usage.'
-            )}
-          </p>
-        </div>
-        <form
-          className='grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-4 [&_input]:min-h-11'
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (
-              budgetQuota === undefined ||
-              !budgets.isSuccess ||
-              action.isPending
-            ) {
-              return
-            }
-            const amount = budgetQuota
-            action.mutate(async () => {
-              await marketAPI.budget({
-                scope,
-                scope_id: scope === 'account' ? '' : scopeID.trim(),
-                limit_quota: amount,
+      <details className='min-w-0 border-t'>
+        <summary className='focus-visible:ring-ring cursor-pointer rounded-md py-4 text-sm font-semibold focus-visible:ring-2'>
+          {t('Spending budgets')}
+        </summary>
+        <div className='space-y-5'>
+          <div className='space-y-2'>
+            <p className='text-muted-foreground max-w-[70ch] text-sm leading-6'>
+              {t(
+                'Budgets include reserved and spent credits. These are cumulative limits; changing them does not reset usage.'
+              )}
+            </p>
+          </div>
+          <form
+            className='grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-4 [&_input]:min-h-11'
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (
+                budgetQuota === undefined ||
+                !budgets.isSuccess ||
+                action.isPending
+              ) {
+                return
+              }
+              const amount = budgetQuota
+              action.mutate(async () => {
+                await marketAPI.budget({
+                  scope,
+                  scope_id: scope === 'account' ? '' : scopeID.trim(),
+                  limit_quota: amount,
+                })
               })
-            })
-          }}
-        >
-          <Field>
-            <FieldLabel htmlFor='budget-scope'>{t('Budget scope')}</FieldLabel>
-            <select
-              id='budget-scope'
-              className='border-input bg-background focus-visible:ring-ring min-h-11 w-full rounded-md border px-3 text-base outline-none focus-visible:ring-2 sm:text-sm'
-              value={scope}
-              onChange={(event) => {
-                setScope(event.target.value)
-                setScopeID('')
-              }}
-            >
-              <option value='account'>{t('Account')}</option>
-              <option value='client'>{t('Client')}</option>
-              <option value='tool'>{t('Tool')}</option>
-            </select>
-          </Field>
-          {scope !== 'account' && (
+            }}
+          >
             <Field>
-              <FieldLabel htmlFor='budget-id'>
-                {scope === 'client' ? t('Client ID') : t('Tool ID')}
+              <FieldLabel htmlFor='budget-scope'>
+                {t('Budget scope')}
+              </FieldLabel>
+              <select
+                id='budget-scope'
+                className='border-input bg-background focus-visible:ring-ring min-h-11 w-full rounded-md border px-3 text-base outline-none focus-visible:ring-2 sm:text-sm'
+                value={scope}
+                onChange={(event) => {
+                  setScope(event.target.value)
+                  setScopeID('')
+                }}
+              >
+                <option value='account'>{t('Account')}</option>
+                <option value='client'>{t('Client')}</option>
+                <option value='tool'>{t('Tool')}</option>
+              </select>
+            </Field>
+            {scope !== 'account' && (
+              <Field>
+                <FieldLabel htmlFor='budget-id'>
+                  {scope === 'client' ? t('Client ID') : t('Tool ID')}
+                </FieldLabel>
+                <Input
+                  id='budget-id'
+                  required
+                  value={scopeID}
+                  maxLength={128}
+                  onChange={(event) => setScopeID(event.target.value)}
+                />
+              </Field>
+            )}
+            <Field>
+              <FieldLabel htmlFor='budget-limit'>
+                {t('Total spending limit')} ({label})
               </FieldLabel>
               <Input
-                id='budget-id'
+                id='budget-limit'
+                inputMode='decimal'
+                min={0}
+                step={step}
                 required
-                value={scopeID}
-                maxLength={128}
-                onChange={(event) => setScopeID(event.target.value)}
+                value={limit.input}
+                aria-invalid={budgetQuota === undefined}
+                onChange={(event) => limit.setInput(event.target.value)}
               />
             </Field>
-          )}
-          <Field>
-            <FieldLabel htmlFor='budget-limit'>
-              {t('Total spending limit')} ({label})
-            </FieldLabel>
-            <Input
-              id='budget-limit'
-              inputMode='decimal'
-              min={0}
-              step={step}
-              required
-              value={limit.input}
-              aria-invalid={budgetQuota === undefined}
-              onChange={(event) => limit.setInput(event.target.value)}
-            />
-          </Field>
-          <Button
-            type='submit'
-            className='min-h-11'
-            disabled={
-              action.isPending ||
-              !budgets.isSuccess ||
-              budgetQuota === undefined ||
-              (scope !== 'account' && !scopeID.trim())
-            }
-          >
-            {t('Save budget')}
-          </Button>
-        </form>
-        <p className='text-muted-foreground text-xs'>
-          {budgetQuota === undefined ? m('invalidBudget') : m('zeroBudget')}
-        </p>
-        {budgets.isPending && (
-          <p role='status' className='text-muted-foreground text-sm'>
-            {t('Loading…')}
+            <Button
+              type='submit'
+              className='min-h-11'
+              disabled={
+                action.isPending ||
+                !budgets.isSuccess ||
+                budgetQuota === undefined ||
+                (scope !== 'account' && !scopeID.trim())
+              }
+            >
+              {t('Save budget')}
+            </Button>
+          </form>
+          <p className='text-muted-foreground text-xs'>
+            {budgetQuota === undefined ? m('invalidBudget') : m('zeroBudget')}
           </p>
-        )}
-        <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
-          {(budgets.data ?? []).map((budget) => {
-            const used = budget.spent_quota + budget.reserved_quota
-            return (
-              <div
-                key={`${budget.scope}:${budget.scope_id}`}
-                className='bg-muted/40 min-w-0 space-y-3 rounded-lg p-4 text-sm'
-              >
-                <div className='flex items-start justify-between gap-3'>
-                  <p className='min-w-0 font-medium break-all'>
-                    {budget.scope === 'account'
-                      ? t('Account')
-                      : budget.scope === 'client'
-                        ? t('Client')
-                        : t('Tool')}
-                    {budget.scope_id && ` · ${budget.scope_id}`}
+          {budgets.isPending && (
+            <p role='status' className='text-muted-foreground text-sm'>
+              {t('Loading…')}
+            </p>
+          )}
+          <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
+            {(budgets.data ?? []).map((budget) => {
+              const used = budget.spent_quota + budget.reserved_quota
+              return (
+                <div
+                  key={`${budget.scope}:${budget.scope_id}`}
+                  className='bg-muted/40 min-w-0 space-y-3 rounded-lg p-4 text-sm'
+                >
+                  <div className='flex items-start justify-between gap-3'>
+                    <p className='min-w-0 font-medium break-all'>
+                      {budget.scope === 'account'
+                        ? t('Account')
+                        : budget.scope === 'client'
+                          ? t('Client')
+                          : t('Tool')}
+                      {budget.scope_id &&
+                        ` · ${budget.scope_id === 'web-market' ? t('This browser') : budget.scope_id}`}
+                    </p>
+                    <Button
+                      variant='ghost'
+                      disabled={action.isPending || !budgets.isSuccess}
+                      onClick={() => editBudget(budget)}
+                    >
+                      {m('editBudget')}
+                    </Button>
+                  </div>
+                  <p className='tabular-nums'>
+                    {formatQuota(used)} /{' '}
+                    {budget.limit_quota === Number.MAX_SAFE_INTEGER
+                      ? t('Maximum supported limit')
+                      : formatQuota(budget.limit_quota)}
                   </p>
-                  <Button
-                    variant='ghost'
-                    disabled={action.isPending || !budgets.isSuccess}
-                    onClick={() => editBudget(budget)}
-                  >
-                    {m('editBudget')}
-                  </Button>
+                  <progress
+                    aria-label={t('Total spending limit')}
+                    className='accent-foreground h-1.5 w-full'
+                    value={Math.min(used, Math.max(1, budget.limit_quota))}
+                    max={Math.max(1, budget.limit_quota)}
+                  />
                 </div>
-                <p className='tabular-nums'>
-                  {formatQuota(used)} / {formatQuota(budget.limit_quota)}
-                </p>
-                <progress
-                  aria-label={t('Total spending limit')}
-                  className='accent-foreground h-1.5 w-full'
-                  value={Math.min(used, Math.max(1, budget.limit_quota))}
-                  max={Math.max(1, budget.limit_quota)}
-                />
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
         </div>
-      </section>
+      </details>
 
       <Dialog
         open={disconnect !== null}

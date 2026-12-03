@@ -1636,6 +1636,7 @@ test('the provider picker opens OAuth presets without requesting a secret', asyn
   try {
     const { container } = await mount()
     await click(button('Connect MCP', container))
+    await click(button('Remote tools', container))
     await waitFor(() => !!findButton('Connect a marketplace', container))
     await click(button('Connect a marketplace', container))
     await waitFor(
@@ -1748,6 +1749,7 @@ async function setRemoteInput(
 test('the connections tab saves a private remote key and only reads tool definitions on request', async () => {
   const calls = remoteRuntime()
   const { container, client } = await mount(1, 2, undefined, 'connections')
+  await click(button('Remote tools', container))
   await waitFor(() => Boolean(container.querySelector('#remote-mcp-auth')))
   const auth = container.querySelector<HTMLSelectElement>('#remote-mcp-auth')
   assert.ok(auth)
@@ -1812,6 +1814,7 @@ test('the connections tab saves a private remote key and only reads tool definit
 test('provider OAuth follows its own capability, binds the browser return, then permits explicit discovery', async () => {
   const calls = remoteRuntime()
   const { container } = await mount(1, 2, undefined, 'connections')
+  await click(button('Remote tools', container))
   await waitFor(() => Boolean(container.querySelector('#remote-mcp-auth')))
   const auth = container.querySelector<HTMLSelectElement>('#remote-mcp-auth')
   assert.ok(auth)
