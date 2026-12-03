@@ -9,7 +9,11 @@ test('market OAuth offers browser authorization without a pasted key', () => {
   assert.ok(
     command.includes('codex mcp add lmm --url https://api.lmm.best/mcp/market')
   )
-  assert.ok(command.includes('codex mcp login lmm'))
+  assert.ok(
+    command.includes(
+      'codex mcp login lmm --scopes market:discover,market:invoke,market:manage'
+    )
+  )
   assert.ok(!command.includes('Bearer'))
   assert.ok(!command.includes('TOKEN'))
 })
@@ -35,6 +39,9 @@ test('compact OAuth connection quotes the URL without changing the resource path
     command.includes("--url 'https://api.lmm.best/mcp/market?mode=compact'")
   )
   assert.ok(command.includes('codex mcp login lmm'))
+  assert.ok(
+    command.includes('--oauth-resource https://api.lmm.best/mcp/market\n')
+  )
   assert.ok(!command.includes('TOKEN'))
   for (const endpoint of [
     'https://api.lmm.best/mcp/market?mode=compact&mode=full',

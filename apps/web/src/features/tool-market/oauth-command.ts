@@ -18,5 +18,7 @@ export function marketOAuthCommand(endpoint: string): string {
   // Quote query punctuation and IPv6 brackets rather than exposing shell globs.
   const target =
     url.search || endpoint.includes('[') ? `'${endpoint}'` : endpoint
-  return `codex mcp add lmm --url ${target}\n# Complete browser authorization. If needed, run:\ncodex mcp login lmm`
+  const resource = `${url.origin}${url.pathname}`
+  const quotedResource = resource.includes('[') ? `'${resource}'` : resource
+  return `codex mcp add lmm --url ${target} --oauth-resource ${quotedResource}\ncodex mcp login lmm --scopes market:discover,market:invoke,market:manage`
 }
