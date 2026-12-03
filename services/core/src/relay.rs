@@ -783,9 +783,18 @@ impl Worker {
                     request.header("x-goog-api-key", route.credential.clone())
                 }
             };
+            // Non-streaming Messages providers can send their first headers
+            // with the completed response. The total deadline still bounds
+            // the wait, and connection and body-idle timeouts remain separate.
+            let header_timeout =
+                if route.protocol == UpstreamProtocol::Anthropic && !self.request.stream {
+                    self.inner.limits.total_timeout
+                } else {
+                    self.inner.limits.header_timeout
+                };
             let result = self
                 .gate
-                .run(self.inner.limits.header_timeout, Phase::Headers, async {
+                .run(header_timeout, Phase::Headers, async {
                     Ok(request.send().await)
                 })
                 .await?;
