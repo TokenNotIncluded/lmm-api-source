@@ -468,10 +468,12 @@ pub(in crate::channel_http) async fn read(
             .unwrap_or(0),
     );
     tx.commit().await.map_err(ManagementError::from)?;
-    let model_limits = management
-        .gateway
-        .as_ref()
-        .map(|gateway| json!({ "total_timeout_ms": gateway.channel_total_timeout_ms() }));
+    let model_limits = management.gateway.as_ref().map(|gateway| {
+        json!({
+            "total_timeout_ms": gateway.channel_total_timeout_ms(),
+            "default_target_timeout_ms": gateway.channel_default_target_timeout_ms()
+        })
+    });
     Ok(Json(
         json!({"success":true,"data":{"version":Version::of(&document),"routing":document.routing,"prices":document.pricing,"bindings":bindings,"provider_presets":super::provider_presets::PROVIDERS,"generation_protocols":generation_protocols(),"catalog_preview":management.gateway.is_some(),"policy_sections":["routing_reliability","channel_affinity","global_model_policy","channel_overrides"],"channel_id_high_water":channel_id_high_water,"model_limits":model_limits,"secret_storage_enabled":management.gateway.as_ref().and_then(|g|g.channel_secret_key()).is_some()}}),
     ))

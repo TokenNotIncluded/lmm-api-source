@@ -17,7 +17,10 @@ export function nativeGlobalTimeoutMs(
 export function newNativeTargetTimeoutMs(
   configuration?: TimeoutConfiguration
 ): number {
-  return Math.max(30_000, nativeGlobalTimeoutMs(configuration) ?? 0)
+  return Math.max(
+    configuration?.model_limits?.default_target_timeout_ms ?? 30_000,
+    nativeGlobalTimeoutMs(configuration) ?? 0
+  )
 }
 
 export function targetTimeoutTooShort(

@@ -102,6 +102,11 @@ jobs:
           fi
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/native-operation.test.ts)
+          if grep -Fq 'default_target_timeout_ms' apps/web/src/features/channels/lib/native-target-timeout.ts; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
+              ./src/features/channels/lib/native-target-timeout.test.ts \
+              ./src/features/channels/native-api.test.ts)
+          fi
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
             ./src/features/wallet/index.test.tsx \
             ./src/features/wallet/components/native-wallet-checkout.test.tsx \

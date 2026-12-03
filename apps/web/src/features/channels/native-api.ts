@@ -104,7 +104,10 @@ export type NativeConfiguration = {
   version: NativeVersion
   channel_id_high_water?: number
   policy_sections?: string[]
-  model_limits?: { total_timeout_ms: number } | null
+  model_limits?: {
+    total_timeout_ms: number
+    default_target_timeout_ms?: number
+  } | null
   routing: {
     version: number
     upstreams: NativeUpstream[]
@@ -560,7 +563,10 @@ const configurationSchema = z.object({
   policy_sections: z.array(z.string()).optional(),
   channel_id_high_water: z.number().int().nonnegative().safe().optional(),
   model_limits: z
-    .object({ total_timeout_ms: z.number().int().positive().safe() })
+    .object({
+      total_timeout_ms: z.number().int().positive().safe(),
+      default_target_timeout_ms: z.number().int().positive().safe().optional(),
+    })
     .nullish(),
   routing: z.object({
     version: z.number(),

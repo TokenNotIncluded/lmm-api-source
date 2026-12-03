@@ -200,6 +200,7 @@ pub struct Limits {
     pub write_timeout: Duration,
     pub total_timeout: Duration,
     pub generation_target_timeout_limit: Option<Duration>,
+    pub generation_target_default_timeout: Option<Duration>,
     pub hook_timeout: Duration,
     /// Only connect failures, before an HTTP request is sent, may be retried.
     pub connect_retries: u8,
@@ -230,6 +231,7 @@ impl Default for Limits {
             write_timeout: Duration::from_secs(10),
             total_timeout: Duration::from_secs(300),
             generation_target_timeout_limit: None,
+            generation_target_default_timeout: None,
             hook_timeout: Duration::from_secs(10),
             connect_retries: 0,
             retry_backoff: Duration::from_millis(200),
@@ -248,6 +250,12 @@ impl Limits {
                 .max(self.total_timeout),
             _ => self.total_timeout,
         }
+    }
+
+    pub(crate) fn generation_default_timeout(&self) -> Duration {
+        self.generation_target_default_timeout
+            .or(self.generation_target_timeout_limit)
+            .unwrap_or(self.total_timeout)
     }
 
     pub(crate) fn validate(&self) -> Result<(), RelayError> {
@@ -279,6 +287,15 @@ impl Limits {
             || self
                 .generation_target_timeout_limit
                 .is_some_and(|limit| limit < self.total_timeout || limit > Duration::from_secs(240))
+            || self
+                .generation_target_default_timeout
+                .is_some_and(|default| {
+                    default < self.total_timeout
+                        || default
+                            > self
+                                .generation_target_timeout_limit
+                                .unwrap_or(self.total_timeout)
+                })
             || self.ping_interval < Duration::from_millis(1)
             || self.max_output_tokens == 0
             || self.max_in_flight > 4096

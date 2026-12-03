@@ -10,6 +10,7 @@ import {
   NativeTargetTimeoutError,
   nativeGlobalTimeoutMs,
   nativeTimeoutErrorMessage,
+  newNativeTargetTimeoutMs,
 } from './native-target-timeout'
 
 const configuration: NativeConfiguration = {
@@ -48,6 +49,19 @@ const configuration: NativeConfiguration = {
   },
   secret_storage_enabled: true,
 }
+
+test('new targets use the configured default independently of the minimum', () => {
+  assert.equal(newNativeTargetTimeoutMs(configuration), 120_000)
+  const configured: NativeConfiguration = {
+    ...configuration,
+    model_limits: {
+      total_timeout_ms: 120_000,
+      default_target_timeout_ms: 210_000,
+    },
+  }
+  assert.equal(nativeGlobalTimeoutMs(configured), 120_000)
+  assert.equal(newNativeTargetTimeoutMs(configured), 210_000)
+})
 
 test('timeout admission follows enabled upstreams and also validates advanced channel drafts', () => {
   const model = {

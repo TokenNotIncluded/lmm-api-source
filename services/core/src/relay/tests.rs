@@ -15,6 +15,7 @@ fn generation_target_deadline_is_opt_in_and_bounded() {
         ..Limits::default()
     };
     assert_eq!(limits.generation_timeout(Some(210_000)), default);
+    assert_eq!(limits.generation_default_timeout(), default);
     limits.generation_target_timeout_limit = Some(limit);
     assert!(limits.validate().is_ok());
     assert_eq!(limits.generation_timeout(None), default);
@@ -24,6 +25,15 @@ fn generation_target_deadline_is_opt_in_and_bounded() {
         Duration::from_secs(180)
     );
     assert_eq!(limits.generation_timeout(Some(u32::MAX)), limit);
+    assert_eq!(limits.generation_default_timeout(), limit);
+    limits.generation_target_default_timeout = Some(Duration::from_secs(180));
+    assert!(limits.validate().is_ok());
+    assert_eq!(
+        limits.generation_default_timeout(),
+        Duration::from_secs(180)
+    );
+    limits.generation_target_default_timeout = Some(Duration::from_secs(240));
+    assert!(limits.validate().is_err());
 }
 
 fn input(client: ClientProtocol, stream: bool) -> Request {

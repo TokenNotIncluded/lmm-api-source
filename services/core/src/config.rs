@@ -3352,6 +3352,7 @@ struct ModelConfig {
     timeout_seconds: u64,
     #[serde(alias = "anthropic_target_timeout_limit_seconds")]
     generation_target_timeout_limit_seconds: Option<u64>,
+    generation_target_default_timeout_seconds: Option<u64>,
     max_output_tokens: u32,
     wallet_initial_hold_bps: Option<u16>,
     // Callable Chat/Responses declarations, independent of stream blocks.
@@ -3557,6 +3558,9 @@ fn model_gateway_with_origins(
         total_timeout: Duration::from_secs(config.timeout_seconds),
         generation_target_timeout_limit: config
             .generation_target_timeout_limit_seconds
+            .map(Duration::from_secs),
+        generation_target_default_timeout: config
+            .generation_target_default_timeout_seconds
             .map(Duration::from_secs),
         header_timeout: Duration::from_secs(config.timeout_seconds.min(30)),
         read_timeout: Duration::from_secs(config.timeout_seconds.min(30)),

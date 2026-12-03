@@ -324,6 +324,10 @@ impl ModelGateway {
         self.limits.total_timeout.as_millis() as u64
     }
 
+    pub(crate) fn channel_default_target_timeout_ms(&self) -> u64 {
+        self.limits.generation_default_timeout().as_millis() as u64
+    }
+
     /// Validate complete executable bindings before a control-plane commit.
     /// The incoming key set contains only already validated vault revisions.
     pub(crate) fn validate_channel_release(
