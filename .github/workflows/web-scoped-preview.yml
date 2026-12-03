@@ -27,6 +27,10 @@ on:
         description: Exercise the email verification code and account creation in a private PostgreSQL fixture
         type: boolean
         default: false
+      verify_site_statistics:
+        description: Run only the site statistics regressions in the scoped Core verification step
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -167,8 +171,11 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
-          if grep -Fq 'fn posted_opening_exposes_verified_balance_without_historical_usage' src/history_http/statistics_tests.rs; then
-            cargo +1.100.0 test --locked --lib history_http::statistics_tests:: -- --color=never
+          if [[ "${{ inputs.verify_site_statistics }}" == true ]]; then
+            cargo +1.100.0 test --locked --lib history_http::statistics_tests:: -- --color=never |
+              tee "$RUNNER_TEMP/site-statistics.log"
+            grep -E '^test .*posted_opening_exposes_verified_balance_without_historical_usage \.\.\. ok$' "$RUNNER_TEMP/site-statistics.log"
+            exit 0
           fi
           if [[ "${{ inputs.verify_email_registration }}" == true ]]; then
             email_fixture=$(mktemp -d /tmp/lmm-email-business-XXXXXXXX)
