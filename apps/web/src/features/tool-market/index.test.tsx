@@ -1749,6 +1749,12 @@ test('the connections tab saves a private remote key and only reads tool definit
   const calls = remoteRuntime()
   const { container, client } = await mount(1, 2, undefined, 'connections')
   await waitFor(() => Boolean(container.querySelector('#remote-mcp-auth')))
+  const auth = container.querySelector<HTMLSelectElement>('#remote-mcp-auth')
+  assert.ok(auth)
+  await act(async () => {
+    auth.value = 'api_key'
+    auth.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   await setRemoteInput(container, '#remote-mcp-url', externalEndpoint)
   await setRemoteInput(container, '#remote-mcp-secret', 'discard-me')
   await setRemoteInput(container, '#remote-mcp-url', `${externalEndpoint}/v2`)
@@ -1809,13 +1815,14 @@ test('provider OAuth follows its own capability, binds the browser return, then 
   await waitFor(() => Boolean(container.querySelector('#remote-mcp-auth')))
   const auth = container.querySelector<HTMLSelectElement>('#remote-mcp-auth')
   assert.ok(auth)
-  await act(async () => {
-    auth.value = 'oauth'
-    auth.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  assert.ok(container.textContent?.includes(callbackURI))
+  assert.equal(auth.value, 'oauth')
+  const advanced = container
+    .querySelector('#remote-mcp-client')
+    ?.closest('details')
+  assert.ok(advanced)
+  assert.equal(advanced.open, false)
+  assert.ok(advanced.textContent?.includes(callbackURI))
   await setRemoteInput(container, '#remote-mcp-url', externalEndpoint)
-  await setRemoteInput(container, '#remote-mcp-client', 'fixture-client')
   const assign = window.location.assign.bind(window.location)
   let externalURL = ''
   window.location.assign = (url) => {
@@ -1835,10 +1842,14 @@ test('provider OAuth follows its own capability, binds the browser return, then 
       false
     )
     assert.deepEqual(
-      calls
-        .filter((call) => call.path !== 'installations/list')
-        .map((call) => call.path),
-      ['servers/register', 'oauth/start']
+      calls.filter((call) => call.path !== 'installations/list'),
+      [
+        {
+          path: 'servers/register',
+          body: { endpoint: externalEndpoint, auth: 'oauth' },
+        },
+        { path: 'oauth/start', body: { installation: 'installation-1' } },
+      ]
     )
     const departing = views.pop()
     assert.ok(departing)

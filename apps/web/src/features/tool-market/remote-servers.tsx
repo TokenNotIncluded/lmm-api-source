@@ -51,7 +51,9 @@ export function RemoteServers({
   })
   const [selected, setSelected] = useState<SavedServer>()
   const [endpoint, setEndpoint] = useState('')
-  const [auth, setAuth] = useState<RemoteInstallation['auth']>('api_key')
+  const defaultAuth = oauthEnabled ? 'oauth' : 'api_key'
+  const [chosenAuth, setAuth] = useState<RemoteInstallation['auth']>()
+  const auth = selected?.auth ?? chosenAuth ?? defaultAuth
   const [header, setHeader] = useState('Authorization')
   const [secret, setSecret] = useState('')
   const [clientID, setClientID] = useState('')
@@ -95,7 +97,7 @@ export function RemoteServers({
   function edit(server?: SavedServer) {
     setSelected(server)
     setEndpoint(server?.endpoint ?? '')
-    setAuth(server?.auth ?? 'api_key')
+    setAuth(undefined)
     setHeader('Authorization')
     setSecret('')
     setClientID('')
@@ -119,8 +121,11 @@ export function RemoteServers({
           endpoint: endpoint.trim(),
           auth,
           ...(auth === 'api_key' ? { header } : {}),
-          ...(auth === 'oauth'
-            ? { client_id: clientID.trim(), scopes: scopes.trim() }
+          ...(auth === 'oauth' && clientID.trim()
+            ? { client_id: clientID.trim() }
+            : {}),
+          ...(auth === 'oauth' && scopes.trim()
+            ? { scopes: scopes.trim() }
             : {}),
         })
         setSelected({ id, endpoint: endpoint.trim(), auth })
@@ -217,10 +222,10 @@ export function RemoteServers({
                   setSecret('')
                 }}
               >
-                <option value='api_key'>{t('API key')}</option>
                 <option value='oauth' disabled={!oauthEnabled}>
                   {t('OAuth')}
                 </option>
+                <option value='api_key'>{t('API key')}</option>
                 <option value='none'>{t('No authentication')}</option>
               </select>
               {!oauthEnabled && (
@@ -268,40 +273,45 @@ export function RemoteServers({
               </>
             )}
             {auth === 'oauth' && !selected && (
-              <>
-                <Field>
-                  <FieldLabel htmlFor='remote-mcp-client'>
-                    {t('Client ID')}
-                  </FieldLabel>
-                  <Input
-                    id='remote-mcp-client'
-                    required
-                    maxLength={512}
-                    value={clientID}
-                    onChange={(event) => setClientID(event.target.value)}
-                  />
-                  <FieldDescription>
-                    {t(
-                      'Register a public OAuth client with the provider using this redirect URI.'
-                    )}
-                  </FieldDescription>
-                  <code className='text-muted-foreground text-xs break-all'>
-                    {redirectURI}
-                  </code>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor='remote-mcp-scopes'>
-                    {t('Scopes')}
-                  </FieldLabel>
-                  <Input
-                    id='remote-mcp-scopes'
-                    maxLength={512}
-                    value={scopes}
-                    placeholder={t('Optional')}
-                    onChange={(event) => setScopes(event.target.value)}
-                  />
-                </Field>
-              </>
+              <details className='border-t pt-2'>
+                <summary className='min-h-11 cursor-pointer py-3 text-sm font-medium'>
+                  {t('Advanced options')}
+                </summary>
+                <FieldGroup className='pb-2'>
+                  <Field>
+                    <FieldLabel htmlFor='remote-mcp-client'>
+                      {t('Client ID')}
+                    </FieldLabel>
+                    <Input
+                      id='remote-mcp-client'
+                      placeholder={t('Optional')}
+                      maxLength={512}
+                      value={clientID}
+                      onChange={(event) => setClientID(event.target.value)}
+                    />
+                    <FieldDescription>
+                      {t(
+                        'Register a public OAuth client with the provider using this redirect URI.'
+                      )}
+                    </FieldDescription>
+                    <code className='text-muted-foreground text-xs break-all'>
+                      {redirectURI}
+                    </code>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor='remote-mcp-scopes'>
+                      {t('Scopes')}
+                    </FieldLabel>
+                    <Input
+                      id='remote-mcp-scopes'
+                      maxLength={512}
+                      value={scopes}
+                      placeholder={t('Optional')}
+                      onChange={(event) => setScopes(event.target.value)}
+                    />
+                  </Field>
+                </FieldGroup>
+              </details>
             )}
             <div className='flex flex-wrap gap-2'>
               <Button
@@ -309,8 +319,7 @@ export function RemoteServers({
                 disabled={
                   !endpoint.trim() ||
                   (auth === 'api_key' && !secret) ||
-                  (auth === 'oauth' &&
-                    (!oauthEnabled || (!selected && !clientID.trim())))
+                  (auth === 'oauth' && !oauthEnabled)
                 }
               >
                 {auth === 'oauth' ? t('Authorize') : t('Connect')}
