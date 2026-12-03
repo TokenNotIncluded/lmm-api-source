@@ -28,10 +28,12 @@ IP 字符串 `localization` 和布尔 `need_content`；Fetch 接受最长 8192 �
 `timeout_ms` 不小于全局 `timeout_seconds × 1000`。供应商密钥放在独立私密文件，
 配置中的 `contract_revision`、上下文上界与费率来自安装方审核的供应商合同。
 
-Anthropic Messages 可通过模型配置的 `anthropic_target_timeout_limit_seconds`
-启用目标级总时限。只有 `timeout_ms` 超过全局值的 Anthropic 目标才会使用更长时限，
-上限为 240 秒，并且 `lease_seconds` 须比配置上限多 12 秒以上，为最终回执和结算留出时间。
-非流式 Anthropic 响应会在有效总时限内等待响应头。连接和读取空闲仍各有时限。
+文本生成和 System One 可通过模型配置的 `generation_target_timeout_limit_seconds`
+启用目标级总时限。仅 `timeout_ms` 超过全局值的目标会使用更长时限，上限为 240 秒，
+且 `lease_seconds` 须比配置上限多 12 秒以上，为最终回执和结算留出时间。
+已有 `anthropic_target_timeout_limit_seconds` 配置可继续读取，采用同一生成超时策略。
+非流式生成在有效总时限内等待响应头。启用较长时限的 HTTP 流式目标也用此时限等待首个响应。
+连接和 HTTP 响应体读取空闲分别有独立时限。
 
 ### 图片响应格式
 

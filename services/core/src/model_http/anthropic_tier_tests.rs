@@ -103,7 +103,7 @@ async fn anthropic_stream_finishes_and_settles_after_the_default_deadline(pool: 
     let server = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
     let limits = Limits {
         total_timeout: Duration::from_secs(2),
-        anthropic_target_timeout_limit: Some(Duration::from_secs(8)),
+        generation_target_timeout_limit: Some(Duration::from_secs(8)),
         hook_timeout: Duration::from_secs(2),
         ..Limits::default()
     };

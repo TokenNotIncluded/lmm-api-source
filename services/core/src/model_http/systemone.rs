@@ -506,18 +506,19 @@ async fn execute(
     {
         return Err(RelayError::Conflict);
     }
-    let observed = tokio::time::timeout(gateway.limits.total_timeout, async {
+    let generation_timeout = gateway
+        .limits
+        .generation_timeout(Some(attempt.timeout_ms()));
+    let observed = tokio::time::timeout(generation_timeout, async {
         // `start` awaits the ledger commit; recheck revocation before dispatch.
         if !attempt.is_available() {
             return Err(RelayError::RouteUnavailable);
         }
-        let mut response = tokio::time::timeout(
-            gateway.limits.header_timeout,
-            connection.client().execute(upstream_request),
-        )
-        .await
-        .map_err(|_| RelayError::SettlementPending)?
-        .map_err(|_| RelayError::SettlementPending)?;
+        let mut response = connection
+            .client()
+            .execute(upstream_request)
+            .await
+            .map_err(|_| RelayError::SettlementPending)?;
         gateway
             .note_native_cooldown(
                 &attempt,

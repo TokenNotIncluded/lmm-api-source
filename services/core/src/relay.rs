@@ -783,12 +783,13 @@ impl Worker {
                     request.header("x-goog-api-key", route.credential.clone())
                 }
             };
-            // Non-streaming Messages providers can send their first headers
-            // with the completed response. The total deadline still bounds
-            // the wait, and connection and body-idle timeouts remain separate.
+            // A provider may wait until generation finishes before sending
+            // headers. For longer streaming targets, allow the same bounded
+            // budget for a slow first response. Body-idle limits still apply.
+            let generation_timeout = self.gate.deadline.saturating_duration_since(self.started);
             let header_timeout =
-                if route.protocol == UpstreamProtocol::Anthropic && !self.request.stream {
-                    self.gate.deadline.saturating_duration_since(self.started)
+                if !self.request.stream || generation_timeout > self.inner.limits.total_timeout {
+                    generation_timeout
                 } else {
                     self.inner.limits.header_timeout
                 };
@@ -940,8 +941,7 @@ impl Worker {
             // Apply the selected target's bounded budget from the original
             // admission time, including when a safe retry selects another target.
             self.gate.deadline = self.started
-                + self.inner.limits.request_total_timeout(
-                    route.protocol,
+                + self.inner.limits.generation_timeout(
                     route
                         .model_attempt
                         .as_ref()

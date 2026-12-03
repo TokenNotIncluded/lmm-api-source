@@ -237,7 +237,7 @@ impl ModelGateway {
     ) -> Result<Self, RelayError> {
         limits.validate()?;
         let longest_request = limits
-            .anthropic_target_timeout_limit
+            .generation_target_timeout_limit
             .unwrap_or(limits.total_timeout);
         if policy.input_token_ceiling <= 0
             || policy.input_token_ceiling > 16_000_000

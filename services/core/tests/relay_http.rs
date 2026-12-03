@@ -1809,37 +1809,48 @@ async fn connect_retries_are_limited_to_the_configured_number() {
 }
 
 #[tokio::test]
-async fn non_streaming_anthropic_waits_for_headers_within_the_total_deadline() {
-    let protocol = UpstreamProtocol::Anthropic;
-    let upstream = Upstream::start(Script {
-        header_delay: Duration::from_millis(450),
-        ..Script::json(full(protocol))
-    })
-    .await;
-    let limits = Limits {
-        header_timeout: Duration::from_millis(150),
-        total_timeout: Duration::from_secs(3),
-        ..Limits::default()
-    };
-    let relay = relay(
-        &upstream,
-        protocol,
-        limits.clone(),
-        Arc::new(Money::default()),
-    );
-    let (head, body, done) = collect(
-        relay
-            .start(
-                request(ClientProtocol::Anthropic, false, &limits),
-                context(),
-            )
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(head.unwrap().status, 200);
-    assert!(body.contains("鲸鱼"));
-    assert!(done.report.provider_complete);
-    assert_eq!(done.report.attempts, 1);
+async fn non_streaming_waits_for_headers_within_the_total_deadline() {
+    for protocol in [
+        UpstreamProtocol::Chat,
+        UpstreamProtocol::Responses,
+        UpstreamProtocol::Anthropic,
+        UpstreamProtocol::Gemini,
+    ] {
+        let upstream = Upstream::start(Script {
+            header_delay: Duration::from_millis(450),
+            ..Script::json(full(protocol))
+        })
+        .await;
+        let limits = Limits {
+            header_timeout: Duration::from_millis(150),
+            total_timeout: Duration::from_secs(3),
+            ..Limits::default()
+        };
+        let relay = relay(
+            &upstream,
+            protocol,
+            limits.clone(),
+            Arc::new(Money::default()),
+        );
+        let client = match protocol {
+            UpstreamProtocol::Chat | UpstreamProtocol::Anthropic => ClientProtocol::Chat,
+            UpstreamProtocol::Responses | UpstreamProtocol::Gemini => ClientProtocol::Responses,
+        };
+        let (head, body, done) = collect(
+            relay
+                .start(request(client, false, &limits), context())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            head.unwrap_or_else(|error| panic!("{protocol:?}: {error}"))
+                .status,
+            200
+        );
+        assert!(body.contains("鲸鱼"), "{protocol:?}: {body}");
+        assert!(done.report.provider_complete);
+        assert_eq!(done.report.attempts, 1);
+    }
 }
 
 #[tokio::test]

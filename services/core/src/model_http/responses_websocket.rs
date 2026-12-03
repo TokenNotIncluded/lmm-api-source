@@ -350,14 +350,14 @@ async fn read_turn(
         client_open,
         report,
     } = stream;
-    let deadline = Instant::now() + limits.total_timeout;
-    let mut sequence = 0_u64;
-    let speed = turn
+    let attempt = turn
         .route
         .model_attempt
         .as_ref()
-        .ok_or(RelayError::RouteUnavailable)?
-        .speed();
+        .ok_or(RelayError::RouteUnavailable)?;
+    let deadline = Instant::now() + limits.generation_timeout(Some(attempt.timeout_ms()));
+    let mut sequence = 0_u64;
+    let speed = attempt.speed();
     let credential = turn
         .route
         .credential
