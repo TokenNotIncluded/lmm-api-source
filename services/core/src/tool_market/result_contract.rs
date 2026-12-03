@@ -177,6 +177,33 @@ pub(super) fn terminal_failure(result: &Value) -> Result<bool> {
     Ok(failed)
 }
 impl super::credit_access::CreditStore {
+    pub(super) async fn bind_reviewed_fixed_result(
+        tx: &mut Transaction<'_, Postgres>,
+        quote: &str,
+        role: &str,
+    ) -> Result<()> {
+        // The reviewed version pins the remote definitions. Fixed-price
+        // settlement additionally validates the exact terminal MCP result.
+        let schema = serde_json::json!({"type": "object"});
+        sqlx::query(
+            "INSERT INTO core_tool_market.credit_result_contracts
+             (quote_id,proof_mode,witness_role,output_schema,output_schema_digest)
+             VALUES($1,'core_host_fixed_success',$2,$3,$4)
+             ON CONFLICT (quote_id) DO NOTHING",
+        )
+        .bind(quote)
+        .bind(role)
+        .bind(Json(&schema))
+        .bind(hash(&schema)?)
+        .execute(&mut **tx)
+        .await?;
+        let (mode, saved_role, _) = Self::result_contract(tx, quote).await?;
+        if mode != "core_host_fixed_success" || saved_role != role {
+            return Err(Error::Forbidden);
+        }
+        Ok(())
+    }
+
     pub(super) async fn result_contract(
         tx: &mut Transaction<'_, Postgres>,
         quote: &str,

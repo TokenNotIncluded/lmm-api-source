@@ -119,6 +119,7 @@ pub struct CreditStore {
     pub(super) base: ToolMarketStore,
     pub(super) market_profile: Option<std::sync::Arc<crate::market_oauth::MarketProfile>>,
     pub(super) verifier: Option<std::sync::Arc<super::receipt_verifier::ReceiptVerifier>>,
+    fixed_witness_role: Option<String>,
     pub(super) assistant_runtime: Option<super::assistant_runtime::AssistantMarketRuntime>,
 }
 fn client(v: &str) -> bool {
@@ -132,6 +133,7 @@ impl CreditStore {
         Self {
             base: ToolMarketStore::from_pool(pool),
             verifier: None,
+            fixed_witness_role: None,
             market_profile: None,
             assistant_runtime: None,
         }
@@ -148,6 +150,10 @@ impl CreditStore {
         verifier: std::sync::Arc<super::receipt_verifier::ReceiptVerifier>,
     ) -> Self {
         self.verifier = Some(verifier);
+        self
+    }
+    pub fn with_fixed_witness_role(mut self, role: &str) -> Self {
+        self.fixed_witness_role = Some(role.to_owned());
         self
     }
     pub(super) async fn owned(
@@ -275,7 +281,9 @@ impl CreditStore {
                 .bind(actor.user_id)
                 .fetch_optional(&mut *tx)
                 .await?;
-        if enabled != Some(true) {
+        // Submission still requires an active personal account and public
+        // publication still requires review. Explicit publisher blocks remain.
+        if enabled == Some(false) {
             return Err(Error::Forbidden);
         }
         let policy =
@@ -373,6 +381,11 @@ impl CreditStore {
             if r.approved {
                 let Json(q): Json<credits::Quote> = row.try_get("snapshot")?;
                 Self::check_service(&mut tx, seller, &q.service_id).await?;
+                if matches!(q.price, credits::Price::Fixed { price_quota } if price_quota > 0)
+                    && let Some(role) = self.fixed_witness_role.as_deref()
+                {
+                    Self::bind_reviewed_fixed_result(&mut tx, &q.id, role).await?;
+                }
                 sqlx::query("UPDATE core_tool_market.credit_services SET active_version_id=$3,revision=revision+1,updated_by=$4,updated_at=$5 WHERE owner_user_id=$1 AND service_id=$2 AND active_version_id<>$3").bind(seller).bind(&q.service_id).bind(&q.version_id).bind(actor.user_id).bind(now).execute(&mut *tx).await?;
             }
 
@@ -425,7 +438,7 @@ impl CreditStore {
             return Ok(out);
         }
         let now = ToolMarketStore::now(&mut tx).await?;
-        let row=sqlx::query("SELECT q.* FROM core_tool_market.credit_quotes q LEFT JOIN core_tool_market.publishers p ON p.user_id=q.seller_user_id WHERE q.snapshot->>'tool_id'=$1 AND q.snapshot->>'version_id'=$2 AND q.approved AND (p.active OR EXISTS(SELECT FROM core_tool_market.credit_builtin_bindings b WHERE b.quote_id=q.id)) FOR SHARE OF q").bind(&r.tool_id).bind(&r.version_id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
+        let row=sqlx::query("SELECT q.* FROM core_tool_market.credit_quotes q LEFT JOIN core_tool_market.publishers p ON p.user_id=q.seller_user_id WHERE q.snapshot->>'tool_id'=$1 AND q.snapshot->>'version_id'=$2 AND q.approved AND (p.active IS DISTINCT FROM FALSE OR EXISTS(SELECT FROM core_tool_market.credit_builtin_bindings b WHERE b.quote_id=q.id)) FOR SHARE OF q").bind(&r.tool_id).bind(&r.version_id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
         let Json(q): Json<credits::Quote> = row.try_get("snapshot")?;
         if let Some(seller) = row.try_get::<Option<i64>, _>("seller_user_id")? {
             Self::check_version(&mut tx, seller, &q.service_id, &q.version_id).await?;

@@ -1822,6 +1822,9 @@ pub async fn tool_market_server(
             .map_err(|_| invalid_config("invalid private tool market service"))?,
         );
         let mut credit = crate::tool_market::credit_access::CreditStore::from_pool(pool.clone());
+        if let Some(role) = witness_role.as_deref() {
+            credit = credit.with_fixed_witness_role(role);
+        }
         if let Some(runtime) =
             assistant.and_then(crate::assistant_model::rpc::AssistantRpc::market_runtime)
         {

@@ -389,7 +389,7 @@ impl MetaStore {
         if r.max_total_quota > limit {
             return Err(Error::Forbidden);
         }
-        let qrow=sqlx::query("SELECT q.* FROM core_tool_market.credit_quotes q LEFT JOIN core_tool_market.publishers p ON p.user_id=q.seller_user_id WHERE q.snapshot->>'tool_id'=$1 AND q.snapshot->>'version_id'=$2 AND q.approved AND NOT q.suspended AND (p.active OR EXISTS(SELECT FROM core_tool_market.credit_builtin_bindings b WHERE b.quote_id=q.id)) FOR SHARE OF q").bind(&r.tool_id).bind(&r.version_id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
+        let qrow=sqlx::query("SELECT q.* FROM core_tool_market.credit_quotes q LEFT JOIN core_tool_market.publishers p ON p.user_id=q.seller_user_id WHERE q.snapshot->>'tool_id'=$1 AND q.snapshot->>'version_id'=$2 AND q.approved AND NOT q.suspended AND (p.active IS DISTINCT FROM FALSE OR EXISTS(SELECT FROM core_tool_market.credit_builtin_bindings b WHERE b.quote_id=q.id)) FOR SHARE OF q").bind(&r.tool_id).bind(&r.version_id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
         let Json(q): Json<credits::Quote> = qrow.try_get("snapshot")?;
         if let Some(seller) = qrow.try_get::<Option<i64>, _>("seller_user_id")? {
             CreditStore::check_version(&mut tx, seller, &q.service_id, &q.version_id).await?;

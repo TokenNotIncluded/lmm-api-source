@@ -3,6 +3,7 @@ Copyright (C) 2026 LIghtJUNction
 SPDX-License-Identifier: AGPL-3.0-or-later
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +28,7 @@ import {
   type Grant,
   type Installation,
   type MarketConfig,
+  type MarketOAuthClient,
   type MarketToken,
 } from './api'
 import {
@@ -111,6 +113,13 @@ function ConnectionWorkspace({
     queryKey: ['tool-market', userID, 'budgets'],
     queryFn: ({ signal }) => marketAPI.mine<Budget>('budgets', signal),
   })
+  const oauthClients = useQuery({
+    queryKey: ['tool-market', userID, 'oauth-clients'],
+    queryFn: ({ signal }) =>
+      marketAPI.mine<MarketOAuthClient>('oauth-clients', signal),
+    enabled: oauthEnabled,
+    refetchOnWindowFocus: 'always',
+  })
   const metaOAuthClients = useQuery({
     queryKey: ['tool-market', userID, 'meta-oauth-clients'],
     queryFn: ({ signal }) => metaDelegationAPI.oauthClients(signal),
@@ -144,9 +153,19 @@ function ConnectionWorkspace({
     grants.isError ||
     installations.isError ||
     budgets.isError ||
+    (oauthEnabled && oauthClients.isError) ||
     (metaOAuthEnabled && metaOAuthClients.isError)
   const accessReady =
     tokens.isSuccess && grants.isSuccess && installations.isSuccess
+  const connectedOAuth = useMemo(
+    () =>
+      new Set(
+        oauthEnabled && oauthClients.isSuccess
+          ? oauthClients.data.map((row) => row.client_id)
+          : []
+      ),
+    [oauthClients.data, oauthClients.isSuccess, oauthEnabled]
+  )
   const savedGroups = useMemo(() => {
     const rows = new Map<string, ClientAccess>()
     const ensure = (id: string) => {
@@ -162,11 +181,17 @@ function ConnectionWorkspace({
     for (const row of installations.data ?? []) {
       ensure(row.client_id).installations.push(row)
     }
+    for (const id of connectedOAuth) ensure(id)
     if (metaOAuthEnabled) {
       for (const row of metaOAuthClients.data ?? []) ensure(row.client_id)
     }
-    return [...rows].sort(([a], [b]) => a.localeCompare(b))
+    return [...rows].sort(
+      ([a], [b]) =>
+        Number(connectedOAuth.has(b)) - Number(connectedOAuth.has(a)) ||
+        a.localeCompare(b)
+    )
   }, [
+    connectedOAuth,
     tokens.data,
     grants.data,
     installations.data,
@@ -184,6 +209,7 @@ function ConnectionWorkspace({
     ])
     .filter(
       ([id, group]) =>
+        connectedOAuth.has(id) ||
         group.tokens.length + group.grants.length + group.installations.length >
           0 ||
         (metaOAuthEnabled &&
@@ -237,9 +263,12 @@ function ConnectionWorkspace({
           className='bg-card min-w-0 space-y-4 rounded-xl border p-4 sm:p-5'
         >
           <div className='flex flex-wrap items-start justify-between gap-3'>
-            <h4 className='min-w-0 flex-1 basis-40 font-semibold break-all'>
-              {id}
-            </h4>
+            <div className='min-w-0 flex-1 basis-40 space-y-1'>
+              <h4 className='font-semibold break-all'>{id}</h4>
+              {!history && connectedOAuth.has(id) && (
+                <Badge variant='secondary'>{t('OAuth')}</Badge>
+              )}
+            </div>
             {onChooseClient && (
               <Button variant='outline' onClick={() => onChooseClient(id)}>
                 {history ? t('Set up again') : m('chooseTools')}
@@ -441,6 +470,7 @@ function ConnectionWorkspace({
                   grants.refetch(),
                   installations.refetch(),
                   budgets.refetch(),
+                  ...(oauthEnabled ? [oauthClients.refetch()] : []),
                   ...(metaOAuthEnabled ? [metaOAuthClients.refetch()] : []),
                 ])
               }
@@ -455,8 +485,8 @@ function ConnectionWorkspace({
           {m('saved')}
         </p>
       )}
-      <div className='grid items-start gap-8 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]'>
-        <section className='bg-card min-w-0 space-y-5 rounded-xl border p-4 sm:p-6'>
+      <div className='grid items-start gap-8 lg:grid-cols-2'>
+        <section className='bg-card min-w-0 space-y-5 rounded-xl p-4 sm:p-6'>
           <div className='space-y-2'>
             <h3 className='text-lg font-semibold'>
               {t('Connect your MCP client')}
@@ -474,25 +504,38 @@ function ConnectionWorkspace({
         <section className='min-w-0 space-y-4'>
           <div className='flex items-center justify-between gap-3'>
             <h3 className='text-lg font-semibold'>{m('clients')}</h3>
-            {accessReady && <Badge variant='outline'>{groups.length}</Badge>}
+            {oauthEnabled && (
+              <Button
+                variant='outline'
+                className='min-h-11'
+                disabled={oauthClients.isFetching}
+                onClick={() => void oauthClients.refetch()}
+              >
+                <RefreshCw aria-hidden='true' />
+                {t('Refresh connections')}
+              </Button>
+            )}
           </div>
           {(tokens.isPending ||
             grants.isPending ||
-            installations.isPending) && (
+            installations.isPending ||
+            (oauthEnabled && oauthClients.isPending)) && (
             <p role='status' className='text-muted-foreground py-6 text-sm'>
               {t('Loading…')}
             </p>
           )}
-          {accessReady && !groups.length && (
-            <div className='rounded-xl border border-dashed px-6 py-12 text-center'>
-              <h4 className='font-medium'>{m('empty')}</h4>
-              <p className='text-muted-foreground mx-auto mt-2 max-w-sm text-sm'>
-                {t(
-                  'Load a tool from the market, then authorize its client and spending limits.'
-                )}
-              </p>
-            </div>
-          )}
+          {accessReady &&
+            (!oauthEnabled || oauthClients.isSuccess) &&
+            !groups.length && (
+              <div className='rounded-xl border border-dashed px-6 py-12 text-center'>
+                <h4 className='font-medium'>{m('empty')}</h4>
+                <p className='text-muted-foreground mx-auto mt-2 max-w-sm text-sm'>
+                  {t(
+                    'After approving OAuth in your client, refresh this list and choose which tools it can use.'
+                  )}
+                </p>
+              </div>
+            )}
           <div data-testid='market-client-list' className='space-y-4'>
             {renderClientGroups(groups)}
           </div>

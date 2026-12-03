@@ -420,9 +420,9 @@ mod tests {
         root_wallet: i64,
     }
     async fn fixture(pool: &PgPool) -> Fixture {
-        fixture_schema(pool, serde_json::json!({"type":"object"})).await
+        fixture_schema(pool, None).await
     }
-    async fn fixture_schema(pool: &PgPool, schema: serde_json::Value) -> Fixture {
+    async fn fixture_schema(pool: &PgPool, schema: Option<serde_json::Value>) -> Fixture {
         crate::core_schema::init(pool).await.unwrap();
         let exists: bool =
             sqlx::query_scalar("SELECT to_regclass('core_tool_market.credit_calls') IS NOT NULL")
@@ -470,7 +470,8 @@ mod tests {
                 .unwrap(),
             Outcome::Posted { .. }
         ));
-        let store = CreditStore::from_pool(pool.clone());
+        let store =
+            CreditStore::from_pool(pool.clone()).with_fixed_witness_role("reports-fixture-witness");
         store
             .update_config(
                 &secrets[2],
@@ -481,10 +482,6 @@ mod tests {
                     recipient_id: 11,
                 },
             )
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO core_tool_market.publishers(user_id,active) VALUES(9,TRUE)")
-            .execute(pool)
             .await
             .unwrap();
         let now: i64 =
@@ -513,19 +510,20 @@ mod tests {
             expires: now + 3600,
         };
         store.register_quote(&secrets[1], &quote).await.unwrap();
-        store
-            .approve_quote(
-                &secrets[4],
-                &ApproveRequest {
-                    operation_id: "approve-reports".into(),
-                    quote_id: quote.id.clone(),
-                    visibility: "public".into(),
-                    approved: true,
-                },
-            )
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO core_tool_market.credit_result_contracts(quote_id,proof_mode,witness_role,output_schema,output_schema_digest) VALUES($1,'core_host_fixed_success','reports-fixture-witness',$2,$3)").bind(&quote.id).bind(Json(&schema)).bind(hash(&schema).unwrap()).execute(pool).await.unwrap();
+        if let Some(schema) = schema {
+            sqlx::query("INSERT INTO core_tool_market.credit_result_contracts(quote_id,proof_mode,witness_role,output_schema,output_schema_digest) VALUES($1,'core_host_fixed_success','reports-fixture-witness',$2,$3)").bind(&quote.id).bind(Json(&schema)).bind(hash(&schema).unwrap()).execute(pool).await.unwrap();
+        }
+        let approval = ApproveRequest {
+            operation_id: "approve-reports".into(),
+            quote_id: quote.id.clone(),
+            visibility: "public".into(),
+            approved: true,
+        };
+        assert!(matches!(
+            store.approve_quote(&secrets[1], &approval).await,
+            Err(Error::Forbidden)
+        ));
+        store.approve_quote(&secrets[4], &approval).await.unwrap();
         let grant = store
             .create_consent(
                 &secrets[0],
@@ -981,7 +979,7 @@ mod tests {
                 "result_digest":super::super::receipt_verifier::result_digest(result).unwrap(),
                 "usage":null,"raw_result":base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(result).unwrap())})
         }
-        let f = fixture_schema(&pool, serde_json::json!({"type":"object","required":["ok"],"properties":{"ok":{"type":"boolean"}},"additionalProperties":false})).await;
+        let f = fixture_schema(&pool, Some(serde_json::json!({"type":"object","required":["ok"],"properties":{"ok":{"type":"boolean"}},"additionalProperties":false}))).await;
         let ordinary = "o".repeat(32);
         let purpose = "p".repeat(32);
         let router = super::super::fixed_witness_http::router(

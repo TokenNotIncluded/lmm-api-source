@@ -520,7 +520,32 @@ test('OAuth-only client setup never offers a personal token form', async () => {
     container.textContent?.includes('Create connection token'),
     false
   )
-  assert.ok(container.textContent?.includes('Browser login'))
+  assert.ok(container.textContent?.includes('OAuth browser login'))
+})
+
+test('refresh finds an OAuth client before it has any installed tools', async () => {
+  const chosen: string[] = []
+  let connected = false
+  const { container } = await mount(
+    (id) => chosen.push(id),
+    { ...config, capabilities: { ...config.capabilities, mcp_oauth: true } },
+    () => {
+      marketAPI.mine = (async (kind: string) =>
+        connected && kind === 'oauth-clients'
+          ? [{ client_id: 'oauth:client-from-login' }]
+          : []) as typeof marketAPI.mine
+    }
+  )
+  connected = true
+  await act(async () => {
+    button(container, 'Refresh connections').click()
+    await flush()
+  })
+  await waitFor(() => !!container.querySelector('article'))
+  const card = element<HTMLElement>(container, 'article')
+  assert.ok(card.textContent?.includes('oauth:client-from-login'))
+  await act(async () => button(card, 'Choose tools for this client').click())
+  assert.deepEqual(chosen, ['oauth:client-from-login'])
 })
 
 test('existing client cards carry exact personal and OAuth IDs to the tool picker', async () => {

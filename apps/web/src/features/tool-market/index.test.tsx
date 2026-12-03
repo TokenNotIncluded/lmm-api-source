@@ -1591,8 +1591,7 @@ test('metamcp is visible without an installation and opens native OAuth connecti
   assert.equal(details.open, false)
   await click(button('Connect MCP client', container))
   await waitFor(
-    () =>
-      container.textContent?.includes('Browser login (recommended)') === true
+    () => container.textContent?.includes('OAuth browser login') === true
   )
   assert.ok(
     container.querySelector('pre')?.textContent?.includes('/mcp/market')
@@ -1636,6 +1635,7 @@ test('the provider picker opens OAuth presets without requesting a secret', asyn
   ]
   try {
     const { container } = await mount()
+    await click(button('Connect MCP', container))
     await waitFor(() => !!findButton('Connect a marketplace', container))
     await click(button('Connect a marketplace', container))
     await waitFor(

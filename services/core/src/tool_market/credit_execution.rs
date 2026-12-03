@@ -264,7 +264,7 @@ impl CreditStore {
             crate::identity::NewResourceAction::CommercePayment,
         )
         .await?;
-        let q=sqlx::query("SELECT q.* FROM core_tool_market.credit_quotes q LEFT JOIN core_tool_market.publishers p ON p.user_id=q.seller_user_id LEFT JOIN core_identity.users u ON u.id=q.seller_user_id LEFT JOIN core_identity.accounts a ON a.id=q.seller_account_id WHERE q.id=$1 AND q.approved AND ((p.active AND u.active AND a.active) OR EXISTS(SELECT FROM core_tool_market.credit_builtin_bindings b WHERE b.quote_id=q.id)) FOR SHARE OF q").bind(&r.quote_id).fetch_optional(&mut *tx).await?.ok_or(Error::Forbidden)?;
+        let q=sqlx::query("SELECT q.* FROM core_tool_market.credit_quotes q LEFT JOIN core_tool_market.publishers p ON p.user_id=q.seller_user_id LEFT JOIN core_identity.users u ON u.id=q.seller_user_id LEFT JOIN core_identity.accounts a ON a.id=q.seller_account_id WHERE q.id=$1 AND q.approved AND ((p.active IS DISTINCT FROM FALSE AND u.active AND a.active) OR EXISTS(SELECT FROM core_tool_market.credit_builtin_bindings b WHERE b.quote_id=q.id)) FOR SHARE OF q").bind(&r.quote_id).fetch_optional(&mut *tx).await?.ok_or(Error::Forbidden)?;
         let Json(quote): Json<credits::Quote> = q.try_get("snapshot")?;
         if q.try_get::<Option<i64>, _>("seller_user_id")?.is_some() {
             Self::check_version(
@@ -543,7 +543,7 @@ impl CreditStore {
         .fetch_one(&mut *tx)
         .await?;
         if let Some(seller_user) = snapshot.seller_user_id {
-            let live:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM core_tool_market.publishers p JOIN core_identity.users u ON u.id=p.user_id JOIN core_identity.accounts a ON a.id=u.personal_account_id JOIN core_tool_market.credit_policy policy ON policy.singleton WHERE p.user_id=$1 AND p.active AND u.active AND a.active AND policy.enabled)").bind(seller_user).fetch_one(&mut *tx).await?;
+            let live:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM core_identity.users u JOIN core_identity.accounts a ON a.id=u.personal_account_id JOIN core_tool_market.credit_policy policy ON policy.singleton LEFT JOIN core_tool_market.publishers p ON p.user_id=u.id WHERE u.id=$1 AND p.active IS DISTINCT FROM FALSE AND u.active AND a.active AND policy.enabled)").bind(seller_user).fetch_one(&mut *tx).await?;
             if !live {
                 return Err(Error::Forbidden);
             }

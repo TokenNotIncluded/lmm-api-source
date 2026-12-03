@@ -31,6 +31,10 @@ on:
         description: Run only the site statistics regressions in the scoped Core verification step
         type: boolean
         default: false
+      verify_tool_market:
+        description: Run the scoped marketplace regressions before packaging
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -109,6 +113,14 @@ jobs:
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
+          if [[ "${{ inputs.verify_tool_market }}" == true ]]; then
+            (
+              cd apps/web
+              for test in src/features/tool-market/*.test.ts src/features/tool-market/*.test.tsx; do
+                bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
+              done
+            )
+          fi
           if grep -Fq 'offers reauthentication and returns to the profile' apps/web/src/features/profile/profile-capability-visibility.test.tsx; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/profile/profile-capability-visibility.test.tsx)
           fi
@@ -171,6 +183,12 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          if [[ "${{ inputs.verify_tool_market }}" == true ]]; then
+            cargo +1.100.0 test --locked --lib tool_market::credit_reports:: -- --color=never
+            cargo +1.100.0 test --locked --test market_oauth -- --color=never
+            cargo +1.100.0 test --locked --test market_oauth_independent -- --color=never
+            exit 0
+          fi
           if [[ "${{ inputs.verify_site_statistics }}" == true ]]; then
             cargo +1.100.0 test --locked --lib history_http::statistics_tests:: -- --color=never |
               tee "$RUNNER_TEMP/site-statistics.log"

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   PackageSearch,
   PackageX,
+  Plug,
   Search,
   Store,
   XCircle,
@@ -376,22 +377,15 @@ function ToolMarketWorkspace({
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Tool market')}</SectionPageLayout.Title>
       <SectionPageLayout.Actions>
-        <ProviderOAuthConnections
-          available={marketSupports(config.data, 'provider_mcp_oauth')}
-          redirectURI={config.data?.provider_mcp_oauth_redirect_uri}
-        />
         <Button
-          variant='outline'
+          variant={tab === 'connections' ? 'outline' : 'default'}
           className='min-h-11'
           onClick={() => chooseTab('connections')}
         >
+          <Plug aria-hidden='true' />
           {t('Connect MCP')}
         </Button>
-        <Button
-          variant={selected || editor ? 'outline' : 'default'}
-          className='min-h-11'
-          onClick={openPublisher}
-        >
+        <Button variant='outline' className='min-h-11' onClick={openPublisher}>
           {t('Publish a tool')}
         </Button>
       </SectionPageLayout.Actions>
@@ -420,14 +414,7 @@ function ToolMarketWorkspace({
             </p>
           )}
         </ConfirmDialog>
-        <div className='mx-auto w-full max-w-6xl space-y-6'>
-          <div className='border-b py-5'>
-            <p className='text-muted-foreground max-w-[70ch] text-sm leading-6'>
-              {t(
-                'Discover MCP tools, choose what each client can use, and pay only for successful calls.'
-              )}
-            </p>
-          </div>
+        <div className='mx-auto w-full max-w-6xl space-y-5'>
           {config.isError && (
             <Alert variant='destructive'>
               <AlertTitle>{t('Could not load market settings')}</AlertTitle>
@@ -465,6 +452,7 @@ function ToolMarketWorkspace({
               onCancel={() => setEditor(false)}
               onSaved={(id) => {
                 setEditor(false)
+                setTab('mine')
                 setSelected({ id, mode: 'draft' })
               }}
             />
@@ -476,10 +464,10 @@ function ToolMarketWorkspace({
               <div className='min-w-0'>
                 <TabsList variant='navigation' aria-label={t('Tool market')}>
                   <TabsTrigger value='market'>{t('Discover')}</TabsTrigger>
-                  <TabsTrigger value='mine'>{t('My publications')}</TabsTrigger>
                   <TabsTrigger value='connections'>
                     {t('Connections and limits')}
                   </TabsTrigger>
+                  <TabsTrigger value='mine'>{t('My publications')}</TabsTrigger>
                   <TabsTrigger value='records'>{t('Call records')}</TabsTrigger>
                   {(user?.role ?? 0) >= 10 && (
                     <TabsTrigger value='review'>
@@ -688,13 +676,9 @@ function ToolMarketWorkspace({
                                 ? t(
                                     'Submitted for review. Wait for the review result before editing this version.'
                                   )
-                                : !current.validated
-                                  ? t(
-                                      'Click Validate connection first. Submission becomes available after it succeeds.'
-                                    )
-                                  : t(
-                                      'Connection checked. Click Submit for review to request publication.'
-                                    )}
+                                : t(
+                                    'Submitting checks the connection and tool definitions before sending the draft for review.'
+                                  )}
                             </MarketNextStep>
                           )}
                           <p className='text-sm'>
@@ -724,13 +708,11 @@ function ToolMarketWorkspace({
                                 {t('Edit draft')}
                               </Button>
                               <Button
-                                variant={
-                                  !current.validated &&
-                                  current.version.status !== 'pending'
-                                    ? 'default'
-                                    : 'outline'
+                                variant='outline'
+                                disabled={
+                                  action.isPending ||
+                                  current.version.status === 'pending'
                                 }
-                                disabled={action.isPending}
                                 onClick={() =>
                                   action.mutate(() =>
                                     marketAPI.validate(current.service.id)
@@ -742,7 +724,6 @@ function ToolMarketWorkspace({
                               <Button
                                 disabled={
                                   action.isPending ||
-                                  !current.validated ||
                                   current.version.status === 'pending'
                                 }
                                 onClick={() =>
@@ -1097,12 +1078,7 @@ function ToolMarketWorkspace({
               ) : (
                 <>
                   <TabsContent value='market' className='space-y-5 pt-4'>
-                    <MarketUsageGuide />
-                    <MarketMetaToolCard
-                      config={config.data}
-                      onConnect={() => chooseTab('connections')}
-                    />
-                    <div className='grid items-end gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]'>
+                    <div className='bg-card grid items-end gap-4 rounded-xl p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_16rem]'>
                       <form
                         className='min-w-0'
                         onSubmit={(e) => {
@@ -1142,7 +1118,7 @@ function ToolMarketWorkspace({
                       </form>
                       <Field>
                         <FieldLabel htmlFor='market-catalog-client'>
-                          {t('Client ID')}
+                          {t('Client')}
                         </FieldLabel>
                         <select
                           id='market-catalog-client'
@@ -1315,6 +1291,16 @@ function ToolMarketWorkspace({
                         {browse(favorites.data)}
                       </>
                     )}
+                    <MarketMetaToolCard
+                      config={config.data}
+                      onConnect={() => chooseTab('connections')}
+                    />
+                    <details className='border-t pt-3'>
+                      <summary className='min-h-11 cursor-pointer py-3 text-sm font-medium'>
+                        {t('Use a tool in 3 steps')}
+                      </summary>
+                      <MarketUsageGuide />
+                    </details>
                   </TabsContent>
                   <TabsContent value='mine' className='space-y-4 pt-4'>
                     {mine.isPending && (
@@ -1429,7 +1415,13 @@ function ToolMarketWorkspace({
                       </div>
                     ))}
                   </TabsContent>
-                  <TabsContent value='connections' className='pt-4'>
+                  <TabsContent value='connections' className='space-y-8 pt-4'>
+                    {config.data && (
+                      <MarketConnections
+                        config={config.data}
+                        onChooseClient={chooseClient}
+                      />
+                    )}
                     {marketSupports(config.data, 'native_runtime') && user && (
                       <RemoteServers
                         key={user.id}
@@ -1454,12 +1446,13 @@ function ToolMarketWorkspace({
                           {t('Connect a remote MCP server')}
                         </Button>
                       )}
-                    {config.data && (
-                      <MarketConnections
-                        config={config.data}
-                        onChooseClient={chooseClient}
-                      />
-                    )}
+                    <ProviderOAuthConnections
+                      available={marketSupports(
+                        config.data,
+                        'provider_mcp_oauth'
+                      )}
+                      redirectURI={config.data?.provider_mcp_oauth_redirect_uri}
+                    />
                   </TabsContent>
                   <TabsContent value='records' className='space-y-6 pt-4'>
                     <MarketRecords
