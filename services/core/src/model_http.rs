@@ -236,11 +236,14 @@ impl ModelGateway {
         provider_policy: ProviderPolicy,
     ) -> Result<Self, RelayError> {
         limits.validate()?;
+        let longest_request = limits
+            .anthropic_target_timeout_limit
+            .unwrap_or(limits.total_timeout);
         if policy.input_token_ceiling <= 0
             || policy.input_token_ceiling > 16_000_000
             || !(1..=300).contains(&policy.lease_seconds)
             || limits.connect_retries != 0
-            || limits.total_timeout + limits.hook_timeout * 2 + Duration::from_secs(2)
+            || longest_request + limits.hook_timeout * 2 + Duration::from_secs(2)
                 >= Duration::from_secs(policy.lease_seconds as u64)
             || key_groups
                 .iter()

@@ -30,7 +30,7 @@ IP 字符串 `localization` 和布尔 `need_content`；Fetch 接受最长 8192 �
 
 Anthropic Messages 可通过模型配置的 `anthropic_target_timeout_limit_seconds`
 启用目标级总时限。只有 `timeout_ms` 超过全局值的 Anthropic 目标才会使用更长时限，
-上限为 240 秒，并且 `lease_seconds` 须比配置上限至少多 10 秒。
+上限为 240 秒，并且 `lease_seconds` 须比配置上限多 12 秒以上，为最终回执和结算留出时间。
 非流式 Anthropic 响应会在有效总时限内等待响应头。连接和读取空闲仍各有时限。
 
 ### 图片响应格式
