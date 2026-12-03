@@ -163,6 +163,7 @@ jobs:
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
           if [[ "${{ inputs.verify_email_registration }}" == true ]]; then
             email_fixture=$(mktemp -d /tmp/lmm-email-business-XXXXXXXX)
+            smtp_fixture=$(mktemp -d /tmp/lmm-email-pg-XXXXXXXX)
             install -d -m 0777 "$email_fixture/s"
             mkdir "$email_fixture/data"
             email_db=$(docker run --detach \
@@ -170,7 +171,7 @@ jobs:
               --env POSTGRES_PASSWORD=postgres \
               postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
             trap 'result=$?; if (( result != 0 )); then docker logs "$email_db" --tail 40; fi;
-              docker rm --force "$email_db" "$db" >/dev/null; sudo rm -rf -- "$email_fixture"; rm -rf -- "$CARGO_TARGET_DIR"; exit "$result"' EXIT
+              docker rm --force "$email_db" "$db" >/dev/null; sudo rm -rf -- "$email_fixture" "$smtp_fixture"; rm -rf -- "$CARGO_TARGET_DIR"; exit "$result"' EXIT
             export PGHOST="$email_fixture/s" PGUSER=postgres PGDATABASE=postgres PGSSLMODE=disable
             for _ in {1..60}; do
               if docker exec "$email_db" pg_isready -h 127.0.0.1 -U postgres -q &&
@@ -187,7 +188,14 @@ jobs:
               -- --ignored --color=never | tee "$RUNNER_TEMP/email-registration-http.log"
             grep -E '^test .*web_register_bind_and_reset_use_real_transactions_and_revoke_credentials \.\.\. ok$' \
               "$RUNNER_TEMP/email-registration-http.log"
-            cargo +1.100.0 test --locked --lib real_smtp_sink_distinguishes_acceptance_rejection_and_lost_ack -- --color=never
+            psql -Xw -v ON_ERROR_STOP=1 -c 'CREATE DATABASE email_slice'
+            ln -s "$PGHOST" "$smtp_fixture/s"
+            export EMAIL_TEST_OWNER_URL="postgresql://postgres@localhost/email_slice?host=$smtp_fixture/s&sslmode=disable"
+            export EMAIL_TEST_RUNTIME_URL="postgresql://email_runtime@localhost/email_slice?host=$smtp_fixture/s&sslmode=disable"
+            cargo +1.100.0 test --locked --lib real_smtp_sink_distinguishes_acceptance_rejection_and_lost_ack \
+              -- --ignored --color=never | tee "$RUNNER_TEMP/email-smtp.log"
+            grep -E '^test .*real_smtp_sink_distinguishes_acceptance_rejection_and_lost_ack \.\.\. ok$' \
+              "$RUNNER_TEMP/email-smtp.log"
             exit 0
           fi
           if [[ "${{ inputs.capture_core_schema }}" == true ]]; then
