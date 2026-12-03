@@ -104,6 +104,7 @@ async fn anthropic_stream_finishes_and_settles_after_the_default_deadline(pool: 
     let limits = Limits {
         total_timeout: Duration::from_secs(2),
         anthropic_target_timeout_limit: Some(Duration::from_secs(8)),
+        hook_timeout: Duration::from_secs(2),
         ..Limits::default()
     };
     let gateway = native_gateway(&f, &endpoint, false, Some((limits, 7_000)));
