@@ -361,14 +361,6 @@ function ToolMarketWorkspace({
     setEditorInitial(source)
     setEditor(true)
   }
-  const chooseClient = (id: string) => {
-    setClient(id)
-    setSearch('')
-    setSearchInput('')
-    setOffset(0)
-    setExecutionType('')
-    chooseTab('market')
-  }
   const browse = (items: MarketSummary[]) => (
     <MarketCatalogGrid
       items={items}
@@ -1427,10 +1419,7 @@ function ToolMarketWorkspace({
                       </TabsList>
                       <TabsContent value='clients'>
                         {config.data && (
-                          <MarketConnections
-                            config={config.data}
-                            onChooseClient={chooseClient}
-                          />
+                          <MarketConnections config={config.data} />
                         )}
                       </TabsContent>
                       <TabsContent value='servers' className='space-y-5'>

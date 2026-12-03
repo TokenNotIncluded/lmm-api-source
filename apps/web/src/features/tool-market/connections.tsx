@@ -55,32 +55,19 @@ type ClientAccess = {
 
 // Remount all local state on account changes; a one-time secret must never survive
 // logout/login or become visible to the next account in the same browser session.
-export function MarketConnections({
-  config,
-  onChooseClient,
-}: {
-  config: MarketConfig
-  onChooseClient?: (clientID: string) => void
-}) {
+export function MarketConnections({ config }: { config: MarketConfig }) {
   const userID = useAuthStore((state) => state.auth.user?.id)
   return userID ? (
-    <ConnectionWorkspace
-      key={userID}
-      userID={userID}
-      config={config}
-      onChooseClient={onChooseClient}
-    />
+    <ConnectionWorkspace key={userID} userID={userID} config={config} />
   ) : null
 }
 
 function ConnectionWorkspace({
   userID,
   config,
-  onChooseClient,
 }: {
   userID: number
   config: MarketConfig
-  onChooseClient?: (clientID: string) => void
 }) {
   const { t, i18n } = useTranslation()
   const { formatQuota: formatRawQuota, label, step } = useWalletCurrency()
@@ -271,11 +258,6 @@ function ConnectionWorkspace({
                 <Badge variant='secondary'>{t('OAuth')}</Badge>
               )}
             </div>
-            {onChooseClient && (
-              <Button variant='outline' onClick={() => onChooseClient(id)}>
-                {history ? t('Set up again') : m('chooseTools')}
-              </Button>
-            )}
             {!history && isPersonalMarketClient(id) && hasAccess && (
               <Button
                 variant='outline'

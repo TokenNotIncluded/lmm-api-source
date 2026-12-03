@@ -118,7 +118,6 @@ function element<T extends Element>(container: HTMLElement, selector: string) {
   return result
 }
 async function mount(
-  onChooseClient: (clientID: string) => void,
   marketConfig: typeof config | Omit<typeof config, 'capabilities'> = config,
   configure?: () => void
 ) {
@@ -145,10 +144,7 @@ async function mount(
     root.render(
       <QueryClientProvider client={cache}>
         <I18nextProvider i18n={i18n}>
-          <MarketConnections
-            config={marketConfig}
-            onChooseClient={onChooseClient}
-          />
+          <MarketConnections config={marketConfig} />
         </I18nextProvider>
       </QueryClientProvider>
     )
@@ -253,7 +249,7 @@ async function clientRecords(
 }
 
 test('revoking an authorization immediately removes it from the default list and keeps collapsed history', async () => {
-  const { container, cache } = await mount(() => {})
+  const { container, cache } = await mount()
   const state = { tokens: [], grants: [accessGrant], installations: [] }
   await clientRecords(cache, state)
   const current = element<HTMLElement>(
@@ -285,7 +281,7 @@ test('revoking an authorization immediately removes it from the default list and
 })
 
 test('deleting a revoked authorization empties its history group after the server refresh', async () => {
-  const { container, cache } = await mount(() => {})
+  const { container, cache } = await mount()
   const state = {
     tokens: [],
     grants: [{ ...accessGrant, revoked_at: 1 }],
@@ -319,7 +315,7 @@ test('deleting a revoked authorization empties its history group after the serve
 })
 
 test('a revoked token can leave history and an unrevoked expired token still requires revocation', async () => {
-  const { container, cache } = await mount(() => {})
+  const { container, cache } = await mount()
   const state = {
     tokens: [
       { ...record, revoked_at: 1 },
@@ -362,9 +358,8 @@ test('a revoked token can leave history and an unrevoked expired token still req
   assert.equal(current.textContent?.includes('expired-client'), true)
 })
 
-test('setup from revoked history chooses the same client without restoring or creating access', async () => {
-  const chosen: string[] = []
-  const { container, cache } = await mount((id) => chosen.push(id))
+test('revoked history does not offer to set up tools again', async () => {
+  const { container, cache } = await mount()
   const state = {
     tokens: [record],
     grants: [{ ...accessGrant, revoked_at: 1 }],
@@ -380,16 +375,12 @@ test('setup from revoked history chooses the same client without restoring or cr
     false,
     'an active token blocks whole-client deletion'
   )
-  await act(async () => {
-    history.open = true
-    button(history, 'Set up again').click()
-  })
-  assert.deepEqual(chosen, ['my-agent'])
+  assert.equal(history.textContent?.includes('Set up again'), false)
   assert.equal(state.grants[0].revoked_at, 1)
 })
 
 test('deleting a revoked client removes its history and loaded-tool group together', async () => {
-  const { container, cache } = await mount(() => {})
+  const { container, cache } = await mount()
   const state = {
     tokens: [{ ...record, revoked_at: 1 }],
     grants: [{ ...accessGrant, revoked_at: 1 }],
@@ -432,7 +423,7 @@ test('deleting a revoked client removes its history and loaded-tool group togeth
 })
 
 test('failed record removal keeps revoked history visible for retry', async () => {
-  const { container, cache } = await mount(() => {})
+  const { container, cache } = await mount()
   const state = {
     tokens: [],
     grants: [{ ...accessGrant, revoked_at: 1 }],
@@ -457,7 +448,7 @@ test('failed record removal keeps revoked history visible for retry', async () =
 })
 
 test('editing a one-credit budget preserves raw quota across account currency changes', async () => {
-  const { container, cache } = await mount(() => {})
+  const { container, cache } = await mount()
   let payload: Parameters<typeof marketAPI.budget>[0] | undefined
   marketAPI.budget = async (input) => {
     payload = input
@@ -510,7 +501,7 @@ test('editing a one-credit budget preserves raw quota across account currency ch
 })
 
 test('OAuth-only client setup never offers a personal token form', async () => {
-  const { container } = await mount(() => {}, {
+  const { container } = await mount({
     ...config,
     capabilities: { ...config.capabilities, mcp_oauth: true },
   })
@@ -524,10 +515,8 @@ test('OAuth-only client setup never offers a personal token form', async () => {
 })
 
 test('refresh finds an OAuth client before it has any installed tools', async () => {
-  const chosen: string[] = []
   let connected = false
   const { container } = await mount(
-    (id) => chosen.push(id),
     { ...config, capabilities: { ...config.capabilities, mcp_oauth: true } },
     () => {
       marketAPI.mine = (async (kind: string) =>
@@ -544,38 +533,15 @@ test('refresh finds an OAuth client before it has any installed tools', async ()
   await waitFor(() => !!container.querySelector('article'))
   const card = element<HTMLElement>(container, 'article')
   assert.ok(card.textContent?.includes('oauth:client-from-login'))
-  await act(async () => button(card, 'Choose tools for this client').click())
-  assert.deepEqual(chosen, ['oauth:client-from-login'])
-})
-
-test('existing client cards carry exact personal and OAuth IDs to the tool picker', async () => {
-  const chosen: string[] = []
-  const { container, cache } = await mount((client) => chosen.push(client))
-  await act(async () => {
-    cache.setQueryData(
-      ['tool-market', 1, 'tokens'],
-      [{ ...record, client_id: 'cursor-work' }]
-    )
-    cache.setQueryData(
-      ['tool-market', 1, 'installations'],
-      [{ client_id: 'oauth:lmm-pi', tool_id: 'tool-1', version_id: 'v-1' }]
-    )
-    await flush()
-  })
-  await waitFor(() => container.querySelectorAll('article').length === 2)
-  const articles = [...container.querySelectorAll('article')]
-  assert.equal(articles.length, 2)
-  for (const article of articles) {
-    await act(async () =>
-      button(article, 'Choose tools for this client').click()
-    )
-  }
-  assert.deepEqual(chosen, ['cursor-work', 'oauth:lmm-pi'])
+  assert.equal(
+    card.textContent?.includes('Choose tools for this client'),
+    false
+  )
 })
 
 test('a legacy configuration without OAuth keeps historical revocation available', async () => {
   const { capabilities: _, ...legacy } = config
-  const { container, cache } = await mount(() => {}, legacy)
+  const { container, cache } = await mount(legacy)
   const state = { tokens: [record], grants: [], installations: [] }
   await clientRecords(cache, state)
   assert.equal(
@@ -596,7 +562,7 @@ test('a legacy configuration without OAuth keeps historical revocation available
 })
 
 test('existing token settings remain credential-bound and strictly eligible OAuth clients appear without installed tools', async () => {
-  const { container, cache } = await mount(() => {}, {
+  const { container, cache } = await mount({
     ...config,
     capabilities: { ...config.capabilities, mcp_oauth: true },
   })
@@ -652,7 +618,7 @@ test('existing token settings remain credential-bound and strictly eligible OAut
 })
 
 test('saving existing AI settings refreshes the real connection spending-budget panel', async () => {
-  const { container, cache } = await mount(() => {})
+  const { container, cache } = await mount()
   const budget = {
     scope: 'client',
     scope_id: 'my-agent',

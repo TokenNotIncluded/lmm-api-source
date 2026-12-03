@@ -1179,7 +1179,7 @@ test('a market without OAuth keeps browser tools usable without querying OAuth t
     () =>
       container.querySelector('[role="tab"][aria-selected="true"]')
         ?.textContent === 'Connections and limits' &&
-      Boolean(findButton('Choose tools for this client', container))
+      Boolean(container.querySelector('[data-testid="market-client-list"]'))
   )
   assert.equal(findButton('Create connection token', container), undefined)
   assert.deepEqual(oauthReads, [])
