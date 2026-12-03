@@ -104,15 +104,17 @@ GRANT SELECT(migration_id,manifest) ON core_migration.import_runs TO history_fin
                               "credentials_imported": False, "wallet_opening_imported": False},
         }
 
-    def read(self, manifest=None, change=""):
+    def read(self, manifest=None, change="", *, explain=False):
         receipt = ""
         if manifest is not None:
             receipt = ("INSERT INTO core_migration.import_runs VALUES('synthetic-history-only',"
                        "repeat('a',64),repeat('b',64)," + H.jlit(manifest) + ");")
         # Fixture writes precede SET ROLE. The projection itself runs with exactly
         # the runtime's two readable import-receipt columns and no write grant.
+        query = ("EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF) " + self.query if explain else
+                 "SELECT row_to_json(q) FROM (" + self.query + ") q")
         result = self.pg.sql("BEGIN;" + receipt + change + "SET LOCAL ROLE history_finance_runtime;"
-                             "SELECT row_to_json(q) FROM (" + self.query + ") q;ROLLBACK;")
+                             + query + ";ROLLBACK;")
         return json.loads(result.stdout)
 
     def test_admin_origin_is_page_scoped_and_returns_only_attested_ids(self):
@@ -206,10 +208,71 @@ INSERT INTO core_billing.account_opening_counters VALUES(1,71,22,'opening','sour
             "UPDATE core_billing.ledger_operations SET result='{}';",
             "UPDATE core_billing.opening_imports SET source_row_sha256='wrong';",
             "UPDATE core_billing.opening_import_runs SET observed_at=99;",
-            "UPDATE core_billing.opening_imports SET account_id=3;",
+            "UPDATE core_billing.opening_imports SET request=jsonb_set(request,'{account_id}','3');",
         ]:
             with self.subTest(tamper=tamper):
                 self.assertEqual(self.read(self.manifest, sql + tamper)["missing"], 1)
+
+        attestation = {
+            "format_version": 1, "scope": "site-finance-usage-reconciliation.v1",
+            "credits_per_usd": 500000, "database": "synthetic_history",
+            "database_oid": self.manifest["target"]["instance"]["database_oid"],
+            "positions": [{
+                "user_id": 71, "account_id": 1, "observed_at": 42,
+                "opening_migration_id": "partial", "source_entity_key": "legacy.users/12",
+                "source_row_sha256": "row", "history_source_id": 1,
+                "history_archive_sha256": "a" * 64, "used_credits": 20,
+            }],
+        }
+        sql += """
+INSERT INTO core_identity.accounts SELECT n,'personal',0,true FROM generate_series(1000,1199) n;
+INSERT INTO core_identity.users SELECT n,n,'user',true,1 FROM generate_series(1000,1199) n;
+INSERT INTO core_identity.audit SELECT n,'user.register',jsonb_build_object('user_id',n)
+  FROM generate_series(1000,1199) n;
+INSERT INTO core_billing.opening_imports
+  SELECT n,i.migration_id,'legacy.users/' || n,i.source_row_sha256,
+    i.request || jsonb_build_object('account_id',n,'source_entity_key','legacy.users/' || n),i.result
+  FROM core_billing.opening_imports i CROSS JOIN generate_series(1000,1199) n WHERE i.account_id=1;
+INSERT INTO core_billing.ledger_operations
+  SELECT 'offline-opening',encode(sha256(convert_to(jsonb_build_array(migration_id,source_entity_key)::text,'UTF8')),'hex'),
+    request,result FROM core_billing.opening_imports WHERE account_id BETWEEN 1000 AND 1199;
+INSERT INTO core_history.finance_users SELECT n,n,0 FROM generate_series(1000,1199) n;
+INSERT INTO core_billing.ledger_accounts
+  SELECT 4*n+b.slot,n,b.bucket FROM generate_series(1000,1199) n
+    CROSS JOIN (VALUES (0,'wallet'),(1,'reserved'),(2,'debt'),(3,'affiliate')) b(slot,bucket);
+INSERT INTO core_billing.balance_state SELECT id,0 FROM core_billing.ledger_accounts WHERE owner_account_id>=1000;
+INSERT INTO core_history.scope_receipts
+  SELECT 1,n,n,NULL,repeat('a',64),repeat('b',64),repeat('c',64),true
+  FROM generate_series(1000,1199) n;
+INSERT INTO core_history.scope_receipts VALUES(1,71,1,NULL,repeat('a',64),repeat('b',64),repeat('c',64),true);
+INSERT INTO core_history.log_records(source_id,source_log_id,canonical_event_key,source_row_sha256,
+  user_id,owner_account_id,created_at,log_type,quota,pricing_credits_per_usd)
+  SELECT 1,n,'charged:' || n,repeat('a',64),n,CASE WHEN n=71 THEN 1 ELSE n END,30,2,20,500000
+  FROM (SELECT 71 AS n UNION ALL SELECT generate_series(1000,1199)) population;
+UPDATE core_charging.requests SET authorized_at=43 WHERE actor_user_id=71;
+""" + ("INSERT INTO core_migration.import_runs VALUES('usage-receipt',repeat('a',64),repeat('b',64),"
+       + H.jlit(attestation) + ");")
+        stats = self.read(self.manifest, sql)
+        self.assertEqual((stats["missing"], stats["missing_usage"], stats["invalid_wallets"], stats["used"]),
+                         (0, 0, 0, "55"))
+        plan = self.read(self.manifest, sql, explain=True)[0]["Plan"]
+        todo = [plan]
+        scanned_logs = []
+        materialized_steps = {}
+        while todo:
+            node = todo.pop()
+            if node.get("Relation Name") == "log_records":
+                scanned_logs.append(node["Actual Loops"])
+            if node.get("Subplan Name", "").startswith("CTE reconciliation_"):
+                materialized_steps[node["Subplan Name"]] = node["Actual Loops"]
+            todo.extend(node.get("Plans", []))
+        # Small fixtures can get a favorable join order even without the
+        # boundaries that make the production plan safe across estimates.
+        self.assertEqual(materialized_steps, {
+            "CTE reconciliation_positions": 1,
+            "CTE reconciliation_candidates": 1,
+        })
+        self.assertEqual(scanned_logs, [1])
 
     def test_unbound_inactive_identity_and_tampered_receipts_keep_completeness_guard(self):
         mutations = [
