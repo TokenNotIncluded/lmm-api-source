@@ -320,11 +320,12 @@ SELECT floor(extract(epoch FROM statement_timestamp()))::bigint AS as_of,
         .fetch_one(&mut *tx)
         .await.map_err(sql_failure("historical_orders"))?;
 
-        let counts = sqlx::query(
+        let counts = sqlx::query(concat!(
+            include_str!("site_finance_topups.sql"),
             r#"SELECT count(*) FILTER(WHERE classification='unconfirmed')::bigint AS unconfirmed,
  count(*) FILTER(WHERE classification='invalid')::bigint AS invalid
- FROM core_history.finance_topups"#,
-        )
+ FROM historical_topups"#,
+        ))
         .fetch_one(&mut *tx)
         .await
         .map_err(sql_failure("order_counts"))?;
@@ -367,11 +368,12 @@ async fn verified_recharge(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     exceptions: &OrderExceptions,
 ) -> Result<Option<RechargeStatistics>, HistoryError> {
-    let rows = sqlx::query(
-        r#"WITH payments AS (
- SELECT classification,currency,gross_amount_micros::numeric AS gross,
-   refunded_amount_micros::numeric AS refunded,1::bigint AS orders
- FROM core_history.finance_topups WHERE classification IN ('cash','virtual')
+    let rows = sqlx::query(concat!(
+        include_str!("site_finance_topups.sql"),
+        r#", payments AS (
+ SELECT classification,currency,gross_amount_micros AS gross,
+   refunded_amount_micros AS refunded,1::bigint AS orders
+ FROM historical_topups WHERE classification IN ('cash','virtual')
  UNION ALL
  SELECT CASE WHEN currency='LDC' THEN 'virtual' ELSE 'cash' END,
    currency,gross_amount_micros,refunded_amount_micros,orders
@@ -380,7 +382,7 @@ async fn verified_recharge(
 SELECT classification,currency,sum(gross)::text AS gross,sum(refunded)::text AS refunded,
  (sum(gross)-sum(refunded))::text AS net,sum(orders)::bigint AS orders
 FROM payments GROUP BY classification,currency ORDER BY classification,currency COLLATE "C""#,
-    )
+    ))
     .fetch_all(&mut **tx)
     .await
     .map_err(sql_failure("currency_totals"))?;

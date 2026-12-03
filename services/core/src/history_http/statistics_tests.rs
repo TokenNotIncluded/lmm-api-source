@@ -167,12 +167,12 @@ async fn missing_credit_sources_preserve_verified_payment_metrics(pool: PgPool) 
     .await
     .unwrap();
 
-    let store = HistoryStore::new(pool);
+    let store = HistoryStore::new(pool.clone());
     let path = "/api/finance/site-statistics";
     let response = request(store.clone(), path, Some(&admin.secret)).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     let response = request(
-        store,
+        store.clone(),
         "/api/finance/site-statistics?view=verified",
         Some(&admin.secret),
     )
@@ -204,6 +204,52 @@ async fn missing_credit_sources_preserve_verified_payment_metrics(pool: PgPool) 
         data["order_exceptions"],
         json!({"unconfirmed_orders":1,"invalid_orders":0})
     );
+
+    let reconciliation = json!({
+        "format_version": 1, "scope": "site-finance-payment-reconciliation.v1",
+        "source_key": "a".repeat(64), "source_archive_sha256": "b".repeat(64),
+        "positions": [{
+            "source_order_id": 2, "source_row_sha256": "2".repeat(64),
+            "provider": "waffo_pancake", "provider_status": "succeeded",
+            "classification": "cash", "currency": "USD",
+            "gross_amount_micros": 5000000, "refunded_amount_micros": 1250000,
+            "transaction_sha256": "c".repeat(64), "evidence_sha256": "d".repeat(64),
+        }]
+    });
+    for (run, remaining) in [("payment-proof", 0), ("conflicting-proof", 1)] {
+        sqlx::query(
+            "INSERT INTO core_migration.import_runs(migration_id,source_archive_sha256,mapping_sha256,manifest)
+             VALUES($1,repeat('b',64),repeat('c',64),$2::jsonb || jsonb_build_object(
+             'database',current_database(),'database_oid',(SELECT oid::bigint FROM pg_database WHERE datname=current_database())))",
+        )
+        .bind(run)
+        .bind(&reconciliation)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let response = request(
+            store.clone(),
+            "/api/finance/site-statistics?view=verified",
+            Some(&admin.secret),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let data: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap();
+        let statistics = &data["data"];
+        assert_eq!(
+            statistics["order_exceptions"]["unconfirmed_orders"],
+            remaining
+        );
+        assert_eq!(statistics["recharge"]["confirmed_orders"], 2 - remaining);
+        if remaining == 0 {
+            assert_eq!(
+                statistics["recharge"]["currencies"][1],
+                json!({"currency":"USD","gross_amount_micros":"5000000",
+                       "refunded_amount_micros":"1250000","net_amount_micros":"3750000","orders":1})
+            );
+        }
+    }
 }
 
 #[sqlx::test(migrations = false)]
