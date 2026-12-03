@@ -438,7 +438,7 @@ mod tests {
         let identity = IdentityStore::from_pool(pool.clone());
         let mut secrets = Vec::new();
         let mut wallets = Vec::new();
-        for (user, role) in [(7, 5), (9, 5), (11, 6), (13, 5), (15, 5), (17, 5)] {
+        for (user, role) in [(7, 5), (9, 0), (11, 6), (13, 5), (15, 5), (17, 5)] {
             let issued = identity.bootstrap_user(user, role).await.unwrap();
             wallets.push(
                 identity
@@ -478,7 +478,7 @@ mod tests {
                 &ConfigRequest {
                     operation_id: "reports-policy".into(),
                     enabled: true,
-                    fee_bps: 2500,
+                    fee_bps: 1500,
                     recipient_id: 11,
                 },
             )
@@ -833,12 +833,12 @@ mod tests {
                 seller.rows[0].fee_bps,
                 seller.rows[0].recipient_id
             ),
-            ("author", 60, 2500, 9)
+            ("author", 68, 1500, 9)
         );
         let platform = f.store.list_income(&f.root, &list(11)).await.unwrap();
         assert_eq!(
             (platform.rows[0].kind.as_str(), platform.rows[0].quota),
-            ("platform", 20)
+            ("platform", 12)
         );
         assert!(
             f.store
@@ -868,11 +868,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             f.store.list_income(&f.seller, &list(9)).await.unwrap().rows[0].quota,
-            60
+            68
         );
         assert_eq!(
             f.store.list_income(&f.root, &list(11)).await.unwrap().rows[0].fee_bps,
-            2500
+            1500
         );
         assert!(
             f.store
@@ -897,11 +897,11 @@ mod tests {
                 .await
                 .unwrap()
                 .available_units,
-            60
+            68
         );
         assert_eq!(
             ledger.balance(f.root_wallet).await.unwrap().available_units,
-            20
+            12
         );
         let before = financial(&pool).await;
         let report = f
@@ -924,7 +924,7 @@ mod tests {
         );
         assert_eq!(report.evidence.usage_source, None);
         assert_eq!(report.evidence.recipient_id, 11);
-        assert_eq!(report.evidence.fee_bps, 2500);
+        assert_eq!(report.evidence.fee_bps, 1500);
         f.store
             .review_report(
                 &f.reviewer,
@@ -1045,11 +1045,11 @@ mod tests {
                 .await
                 .unwrap()
                 .available_units,
-            60
+            68
         );
         assert_eq!(
             ledger.balance(f.root_wallet).await.unwrap().available_units,
-            20
+            12
         );
         let reserved = f.reserve("purpose-failure").await;
         let failed = f.store.dispatch(&f.buyer, &reserved.call_id).await.unwrap();
@@ -1098,11 +1098,11 @@ mod tests {
                 .await
                 .unwrap()
                 .available_units,
-            60
+            68
         );
         assert_eq!(
             ledger.balance(f.root_wallet).await.unwrap().available_units,
-            20
+            12
         );
     }
 }
