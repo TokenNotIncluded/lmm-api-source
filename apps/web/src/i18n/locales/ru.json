@@ -9002,6 +9002,7 @@
     "Published models, groups, and model remapping rules.": "Опубликованные модели, группы и правила переназначения моделей.",
     "Published prices will not change.": "Действующие цены не изменятся.",
     "Published products will appear here. You can be the first seller.": "Здесь появятся опубликованные товары. Вы можете стать первым продавцом.",
+    "Published routing price": "Опубликованный тариф маршрутизации",
     "Published scripts": "Опубликованные скрипты",
     "Published targets for these models use {{api}} on this endpoint.": "Опубликованные маршруты этих моделей используют {{api}} по этому адресу.",
     "Published tools, connections and invocations.": "Опубликованные инструменты, подключения и вызовы.",

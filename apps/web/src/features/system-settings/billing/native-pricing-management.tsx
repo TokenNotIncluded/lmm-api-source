@@ -42,7 +42,11 @@ import {
   saveRoutingGroup,
   type GroupEditor,
 } from './group-pricing-dialog'
-import { fractionText, readPriceRules } from './native-price-rules'
+import {
+  fractionText,
+  priceRateText,
+  readPriceRules,
+} from './native-price-rules'
 import {
   effectiveOfficialPrice,
   officialPriceIds,
@@ -192,26 +196,43 @@ function PricingWorkspace({
   const groupDescriptions = originalGroupDescriptions(snapshot.data)
   const officialGroupMultipliers = catalog?.group_multipliers_ppm
   let rules: ReturnType<typeof readPriceRules> = []
-  if (groupWorkspace) {
-    try {
-      rules = readPriceRules(configuration.prices)
-    } catch (cause) {
-      return (
-        <ErrorState
-          description={
-            getServerErrorMessage(cause) ?? t('Invalid configuration')
-          }
-          onRetry={() => void query.refetch()}
-        />
-      )
-    }
+  try {
+    rules = readPriceRules(configuration.prices)
+  } catch (cause) {
+    return (
+      <ErrorState
+        description={getServerErrorMessage(cause) ?? t('Invalid configuration')}
+        onRetry={() => void query.refetch()}
+      />
+    )
   }
   const groupedMultipliers = new Map<string, Set<number>>()
+  const liveGroups = new Set(
+    configuration.routing.groups
+      .filter((group) => group.enabled)
+      .map((group) => group.name)
+  )
+  const liveRoutes = new Set(
+    configuration.routing.routes
+      .filter(
+        (route) =>
+          route.enabled &&
+          liveGroups.has(route.group) &&
+          route.speeds.includes('standard')
+      )
+      .map((route) => JSON.stringify([route.model, route.group]))
+  )
+  const routingPrices = new Map<string, (typeof rules)[number][]>()
   for (const rule of rules) {
     if (rule.speed !== 'standard') continue
     const values = groupedMultipliers.get(rule.group) ?? new Set<number>()
     values.add(rule.group_multiplier_ppm)
     groupedMultipliers.set(rule.group, values)
+    if (liveRoutes.has(JSON.stringify([rule.model, rule.group]))) {
+      const modelPrices = routingPrices.get(rule.model) ?? []
+      modelPrices.push(rule)
+      routingPrices.set(rule.model, modelPrices)
+    }
   }
 
   async function changeRequirement(publish: boolean) {
@@ -569,6 +590,17 @@ function PricingWorkspace({
             .map((model) => {
               const price = effectiveOfficialPrice(catalog, model)
               const reference = officialPriceReference(catalog, model)
+              const published = routingPrices.get(model) ?? []
+              const routingRate = (meter: 'input' | 'output') => {
+                const values = published
+                  .filter((rule) => rule.rates.request === 0)
+                  .map((rule) => priceRateText(rule, meter))
+                return (
+                  [...new Set(values.filter((value) => value !== null))].join(
+                    ' / '
+                  ) || '—'
+                )
+              }
               return (
                 <TableRow key={model}>
                   <TableCell className='font-mono break-all whitespace-normal'>
@@ -586,7 +618,7 @@ function PricingWorkspace({
                           '—')
                         : price
                           ? microsToUsd(price.rates[meter])
-                          : '—'}
+                          : routingRate(meter)}
                       {price?.tiered &&
                         (price.tiered.tiers.length > 1 ||
                           price.tiered.calendar) && (
@@ -597,7 +629,10 @@ function PricingWorkspace({
                     </TableCell>
                   ))}
                   <TableCell className='hidden max-w-60 break-all whitespace-normal sm:table-cell'>
-                    {price?.source ?? t('No official price')}
+                    {price?.source ??
+                      (published.length
+                        ? t('Published routing price')
+                        : t('No official price'))}
                   </TableCell>
                   <TableCell className='text-right'>
                     <Button

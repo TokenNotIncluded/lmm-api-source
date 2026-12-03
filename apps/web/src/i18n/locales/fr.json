@@ -9002,6 +9002,7 @@
     "Published models, groups, and model remapping rules.": "Modèles publiés, groupes et règles de remappage des modèles.",
     "Published prices will not change.": "Les prix publiés ne changeront pas.",
     "Published products will appear here. You can be the first seller.": "Les produits publiés s’afficheront ici. Vous pouvez être le premier vendeur.",
+    "Published routing price": "Tarif de routage publié",
     "Published scripts": "Scripts publiés",
     "Published targets for these models use {{api}} on this endpoint.": "Les cibles publiées de ces modèles utilisent {{api}} sur ce point de terminaison.",
     "Published tools, connections and invocations.": "Outils publiés, connexions et appels.",

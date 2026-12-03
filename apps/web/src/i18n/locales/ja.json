@@ -9002,6 +9002,7 @@
     "Published models, groups, and model remapping rules.": "公開モデル、グループ、モデルの再マッピングルール。",
     "Published prices will not change.": "公開中の価格は変わりません。",
     "Published products will appear here. You can be the first seller.": "公開した商品がここに表示されます。最初の出品者になれます。",
+    "Published routing price": "公開済みのルーティング料金",
     "Published scripts": "公開スクリプト",
     "Published targets for these models use {{api}} on this endpoint.": "このエンドポイントで公開済みの対象モデルは {{api}} を使用しています。",
     "Published tools, connections and invocations.": "公開済みツール、接続、呼び出し。",

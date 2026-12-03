@@ -9002,6 +9002,7 @@
     "Published models, groups, and model remapping rules.": "Các mô hình đã xuất bản, nhóm và quy tắc ánh xạ lại mô hình.",
     "Published prices will not change.": "Giá đang áp dụng sẽ không thay đổi.",
     "Published products will appear here. You can be the first seller.": "Sản phẩm đã đăng sẽ xuất hiện tại đây. Bạn có thể là người bán đầu tiên.",
+    "Published routing price": "Giá định tuyến đã công bố",
     "Published scripts": "Tập lệnh đã công bố",
     "Published targets for these models use {{api}} on this endpoint.": "Các đích định tuyến đã công bố cho những mô hình này dùng {{api}} tại điểm cuối này.",
     "Published tools, connections and invocations.": "Công cụ đã xuất bản, kết nối và lượt gọi.",

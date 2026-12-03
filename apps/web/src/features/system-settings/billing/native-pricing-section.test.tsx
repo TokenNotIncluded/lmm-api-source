@@ -562,7 +562,7 @@ function modelRow(container: ParentNode, id: string) {
   return row
 }
 
-test('model pricing shows one official or missing row per ID and no routing or legacy modes', async () => {
+test('model pricing shows one row per ID and distinguishes missing prices', async () => {
   section = 'model-pricing'
   const { container, requests } = await mount(true, 100, false, (config) => {
     prepareOfficialCatalog(config)
@@ -602,6 +602,66 @@ test('model pricing shows one official or missing row per ID and no routing or l
     !requests.includes('/core/v1/admin/routing/pricing-source-snapshot')
   )
   assert.ok(!requests.some((url) => url.startsWith('/api/option')))
+})
+
+test('model pricing displays published scalar and tiered rates without an official catalog entry', async () => {
+  section = 'model-pricing'
+  const { container, writes } = await mount(true, 100, false, (config) => {
+    const scalar = config.prices.rules[0]
+    config.routing.groups.push({ name: 'inactive-group', enabled: false })
+    config.routing.routes.push({
+      ...config.routing.routes[1],
+      id: 99,
+      group: 'inactive-group',
+    })
+    config.prices.rules.push(
+      {
+        ...scalar,
+        id: 51,
+        group: 'inactive-group',
+        rates: { ...(scalar.rates as object), input: 99000000 },
+      },
+      {
+        ...scalar,
+        id: 52,
+        model: 'imported-model-copy',
+        billing_mode: 'tiered_decimal',
+        tiered: {
+          tiers: [
+            {
+              rates: {
+                input: { numerator: 1, denominator: 2 },
+                output: { numerator: 3, denominator: 1 },
+              },
+            },
+            {
+              rates: {
+                input: { numerator: 1, denominator: 1 },
+                output: { numerator: 6, denominator: 1 },
+              },
+            },
+          ],
+        },
+      }
+    )
+  })
+  await until(() => container.querySelector('tbody tr') !== null)
+  const values = (model: string) =>
+    [...modelRow(container, model).querySelectorAll('td')]
+      .slice(1, 4)
+      .map((cell) => cell.textContent)
+  assert.deepEqual(values('imported-model'), [
+    '2',
+    '6',
+    'Published routing price',
+  ])
+  assert.deepEqual(values('imported-model-copy'), [
+    '0.5 / 1',
+    '3 / 6',
+    'Published routing price',
+  ])
+  assert.deepEqual(values('deepseek-search'), ['—', '—', 'No official price'])
+  assert.equal(writes.length, 0)
 })
 
 test('following an existing model replaces a direct price only after preview and publication', async () => {

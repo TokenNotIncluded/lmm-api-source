@@ -110,6 +110,9 @@ jobs:
           fi
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/native-operation.test.ts)
+          if grep -Fq 'displays published scalar and tiered rates' apps/web/src/features/system-settings/billing/native-pricing-section.test.tsx; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/native-pricing-section.test.tsx)
+          fi
           if grep -Fq 'default_target_timeout_ms' apps/web/src/features/channels/lib/native-target-timeout.ts; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
               ./src/features/channels/lib/native-target-timeout.test.ts \

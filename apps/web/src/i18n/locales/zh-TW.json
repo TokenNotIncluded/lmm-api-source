@@ -9002,6 +9002,7 @@
     "Published models, groups, and model remapping rules.": "已發佈的模型、分組和模型重映射規則。",
     "Published prices will not change.": "目前生效價格不會變更。",
     "Published products will appear here. You can be the first seller.": "已發布的商品會顯示在這裡。你可以成為第一位賣家。",
+    "Published routing price": "現行路由費率",
     "Published scripts": "已發佈腳本",
     "Published targets for these models use {{api}} on this endpoint.": "這些模型已發布的路由目標在此端點使用 {{api}}。",
     "Published tools, connections and invocations.": "已發佈工具、連線與呼叫。",
