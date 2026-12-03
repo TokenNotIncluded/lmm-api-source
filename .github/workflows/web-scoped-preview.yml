@@ -165,20 +165,21 @@ jobs:
             email_fixture=$(mktemp -d /tmp/lmm-email-business-XXXXXXXX)
             install -d -m 0777 "$email_fixture/s"
             mkdir "$email_fixture/data"
-            email_db=$(docker run --detach --rm \
-              -v "$email_fixture/s:/private-socket" \
-              --env POSTGRES_HOST_AUTH_METHOD=trust \
-              postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 \
-              -c listen_addresses= -c unix_socket_directories=/private-socket)
-            trap 'docker rm --force "$email_db" "$db" >/dev/null; rm -rf -- "$email_fixture" "$CARGO_TARGET_DIR"' EXIT
+            email_db=$(docker run --detach \
+              -v "$email_fixture/s:/var/run/postgresql" \
+              --env POSTGRES_PASSWORD=postgres \
+              postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
+            trap 'result=$?; if (( result != 0 )); then docker logs "$email_db" --tail 40; fi;
+              docker rm --force "$email_db" "$db" >/dev/null; rm -rf -- "$email_fixture" "$CARGO_TARGET_DIR"; exit "$result"' EXIT
             export PGHOST="$email_fixture/s" PGUSER=postgres PGDATABASE=postgres PGSSLMODE=disable
             for _ in {1..60}; do
-              if psql -XAtw -c 'SELECT 1' 2>/dev/null | grep -Fxq 1; then break; fi
+              if docker exec "$email_db" pg_isready -h 127.0.0.1 -U postgres -q &&
+                 psql -XAtw -c 'SELECT 1' 2>/dev/null | grep -Fxq 1; then break; fi
               sleep 1
             done
             psql -Xw -v ON_ERROR_STOP=1 \
               -c 'CREATE ROLE email_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; CREATE ROLE lmm_core_owner NOLOGIN;'
-            docker exec "$email_db" cat /var/lib/postgresql/18/docker/PG_VERSION > "$email_fixture/data/PG_VERSION"
+            docker exec "$email_db" sh -c 'cat "$PGDATA/PG_VERSION"' > "$email_fixture/data/PG_VERSION"
             export EMAIL_BUSINESS_FIXTURE_ROOT="$email_fixture"
             export EMAIL_BUSINESS_OWNER_URL="postgresql://postgres@localhost/postgres?host=$PGHOST&sslmode=disable"
             cargo +1.100.0 test --locked --test email_http \
