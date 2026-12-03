@@ -328,8 +328,23 @@ impl BrowserAuth {
             json!({"passkey_id":id}),
         )
         .await?;
+        // Adding a sign-in method rotates browser sessions without revoking
+        // independently issued API keys or advancing their shared generation.
+        let assurance = super::super::mfa::from_session(
+            &mut tx,
+            actor.credential_id,
+            actor.user_id,
+            actor.user_version,
+        )
+        .await?;
         let bundle = self
-            .rotate_security_authority(&mut tx, &actor, &sid, "session.passkey_management")
+            .rotate_login_sessions(
+                &mut tx,
+                &actor,
+                &sid,
+                &assurance,
+                "session.passkey_management",
+            )
             .await?;
         tx.commit().await?;
         Ok(bundle)
@@ -383,7 +398,21 @@ impl BrowserAuth {
         .await?;
         let version:i64=sqlx::query_scalar("UPDATE core_identity.users SET auth_version=auth_version+1 WHERE id=$1 AND auth_version<9223372036854775807 RETURNING auth_version")
             .bind(actor.user_id).fetch_optional(&mut *c).await?.ok_or(IdentityError::Conflict)?;
-        sqlx::query("UPDATE core_identity.credentials SET revoked_at=clock_timestamp() WHERE user_id=$1 AND revoked_at IS NULL")
+        sqlx::query("UPDATE core_identity.credentials SET revoked_at=clock_timestamp() WHERE user_id=$1 AND kind='api_key' AND revoked_at IS NULL")
+            .bind(actor.user_id).execute(&mut *c).await?;
+        self.rotate_login_sessions(c, actor, sid, &assurance.rebind_version(version), action)
+            .await
+    }
+
+    async fn rotate_login_sessions(
+        &self,
+        c: &mut PgConnection,
+        actor: &Principal,
+        sid: &str,
+        assurance: &super::super::mfa::Assurance,
+        action: &str,
+    ) -> BrowserResult<BrowserBundle> {
+        sqlx::query("UPDATE core_identity.credentials SET revoked_at=clock_timestamp() WHERE user_id=$1 AND kind='session' AND revoked_at IS NULL")
             .bind(actor.user_id).execute(&mut *c).await?;
         sqlx::query("UPDATE core_identity.web_sessions SET revoked_at=clock_timestamp() WHERE user_id=$1 AND sid<>$2 AND revoked_at IS NULL")
             .bind(actor.user_id).bind(sid).execute(&mut *c).await?;
@@ -393,7 +422,7 @@ impl BrowserAuth {
             .await?;
         // Reuse the established security-rotation writer: retain this family's
         // absolute/weekly deadlines and assurance, and clear refresh grace.
-        self.rotate_mfa_family(c, actor, sid, &assurance.rebind_version(version), action)
+        self.rotate_mfa_family(c, actor, sid, assurance, action)
             .await
             .map_err(|error| match error {
                 super::super::mfa::MfaError::Identity(error) => error.into(),

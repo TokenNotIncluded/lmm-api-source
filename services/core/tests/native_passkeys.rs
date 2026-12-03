@@ -9,6 +9,7 @@ use axum::{
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use lmm_core::{
     core_schema,
+    funding::FundingPolicy,
     identity::{
         BrowserAuth, BrowserBundle, BrowserLoginOutcome, BrowserRegistration,
         BrowserSessionMetadata, IdentityError, IdentityStore, MfaCompletion, PasskeyChallenge,
@@ -237,9 +238,22 @@ async fn real_registration_login_and_removal_preserve_family_bounds_and_revoke_o
         .login("alice", PASSWORD, &BrowserSessionMetadata::default())
         .await
         .unwrap();
+    let original_access = access(&f.original);
+    let owner = f.store.authorize(original_access).await.unwrap().owner;
+    let api_key = f
+        .store
+        .issue_key(
+            original_access,
+            owner,
+            FundingPolicy::new_personal_key(),
+            3600,
+        )
+        .await
+        .unwrap();
     let before = bounds(&pool, sid(&f.original)).await;
     let mut device = device();
     let registered = enroll(&f, &mut device).await;
+    assert!(f.store.authorize(&api_key.secret).await.is_ok());
     assert_eq!(sid(&registered), sid(&f.original));
     assert_eq!(bounds(&pool, sid(&registered)).await, before);
     assert_eq!(
@@ -323,6 +337,10 @@ async fn real_registration_login_and_removal_preserve_family_bounds_and_revoke_o
         .remove_passkey(access(&registered), id)
         .await
         .unwrap();
+    assert_eq!(
+        f.store.authorize(&api_key.secret).await.err(),
+        Some(IdentityError::Unauthorized)
+    );
     assert_eq!(sid(&removed), sid(&registered));
     assert_eq!(bounds(&pool, sid(&removed)).await, before);
     assert_eq!(
