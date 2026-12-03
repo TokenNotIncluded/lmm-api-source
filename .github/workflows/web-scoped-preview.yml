@@ -113,6 +113,9 @@ jobs:
           if grep -Fq 'displays published scalar and tiered rates' apps/web/src/features/system-settings/billing/native-pricing-section.test.tsx; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/native-pricing-section.test.tsx)
           fi
+          if grep -Fq 'verified_used_credits' apps/web/src/features/dashboard/site-statistics.ts; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/dashboard/components/overview/admin-site-statistics.test.tsx)
+          fi
           if grep -Fq 'default_target_timeout_ms' apps/web/src/features/channels/lib/native-target-timeout.ts; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
               ./src/features/channels/lib/native-target-timeout.test.ts \
@@ -164,6 +167,9 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          if grep -Fq 'fn posted_opening_exposes_verified_balance_without_historical_usage' src/history_http/statistics_tests.rs; then
+            cargo +1.100.0 test --locked --lib history_http::statistics_tests:: -- --color=never
+          fi
           if [[ "${{ inputs.verify_email_registration }}" == true ]]; then
             email_fixture=$(mktemp -d /tmp/lmm-email-business-XXXXXXXX)
             smtp_fixture=$(mktemp -d /tmp/lmm-email-pg-XXXXXXXX)

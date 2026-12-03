@@ -45,12 +45,21 @@ export function AdminSiteStatisticsPanel() {
 
   const coverage = data?.credit_coverage
   const creditGaps = coverage
-    ? [
+    ? ([
         [t('Unverified account origins'), coverage.unverified_origins],
-        [t('Accounts missing historical usage'), coverage.missing_usage_baselines],
-        [t('Accounts with incomplete wallet balances'), coverage.incomplete_wallets],
-        [t('Settlements with inconsistent refunds'), coverage.invalid_settlements],
-      ] as const
+        [
+          t('Accounts missing historical usage'),
+          coverage.missing_usage_baselines,
+        ],
+        [
+          t('Accounts with incomplete wallet balances'),
+          coverage.incomplete_wallets,
+        ],
+        [
+          t('Settlements with inconsistent refunds'),
+          coverage.invalid_settlements,
+        ],
+      ] as const)
     : []
 
   return (
@@ -107,7 +116,10 @@ export function AdminSiteStatisticsPanel() {
           <dl className='overview-site-totals'>
             {(
               [
-                ['全站累计使用', data.total_used_credits],
+                data.total_used_credits === null &&
+                data.verified_used_credits != null
+                  ? ['Verified usage', data.verified_used_credits]
+                  : ['全站累计使用', data.total_used_credits],
                 ['当前全站总余额', data.total_balance_credits],
               ] as const
             ).map(([label, value]) => (
@@ -181,12 +193,19 @@ export function AdminSiteStatisticsPanel() {
           <div className='overview-notes'>
             {creditGaps.some(([, count]) => count > 0) && (
               <dl className='text-muted-foreground grid gap-1 text-sm'>
-                {creditGaps.filter(([, count]) => count > 0).map(([label, count]) => (
-                  <div key={label} className='flex flex-wrap items-baseline gap-x-2'>
-                    <dt>{label}</dt>
-                    <dd className='tabular-nums'>{formatSiteCredits(String(count), locale)}</dd>
-                  </div>
-                ))}
+                {creditGaps
+                  .filter(([, count]) => count > 0)
+                  .map(([label, count]) => (
+                    <div
+                      key={label}
+                      className='flex flex-wrap items-baseline gap-x-2'
+                    >
+                      <dt>{label}</dt>
+                      <dd className='tabular-nums'>
+                        {formatSiteCredits(String(count), locale)}
+                      </dd>
+                    </div>
+                  ))}
               </dl>
             )}
             {exceptions &&

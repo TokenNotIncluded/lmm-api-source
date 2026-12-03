@@ -17,6 +17,7 @@ const statisticsSchema = z.object({
   as_of: count,
   credits_per_usd: z.literal(500000),
   total_used_credits: positiveInteger.nullable(),
+  verified_used_credits: positiveInteger.nullish(),
   total_balance_credits: z
     .string()
     .regex(/^-?\d+$/)
