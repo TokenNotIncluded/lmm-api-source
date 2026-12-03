@@ -118,8 +118,8 @@ export function AdminSiteStatisticsPanel() {
               [
                 data.total_used_credits === null &&
                 data.verified_used_credits != null
-                  ? ['Verified usage', data.verified_used_credits]
-                  : ['全站累计使用', data.total_used_credits],
+                  ? (['Verified usage', data.verified_used_credits] as const)
+                  : (['全站累计使用', data.total_used_credits] as const),
                 ['当前全站总余额', data.total_balance_credits],
               ] as const
             ).map(([label, value]) => (
