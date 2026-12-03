@@ -19,6 +19,10 @@ on:
         description: Expected full Git tree SHA after applying the component changes
         required: true
         type: string
+      capture_core_schema:
+        description: Measure the fresh Core catalog in an isolated PostgreSQL database
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -147,6 +151,17 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          if [[ "${{ inputs.capture_core_schema }}" == true ]]; then
+            mkdir -p "$HOME/.local/state/lmm-api"
+            export LMM_FRESH_CATALOG_CAPTURE="$HOME/.local/state/lmm-api/scoped-catalog.json"
+            cargo +1.100.0 test --locked --lib capture_fresh_install_catalog -- --ignored --color=never
+            cat "$LMM_FRESH_CATALOG_CAPTURE"
+            cargo +1.100.0 test --locked --lib live_registration_admin_changes_are_shared_and_audited -- --color=never
+            exit 0
+          fi
+          if grep -Fq 'fn live_registration_admin_changes_are_shared_and_audited' src/options_http/writes/tests.rs; then
+            cargo +1.100.0 test --locked --lib options_http:: -- --color=never
+          fi
           if grep -Fq 'fn wallet_initial_hold_retries_after_recharge_without_creating_debt' src/billing/charging/legacy_wallet_tests.rs; then
             cargo +1.100.0 test --locked --lib wallet_initial_hold_ -- --color=never |
               tee "$RUNNER_TEMP/wallet-initial-hold.log"
@@ -229,7 +244,7 @@ jobs:
             grep -Fx 'test registered_client_login_refresh_and_disable ... ok' "$RUNNER_TEMP/oauth-registry-test.log"
           fi
       - name: Build Core using the pinned Docker compiler stage
-        if: inputs.component == 'core'
+        if: inputs.component == 'core' && !inputs.capture_core_schema
         run: |
           set -euo pipefail
           docker buildx build -f deployment/docker/core.Dockerfile --target binaries --output type=local,dest=out/core .
@@ -240,6 +255,7 @@ jobs:
             test -s /usr/share/licenses/lmm/THIRD-PARTY-LICENSES.md
           '
       - name: Package and verify the scoped preview archive
+        if: '!inputs.capture_core_schema'
         run: |
           set -euo pipefail
           case "$COMPONENT" in
@@ -252,6 +268,7 @@ jobs:
           python3 -B scripts/build-distribution.py verify "$archive" --revision "$SOURCE_REVISION"
           (cd out/distributions && sha256sum --check -- *.sha256)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: '!inputs.capture_core_schema'
         with:
           name: lmm-${{ env.COMPONENT }}-scoped-preview-${{ env.SOURCE_REVISION }}
           path: out/distributions/*

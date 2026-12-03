@@ -1,4 +1,4 @@
-//! Public content, display exchange rate and native network access rules are writable.
+//! Writes to the bounded, auditable set of Core console settings.
 //! Host TOML, credentials, model policy and payment rates are never setters.
 
 use super::*;
@@ -72,6 +72,7 @@ fn canonical(key: &str) -> Result<&str, Error> {
         "USDExchangeRate" => Ok("USDExchangeRate"),
         "IPAccessRoutingRules" => Ok("IPAccessRoutingRules"),
         "Announcements" | "console_setting.announcements" => Ok("console_setting.announcements"),
+        key if OPTION_KEYS.contains(&key) => Ok(key),
         _ => Err(Error::Unsupported),
     }
 }
@@ -81,9 +82,7 @@ fn normalize(values: BTreeMap<String, String>) -> Result<BTreeMap<String, String
     for (key, value) in values {
         let key = canonical(&key)?.to_owned();
         if normalized.get(&key).is_some_and(|old| old != &value) {
-            return Err(Error::Invalid(
-                "Announcement aliases contain conflicting values",
-            ));
+            return Err(Error::Invalid("Option aliases contain conflicting values"));
         }
         normalized.insert(key, value);
     }
@@ -184,7 +183,7 @@ async fn handle(state: OptionsHttp, headers: HeaderMap, body: Bytes, op: Operati
                 Error::Unsupported => (
                     StatusCode::CONFLICT,
                     "SYSTEM_OPTION_NOT_WRITABLE",
-                    "Only notices, announcements, the display exchange rate and IP access rules are writable; unsupported options were not saved",
+                    "The server does not allow editing one or more of these settings",
                 ),
                 Error::Conflict => (
                     StatusCode::CONFLICT,
@@ -252,7 +251,7 @@ async fn apply(
     sqlx::query("SELECT core_console.lock_public_options()")
         .execute(&mut *tx)
         .await?;
-    let stored: BTreeMap<String, (String, i64)> = sqlx::query_as::<_, (String, String, i64)>(
+    let mut stored: BTreeMap<String, (String, i64)> = sqlx::query_as::<_, (String, String, i64)>(
         "SELECT key,value,revision FROM core_console.options
              WHERE key IN ('Notice','Announcements','console_setting.announcements','USDExchangeRate','IPAccessRoutingRules')",
     )
@@ -261,6 +260,57 @@ async fn apply(
     .into_iter()
     .map(|(key, value, revision)| (key, (value, revision)))
     .collect();
+    let mut registration_change = None;
+    if values.keys().any(|key| OPTION_KEYS.contains(&key.as_str())) {
+        let verified_email = state.identity.registration_email_verification_required();
+        let registration_storage_error = |_| Error::Storage;
+        if !registration_policy::available(&mut tx, true)
+            .await
+            .map_err(registration_storage_error)?
+            || !registration_policy::available(&mut tx, false)
+                .await
+                .map_err(registration_storage_error)?
+        {
+            return Err(Error::Unsupported);
+        }
+        registration_policy::lock(&mut tx)
+            .await
+            .map_err(registration_storage_error)?;
+        let current = RegistrationSettings::effective(
+            &mut tx,
+            state.runtime.registration_defaults(),
+            verified_email,
+        )
+        .await
+        .map_err(registration_storage_error)?;
+        let revision: Option<i64> = sqlx::query_scalar(
+            "SELECT revision FROM core_console.options WHERE key='IdentityRegistrationPolicyV1'",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        stored.extend(
+            current
+                .values()
+                .into_iter()
+                .map(|(key, value)| (key, (value, revision.unwrap_or(0)))),
+        );
+        let mut next = current.clone();
+        for (key, value) in values
+            .iter()
+            .filter(|(key, _)| OPTION_KEYS.contains(&key.as_str()))
+        {
+            next.update(key, value)
+                .map_err(|_| Error::Invalid("Invalid registration setting"))?;
+        }
+        if next.email && !verified_email {
+            return Err(Error::Invalid(
+                "Configure verified email delivery before enabling email registration",
+            ));
+        }
+        if next != current {
+            registration_change = Some(next);
+        }
+    }
     if let Some(expected) = expected {
         for (key, value) in expected {
             let current = stored.get(&key).or_else(|| {
@@ -282,7 +332,22 @@ async fn apply(
         return Ok(json!({"success":true,"message":"Validated; no changes saved","saved":false}));
     }
     let mut changes = Vec::new();
+    if let Some(settings) = registration_change {
+        let revision: i64 = sqlx::query_scalar("SELECT core_console.write_registration_policy($1)")
+            .bind(sqlx::types::Json(&settings))
+            .fetch_one(&mut *tx)
+            .await?;
+        for (key, value) in settings.values() {
+            let before = stored.get(&key);
+            if before.is_some_and(|(old, _)| old != &value) {
+                changes.push(json!({"key":key,"before":before,"after":[value,revision]}));
+            }
+        }
+    }
     for (key, value) in values {
+        if OPTION_KEYS.contains(&key.as_str()) {
+            continue;
+        }
         let keys: &[&str] = if key == "console_setting.announcements" {
             &["Announcements", "console_setting.announcements"]
         } else {

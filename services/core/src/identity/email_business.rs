@@ -136,13 +136,13 @@ impl IdentityStore {
         input: &EmailRegistration<'_>,
         aff_code: &str,
     ) -> Result<PendingEmailBusiness> {
-        self.require_password_registration()?;
         self.require_registration_email(Some(input.confirmation.email.as_str()))?;
         let username = input.username.trim();
         if username.is_empty() || username.chars().count() > 20 || username.len() > 128 {
             return Err(IdentityError::Invalid.into());
         }
         web_password_policy(input.password)?;
+        self.preflight_password_registration().await?;
         let hash = self.hash_password(input.password.to_owned()).await?;
         let mut mutation = challenges
             .verify_current(
@@ -152,6 +152,7 @@ impl IdentityStore {
             )
             .await?;
         let c = mutation.connection();
+        self.require_live_password_registration(c).await?;
         // Reuse registration serialization, personal account and billing defaults.
         let user = auth::create_user(c).await?;
         // Proof verification precedes the registration lock. Recheck namespace

@@ -169,6 +169,43 @@ impl IdentityStore {
     pub fn oauth_register_enabled(&self) -> bool {
         self.oauth_register_enabled
     }
+    fn registration_defaults(&self) -> super::registration_policy::RegistrationSettings {
+        super::registration_policy::RegistrationSettings {
+            enabled: self.registration_enabled,
+            email: self.password_register_enabled,
+            oauth: self.oauth_register_enabled,
+            disabled_methods: self.oauth_registration_disabled_methods.clone(),
+        }
+    }
+    pub(crate) async fn registration_settings(
+        &self,
+        connection: &mut PgConnection,
+    ) -> Result<super::registration_policy::RegistrationSettings> {
+        super::registration_policy::RegistrationSettings::effective(
+            connection,
+            self.registration_defaults(),
+            self.registration_email_verification_required(),
+        )
+        .await
+    }
+
+    pub(super) async fn require_live_password_registration(
+        &self,
+        connection: &mut PgConnection,
+    ) -> Result<()> {
+        lock_registration(connection).await?;
+        self.check_password_registration(connection).await
+    }
+
+    async fn check_password_registration(&self, connection: &mut PgConnection) -> Result<()> {
+        self.registration_settings(connection)
+            .await?
+            .password_allowed()
+            .then_some(())
+            .ok_or(IdentityError::Forbidden)
+    }
+
+    #[cfg(test)]
     pub(crate) fn oauth_registration_policy(
         &self,
     ) -> super::registration_policy::OAuthRegistrationPolicy<'_> {
@@ -258,19 +295,32 @@ impl IdentityStore {
         }
         Ok(())
     }
+    #[cfg(test)]
     pub(super) fn require_oauth_registration(&self, method: &str) -> Result<()> {
-        if !self.oauth_registration_policy().allows(method) {
-            return Err(IdentityError::Forbidden);
-        }
-        Ok(())
+        self.oauth_registration_policy()
+            .allows(method)
+            .then_some(())
+            .ok_or(IdentityError::Forbidden)
     }
-    pub(super) fn require_password_registration(&self) -> Result<()> {
-        if self.registration_enabled && self.password_register_enabled {
-            Ok(())
-        } else {
-            Err(IdentityError::Forbidden)
-        }
+
+    pub(super) async fn preflight_password_registration(&self) -> Result<()> {
+        let mut connection = self.pool.acquire().await?;
+        self.check_password_registration(&mut connection).await
     }
+
+    pub(super) async fn require_live_oauth_registration(
+        &self,
+        connection: &mut PgConnection,
+        method: &str,
+    ) -> Result<()> {
+        self.registration_settings(connection)
+            .await?
+            .oauth_policy()
+            .allows(method)
+            .then_some(())
+            .ok_or(IdentityError::Forbidden)
+    }
+
     /// Limit simultaneous Argon2 jobs without reducing password hash strength.
     /// Each active job allocates about 19 MiB with the current Argon2 policy.
     pub fn with_password_slots(mut self, slots: usize) -> Result<Self> {
@@ -340,12 +390,13 @@ impl IdentityStore {
         .map_err(|_| IdentityError::Storage)?
     }
     pub async fn register(&self, request: &LoginRequest) -> Result<IssuedCredential> {
-        self.require_password_registration()?;
         self.require_registration_email(None)?;
+        self.preflight_password_registration().await?;
         let name = normalize_login(&request.login_name)?;
         password_policy(&request.password)?;
         let hash = self.hash_password(request.password.clone()).await?;
         let mut tx = self.pool.begin().await?;
+        self.require_live_password_registration(&mut tx).await?;
         let user_id = create_user(&mut tx).await?;
         sqlx::query("INSERT INTO core_identity.password_logins(login_name,user_id,password_hash) VALUES ($1,$2,$3)")
             .bind(name).bind(user_id).bind(hash).execute(&mut *tx).await?;

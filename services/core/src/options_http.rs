@@ -16,6 +16,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::identity::registration_policy::{self, OPTION_KEYS, RegistrationSettings};
 use crate::identity::{CredentialKind, IdentityError, IdentityStore};
 
 mod exchange_rate;
@@ -92,31 +93,15 @@ async fn authorize(state: &OptionsHttp, headers: &HeaderMap) -> Result<(), Ident
     Ok(())
 }
 
-fn runtime_options(runtime: &RuntimeOptions) -> Vec<SystemOption> {
-    // @context-fold begin effective-public-runtime-options
-    [
-        ("ServerAddress", runtime.server_address.clone()),
-        ("RegisterEnabled", runtime.registration_enabled.to_string()),
-        (
-            "PasswordRegisterEnabled",
-            runtime.password_register_enabled.to_string(),
-        ),
-        (
-            "OAuthRegisterEnabled",
-            runtime.oauth_register_enabled.to_string(),
-        ),
-        (
-            "RegistrationDisabledMethods",
-            runtime.registration_disabled_methods.join(","),
-        ),
-    ]
-    .into_iter()
-    .map(|(key, value)| SystemOption {
-        key: key.into(),
-        value,
-    })
-    .collect()
-    // @context-fold end effective-public-runtime-options
+impl RuntimeOptions {
+    fn registration_defaults(&self) -> RegistrationSettings {
+        RegistrationSettings {
+            enabled: self.registration_enabled,
+            email: self.password_register_enabled,
+            oauth: self.oauth_register_enabled,
+            disabled_methods: self.registration_disabled_methods.clone(),
+        }
+    }
 }
 
 /// This value controls CNY display only; no financial calculation consumes it.
@@ -152,7 +137,46 @@ async fn read(State(state): State<OptionsHttp>, headers: HeaderMap) -> Response 
             );
         }
     };
-    let mut data = runtime_options(&state.runtime);
+    let result: Result<_, IdentityError> = async {
+        let mut connection = state.pool.acquire().await?;
+        let settings = RegistrationSettings::effective(
+            &mut connection,
+            state.runtime.registration_defaults(),
+            state.identity.registration_email_verification_required(),
+        )
+        .await?;
+        let can_write = registration_policy::available(&mut connection, true).await?
+            && registration_policy::available(&mut connection, false).await?;
+        Ok((settings, can_write))
+    }
+    .await;
+    let Ok((registration, registration_writable)) = result else {
+        return response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            json!({"success":false,"code":"SYSTEM_OPTIONS_STORAGE_UNAVAILABLE",
+                "message":"Core console settings could not be read"}),
+        );
+    };
+    let mut writable_keys = vec![
+        "Notice",
+        "Announcements",
+        "console_setting.announcements",
+        "USDExchangeRate",
+        "IPAccessRoutingRules",
+    ];
+    if registration_writable {
+        writable_keys.extend(OPTION_KEYS);
+    }
+    let mut data = vec![SystemOption {
+        key: "ServerAddress".into(),
+        value: state.runtime.server_address.clone(),
+    }];
+    data.extend(
+        registration
+            .values()
+            .into_iter()
+            .map(|(key, value)| SystemOption { key, value }),
+    );
     let stored: BTreeMap<_, _> = stored.into_iter().collect();
     if stored
         .get("USDExchangeRate")
@@ -199,12 +223,12 @@ async fn read(State(state): State<OptionsHttp>, headers: HeaderMap) -> Response 
         StatusCode::OK,
         json!({
             "success":true,
-            "message":"Notices, announcements, the display exchange rate and IP access rules can be changed here.",
+            "message":"Core console settings loaded.",
             "data":data,
             "capabilities":{
                 "read_only":false,
                 "partial":true,
-                "writable_keys":["Notice","Announcements","console_setting.announcements","USDExchangeRate","IPAccessRoutingRules"],
+                "writable_keys":writable_keys,
                 "model_price_locks":false
             }
         }),

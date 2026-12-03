@@ -234,10 +234,30 @@ async fn public_status_response(State(state): State<Readiness>, headers: HeaderM
         false
     };
     let status = state.public_status;
-    let registration = crate::identity::registration_policy::OAuthRegistrationPolicy {
-        enabled: status.registration_enabled && status.oauth_register_enabled,
-        disabled_methods: &status.oauth_registration_disabled_methods,
+    let defaults = crate::identity::registration_policy::RegistrationSettings {
+        enabled: status.registration_enabled,
+        email: status.password_register_enabled,
+        oauth: status.oauth_register_enabled,
+        disabled_methods: status.oauth_registration_disabled_methods,
     };
+    let registration_settings = if state.capabilities.identity || state.capabilities.console {
+        let Ok(mut connection) = state.pool.acquire().await else {
+            return public_configuration_unavailable();
+        };
+        match crate::identity::registration_policy::RegistrationSettings::effective(
+            &mut connection,
+            defaults,
+            status.email_verification_enabled,
+        )
+        .await
+        {
+            Ok(settings) => settings,
+            Err(_) => return public_configuration_unavailable(),
+        }
+    } else {
+        defaults
+    };
+    let registration = registration_settings.oauth_policy();
     let google_client_id = status
         .google_client_id
         .as_deref()
@@ -261,9 +281,9 @@ async fn public_status_response(State(state): State<Readiness>, headers: HeaderM
             "legacy_credit_unit":"LEDGER_QUOTA",
             "server_address":status.server_address,
             "password_login_enabled":status.password_login_enabled,
-            "register_enabled":status.registration_enabled,
-            "password_register_enabled":status.password_register_enabled,
-            "oauth_registration_disabled_methods":status.oauth_registration_disabled_methods,
+            "register_enabled":registration_settings.enabled,
+            "password_register_enabled":registration_settings.password_allowed(),
+            "oauth_registration_disabled_methods":registration_settings.disabled_methods,
             "user_agreement_enabled":status.user_agreement_enabled,
             "privacy_policy_enabled":status.privacy_policy_enabled,
             "google_oauth":google_enabled,"google_client_id":google_client_id,

@@ -185,7 +185,7 @@ impl EmailHttp {
         self.verify_challenge(body.turnstile.as_deref()).await?;
         let request = match body.purpose {
             VerificationPurpose::Register => {
-                if !self.store.email_registration_allowed(&email) {
+                if !self.store.email_registration_allowed(&email).await {
                     return Ok(());
                 }
                 Request::Register

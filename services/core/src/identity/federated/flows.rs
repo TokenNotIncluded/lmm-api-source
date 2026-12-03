@@ -323,11 +323,16 @@ impl IdentityStore {
         if !exchange.flow.accepted_legal {
             return Err(IdentityError::Forbidden);
         }
-        if !self.oauth_registration_policy().allows_federated(
-            exchange.provider_id(),
-            exchange.kind().as_str(),
-            &exchange.flow.provider.slug,
-        ) {
+        if !self
+            .registration_settings(connection)
+            .await?
+            .oauth_policy()
+            .allows_federated(
+                exchange.provider_id(),
+                exchange.kind().as_str(),
+                &exchange.flow.provider.slug,
+            )
+        {
             return Err(IdentityError::Forbidden);
         }
         self.require_registration_email(if mapped.email_verified {

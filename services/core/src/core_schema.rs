@@ -278,6 +278,10 @@ const COMPONENTS: &[(&str, &str)] = &[
         "oauth-client-registry",
         crate::identity::oauth_client_registry::SCHEMA,
     ),
+    (
+        "registration-options",
+        include_str!("../schema/registration_options.sql"),
+    ),
 ];
 
 /// Verify the installed managed contract without installing or repairing it.

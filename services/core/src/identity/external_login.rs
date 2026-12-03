@@ -89,7 +89,8 @@ impl IdentityStore {
         if let Some(user) = existing {
             return Ok(user);
         }
-        self.require_oauth_registration(identity.provider().slug())?;
+        self.require_live_oauth_registration(tx, identity.provider().slug())
+            .await?;
         // These providers currently prove only a subject, not an email address.
         self.require_registration_email(None)?;
         let user = auth::create_user(tx).await?;

@@ -349,7 +349,7 @@ impl IdentityStore {
         let user_id = match existing {
             Some(id) => id,
             None => {
-                self.require_oauth_registration("google")?;
+                self.require_live_oauth_registration(tx, "google").await?;
                 self.require_registration_email(identity.verified_email())?;
                 let id = auth::create_user(tx).await?;
                 sqlx::query("INSERT INTO core_identity.user_profiles(user_id,username,display_name,password_login_allowed,email) VALUES ($1,$2,$2,FALSE,$3)")

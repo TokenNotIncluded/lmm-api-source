@@ -41,6 +41,7 @@ mod payment_discounts;
 mod payment_gateways;
 mod personal_tokens;
 pub(super) mod provider_clients;
+mod registration_options;
 mod registry;
 mod request_operations;
 mod responses_continuity;

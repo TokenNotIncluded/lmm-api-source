@@ -2,8 +2,8 @@
 use super::{AccountKind, CredentialKind, IdentityError, IdentityStore, email::EmailAddress};
 
 impl IdentityStore {
-    pub(crate) fn email_registration_allowed(&self, email: &EmailAddress) -> bool {
-        self.require_password_registration().is_ok()
+    pub(crate) async fn email_registration_allowed(&self, email: &EmailAddress) -> bool {
+        self.preflight_password_registration().await.is_ok()
             && self
                 .require_registration_email(Some(email.as_str()))
                 .is_ok()

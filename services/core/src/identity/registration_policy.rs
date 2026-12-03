@@ -1,4 +1,128 @@
 //! Shared registration capability for public catalogs and account creation.
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use std::collections::BTreeMap;
+
+use super::{IdentityError, Result};
+
+pub(crate) const OPTION_KEYS: [&str; 4] = [
+    "RegisterEnabled",
+    "PasswordRegisterEnabled",
+    "OAuthRegisterEnabled",
+    "RegistrationDisabledMethods",
+];
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RegistrationSettings {
+    pub enabled: bool,
+    pub email: bool,
+    pub oauth: bool,
+    pub disabled_methods: Vec<String>,
+}
+
+impl RegistrationSettings {
+    pub fn oauth_policy(&self) -> OAuthRegistrationPolicy<'_> {
+        OAuthRegistrationPolicy {
+            enabled: self.enabled && self.oauth,
+            disabled_methods: &self.disabled_methods,
+        }
+    }
+
+    pub fn password_allowed(&self) -> bool {
+        self.enabled && self.email
+    }
+
+    pub fn values(&self) -> BTreeMap<String, String> {
+        OPTION_KEYS
+            .map(str::to_owned)
+            .into_iter()
+            .zip([
+                self.enabled.to_string(),
+                self.email.to_string(),
+                self.oauth.to_string(),
+                self.disabled_methods.join(","),
+            ])
+            .collect()
+    }
+
+    pub fn update(&mut self, key: &str, value: &str) -> Result<()> {
+        match key {
+            "RegisterEnabled" => self.enabled = boolean(value)?,
+            "PasswordRegisterEnabled" => self.email = boolean(value)?,
+            "OAuthRegisterEnabled" => self.oauth = boolean(value)?,
+            "RegistrationDisabledMethods" => {
+                self.disabled_methods = if value.trim().is_empty() {
+                    Vec::new()
+                } else {
+                    value
+                        .split(',')
+                        .map(|value| value.trim().to_owned())
+                        .collect()
+                };
+                if self.disabled_methods.len() > 256
+                    || self
+                        .disabled_methods
+                        .iter()
+                        .any(|method| !valid_method(method))
+                {
+                    return Err(IdentityError::Invalid);
+                }
+                self.disabled_methods.sort();
+                self.disabled_methods.dedup();
+            }
+            _ => return Err(IdentityError::Invalid),
+        }
+        Ok(())
+    }
+
+    pub async fn effective(
+        connection: &mut PgConnection,
+        fallback: Self,
+        verified_email_configured: bool,
+    ) -> Result<Self> {
+        if !available(connection, false).await? {
+            return Ok(fallback);
+        }
+        let value: Option<sqlx::types::Json<Self>> =
+            sqlx::query_scalar("SELECT core_identity.read_registration_policy()")
+                .fetch_one(connection)
+                .await?;
+        Ok(value.map_or(fallback, |value| {
+            let mut settings = value.0;
+            settings.email &= verified_email_configured;
+            settings
+        }))
+    }
+}
+
+pub(crate) async fn available(connection: &mut PgConnection, write: bool) -> Result<bool> {
+    let (schema, signature, arguments) = if write {
+        ("core_console", "write_registration_policy", 1i16)
+    } else {
+        ("core_identity", "read_registration_policy", 0i16)
+    };
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM pg_catalog.pg_proc p
+             JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+             WHERE n.nspname=$1 AND p.proname=$2 AND p.pronargs=$3
+             AND has_schema_privilege(n.oid,'USAGE') AND has_function_privilege(p.oid,'EXECUTE'))",
+    )
+    .bind(schema)
+    .bind(signature)
+    .bind(arguments)
+    .fetch_one(connection)
+    .await?)
+}
+
+pub(crate) async fn lock(connection: &mut PgConnection) -> Result<()> {
+    super::auth::lock_registration(connection).await
+}
+
+fn boolean(value: &str) -> Result<bool> {
+    value.parse().map_err(|_| IdentityError::Invalid)
+}
+
 pub(crate) struct OAuthRegistrationPolicy<'a> {
     pub enabled: bool,
     pub disabled_methods: &'a [String],

@@ -92,7 +92,11 @@ impl IdentityStore {
 
     pub(crate) async fn federated_catalog(&self) -> Result<serde_json::Value> {
         self.federated_auth()?;
-        public_catalog(&self.pool, self.oauth_registration_policy()).await
+        let settings = {
+            let mut connection = self.pool.acquire().await?;
+            self.registration_settings(&mut connection).await?
+        };
+        public_catalog(&self.pool, settings.oauth_policy()).await
     }
 
     pub(crate) fn validate_federated_configuration(

@@ -139,6 +139,10 @@ REVOKE CREATE, TEMPORARY ON DATABASE :"core_database" FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"core_database" TO :"runtime_role";
 GRANT USAGE ON SCHEMA core_meta, core_identity, core_billing TO :"runtime_role";
+SELECT to_regprocedure('core_identity.read_registration_policy()') IS NOT NULL AS registration_reader \gset
+\if :registration_reader
+GRANT EXECUTE ON FUNCTION core_identity.read_registration_policy() TO :"runtime_role";
+\endif
 GRANT SELECT ON core_meta.schema_contract, core_meta.component_contract,
     core_meta.runtime_contract, core_meta.schema_upgrades, core_meta.component_upgrades,
     core_meta.ledger_revisions, core_meta.core59_to62_upgrades TO :"runtime_role";
@@ -288,6 +292,10 @@ GRANT EXECUTE ON FUNCTION core_console.lock_public_options(),
     core_console.write_public_option(text,text),
     core_console.write_display_exchange_rate(text),
     core_console.write_ip_access_rules(text) TO :"runtime_role";
+SELECT to_regprocedure('core_console.write_registration_policy(jsonb)') IS NOT NULL AS registration_writer \gset
+\if :registration_writer
+GRANT EXECUTE ON FUNCTION core_console.write_registration_policy(jsonb) TO :"runtime_role";
+\endif
 -- BEGIN notifications runtime grants
 GRANT USAGE ON SCHEMA core_notifications TO :"runtime_role";
 GRANT SELECT, INSERT ON core_notifications.preferences, core_notifications.inbox TO :"runtime_role";

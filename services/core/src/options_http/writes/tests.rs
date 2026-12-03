@@ -190,7 +190,7 @@ async fn unsupported_and_invalid_batches_are_atomic(pool: PgPool) {
     let (app, _, secret) = setup(&pool).await;
     for body in [
         json!({"values":{"Notice":"Not saved","ServerAddress":"https://other.test"}}),
-        json!({"values":{"Notice":"Not saved","RegisterEnabled":"true"}}),
+        json!({"values":{"Notice":"Not saved","EmailVerificationEnabled":"true"}}),
         json!({"values":{"Notice":"Not saved","OAuthSecret":"secret"}}),
         json!({"values":{"Notice":"Not saved","console_setting.announcements_enabled":"false"}}),
     ] {
@@ -299,4 +299,89 @@ async fn navigation_is_not_a_core_business_option(pool: PgPool) {
             .iter()
             .any(|item| item["key"] == "HeaderNavModules")
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn live_registration_admin_changes_are_shared_and_audited(pool: PgPool) {
+    crate::core_schema::init(&pool).await.unwrap();
+    let node = IdentityStore::from_pool(pool.clone()).with_registration_email_verification(true);
+    let second_node =
+        IdentityStore::from_pool(pool.clone()).with_registration_email_verification(true);
+    let root = node.bootstrap_user(1, 6).await.unwrap().secret;
+    let user = node.bootstrap_user(2, 1).await.unwrap().secret;
+    let app = router(OptionsHttp::new(
+        pool.clone(),
+        node,
+        RuntimeOptions {
+            server_address: "https://console.example.test".into(),
+            registration_enabled: true,
+            password_register_enabled: true,
+            oauth_register_enabled: true,
+            registration_disabled_methods: vec![],
+        },
+    ));
+    let email = crate::identity::email::EmailAddress::parse("test@example.test").unwrap();
+    let payload = json!({
+        "values":{"RegisterEnabled":"true","PasswordRegisterEnabled":"true",
+            "OAuthRegisterEnabled":"true","RegistrationDisabledMethods":"google,federated:42"},
+        "expected_values":{"PasswordRegisterEnabled":"true","RegistrationDisabledMethods":""}
+    });
+    for (secret, status) in [(&user, StatusCode::FORBIDDEN), (&root, StatusCode::OK)] {
+        let (actual, _) = request(&app, "POST", "/api/option/bulk", secret, payload.clone()).await;
+        assert_eq!(actual, status);
+    }
+    let (actual, _) = request(&app, "POST", "/api/option/bulk", &root, payload).await;
+    assert_eq!(actual, StatusCode::CONFLICT);
+    assert!(second_node.email_registration_allowed(&email).await);
+    {
+        let mut connection = pool.acquire().await.unwrap();
+        let settings = second_node
+            .registration_settings(&mut connection)
+            .await
+            .unwrap();
+        assert!(!settings.oauth_policy().allows("google"));
+        assert!(settings.oauth_policy().allows("github"));
+        assert!(
+            !settings
+                .oauth_policy()
+                .allows_federated(42, "oidc", "company")
+        );
+        assert!(
+            settings
+                .oauth_policy()
+                .allows_federated(43, "oidc", "company")
+        );
+    }
+    let (actual, _) = request(&app, "POST", "/api/option/bulk", &root,
+        json!({"values":{"PasswordRegisterEnabled":"false","RegistrationDisabledMethods":"federated:0"}})).await;
+    assert_eq!(actual, StatusCode::BAD_REQUEST);
+    assert!(second_node.email_registration_allowed(&email).await);
+    let (actual, _) = request(
+        &app,
+        "POST",
+        "/api/option/bulk",
+        &root,
+        json!({"values":{"PasswordRegisterEnabled":"false"}}),
+    )
+    .await;
+    assert_eq!(actual, StatusCode::OK);
+    assert!(!second_node.email_registration_allowed(&email).await);
+    let (actual, _) = request(
+        &app,
+        "POST",
+        "/api/option/bulk",
+        &root,
+        json!({"values":{"RegisterEnabled":"false","PasswordRegisterEnabled":"true"}}),
+    )
+    .await;
+    assert_eq!(actual, StatusCode::OK);
+    let mut connection = pool.acquire().await.unwrap();
+    let settings = second_node
+        .registration_settings(&mut connection)
+        .await
+        .unwrap();
+    assert!(!settings.enabled);
+    assert!(settings.email);
+    assert!(!settings.oauth_policy().allows("github"));
+    assert_eq!(audits(&pool).await, 3);
 }
