@@ -50,7 +50,7 @@ export function pluginPresentation(name: string, t: TFunction) {
       }
     case 'toolmarket':
       return {
-        title: t('Tool market'),
+        title: t('ssmcpd'),
         description: t('Published tools, connections and invocations.'),
       }
     default:

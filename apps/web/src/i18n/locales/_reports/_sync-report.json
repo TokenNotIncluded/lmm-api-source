@@ -17,13 +17,13 @@
       "file": "ja.json",
       "missingCount": 0,
       "extrasCount": 0,
-      "untranslatedCount": 118
+      "untranslatedCount": 119
     },
     "ru": {
       "file": "ru.json",
       "missingCount": 0,
       "extrasCount": 0,
-      "untranslatedCount": 119
+      "untranslatedCount": 120
     },
     "vi": {
       "file": "vi.json",
@@ -35,7 +35,7 @@
       "file": "zh-CN.json",
       "missingCount": 0,
       "extrasCount": 0,
-      "untranslatedCount": 12
+      "untranslatedCount": 13
     },
     "zh-TW": {
       "file": "zh-TW.json",

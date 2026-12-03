@@ -43,7 +43,7 @@ export function BountyPageHeader({
           className='-ml-2 min-h-11 sm:ml-0'
           render={<a href='/tool-market' />}
         >
-          MCP · {t('Tool market')}
+          MCP · {t('ssmcpd')}
           <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
         </Button>
       </div>

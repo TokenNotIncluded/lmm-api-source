@@ -36,7 +36,7 @@ import { getAboutContent } from './api'
 const ABOUT_FACTS = [
   ['AGPL-3.0', 'Open-source code'],
   ['1', 'One gateway for supported models'],
-  ['Community', 'Tool market'],
+  ['Community', 'ssmcpd'],
 ] as const
 
 function EmptyAboutState() {

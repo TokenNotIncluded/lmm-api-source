@@ -126,7 +126,7 @@ export function HeaderNavigationSection({
   }> = [
     {
       key: 'home',
-      title: t('Tool market'),
+      title: t('ssmcpd'),
     },
     { key: 'directory', title: t('AI directory') },
     { key: 'developers', title: t('Developers') },

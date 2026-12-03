@@ -313,7 +313,7 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
     module('/store', 'Shop'),
     module('/ai-directory', 'AI directory'),
     module('/rss', 'RSS'),
-    module('/tool-market', 'Tool market'),
+    module('/tool-market', 'ssmcpd'),
     module('/scripts', 'Scripts')
   )
   personal.title = t('Account')

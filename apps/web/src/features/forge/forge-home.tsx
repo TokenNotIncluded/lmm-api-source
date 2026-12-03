@@ -90,7 +90,7 @@ const EXPLORE_DESTINATIONS = [
   {
     id: 'market',
     href: '/tool-market',
-    label: 'Tool market',
+    label: 'ssmcpd',
     description: 'Use community tools, or publish your own.',
   },
   {
@@ -291,7 +291,7 @@ export function ForgeHome() {
         toolMarketAction={
           <Button size='lg' render={<Link to='/tool-market' />}>
             <Blocks data-icon='inline-start' aria-hidden='true' />
-            {t('Browse MCP tools')}
+            {t('Open ssmcpd')}
             <ArrowRight data-icon='inline-end' aria-hidden='true' />
           </Button>
         }

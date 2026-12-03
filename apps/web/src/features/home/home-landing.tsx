@@ -133,7 +133,7 @@ export function HomeLanding({
   connectionMethod,
   onConnectionMethodChange,
 }: HomeLandingProps) {
-  const headline = t('AI tools. One community hub.')
+  const headline = t('ssmcpd')
   const steps = connectionMethod === 'oauth' ? OAUTH_STEPS : STEPS
   return (
     <main
@@ -145,7 +145,7 @@ export function HomeLanding({
       <section
         className='lmm-cinema'
         data-cinema
-        aria-label={t('AI community hub')}
+        aria-label={t('ssmcpd')}
       >
         <div className='lmm-cinema-inner' data-cinema-inner>
           <div className='lmm-poster-art' aria-hidden='true'>
@@ -188,7 +188,7 @@ export function HomeLanding({
             <h1 id='lmm-home-title'>{headline}</h1>
             <p className='lmm-intro-description'>
               {t(
-                'Discover MCP tools, AI models, clients, and community creations in one connected hub.'
+                'Mount your MCP resources'
               )}
             </p>
             <div className='lmm-intro-actions'>
@@ -204,7 +204,7 @@ export function HomeLanding({
           >
             {[
               { label: 'Home', chapter: 0 },
-              { label: 'Tool market', chapter: 2 },
+              { label: 'ssmcpd', chapter: 2 },
               { label: 'Store', chapter: 1 },
               { label: 'Ecosystem', chapter: 3 },
               { label: 'Future', chapter: 4 },
@@ -248,14 +248,14 @@ export function HomeLanding({
               data-chapter-film='2'
               aria-hidden='true'
             />
-            <h2>{t('Put more tools in your AI’s hands.')}</h2>
+            <h2>{t('ssmcpd')}</h2>
             <p>
               {t(
-                'Explore MCP tool services in the tool market. Connect the capabilities your next idea needs.'
+                'Mount your MCP resources'
               )}
             </p>
             <a className='lmm-core-link lmm-world-primary' href='/tool-market'>
-              {t('Browse MCP tools')} <Arrow />
+              {t('Open ssmcpd')} <Arrow />
             </a>
           </section>
           <section className='lmm-scene-panel' data-cinema-panel='3'>

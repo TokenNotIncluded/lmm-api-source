@@ -41,7 +41,7 @@ describe('Forge public navigation', () => {
       translate: (key) => key,
     })
     for (const [title, href] of [
-      ['Tool market', '/'],
+      ['ssmcpd', '/'],
       ['Models and pricing', '/pricing'],
       ['Developers', '/developers'],
       ['Security', '/security'],

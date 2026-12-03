@@ -187,7 +187,7 @@ test('default workspace uses the supplied account-aware landing route and stays 
 
 test('marketplace leads each surface and supporting destinations are secondary', () => {
   const publicLinks = makeLinks({}, 'public')
-  assert.equal(publicLinks[0].title, 'Tool market')
+  assert.equal(publicLinks[0].title, 'ssmcpd')
   assert.equal(publicLinks[0].href, '/')
   assert.deepEqual(hrefs(publicLinks.filter((link) => !link.secondary)), [
     '/',
@@ -201,7 +201,7 @@ test('marketplace leads each surface and supporting destinations are secondary',
     hasDocsAccess: true,
     docsLink: 'https://docs.example.test',
   })
-  assert.equal(defaultLinks[0].title, 'Tool market')
+  assert.equal(defaultLinks[0].title, 'ssmcpd')
   assert.deepEqual(hrefs(defaultLinks.filter((link) => !link.secondary)), [
     '/',
     '/wallet',

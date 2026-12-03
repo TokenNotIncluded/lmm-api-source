@@ -370,7 +370,7 @@ function ToolMarketWorkspace({
   )
   return (
     <SectionPageLayout>
-      <SectionPageLayout.Title>{t('Tool market')}</SectionPageLayout.Title>
+      <SectionPageLayout.Title>{t('ssmcpd')}</SectionPageLayout.Title>
       <SectionPageLayout.Actions>
         <Button
           variant={tab === 'connections' ? 'outline' : 'default'}
@@ -448,7 +448,7 @@ function ToolMarketWorkspace({
               onValueChange={(value) => chooseTab(String(value))}
             >
               <div className='min-w-0'>
-                <TabsList variant='navigation' aria-label={t('Tool market')}>
+                <TabsList variant='navigation' aria-label={t('ssmcpd')}>
                   <TabsTrigger value='market'>{t('Discover')}</TabsTrigger>
                   <TabsTrigger value='connections'>
                     {t('Connections and limits')}

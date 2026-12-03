@@ -114,7 +114,7 @@ export const SITE_PAGES = {
   '/models/deployments': 'Model deployments',
   '/playground': 'Model playground chat',
   '/drawing': 'Image generation',
-  '/tool-market': 'Tool market',
+  '/tool-market': 'ssmcpd',
   '/todos': 'Personal to-do list',
   '/support': 'Support tickets',
   '/temporary-activations': 'Temporary access activations',

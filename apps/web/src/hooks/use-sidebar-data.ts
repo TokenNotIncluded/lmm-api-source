@@ -147,7 +147,7 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
           { title: t('Shop'), url: '/store', icon: StoreIcon },
           { title: t('AI directory'), url: '/ai-directory', icon: Globe2 },
           { title: 'RSS', url: '/rss', icon: Rss },
-          { title: t('Tool market'), url: '/tool-market', icon: Box },
+          { title: t('ssmcpd'), url: '/tool-market', icon: Box },
           { title: t('Scripts'), url: '/scripts', icon: FileText },
           { title: t('Rankings'), url: '/rankings', icon: Medal },
         ],

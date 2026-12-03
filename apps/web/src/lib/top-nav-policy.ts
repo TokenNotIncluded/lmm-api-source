@@ -34,7 +34,7 @@ export type TopNavLink = {
 
 // Domain routes and translation keys live here; shells only select a surface.
 const ROUTES = {
-  home: { title: 'Tool market', href: '/' },
+  home: { title: 'ssmcpd', href: '/' },
   directory: { title: 'AI directory', href: '/ai-directory' },
   console: { title: 'Open workspace', href: '' },
   pricing: { title: 'Models and pricing', href: '/pricing' },
