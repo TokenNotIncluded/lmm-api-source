@@ -168,7 +168,7 @@ impl HistoryStore {
  -- lifetime usage was included. Bind the offline receipt to the immutable ledger
  -- operation and the exact account rather than to a particular migration tool.
  WITH posted_openings AS (
-   SELECT i.account_id
+   SELECT i.account_id,i.migration_id,i.source_entity_key,i.source_row_sha256,r.observed_at
    FROM core_billing.opening_imports i
    JOIN core_billing.opening_import_runs r USING(migration_id)
    JOIN core_billing.ledger_operations o
@@ -181,9 +181,43 @@ impl HistoryStore {
        'migration_id',r.migration_id,'source_entity_key',i.source_entity_key,
        'source_row_sha256',i.source_row_sha256,'source_archive_sha256',r.source_archive_sha256,
        'mapping_sha256',r.mapping_sha256,'observed_at',r.observed_at)
+ ), reconciled_usage AS (
+   -- The owner receipt binds an independently read legacy counter to the
+   -- wallet opening and a complete archive scope. Recheck the charged log
+   -- sum and reject overlapping native requests or conflicting receipts.
+   SELECT w.account_id,min((p->>'used_credits')::numeric) AS used_credits
+   FROM core_migration.import_runs m
+   CROSS JOIN LATERAL jsonb_array_elements(CASE
+     WHEN jsonb_typeof(m.manifest->'positions')='array'
+     THEN m.manifest->'positions' ELSE '[]'::jsonb END) p
+   JOIN posted_openings w ON to_jsonb(w.account_id)=p->'account_id'
+   JOIN core_identity.users u ON u.personal_account_id=w.account_id AND to_jsonb(u.id)=p->'user_id'
+   JOIN core_history.scope_receipts h ON h.user_id=u.id AND h.owner_account_id=w.account_id
+     AND h.token_id IS NULL AND h.complete
+   JOIN core_history.sources s ON s.source_id=h.source_id AND to_jsonb(s.source_id)=p->'history_source_id'
+     AND s.complete AND s.contract_version='core.history-source.v1'
+     AND s.source_namespace LIKE 'legacy.logs:%'
+     AND s.source_archive_sha256=h.source_archive_sha256 AND s.mapping_sha256=h.mapping_sha256
+     AND s.source_archive_sha256=p->>'history_archive_sha256' AND s.observed_at>=w.observed_at
+   CROSS JOIN LATERAL (
+     SELECT COALESCE(sum(l.quota::numeric),0) AS used,
+       count(*) FILTER(WHERE l.quota IS NULL OR l.quota<0 OR l.pricing_credits_per_usd IS DISTINCT FROM 500000) AS invalid
+     FROM core_history.log_records l WHERE l.user_id=u.id AND l.owner_account_id=w.account_id
+       AND l.log_type=2 AND l.created_at<=w.observed_at
+   ) consumption
+   WHERE m.manifest @> '{"format_version":1,"scope":"site-finance-usage-reconciliation.v1","credits_per_usd":500000}'::jsonb
+     AND m.manifest->>'database'=current_database()
+     AND m.manifest->'database_oid'=to_jsonb((SELECT oid::bigint FROM pg_database WHERE datname=current_database()))
+     AND p->>'opening_migration_id'=w.migration_id AND p->>'source_entity_key'=w.source_entity_key
+     AND p->>'source_row_sha256'=w.source_row_sha256 AND p->'observed_at'=to_jsonb(w.observed_at)
+     AND jsonb_typeof(p->'used_credits')='number' AND p->'used_credits'=to_jsonb(consumption.used)
+     AND consumption.invalid=0
+     AND NOT EXISTS (SELECT 1 FROM core_charging.requests r WHERE r.actor_user_id=u.id
+       AND r.state='settled' AND r.authorized_at<=w.observed_at)
+   GROUP BY w.account_id HAVING count(*)=1
  )
  SELECT u.id,u.personal_account_id,coalesce(c.account_id,w.account_id) AS opening_account,
-   f.normalized_used_credits,
+   coalesce(f.normalized_used_credits::numeric, usage.used_credits) AS normalized_used_credits,
    ((c.account_id IS NULL AND w.account_id IS NOT NULL) OR
     (c.user_id=u.id AND i.account_id=c.account_id AND i.source_row_sha256=c.source_row_sha256
     AND r.source_archive_sha256=c.source_archive_sha256 AND r.mapping_sha256=c.mapping_sha256
@@ -196,6 +230,7 @@ impl HistoryStore {
         AND to_jsonb(u.id) NOT IN (SELECT target_user_id FROM history_identity_mappings))) AS native
  FROM core_identity.users u
  LEFT JOIN posted_openings w ON w.account_id=u.personal_account_id
+ LEFT JOIN reconciled_usage usage ON usage.account_id=u.personal_account_id
  LEFT JOIN core_billing.account_opening_counters c ON c.account_id=u.personal_account_id
  LEFT JOIN core_billing.opening_imports i ON i.migration_id=c.migration_id AND i.source_entity_key=c.source_entity_key
  LEFT JOIN core_billing.opening_import_runs r ON r.migration_id=c.migration_id

@@ -248,7 +248,7 @@ async fn posted_opening_exposes_verified_balance_without_historical_usage(pool: 
     tx.commit().await.unwrap();
 
     let response = request(
-        HistoryStore::new(pool),
+        HistoryStore::new(pool.clone()),
         "/api/finance/site-statistics?view=verified",
         Some(&admin.secret),
     )
@@ -264,6 +264,69 @@ async fn posted_opening_exposes_verified_balance_without_historical_usage(pool: 
         data["credit_coverage"],
         json!({"unverified_origins":0,"missing_usage_baselines":1,"incomplete_wallets":0,"invalid_settlements":0})
     );
+    let user_id: i64 =
+        sqlx::query_scalar("SELECT id FROM core_identity.users WHERE personal_account_id=$1")
+            .bind(account)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let source_id: i64 = sqlx::query_scalar(
+        "INSERT INTO core_history.sources(contract_version,source_archive_sha256,mapping_sha256,source_namespace,observed_at,complete)
+         VALUES('core.history-source.v1',repeat('d',64),repeat('e',64),'legacy.logs:fixture',1700000001,true)
+         RETURNING source_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO core_history.scope_receipts VALUES($1,$2,$3,NULL,repeat('d',64),repeat('e',64),repeat('f',64),true)",
+    )
+    .bind(source_id)
+    .bind(user_id)
+    .bind(account)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO core_history.log_records(source_id,source_log_id,canonical_event_key,source_row_sha256,user_id,
+         owner_account_id,created_at,log_type,quota,pricing_credits_per_usd)
+         VALUES($1,1,'verified-legacy-event',repeat('9',64),$2,$3,1699999999,2,4321,500000)",
+    )
+    .bind(source_id)
+    .bind(user_id)
+    .bind(account)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO core_migration.import_runs(migration_id,source_archive_sha256,mapping_sha256,manifest)
+         VALUES('usage-reconciliation-test',repeat('d',64),repeat('e',64),$1::jsonb || jsonb_build_object(
+         'database',current_database(),'database_oid',(SELECT oid::bigint FROM pg_database WHERE datname=current_database())))",
+    )
+    .bind(json!({
+        "format_version": 1, "scope": "site-finance-usage-reconciliation.v1", "credits_per_usd": 500000,
+        "positions": [{
+          "account_id": account, "user_id": user_id, "observed_at": 1700000000,
+          "opening_migration_id": "wallet-only-test", "source_entity_key": "legacy.users/20",
+          "source_row_sha256": "c".repeat(64), "history_source_id": source_id,
+          "history_archive_sha256": "d".repeat(64), "used_credits": 4321
+        }]
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let response = request(
+        HistoryStore::new(pool),
+        "/api/finance/site-statistics?view=verified",
+        Some(&admin.secret),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap();
+    assert_eq!(body["data"]["total_used_credits"], "4321");
+    assert_eq!(body["data"]["verified_used_credits"], Value::Null);
+    assert_eq!(body["data"]["total_balance_credits"], "12345");
 }
 
 #[sqlx::test(migrations = false)]

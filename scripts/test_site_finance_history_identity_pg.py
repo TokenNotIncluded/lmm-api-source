@@ -63,7 +63,7 @@ CREATE TABLE core_billing.ledger_operations(scope text,operation_key text,reques
 CREATE TABLE core_billing.ledger_accounts(id bigint PRIMARY KEY,owner_account_id bigint,bucket text);
 CREATE TABLE core_billing.balance_state(ledger_account_id bigint,balance_units bigint);
 CREATE SCHEMA core_charging;
-CREATE TABLE core_charging.requests(actor_user_id bigint,owner_account_id bigint,payer_account_id bigint,state text,settled bigint,refunded bigint);
+CREATE TABLE core_charging.requests(actor_user_id bigint,owner_account_id bigint,payer_account_id bigint,state text,settled bigint,refunded bigint,authorized_at bigint);
 CREATE SCHEMA core_payments;
 CREATE TABLE core_payments.intents(account_id bigint,created_by_user_id bigint);
 CREATE SCHEMA core_migration;
