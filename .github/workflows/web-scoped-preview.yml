@@ -23,6 +23,10 @@ on:
         description: Measure the fresh Core catalog in an isolated PostgreSQL database
         type: boolean
         default: false
+      verify_email_registration:
+        description: Exercise the email verification code and account creation in a private PostgreSQL fixture
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -157,6 +161,34 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+          if [[ "${{ inputs.verify_email_registration }}" == true ]]; then
+            email_fixture=$(mktemp -d /tmp/lmm-email-business-XXXXXXXX)
+            install -d -m 0777 "$email_fixture/s"
+            mkdir "$email_fixture/data"
+            email_db=$(docker run --detach --rm \
+              -v "$email_fixture/s:/private-socket" \
+              --env POSTGRES_HOST_AUTH_METHOD=trust \
+              postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 \
+              -c listen_addresses= -c unix_socket_directories=/private-socket)
+            trap 'docker rm --force "$email_db" "$db" >/dev/null; rm -rf -- "$email_fixture" "$CARGO_TARGET_DIR"' EXIT
+            export PGHOST="$email_fixture/s" PGUSER=postgres PGDATABASE=postgres PGSSLMODE=disable
+            for _ in {1..60}; do
+              if psql -XAtw -c 'SELECT 1' 2>/dev/null | grep -Fxq 1; then break; fi
+              sleep 1
+            done
+            psql -Xw -v ON_ERROR_STOP=1 \
+              -c 'CREATE ROLE email_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; CREATE ROLE lmm_core_owner NOLOGIN;'
+            docker exec "$email_db" cat /var/lib/postgresql/18/docker/PG_VERSION > "$email_fixture/data/PG_VERSION"
+            export EMAIL_BUSINESS_FIXTURE_ROOT="$email_fixture"
+            export EMAIL_BUSINESS_OWNER_URL="postgresql://postgres@localhost/postgres?host=$PGHOST&sslmode=disable"
+            cargo +1.100.0 test --locked --test email_http \
+              web_register_bind_and_reset_use_real_transactions_and_revoke_credentials \
+              -- --ignored --color=never | tee "$RUNNER_TEMP/email-registration-http.log"
+            grep -E '^test .*web_register_bind_and_reset_use_real_transactions_and_revoke_credentials \.\.\. ok$' \
+              "$RUNNER_TEMP/email-registration-http.log"
+            cargo +1.100.0 test --locked --lib real_smtp_sink_distinguishes_acceptance_rejection_and_lost_ack -- --color=never
+            exit 0
+          fi
           if [[ "${{ inputs.capture_core_schema }}" == true ]]; then
             mkdir -p "$HOME/.local/state/lmm-api"
             export LMM_FRESH_CATALOG_CAPTURE="$HOME/.local/state/lmm-api/scoped-catalog.json"
@@ -253,7 +285,7 @@ jobs:
             grep -Fx 'test registered_client_login_refresh_and_disable ... ok' "$RUNNER_TEMP/oauth-registry-test.log"
           fi
       - name: Build Core using the pinned Docker compiler stage
-        if: inputs.component == 'core' && !inputs.capture_core_schema
+        if: inputs.component == 'core' && !inputs.capture_core_schema && !inputs.verify_email_registration
         run: |
           set -euo pipefail
           docker buildx build -f deployment/docker/core.Dockerfile --target binaries --output type=local,dest=out/core .
@@ -264,7 +296,7 @@ jobs:
             test -s /usr/share/licenses/lmm/THIRD-PARTY-LICENSES.md
           '
       - name: Package and verify the scoped preview archive
-        if: '!inputs.capture_core_schema'
+        if: '!inputs.capture_core_schema && !inputs.verify_email_registration'
         run: |
           set -euo pipefail
           case "$COMPONENT" in
@@ -277,7 +309,7 @@ jobs:
           python3 -B scripts/build-distribution.py verify "$archive" --revision "$SOURCE_REVISION"
           (cd out/distributions && sha256sum --check -- *.sha256)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: '!inputs.capture_core_schema'
+        if: '!inputs.capture_core_schema && !inputs.verify_email_registration'
         with:
           name: lmm-${{ env.COMPONENT }}-scoped-preview-${{ env.SOURCE_REVISION }}
           path: out/distributions/*
