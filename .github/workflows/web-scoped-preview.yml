@@ -199,6 +199,16 @@ jobs:
               tee "$RUNNER_TEMP/anthropic-header-deadline.log"
             grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-header-deadline.log"
           fi
+          if grep -Fq 'fn anthropic_target_deadline_is_opt_in_and_bounded' src/relay/tests.rs; then
+            gate=relay::tests::anthropic_target_deadline_is_opt_in_and_bounded
+            cargo +1.100.0 test --locked --lib "$gate" -- --exact --color=never |
+              tee "$RUNNER_TEMP/anthropic-target-deadline.log"
+            grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-target-deadline.log"
+            gate=model_http::selected_bound_tests::anthropic_tier_tests::anthropic_stream_finishes_and_settles_after_the_default_deadline
+            cargo +1.100.0 test --locked --lib "$gate" -- --exact --color=never |
+              tee "$RUNNER_TEMP/anthropic-stream-deadline.log"
+            grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-stream-deadline.log"
+          fi
           if grep -q 'async fn registered_client_login_refresh_and_disable' tests/oauth2_lmm_author.rs; then
             cargo +1.100.0 test --locked --test oauth2_lmm_author \
               registered_client_login_refresh_and_disable -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/oauth-registry-test.log"

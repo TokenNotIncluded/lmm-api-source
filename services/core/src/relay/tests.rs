@@ -4,6 +4,42 @@ use super::{
 };
 use serde_json::{Value, json};
 
+#[test]
+fn anthropic_target_deadline_is_opt_in_and_bounded() {
+    use std::time::Duration;
+
+    let default = Duration::from_secs(120);
+    let limit = Duration::from_secs(210);
+    let mut limits = Limits {
+        total_timeout: default,
+        ..Limits::default()
+    };
+    let anthropic = UpstreamProtocol::Anthropic;
+    assert_eq!(
+        limits.request_total_timeout(anthropic, Some(210_000)),
+        default
+    );
+    limits.anthropic_target_timeout_limit = Some(limit);
+    assert!(limits.validate().is_ok());
+    assert_eq!(limits.request_total_timeout(anthropic, None), default);
+    assert_eq!(
+        limits.request_total_timeout(anthropic, Some(120_000)),
+        default
+    );
+    assert_eq!(
+        limits.request_total_timeout(anthropic, Some(180_000)),
+        Duration::from_secs(180)
+    );
+    assert_eq!(
+        limits.request_total_timeout(anthropic, Some(u32::MAX)),
+        limit
+    );
+    assert_eq!(
+        limits.request_total_timeout(UpstreamProtocol::Chat, Some(210_000)),
+        default
+    );
+}
+
 fn input(client: ClientProtocol, stream: bool) -> Request {
     let body = match client {
         ClientProtocol::Chat => {

@@ -199,6 +199,7 @@ pub struct Limits {
     pub read_timeout: Duration,
     pub write_timeout: Duration,
     pub total_timeout: Duration,
+    pub anthropic_target_timeout_limit: Option<Duration>,
     pub hook_timeout: Duration,
     /// Only connect failures, before an HTTP request is sent, may be retried.
     pub connect_retries: u8,
@@ -228,6 +229,7 @@ impl Default for Limits {
             read_timeout: Duration::from_secs(30),
             write_timeout: Duration::from_secs(10),
             total_timeout: Duration::from_secs(300),
+            anthropic_target_timeout_limit: None,
             hook_timeout: Duration::from_secs(10),
             connect_retries: 0,
             retry_backoff: Duration::from_millis(200),
@@ -238,6 +240,25 @@ impl Default for Limits {
 impl Limits {
     pub(crate) const DEFAULT_MAX_TOOLS: usize = 1024;
     pub(crate) const MAX_TOOLS: usize = 4096;
+
+    pub(super) fn request_total_timeout(
+        &self,
+        protocol: UpstreamProtocol,
+        target_timeout_ms: Option<u32>,
+    ) -> Duration {
+        match (
+            protocol,
+            target_timeout_ms,
+            self.anthropic_target_timeout_limit,
+        ) {
+            (UpstreamProtocol::Anthropic, Some(target), Some(limit)) => {
+                Duration::from_millis(u64::from(target))
+                    .min(limit)
+                    .max(self.total_timeout)
+            }
+            _ => self.total_timeout,
+        }
+    }
 
     pub(crate) fn validate(&self) -> Result<(), RelayError> {
         let sizes = [
@@ -265,6 +286,9 @@ impl Limits {
         ];
         if sizes.contains(&0)
             || times.iter().any(Duration::is_zero)
+            || self
+                .anthropic_target_timeout_limit
+                .is_some_and(|limit| limit < self.total_timeout || limit > Duration::from_secs(240))
             || self.ping_interval < Duration::from_millis(1)
             || self.max_output_tokens == 0
             || self.max_in_flight > 4096

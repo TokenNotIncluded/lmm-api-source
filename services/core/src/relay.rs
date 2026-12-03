@@ -788,7 +788,7 @@ impl Worker {
             // the wait, and connection and body-idle timeouts remain separate.
             let header_timeout =
                 if route.protocol == UpstreamProtocol::Anthropic && !self.request.stream {
-                    self.inner.limits.total_timeout
+                    self.gate.deadline.saturating_duration_since(self.started)
                 } else {
                     self.inner.limits.header_timeout
                 };
@@ -937,6 +937,16 @@ impl Worker {
         self.reservation = Some(reservation);
         self.reserve_ambiguous = false;
         let mut response = loop {
+            // Apply the selected target's bounded budget from the original
+            // admission time, including when a safe retry selects another target.
+            self.gate.deadline = self.started
+                + self.inner.limits.request_total_timeout(
+                    route.protocol,
+                    route
+                        .model_attempt
+                        .as_ref()
+                        .map(|attempt| attempt.timeout_ms()),
+                );
             self.report.route_id = Some(route.id.clone());
             self.report.price_version = Some(route.price_version);
             self.report.delivery = crate::routing::DeliveryState::NotSent;
@@ -1308,8 +1318,12 @@ impl Worker {
                 RelayError::Limit(kind) => Some(*kind),
                 _ => None,
             };
+            let timeout_phase = match failure {
+                RelayError::Timeout(phase) => Some(*phase),
+                _ => None,
+            };
             eprintln!(
-                "core_model_failure code={} limit={limit:?} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
+                "core_model_failure code={} limit={limit:?} timeout_phase={timeout_phase:?} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
                 failure.code(),
                 self.report.upstream_status.unwrap_or(0),
                 self.report.upstream_attempted,

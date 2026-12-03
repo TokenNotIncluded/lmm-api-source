@@ -3350,6 +3350,7 @@ struct ModelConfig {
     input_token_ceiling: i64,
     lease_seconds: i64,
     timeout_seconds: u64,
+    anthropic_target_timeout_limit_seconds: Option<u64>,
     max_output_tokens: u32,
     wallet_initial_hold_bps: Option<u16>,
     // Callable Chat/Responses declarations, independent of stream blocks.
@@ -3549,10 +3550,25 @@ fn model_gateway_with_origins(
     if !(1..=crate::relay::Limits::MAX_TOOLS).contains(&max_tools) {
         return Err(invalid_config("model max_tools must be between 1 and 4096"));
     }
+    let anthropic_target_timeout_limit = config
+        .anthropic_target_timeout_limit_seconds
+        .map(|seconds| {
+            // Leave time for final provider evidence and charging commits.
+            if !(config.timeout_seconds..=240).contains(&seconds)
+                || config.lease_seconds < seconds as i64 + 10
+            {
+                return Err(invalid_config(
+                    "invalid Anthropic target timeout limit or lease",
+                ));
+            }
+            Ok(Duration::from_secs(seconds))
+        })
+        .transpose()?;
     let limits = crate::relay::Limits {
         max_tools,
         max_in_flight: max_inflight()?,
         total_timeout: Duration::from_secs(config.timeout_seconds),
+        anthropic_target_timeout_limit,
         header_timeout: Duration::from_secs(config.timeout_seconds.min(30)),
         read_timeout: Duration::from_secs(config.timeout_seconds.min(30)),
         hook_timeout: Duration::from_secs(5),

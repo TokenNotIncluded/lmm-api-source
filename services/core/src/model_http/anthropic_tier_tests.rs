@@ -4,7 +4,12 @@ use axum::{Json, extract::State, routing::post};
 use serde_json::Value;
 use tower::ServiceExt;
 
-fn native_gateway(f: &Fixture, endpoint: &str, honor: bool) -> ModelGateway {
+fn native_gateway(
+    f: &Fixture,
+    endpoint: &str,
+    honor: bool,
+    deadline: Option<(Limits, u32)>,
+) -> ModelGateway {
     let base = gateway(f, endpoint, vec![]);
     let mut release = base.bridge.routing.catalog_document().unwrap();
     release.routing.global_model_policy = Some(
@@ -22,6 +27,12 @@ fn native_gateway(f: &Fixture, endpoint: &str, honor: bool) -> ModelGateway {
     route.speeds = vec![Speed::Standard, Speed::Fast, Speed::Ultrafast];
     route.targets[0].speeds = route.speeds.clone();
     route.targets[0].upstream_model = "claude-opus-5".into();
+    let limits = if let Some((limits, timeout_ms)) = deadline {
+        route.targets[0].timeout_ms = timeout_ms;
+        limits
+    } else {
+        base.limits.clone()
+    };
 
     let mut rule = release.pricing.rules.remove(0);
     rule.rates.cache_read = 1_000_000;
@@ -49,12 +60,87 @@ fn native_gateway(f: &Fixture, endpoint: &str, honor: bool) -> ModelGateway {
             secret: "synthetic-anthropic-tier".into(),
         }],
         BTreeMap::from([(f.key_id, "allowed".into())]),
-        base.limits.clone(),
+        limits,
         base.bridge.policy,
         ProviderPolicy::new(vec![], GLOBAL_INPUT).unwrap(),
     )
     .unwrap()
     .with_local_streaming()
+}
+
+#[sqlx::test(migrations = false)]
+async fn anthropic_stream_finishes_and_settles_after_the_default_deadline(pool: PgPool) {
+    use axum::body::{Body, Bytes};
+    use futures_util::{StreamExt, stream};
+    use std::convert::Infallible;
+
+    async fn supplier() -> axum::response::Response {
+        let first = stream::once(async {
+            Ok::<_, Infallible>(Bytes::from_static(concat!(
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":2,\"output_tokens\":0}}}\n\n",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"answer\"}}\n\n",
+            ).as_bytes()))
+        });
+        let final_usage = stream::once(async {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            Ok(Bytes::from_static(concat!(
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":3}}\n\n",
+                "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+            ).as_bytes()))
+        });
+        axum::http::Response::builder()
+            .header("content-type", "text/event-stream")
+            .body(Body::from_stream(first.chain(final_usage)))
+            .unwrap()
+    }
+
+    let f = fixture(pool, 10_000_000).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+    let provider = axum::Router::new().route("/v1/messages", post(supplier));
+    let server = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
+    let limits = Limits {
+        total_timeout: Duration::from_secs(2),
+        anthropic_target_timeout_limit: Some(Duration::from_secs(8)),
+        ..Limits::default()
+    };
+    let gateway = native_gateway(&f, &endpoint, false, Some((limits, 7_000)));
+    let response = gateway
+        .router()
+        .oneshot(
+            axum::http::Request::post("/v1/messages")
+                .header("content-type", "application/json")
+                .header("anthropic-version", "2023-06-01")
+                .header("x-api-key", f.key.as_str())
+                .body(Body::from(
+                    json!({
+                        "model":"small-model","max_tokens":8,"stream":true,
+                        "messages":[{"role":"user","content":"hello"}]
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let id = response.headers()["x-request-id"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = axum::body::to_bytes(response.into_body(), 1_048_576)
+        .await
+        .unwrap();
+    let events = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(events.contains("event: message_stop"), "{events}");
+    let charge = receipt(&gateway, &id).await;
+    assert_eq!(charge.state, "settled");
+    assert_eq!(charge.outcome.as_deref(), Some("completed"));
+    assert_eq!(charge.usage.output, 3);
+    assert_eq!(requests(&f.pool).await, 1);
+    server.abort();
 }
 
 #[sqlx::test(migrations = false)]
@@ -101,7 +187,7 @@ async fn anthropic_messages_fast_pricing_matches_supplier_request_and_ledger(poo
         (true, Some("fast"), Some(2)),
         (true, Some("ultrafast"), None),
     ] {
-        let gateway = native_gateway(&fixture, &endpoint, honor);
+        let gateway = native_gateway(&fixture, &endpoint, honor, None);
         let mut body = json!({
             "model":"small-model","messages":[{"role":"user","content":"hello"}],"max_tokens":8,
             "metadata":{"user_id":"native-tier-fixture"}
@@ -186,7 +272,7 @@ async fn anthropic_messages_fast_pricing_matches_supplier_request_and_ledger(poo
     }
     // A 200 response proves the supplier accepted this turn. A reported standard
     // speed contradicts the frozen fast quote and leaves the hold for reconciliation.
-    let gateway = native_gateway(&fixture, &endpoint, true);
+    let gateway = native_gateway(&fixture, &endpoint, true, None);
     let response = gateway.router().oneshot(
         axum::http::Request::post("/v1/messages")
             .header("content-type", "application/json")

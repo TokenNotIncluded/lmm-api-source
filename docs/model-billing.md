@@ -28,6 +28,11 @@ IP 字符串 `localization` 和布尔 `need_content`；Fetch 接受最长 8192 �
 `timeout_ms` 不小于全局 `timeout_seconds × 1000`。供应商密钥放在独立私密文件，
 配置中的 `contract_revision`、上下文上界与费率来自安装方审核的供应商合同。
 
+Anthropic Messages 可通过模型配置的 `anthropic_target_timeout_limit_seconds`
+启用目标级总时限。只有 `timeout_ms` 超过全局值的 Anthropic 目标才会使用更长时限，
+上限为 240 秒，并且 `lease_seconds` 须比配置上限至少多 10 秒。
+非流式 Anthropic 响应会在有效总时限内等待响应头。连接和读取空闲仍各有时限。
+
 ### 图片响应格式
 
 模型 TOML 中的 `[[image_providers]]` 按上游 ID 和上游模型配置协议能力。
