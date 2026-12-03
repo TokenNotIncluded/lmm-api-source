@@ -133,10 +133,10 @@ async fn admit(
         let _permit=s.slots.try_acquire().map_err(|_|Error::Pending)?;
         if !digest(&r.quote_id) {return Err(Error::Invalid);}
         let mut tx=s.store.base.begin().await?;
-        let (mode,role,_)=CreditStore::result_contract(&mut tx,&r.quote_id).await?;
-        if mode!="core_host_fixed_success" || role!=s.role {return Err(Error::Forbidden);}
         let row=sqlx::query("SELECT snapshot,seller_user_id FROM core_tool_market.credit_quotes WHERE id=$1 AND approved AND NOT suspended FOR SHARE").bind(&r.quote_id).fetch_optional(&mut *tx).await?.ok_or(Error::Forbidden)?;
         let sqlx::types::Json(quote):sqlx::types::Json<super::credits::Quote>=row.try_get("snapshot")?;
+        let (mode,role,_)=s.store.result_contract(&mut tx,&quote).await?;
+        if mode!="core_host_fixed_success" || role!=s.role {return Err(Error::Forbidden);}
         if !matches!(quote.price,super::credits::Price::Fixed{price_quota} if price_quota>0) || quote.expires<=ToolMarketStore::now(&mut tx).await? {return Err(Error::Forbidden);}
         CreditStore::check_version(&mut tx,row.try_get("seller_user_id")?,&quote.service_id,&quote.version_id).await?;
         tx.commit().await?;

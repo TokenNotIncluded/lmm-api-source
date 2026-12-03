@@ -177,38 +177,28 @@ pub(super) fn terminal_failure(result: &Value) -> Result<bool> {
     Ok(failed)
 }
 impl super::credit_access::CreditStore {
-    pub(super) async fn bind_reviewed_fixed_result(
-        tx: &mut Transaction<'_, Postgres>,
-        quote: &str,
-        role: &str,
-    ) -> Result<()> {
-        // The reviewed version pins the remote definitions. Fixed-price
-        // settlement additionally validates the exact terminal MCP result.
-        let schema = serde_json::json!({"type": "object"});
-        sqlx::query(
-            "INSERT INTO core_tool_market.credit_result_contracts
-             (quote_id,proof_mode,witness_role,output_schema,output_schema_digest)
-             VALUES($1,'core_host_fixed_success',$2,$3,$4)
-             ON CONFLICT (quote_id) DO NOTHING",
-        )
-        .bind(quote)
-        .bind(role)
-        .bind(Json(&schema))
-        .bind(hash(&schema)?)
-        .execute(&mut **tx)
-        .await?;
-        let (mode, saved_role, _) = Self::result_contract(tx, quote).await?;
-        if mode != "core_host_fixed_success" || saved_role != role {
-            return Err(Error::Forbidden);
-        }
-        Ok(())
-    }
-
     pub(super) async fn result_contract(
+        &self,
         tx: &mut Transaction<'_, Postgres>,
-        quote: &str,
+        quote: &super::credits::Quote,
     ) -> Result<(String, String, Value)> {
-        let row=sqlx::query("SELECT proof_mode,witness_role,output_schema,output_schema_digest FROM core_tool_market.credit_result_contracts WHERE quote_id=$1").bind(quote).fetch_optional(&mut **tx).await?.ok_or(Error::Forbidden)?;
+        let row=sqlx::query("SELECT proof_mode,witness_role,output_schema,output_schema_digest FROM core_tool_market.credit_result_contracts WHERE quote_id=$1").bind(&quote.id).fetch_optional(&mut **tx).await?;
+        let Some(row) = row else {
+            // Core uses the installed witness for approved, fixed-price quotes.
+            // Their immutable version still pins the remote definitions and
+            // settlement still validates the exact terminal MCP response.
+            if let super::credits::Price::Fixed { price_quota } = quote.price
+                && price_quota > 0
+                && let Some(role) = &self.fixed_witness_role
+            {
+                return Ok((
+                    "core_host_fixed_success".into(),
+                    role.clone(),
+                    serde_json::json!({"type": "object"}),
+                ));
+            }
+            return Err(Error::Forbidden);
+        };
         let Json(schema): Json<Value> = row.try_get("output_schema")?;
         if hash(&schema)? != row.try_get::<String, _>("output_schema_digest")? {
             return Err(Error::Forbidden);

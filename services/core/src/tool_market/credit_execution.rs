@@ -169,7 +169,7 @@ impl CreditStore {
             if quote.price.ceiling()? != held {
                 return Err(Error::Conflict);
             }
-            let (mode, _, _) = Self::result_contract(tx, &quote.id).await?;
+            let (mode, _, _) = self.result_contract(tx, quote).await?;
             match &quote.price {
                 Price::Metered { rules } => {
                     if mode != "supplier_signed" {
@@ -653,7 +653,7 @@ impl CreditStore {
         }
         let Json(snap): Json<Snapshot> = row.try_get("snapshot")?;
         let contract = if out.held_quota > 0 {
-            Some(Self::result_contract(&mut tx, &out.quote_id).await?)
+            Some(self.result_contract(&mut tx, &snap.quote).await?)
         } else {
             None
         };
@@ -894,7 +894,7 @@ impl CreditStore {
                 .decode(encoded)
                 .map_err(|_| Error::Invalid)?;
             let Json(snap): Json<Snapshot> = row.try_get("snapshot")?;
-            let (mode, role, _) = Self::result_contract(&mut tx, &out.quote_id).await?;
+            let (mode, role, _) = self.result_contract(&mut tx, &snap.quote).await?;
             match &snap.quote.price {
                 Price::Fixed { .. }
                     if mode == "core_host_fixed_success" && witness_role == Some(role.as_str()) =>

@@ -119,7 +119,7 @@ pub struct CreditStore {
     pub(super) base: ToolMarketStore,
     pub(super) market_profile: Option<std::sync::Arc<crate::market_oauth::MarketProfile>>,
     pub(super) verifier: Option<std::sync::Arc<super::receipt_verifier::ReceiptVerifier>>,
-    fixed_witness_role: Option<String>,
+    pub(super) fixed_witness_role: Option<String>,
     pub(super) assistant_runtime: Option<super::assistant_runtime::AssistantMarketRuntime>,
 }
 fn client(v: &str) -> bool {
@@ -381,11 +381,6 @@ impl CreditStore {
             if r.approved {
                 let Json(q): Json<credits::Quote> = row.try_get("snapshot")?;
                 Self::check_service(&mut tx, seller, &q.service_id).await?;
-                if matches!(q.price, credits::Price::Fixed { price_quota } if price_quota > 0)
-                    && let Some(role) = self.fixed_witness_role.as_deref()
-                {
-                    Self::bind_reviewed_fixed_result(&mut tx, &q.id, role).await?;
-                }
                 sqlx::query("UPDATE core_tool_market.credit_services SET active_version_id=$3,revision=revision+1,updated_by=$4,updated_at=$5 WHERE owner_user_id=$1 AND service_id=$2 AND active_version_id<>$3").bind(seller).bind(&q.service_id).bind(&q.version_id).bind(actor.user_id).bind(now).execute(&mut *tx).await?;
             }
 
