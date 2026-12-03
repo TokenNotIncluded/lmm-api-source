@@ -687,8 +687,10 @@ test('saving existing AI settings refreshes the real connection spending-budget 
     cache.setQueryData(['tool-market', 1, 'budgets'], [{ ...budget }])
     await flush()
   })
-  const budgetSection = [...container.querySelectorAll('section')].at(-1)
+  const budgetSection = element(container, '#budget-limit').closest('details')
   assert.ok(budgetSection)
+  assert.equal(budgetSection.open, false)
+  budgetSection.open = true
   const before = budgetSection.textContent
   const controls = [...container.querySelectorAll('article button')]
   const settings = controls.find(
