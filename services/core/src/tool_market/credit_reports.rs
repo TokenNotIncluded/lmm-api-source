@@ -683,16 +683,18 @@ mod tests {
             offset: 0,
             limit: 100,
         };
-        for secret in [&f.buyer, &f.seller] {
-            assert!(
-                f.store
-                    .list_reports(secret, &page)
-                    .await
-                    .unwrap()
-                    .rows
-                    .is_empty()
-            );
-        }
+        assert!(
+            f.store
+                .list_reports(&f.buyer, &page)
+                .await
+                .unwrap()
+                .rows
+                .is_empty()
+        );
+        assert!(matches!(
+            f.store.list_reports(&f.seller, &page).await,
+            Err(Error::Forbidden)
+        ));
         assert!(matches!(
             f.store.list_reports(&f.imported, &page).await,
             Err(Error::Forbidden)
