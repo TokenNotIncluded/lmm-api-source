@@ -181,15 +181,23 @@ impl HistoryStore {
        'migration_id',r.migration_id,'source_entity_key',i.source_entity_key,
        'source_row_sha256',i.source_row_sha256,'source_archive_sha256',r.source_archive_sha256,
        'mapping_sha256',r.mapping_sha256,'observed_at',r.observed_at)
- ), reconciled_usage AS (
-   -- The owner receipt binds an independently read legacy counter to the
-   -- wallet opening and a complete archive scope. Recheck the charged log
-   -- sum and reject overlapping native requests or conflicting receipts.
-   SELECT w.account_id,min((p->>'used_credits')::numeric) AS used_credits
+ ), reconciliation_positions AS MATERIALIZED (
+   -- Expand each immutable owner receipt once. Without this boundary,
+   -- PostgreSQL may repeat the receipt scans for each user's archive scope.
+   SELECT p
    FROM core_migration.import_runs m
    CROSS JOIN LATERAL jsonb_array_elements(CASE
      WHEN jsonb_typeof(m.manifest->'positions')='array'
      THEN m.manifest->'positions' ELSE '[]'::jsonb END) p
+   WHERE m.manifest @> '{"format_version":1,"scope":"site-finance-usage-reconciliation.v1","credits_per_usd":500000}'::jsonb
+     AND m.manifest->>'database'=current_database()
+     AND m.manifest->'database_oid'=to_jsonb((SELECT oid::bigint FROM pg_database WHERE datname=current_database()))
+     AND jsonb_typeof(p->'used_credits')='number'
+ ), reconciliation_candidates AS MATERIALIZED (
+   -- Bind the counter to the posted opening and a complete historical scope
+   -- before inspecting any archived requests.
+   SELECT w.account_id,u.id AS user_id,w.observed_at,p->'used_credits' AS used_credits
+   FROM reconciliation_positions
    JOIN posted_openings w ON to_jsonb(w.account_id)=p->'account_id'
    JOIN core_identity.users u ON u.personal_account_id=w.account_id AND to_jsonb(u.id)=p->'user_id'
    JOIN core_history.scope_receipts h ON h.user_id=u.id AND h.owner_account_id=w.account_id
@@ -199,22 +207,21 @@ impl HistoryStore {
      AND s.source_namespace LIKE 'legacy.logs:%'
      AND s.source_archive_sha256=h.source_archive_sha256 AND s.mapping_sha256=h.mapping_sha256
      AND s.source_archive_sha256=p->>'history_archive_sha256' AND s.observed_at>=w.observed_at
+   WHERE p->>'opening_migration_id'=w.migration_id AND p->>'source_entity_key'=w.source_entity_key
+     AND p->>'source_row_sha256'=w.source_row_sha256 AND p->'observed_at'=to_jsonb(w.observed_at)
+ ), reconciled_usage AS (
+   SELECT c.account_id,min(consumption.used) AS used_credits
+   FROM reconciliation_candidates c
    CROSS JOIN LATERAL (
      SELECT COALESCE(sum(l.quota::numeric),0) AS used,
        count(*) FILTER(WHERE l.quota IS NULL OR l.quota<0 OR l.pricing_credits_per_usd IS DISTINCT FROM 500000) AS invalid
-     FROM core_history.log_records l WHERE l.user_id=u.id AND l.owner_account_id=w.account_id
-       AND l.log_type=2 AND l.created_at<=w.observed_at
+     FROM core_history.log_records l WHERE l.user_id=c.user_id AND l.owner_account_id=c.account_id
+       AND l.log_type=2 AND l.created_at<=c.observed_at
    ) consumption
-   WHERE m.manifest @> '{"format_version":1,"scope":"site-finance-usage-reconciliation.v1","credits_per_usd":500000}'::jsonb
-     AND m.manifest->>'database'=current_database()
-     AND m.manifest->'database_oid'=to_jsonb((SELECT oid::bigint FROM pg_database WHERE datname=current_database()))
-     AND p->>'opening_migration_id'=w.migration_id AND p->>'source_entity_key'=w.source_entity_key
-     AND p->>'source_row_sha256'=w.source_row_sha256 AND p->'observed_at'=to_jsonb(w.observed_at)
-     AND jsonb_typeof(p->'used_credits')='number' AND p->'used_credits'=to_jsonb(consumption.used)
-     AND consumption.invalid=0
-     AND NOT EXISTS (SELECT 1 FROM core_charging.requests r WHERE r.actor_user_id=u.id
-       AND r.state='settled' AND r.authorized_at<=w.observed_at)
-   GROUP BY w.account_id HAVING count(*)=1
+   WHERE c.used_credits=to_jsonb(consumption.used) AND consumption.invalid=0
+     AND NOT EXISTS (SELECT 1 FROM core_charging.requests r WHERE r.actor_user_id=c.user_id
+       AND r.state='settled' AND r.authorized_at<=c.observed_at)
+   GROUP BY c.account_id HAVING count(*)=1
  )
  SELECT u.id,u.personal_account_id,coalesce(c.account_id,w.account_id) AS opening_account,
    coalesce(f.normalized_used_credits::numeric, usage.used_credits) AS normalized_used_credits,
