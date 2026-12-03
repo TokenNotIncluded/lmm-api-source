@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       commits:
-        description: Space-separated full main commit SHAs or base..tip ranges, in application order
+        description: Main commit SHAs or base..tip ranges in application order. Append :tool-market to scope a Web change to that feature.
         required: true
         type: string
       source_tree:
@@ -71,6 +71,12 @@ jobs:
           git read-tree --reset -u "$INSTALLED_BASE"
           previous="$INSTALLED_BASE"
           for change in "${changes[@]}"; do
+            change_scope=$scope
+            if [[ "$change" == *:tool-market ]]; then
+              [[ "$COMPONENT" == web && "${{ inputs.verify_tool_market }}" == true ]]
+              change=${change%:tool-market}
+              change_scope=apps/web/src/features/tool-market/
+            fi
             if [[ "$change" =~ ^([0-9a-f]{40})\.\.([0-9a-f]{40})$ ]]; then
               start=${BASH_REMATCH[1]}
               end=${BASH_REMATCH[2]}
@@ -83,7 +89,7 @@ jobs:
             git merge-base --is-ancestor "$previous" "$start"
             git merge-base --is-ancestor "$start" "$end"
             git merge-base --is-ancestor "$end" "$GITHUB_SHA"
-            git diff --binary "$start" "$end" -- "$scope" | git apply --index --3way
+            git diff --binary "$start" "$end" -- "$change_scope" | git apply --index --3way
             previous="$end"
           done
           git diff --cached --check "$INSTALLED_BASE"
