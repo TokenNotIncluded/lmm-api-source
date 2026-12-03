@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -7,6 +9,12 @@ import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss'
 import { tanstackRouter } from '@tanstack/router-plugin/rspack'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+function siteIconUrl(filename: string) {
+  const icon = readFileSync(path.join(__dirname, 'public', filename))
+  const revision = createHash('sha256').update(icon).digest('hex').slice(0, 12)
+  return `/${filename}?v=${revision}`
+}
 
 export default defineConfig(({ envMode }) => {
   const env = loadEnv({ mode: envMode, prefixes: ['VITE_'] })
@@ -74,6 +82,26 @@ export default defineConfig(({ envMode }) => {
     },
     html: {
       template: './index.html',
+      tags: (tags) => [
+        // Rsbuild discovers public/favicon.ico automatically. Replace its tag
+        // while keeping the file available to clients that request it directly.
+        ...tags.filter((tag) => tag.tag !== 'link' || tag.attrs?.rel !== 'icon'),
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'icon',
+            type: 'image/svg+xml',
+            href: siteIconUrl('lmm-api-mark.svg'),
+          },
+        },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'apple-touch-icon',
+            href: siteIconUrl('apple-touch-icon.png'),
+          },
+        },
+      ],
     },
     dev: {
       // The debug entry must install its in-memory transport before importing
