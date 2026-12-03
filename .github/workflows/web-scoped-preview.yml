@@ -166,7 +166,10 @@ jobs:
             exit 0
           fi
           if grep -Fq 'fn live_registration_admin_changes_are_shared_and_audited' src/options_http/writes/tests.rs; then
+            cargo +1.100.0 test --locked --lib registration_policy_upgrade_from_core90 -- --color=never
             cargo +1.100.0 test --locked --lib options_http:: -- --color=never
+            cargo +1.100.0 test --locked --lib google_browser_signed_routes_cookie_refresh_replay_policy_and_registration -- --color=never
+            cargo +1.100.0 test --locked --lib signed_browser_verified_registration_is_the_only_gift_proof_source -- --color=never
           fi
           if grep -Fq 'fn wallet_initial_hold_retries_after_recharge_without_creating_debt' src/billing/charging/legacy_wallet_tests.rs; then
             cargo +1.100.0 test --locked --lib wallet_initial_hold_ -- --color=never |

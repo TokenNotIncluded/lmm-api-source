@@ -385,7 +385,11 @@ mod tests {
                 "Announcements",
                 "console_setting.announcements",
                 "USDExchangeRate",
-                "IPAccessRoutingRules"
+                "IPAccessRoutingRules",
+                "RegisterEnabled",
+                "PasswordRegisterEnabled",
+                "OAuthRegisterEnabled",
+                "RegistrationDisabledMethods"
             ])
         );
         let (status, _) = call(&app, "PUT", "/api/option/", Some(&root.secret)).await;

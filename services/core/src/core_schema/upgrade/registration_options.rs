@@ -63,3 +63,7 @@ pub(super) async fn grant_runtime(c: &mut PgConnection, role: &str) -> Result<()
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "registration_options_tests.rs"]
+mod tests;
