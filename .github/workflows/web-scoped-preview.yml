@@ -213,6 +213,8 @@ jobs:
             cargo +1.100.0 test --locked --lib "$gate" -- --exact --color=never |
               tee "$RUNNER_TEMP/anthropic-stream-deadline.log"
             grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-stream-deadline.log"
+            LMM_WS_ARTIFACTS="$(mktemp -d "$RUNNER_TEMP/generation-ws.XXXXXXXX")"
+            export LMM_WS_ARTIFACTS
             for gate in \
               model_http::responses_websocket_tests::ws04_actual_route_plan_targets_and_frozen_provider_binding \
               model_http::systemone::tests::systemone_native_pg_four_questions_real_input_only_charge_and_no_replay; do
