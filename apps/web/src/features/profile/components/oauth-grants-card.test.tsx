@@ -304,9 +304,10 @@ async function until(check: () => boolean) {
   assert.ok(check())
 }
 
-test('client revoke requires confirmation, sends only client id and refreshes all installations', async () => {
+test('client revoke removes all its installations without leaving revoked rows after refresh', async () => {
   let revoked = false
   let writes = 0
+  let reads = 0
   const fields = {
     purpose: 'normal_model',
     scopes: ['models:invoke'],
@@ -325,6 +326,8 @@ test('client revoke requires confirmation, sends only client id and refreshes al
           client_id: 'dynamic-client',
         })
         revoked = true
+      } else {
+        reads++
       }
       return {
         config,
@@ -345,6 +348,12 @@ test('client revoke requires confirmation, sends only client id and refreshes al
                     revoked_at: revoked ? 1_800_000_001 : null,
                   })),
                   { ...fields, id: 'other', client_id: 'other-client' },
+                  {
+                    ...fields,
+                    id: 'old',
+                    client_id: 'expired-client',
+                    active: false,
+                  },
                 ],
               },
       }
@@ -367,7 +376,15 @@ test('client revoke requires confirmation, sends only client id and refreshes al
       )
       assert.ok(confirm)
       await act(async () => confirm.click())
-      await until(() => section.textContent?.includes('Revoked') === true)
+      await until(() => reads === 2)
+      assert.equal(
+        host.querySelector('section[aria-label="dynamic-client"]'),
+        null
+      )
+      assert.equal(
+        host.querySelector('section[aria-label="expired-client"]'),
+        null
+      )
       assert.equal(writes, 1)
       assert.equal(
         host

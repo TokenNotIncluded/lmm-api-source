@@ -87,15 +87,31 @@ export function OAuthGrantsCard() {
       return response
     },
   })
+  async function removeGrants(matches: (grant: OAuthGrantSummary) => boolean) {
+    const filter = { queryKey: grantsQueryKey, exact: true }
+    await queryClient.cancelQueries(filter)
+    queryClient.setQueryData<typeof grantsQuery.data>(
+      grantsQueryKey,
+      (current) =>
+        current?.data
+          ? {
+              ...current,
+              data: current.data.filter((grant) => !matches(grant)),
+            }
+          : current
+    )
+    await queryClient.invalidateQueries(filter)
+  }
+
   const revokeMutation = useMutation({
     mutationFn: revokeOAuthGrant,
-    onSuccess: async (response) => {
+    onSuccess: async (response, id) => {
       if (!response.success) {
         throw new Error(response.message || t('Unable to revoke access'))
       }
       setRevokeTarget(null)
       toast.success(t('Model access revoked'))
-      await queryClient.invalidateQueries({ queryKey: grantsQueryKey })
+      await removeGrants((grant) => grant.id === id)
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -107,7 +123,7 @@ export function OAuthGrantsCard() {
       }
       setRevokeAllOpen(false)
       toast.success(t('All model access was revoked'))
-      await queryClient.invalidateQueries({ queryKey: grantsQueryKey })
+      await removeGrants(() => true)
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -115,13 +131,13 @@ export function OAuthGrantsCard() {
   const [clientTarget, setClientTarget] = useState<string | null>(null)
   const clientMutation = useMutation({
     mutationFn: revokeOAuthClient,
-    onSuccess: async (response) => {
+    onSuccess: async (response, id) => {
       if (!response.success) {
         throw new Error(response.message || t('Unable to revoke access'))
       }
       setClientTarget(null)
       toast.success(t('Client access revoked'))
-      await queryClient.invalidateQueries({ queryKey: grantsQueryKey })
+      await removeGrants((grant) => grant.client_id === id)
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -129,8 +145,9 @@ export function OAuthGrantsCard() {
     revokeMutation.isPending ||
     revokeAllMutation.isPending ||
     clientMutation.isPending
-  const grants = grantsQuery.data?.data ?? []
-  const active = grants.filter((grant) => grant.active)
+  const grants = (grantsQuery.data?.data ?? []).filter(
+    (grant) => grant.active && grant.revoked_at == null
+  )
 
   const clients = new Map<string, OAuthGrantSummary[]>()
   for (const grant of grants) {
@@ -157,7 +174,7 @@ export function OAuthGrantsCard() {
               type='button'
               variant='destructive'
               size='sm'
-              disabled={active.length === 0 || busy || grantsQuery.isError}
+              disabled={grants.length === 0 || busy || grantsQuery.isError}
               onClick={() => setRevokeAllOpen(true)}
             >
               {t('Revoke all access')}
@@ -216,8 +233,7 @@ export function OAuthGrantsCard() {
                       <h3 className='font-semibold break-all'>{clientId}</h3>
                       <p className='text-muted-foreground text-xs'>
                         {t('Active authorizations: {{count}}', {
-                          count: clientGrants.filter((grant) => grant.active)
-                            .length,
+                          count: clientGrants.length,
                         })}
                       </p>
                     </div>
@@ -225,9 +241,7 @@ export function OAuthGrantsCard() {
                       type='button'
                       variant='outline'
                       size='sm'
-                      disabled={
-                        busy || !clientGrants.some((grant) => grant.active)
-                      }
+                      disabled={busy}
                       onClick={() => setClientTarget(clientId)}
                     >
                       {t('Revoke client access')}
@@ -262,21 +276,15 @@ export function OAuthGrantsCard() {
                               </p>
                             )}
                           </div>
-                          {grant.active ? (
-                            <Button
-                              type='button'
-                              variant='outline'
-                              size='sm'
-                              disabled={busy}
-                              onClick={() => setRevokeTarget(grant)}
-                            >
-                              {t('Revoke')}
-                            </Button>
-                          ) : (
-                            <Badge variant='secondary'>
-                              {grant.revoked_at ? t('Revoked') : t('Expired')}
-                            </Badge>
-                          )}
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='sm'
+                            disabled={busy}
+                            onClick={() => setRevokeTarget(grant)}
+                          >
+                            {t('Revoke')}
+                          </Button>
                         </div>
                         <div className='mt-3 flex flex-wrap gap-2'>
                           {grant.scopes.map((scope) => (
@@ -293,11 +301,8 @@ export function OAuthGrantsCard() {
                           {grant.budget_credits !== null
                             ? `${t('Budget')}: ${grant.budget_credits.toLocaleString(toIntlLocale(i18n.language))} ${t('credits')} · `
                             : ''}
-                          {grant.active
-                            ? `${t('Expires')}: ${formatDate(grant.expires_at, i18n.language)}`
-                            : grant.revoked_at
-                              ? `${t('Revoked')}: ${formatDate(grant.revoked_at, i18n.language)}`
-                              : `${t('Expired')}: ${formatDate(grant.expires_at, i18n.language)}`}
+                          {t('Expires')}:{' '}
+                          {formatDate(grant.expires_at, i18n.language)}
                         </p>
                       </div>
                     ))}
