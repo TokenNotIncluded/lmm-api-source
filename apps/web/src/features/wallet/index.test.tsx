@@ -438,13 +438,10 @@ test('unknown historical money retains credits and offers authoritative reward p
   )
   assert.ok(close)
   await act(async () => close.click())
-  const preview = container.querySelector<HTMLAnchorElement>(
-    'a[href="/core/v1/affiliate/claim"]'
+  assert.equal(
+    container.querySelector('a[href="/core/v1/affiliate/claim"]'),
+    null
   )
-  assert.equal(preview, null)
-  // Observe the navigation intent without loading a server or moving funds.
-  preview?.addEventListener('click', (event) => event.preventDefault())
-  await act(async () => preview?.click())
   assert.equal(container.querySelector('#transfer-amount'), null)
   assert.equal(container.querySelector('#native-payment-amount'), null)
   assert.equal(posts.length, 0)
