@@ -32,10 +32,14 @@ export function storeVariantCapacity(
   }
   // An unbounded capacity is not a stock count. Checkout applies payment,
   // total-price and purchase limits before passing a finite maximum to controls.
-  if (storeVariantUnlimitedSupply(product, id) && product.sale_limit == null) {
-    return Infinity
-  }
-  const capacity = variant.sale_available
+  const unlimited = variant.unlimited_supply === true
+  if (unlimited && product.sale_limit == null) return Infinity
+  // Fixed content has no physical stock. Its -1 stock sentinel still shares
+  // the product's finite sales quota when one is configured.
+  const capacity =
+    unlimited && variant.sale_available === -1
+      ? product.sale_available
+      : variant.sale_available
   return typeof capacity === 'number' &&
     Number.isSafeInteger(capacity) &&
     capacity >= 0

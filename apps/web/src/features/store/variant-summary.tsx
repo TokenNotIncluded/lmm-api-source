@@ -60,17 +60,22 @@ export function StoreInventoryTotals({
   const total = variant?.inventory_total ?? product.inventory_total
   const available = variant?.inventory_available ?? product.inventory_available
   const sale =
-    variant?.sale_available ?? product.sale_available ?? product.available_stock
+    variant?.sale_available === -1 && product.sale_limit != null
+      ? (product.sale_available ?? 0)
+      : (variant?.sale_available ??
+        product.sale_available ??
+        product.available_stock)
   const unlimited = variant
     ? variant.unlimited_supply
     : product.unlimited_supply
   if (unlimited) {
     return (
       <div className='text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs'>
-        <span>{t(fixedCopy.unlimited)}</span>
-        {product.sale_limit != null && (
-          <span>{t('Available to buy: {{count}}', { count: sale })}</span>
-        )}
+        <span>
+          {product.sale_limit == null
+            ? t(fixedCopy.unlimited)
+            : t('Available to buy: {{count}}', { count: sale })}
+        </span>
       </div>
     )
   }

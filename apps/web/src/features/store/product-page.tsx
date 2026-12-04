@@ -657,7 +657,7 @@ function ResolvedStoreCheckout({
         </div>
         <p className='text-muted-foreground text-xs'>
           {t('Unit price')} ·{' '}
-          {unlimitedSupply
+          {variantCapacity === Infinity
             ? t(fixedCopy.unlimited)
             : t('Stock: {{count}}', {
                 count: variantCapacity,
@@ -846,7 +846,7 @@ function ResolvedStoreCheckout({
                     {variant.unlimited_supply && product.sale_limit == null
                       ? t(fixedCopy.unlimited)
                       : t('Available to buy: {{count}}', {
-                          count: variant.sale_available,
+                          count: storeVariantCapacity(product, variant.id),
                         })}
                   </span>
                 </span>

@@ -168,3 +168,27 @@ test('fixed content has unbounded supply only for its exact eligible variant and
     0
   )
 })
+
+test('capped fixed content takes its available quantity from the product', () => {
+  const current = {
+    ...product,
+    sale_limit: 500,
+    variants: [
+      variant('fixed', {
+        template: 'fixed-content',
+        unlimited_supply: true,
+        sale_available: -1,
+      }),
+    ],
+  }
+  for (const [sale_available, capacity] of [
+    [500, 500],
+    [0, 0],
+    [-1, 0],
+  ]) {
+    assert.equal(
+      storeVariantCapacity({ ...current, sale_available }, 'fixed'),
+      capacity
+    )
+  }
+})

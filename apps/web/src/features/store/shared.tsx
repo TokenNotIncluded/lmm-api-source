@@ -166,9 +166,10 @@ export function StoreError({
 export function StoreBadges({ product }: { product: StoreProduct }) {
   const { t } = useTranslation()
   const now = useDeadlineClock([product.promotion_expires_at * 1000])
+  const unlimited = product.unlimited_supply && product.sale_limit == null
   return (
     <div className='flex flex-wrap items-center gap-2 text-xs empty:hidden'>
-      {product.unlimited_supply && (
+      {unlimited && (
         <span className='bg-muted text-muted-foreground rounded px-2 py-1'>
           {t('Unlimited supply')}
         </span>
@@ -186,8 +187,7 @@ export function StoreBadges({ product }: { product: StoreProduct }) {
       )}
       {product.status === 'published' &&
         !product.trading_paused &&
-        ((product.unlimited_supply && product.sale_limit == null) ||
-          (product.sale_available ?? 0) > 0) &&
+        (unlimited || (product.sale_available ?? 0) > 0) &&
         product.promotion_expires_at * 1000 > now && (
           <Tooltip>
             <TooltipTrigger
