@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowUpRight, Copy, FolderTree } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { z } from 'zod'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,18 @@ import { RelayTraffic } from './traffic'
 
 const relayOrigin = new URL('https://ssmcp.lmm.best')
 const endpoint = new URL('/mcp', relayOrigin).href
+const relayIdentityUrl = new URL('/account/identity', relayOrigin).href
+const relayAccountUrl = new URL('/account', relayOrigin).href
+const relaySettingsUrl = new URL('/account/settings', relayOrigin).href
+
+const relayIdentity = z.object({
+  subject: z.string(),
+  handle: z
+    .string()
+    .regex(/^[a-z][a-z0-9_-]{1,30}[a-z0-9]$/)
+    .nullable(),
+  display_name: z.string(),
+})
 const installers =
   'https://github.com/LIghtJUNction/ssmcp/releases/latest/download'
 const installUnix = `curl -fsSL ${installers}/install.sh | sh -s -- --version latest --dir "$HOME/.local/opt/ssmcp/bin" && export PATH="$HOME/.local/opt/ssmcp/bin:$PATH"`
@@ -97,6 +110,26 @@ function PublisherCommand() {
       /^[1-9][0-9]{0,19}$/.test(link.subject)
   )
 
+  const subject = linked?.subject
+  const relay = useQuery({
+    queryKey: ['ssmcp-relay-account', userId, sessionId, subject],
+    retry: false,
+    refetchOnWindowFocus: 'always',
+    queryFn: subject
+      ? async ({ signal }) => {
+          const response = await fetch(relayIdentityUrl, {
+            credentials: 'include',
+            redirect: 'error',
+            signal,
+          })
+          if (response.status === 401) return null
+          if (!response.ok) throw new Error('Could not read the relay identity')
+          const identity = relayIdentity.parse(await response.json())
+          return identity.subject === subject ? identity : null
+        }
+      : skipToken,
+  })
+
   if (!userId || !sessionId)
     return (
       <Button
@@ -120,11 +153,51 @@ function PublisherCommand() {
       </Button>
     )
 
+  if (relay.isPending) return <p role='status'>{t('Loading...')}</p>
+  if (relay.isError)
+    return (
+      <div className='space-y-2'>
+        <p role='status' className='text-muted-foreground'>
+          {t('Unable to read your relay account.')}
+        </p>
+        <Button variant='outline' onClick={() => void relay.refetch()}>
+          {t('Retry')}
+        </Button>
+      </div>
+    )
+  if (!relay.data)
+    return (
+      <Button
+        variant='outline'
+        render={<a href={relayAccountUrl} target='_blank' rel='noopener' />}
+      >
+        {t('Open the relay with the same GitHub account')}
+      </Button>
+    )
+  if (!relay.data.handle)
+    return (
+      <Button
+        variant='outline'
+        render={<a href={relaySettingsUrl} target='_blank' rel='noopener' />}
+      >
+        {t('Set your relay handle')}
+      </Button>
+    )
+
   return (
-    <CopyField
-      label={t('Your connection command')}
-      value={`ssmcp github-${linked.subject}@${relayOrigin.hostname}`}
-    />
+    <div className='space-y-3'>
+      <CopyField
+        label={t('Your connection command')}
+        value={`ssmcp ${relay.data.handle}@${relayOrigin.hostname}`}
+      />
+      <Button
+        variant='ghost'
+        size='sm'
+        render={<a href={relaySettingsUrl} target='_blank' rel='noopener' />}
+      >
+        {t('Edit relay name and handle')}
+      </Button>
+    </div>
   )
 }
 
