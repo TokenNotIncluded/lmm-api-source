@@ -16,7 +16,7 @@ use crate::identity::{CredentialKind, IdentityError, IdentityStore};
 
 pub const SCHEMA: &str = include_str!("../schema/ssmcp_relay_billing.sql");
 pub(crate) const CATALOG_SHA256: &str =
-    "ab0c9e7f8ca208613ae53f4742100898f7b406dc2e158d90c68eda67962e267c";
+    "de3e95aebc6121422978d7615268518db883421b20705e85087c2b9484bef9ec";
 pub(crate) const GITHUB_CATALOG_SHA256: &str =
     "b446e17aead5aa48f4882e1e0bf3b6643655398c3fb2f12e3a4f6923af29fa7f";
 
