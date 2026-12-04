@@ -260,7 +260,7 @@ impl LmmIssuer {
         };
         let mut granted = Vec::new();
         if identity.is_some() && is_registered_id(&request.client_id) {
-            granted = vec!["openid".into()];
+            granted = request.scope.split(' ').map(str::to_owned).collect();
         } else if identity.is_some() {
             granted = vec!["catalog:read".into(), "balance:read".into()];
             if protocol::is_model_client(&request.client_id) {
