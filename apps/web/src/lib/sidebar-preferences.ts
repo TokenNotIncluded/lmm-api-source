@@ -69,6 +69,10 @@ function normalizeModules(
   return modules
 }
 
+function migrateSidebarRoute(value: unknown) {
+  return value === '/tool-market' ? '/ssmcp' : value
+}
+
 export function normalizeSidebarPreferences(
   value: unknown
 ): SidebarPreferences {
@@ -77,7 +81,9 @@ export function normalizeSidebarPreferences(
   const moduleOrder: Record<string, string[]> = {}
 
   for (const [sectionKey, itemOrder] of Object.entries(rawModuleOrder)) {
-    const normalized = uniqueStrings(itemOrder)
+    const normalized = uniqueStrings(
+      Array.isArray(itemOrder) ? itemOrder.map(migrateSidebarRoute) : itemOrder
+    )
     if (normalized.length > 0) moduleOrder[sectionKey] = normalized
   }
 
@@ -85,13 +91,21 @@ export function normalizeSidebarPreferences(
     section_order: uniqueStrings(raw.section_order),
     module_order: moduleOrder,
     hidden_sections: uniqueStrings(raw.hidden_sections),
-    hidden: uniqueStrings(raw.hidden),
+    hidden: uniqueStrings(
+      Array.isArray(raw.hidden)
+        ? raw.hidden.map(migrateSidebarRoute)
+        : raw.hidden
+    ),
     density:
       raw.density === 'compact' || raw.density === 'comfortable'
         ? raw.density
         : SIDEBAR_DEFAULT_PREFERENCES.density,
     default_route:
-      typeof raw.default_route === 'string' ? raw.default_route : '',
+      typeof raw.default_route === 'string'
+        ? raw.default_route === '/tool-market'
+          ? '/ssmcp'
+          : raw.default_route
+        : '',
   }
 }
 
@@ -133,7 +147,7 @@ export function serializeSidebarUserSettings(
 /** Routes that may be selected as a post-login landing page. */
 export const SIDEBAR_DEFAULT_ROUTE_ALLOWLIST = new Set([
   '/rss',
-  '/tool-market',
+  '/ssmcp',
   '/rankings',
   '/chat-management',
   '/dashboard/overview',
@@ -161,7 +175,7 @@ export const SIDEBAR_DEFAULT_ROUTE_ALLOWLIST = new Set([
 
 export const SIDEBAR_ROUTE_SECTION: Readonly<Record<string, string>> = {
   '/rss': 'forge',
-  '/tool-market': 'forge',
+  '/ssmcp': 'forge',
   '/store': 'forge',
   '/rankings': 'forge',
   '/chat-management': 'general',
@@ -205,7 +219,7 @@ export const SIDEBAR_ROUTE_MODULE: Readonly<
   '/wallet': { section: 'personal', module: 'topup' },
   '/company': { section: 'personal', module: 'company' },
   '/profile': { section: 'personal', module: 'personal' },
-  '/tool-market': { section: 'personal', module: 'personal' },
+  '/ssmcp': { section: 'personal', module: 'personal' },
   '/channels': { section: 'admin', module: 'channel' },
   '/extensions/plugins': { section: 'admin', module: 'setting' },
   '/models/metadata': { section: 'admin', module: 'models' },

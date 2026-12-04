@@ -16,7 +16,7 @@ const pagePaths = {
   pricing: '/pricing',
   keys: '/keys',
   wallet: '/wallet',
-  tools: '/tool-market',
+  tools: '/ssmcp',
   setup: '/developers',
   profile: '/profile',
   support: '/support',

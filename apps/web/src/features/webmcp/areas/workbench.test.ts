@@ -86,8 +86,8 @@ test('every navigation tool starts with lmm_workbench_open_', () => {
     'lmm_workbench_open_drawing',
     'lmm_workbench_open_models_section',
     'lmm_workbench_open_playground',
+    'lmm_workbench_open_ssmcp',
     'lmm_workbench_open_support_tickets',
-    'lmm_workbench_open_tool_market',
   ])
 })
 
@@ -117,11 +117,10 @@ test('read tools declare readOnlyHint and never consequentialHint', () => {
       'lmm_workbench_list_models',
       'lmm_workbench_list_deployments',
       'lmm_workbench_list_todos',
-      'lmm_workbench_list_tool_market',
       'lmm_workbench_image_prompt_ideas',
     ].includes(tool.name)
   )
-  assert.equal(reads.length, 6)
+  assert.equal(reads.length, 5)
   for (const tool of reads) {
     assert.equal(tool.annotations?.readOnlyHint, true, tool.name)
     assert.equal(tool.annotations?.consequentialHint, undefined, tool.name)
@@ -130,10 +129,7 @@ test('read tools declare readOnlyHint and never consequentialHint', () => {
 
 test('user-generated content tools carry untrustedContentHint', () => {
   const { tools } = buildTools()
-  for (const name of [
-    'lmm_workbench_list_todos',
-    'lmm_workbench_list_tool_market',
-  ]) {
+  for (const name of ['lmm_workbench_list_todos']) {
     assert.equal(
       byName(tools, name).annotations?.untrustedContentHint,
       true,

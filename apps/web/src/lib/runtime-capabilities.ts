@@ -32,7 +32,6 @@ export function capabilityPhase<T>(
 
 // A registry record is a declaration, never a permission or health grant.
 const ROUTE_MODULES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['/tool-market', ['toolmarket']],
   ['/store', ['store']],
   ['/support', ['store', 'support']],
 ]

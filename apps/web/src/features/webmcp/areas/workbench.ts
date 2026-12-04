@@ -421,58 +421,15 @@ export const workbenchTools: WebMcpToolFactory = ({ router }) => [
     },
   },
   {
-    name: 'lmm_workbench_list_tool_market',
-    title: 'Browse the tool market',
-    description:
-      'Search the public tool market and return matching published services with name, description, execution type and owner. Does not install, reserve budget or invoke anything.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', maxLength: 60 },
-        offset: { type: 'integer', minimum: 0, maximum: 500 },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, untrustedContentHint: true },
-    execute: async (rawInput, { signal }) => {
-      requireSignedIn()
-      const input = ensureObject(rawInput)
-      const query = optionalString(input, 'query', 60) ?? ''
-      const offset = optionalInteger(input, 'offset', 0, 500) ?? 0
-      ensureNotAborted(signal)
-      const { data } = await api.get<
-        ApiEnvelope<Array<Record<string, unknown>>>
-      >('/api/tool-market', {
-        params: { q: query, offset, limit: 30 },
-        signal,
-      })
-      ensureNotAborted(signal)
-      if (!data.success) throw new Error(data.message || 'Request failed')
-      const items = Array.isArray(data.data) ? data.data : []
-      return {
-        count: items.length,
-        offset,
-        services: items.slice(0, 30).map((item) => ({
-          id: clip(item.id, 60),
-          name: clip(item.name, 100),
-          description: clip(item.description, 200),
-          execution_type: clip(item.execution_type, 24),
-          owner_id: item.owner_id ?? null,
-        })),
-      }
-    },
-  },
-  {
-    name: 'lmm_workbench_open_tool_market',
-    title: 'Open the tool market',
-    description:
-      'Open /tool-market, where a service can be inspected, installed or connected. This tool only navigates.',
+    name: 'lmm_workbench_open_ssmcp',
+    title: 'Open ssmcpd',
+    description: 'Open the ssmcpd MCP relay setup page.',
     inputSchema: EMPTY,
     execute: async (_rawInput, { signal }) => {
       requireSignedIn()
       ensureNotAborted(signal)
-      await router.navigate({ to: '/tool-market' })
-      return { path: '/tool-market' }
+      await router.navigate({ to: '/ssmcp' })
+      return { path: '/ssmcp' }
     },
   },
   {

@@ -286,9 +286,7 @@ function assistantNavigationLabel(
   if (action.path.startsWith('/store/products/')) {
     return translate('Open product')
   }
-  if (action.path === '/tool-market' && action.query.service_id) {
-    return translate('Open tool service')
-  }
+  if (action.path === '/ssmcp') return translate('Open ssmcpd')
   return translate('Open page')
 }
 

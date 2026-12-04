@@ -36,7 +36,7 @@ describe('OpenUI display boundary', () => {
   it('resolves only known existing console pages', () => {
     assert.equal(resolveOpenUIPage('usage'), '/usage-logs')
     assert.equal(resolveOpenUIPage('keys'), '/keys')
-    assert.equal(resolveOpenUIPage('tools'), '/tool-market')
+    assert.equal(resolveOpenUIPage('tools'), '/ssmcp')
   })
   it('rejects external URLs, API paths and prototype names', () => {
     for (const value of [

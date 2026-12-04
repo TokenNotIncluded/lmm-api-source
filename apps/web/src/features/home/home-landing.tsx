@@ -254,7 +254,7 @@ export function HomeLanding({
                 'Mount your MCP resources'
               )}
             </p>
-            <a className='lmm-core-link lmm-world-primary' href='/tool-market'>
+            <a className='lmm-core-link lmm-world-primary' href='/ssmcp'>
               {t('Open ssmcpd')} <Arrow />
             </a>
           </section>

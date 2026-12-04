@@ -446,7 +446,7 @@ export type AssistantNavigationPath =
   | '/users'
   | '/store'
   | `/store/products/${string}`
-  | '/tool-market'
+  | '/ssmcp'
 
 export type AssistantNavigationAction = {
   type: 'navigate'
@@ -844,7 +844,7 @@ const ASSISTANT_NAVIGATION_PATHS = new Set<AssistantNavigationPath>([
   '/bounties',
   '/users',
   '/store',
-  '/tool-market',
+  '/ssmcp',
 ])
 
 const ASSISTANT_NAVIGATION_QUERY_KEYS: Partial<
@@ -862,7 +862,7 @@ const ASSISTANT_NAVIGATION_QUERY_KEYS: Partial<
   '/bounties': [],
   '/users': ['filter'],
   '/store': [],
-  '/tool-market': ['service_id'],
+  '/ssmcp': [],
 }
 
 function parseAssistantNavigationAction(
@@ -891,13 +891,6 @@ function parseAssistantNavigationAction(
     )) {
       if (!allowedKeys.includes(key)) return undefined
       if (productPath && (key !== 'owner_preview' || value !== true)) {
-        return undefined
-      }
-      if (
-        path === '/tool-market' &&
-        key === 'service_id' &&
-        (typeof value !== 'string' || !CATALOGUE_ID_PATTERN.test(value))
-      ) {
         return undefined
       }
       if (

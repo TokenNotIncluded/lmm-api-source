@@ -49,6 +49,7 @@ import { Route as RedPacketSlugRouteImport } from './routes/red-packet/$slug'
 import { Route as ScriptsIndexRouteImport } from './routes/scripts/index'
 import { Route as SecurityIndexRouteImport } from './routes/security/index'
 import { Route as SetupIndexRouteImport } from './routes/setup/index'
+import { Route as SsmcpIndexRouteImport } from './routes/ssmcp/index'
 import { Route as StatusIndexRouteImport } from './routes/status/index'
 import { Route as StoreIndexRouteImport } from './routes/store/index'
 import { Route as StoreCartRouteImport } from './routes/store/cart'
@@ -58,8 +59,10 @@ import { Route as StoreOrdersRouteImport } from './routes/store/orders'
 import { Route as StoreReviewRouteImport } from './routes/store/review'
 import { Route as StoreSettingsRouteImport } from './routes/store/settings'
 import { Route as StoreSupportRouteImport } from './routes/store/support'
+import { Route as ToolMarketIndexRouteImport } from './routes/tool-market/index'
 import { Route as WebmcpIndexRouteImport } from './routes/webmcp/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
+import { Route as AuthenticatedAdminPricingRouteImport } from './routes/_authenticated/admin/pricing'
 import { Route as AuthenticatedAiDirectoryIndexRouteImport } from './routes/_authenticated/ai-directory/index'
 import { Route as AuthenticatedBountiesIndexRouteImport } from './routes/_authenticated/bounties/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
@@ -78,9 +81,8 @@ import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenti
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
 import { Route as AuthenticatedOpenSourceBountiesIndexRouteImport } from './routes/_authenticated/open-source-bounties/index'
 import { Route as AuthenticatedOperationsReleasesRouteImport } from './routes/_authenticated/operations/releases'
-import { Route as AuthenticatedOperationsTerminalRouteImport } from './routes/_authenticated/operations/terminal'
-import { Route as AuthenticatedAdminPricingRouteImport } from './routes/_authenticated/admin/pricing'
 import { Route as AuthenticatedOperationsSourcesRouteImport } from './routes/_authenticated/operations/sources'
+import { Route as AuthenticatedOperationsTerminalRouteImport } from './routes/_authenticated/operations/terminal'
 import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_authenticated/playground/index'
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
 import { Route as AuthenticatedProfileShareRouteImport } from './routes/_authenticated/profile/share'
@@ -94,7 +96,6 @@ import { Route as AuthenticatedSystemInfoIndexRouteImport } from './routes/_auth
 import { Route as AuthenticatedSystemSettingsIndexRouteImport } from './routes/_authenticated/system-settings/index'
 import { Route as AuthenticatedTemporaryActivationsIndexRouteImport } from './routes/_authenticated/temporary-activations/index'
 import { Route as AuthenticatedTodosIndexRouteImport } from './routes/_authenticated/todos/index'
-import { Route as AuthenticatedToolMarketIndexRouteImport } from './routes/_authenticated/tool-market/index'
 import { Route as AuthenticatedUsageLogsIndexRouteImport } from './routes/_authenticated/usage-logs/index'
 import { Route as AuthenticatedUsageLogsSectionRouteImport } from './routes/_authenticated/usage-logs/$section'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
@@ -322,6 +323,11 @@ const SetupIndexRoute = SetupIndexRouteImport.update({
   path: '/setup/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SsmcpIndexRoute = SsmcpIndexRouteImport.update({
+  id: '/ssmcp/',
+  path: '/ssmcp/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StatusIndexRoute = StatusIndexRouteImport.update({
   id: '/status/',
   path: '/status/',
@@ -367,6 +373,11 @@ const StoreSupportRoute = StoreSupportRouteImport.update({
   path: '/support',
   getParentRoute: () => StoreRoute,
 } as any)
+const ToolMarketIndexRoute = ToolMarketIndexRouteImport.update({
+  id: '/tool-market/',
+  path: '/tool-market/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WebmcpIndexRoute = WebmcpIndexRouteImport.update({
   id: '/webmcp/',
   path: '/webmcp/',
@@ -377,6 +388,12 @@ const authUserResetRoute = authUserResetRouteImport.update({
   path: '/user/reset',
   getParentRoute: () => authRouteRoute,
 } as any)
+const AuthenticatedAdminPricingRoute =
+  AuthenticatedAdminPricingRouteImport.update({
+    id: '/admin/pricing',
+    path: '/admin/pricing',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAiDirectoryIndexRoute =
   AuthenticatedAiDirectoryIndexRouteImport.update({
     id: '/ai-directory/',
@@ -483,22 +500,16 @@ const AuthenticatedOperationsReleasesRoute =
     path: '/operations/releases',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedAdminPricingRoute =
-  AuthenticatedAdminPricingRouteImport.update({
-    id: '/admin/pricing',
-    path: '/admin/pricing',
+const AuthenticatedOperationsSourcesRoute =
+  AuthenticatedOperationsSourcesRouteImport.update({
+    id: '/operations/sources',
+    path: '/operations/sources',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedOperationsTerminalRoute =
   AuthenticatedOperationsTerminalRouteImport.update({
     id: '/operations/terminal',
     path: '/operations/terminal',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedOperationsSourcesRoute =
-  AuthenticatedOperationsSourcesRouteImport.update({
-    id: '/operations/sources',
-    path: '/operations/sources',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedPlaygroundIndexRoute =
@@ -577,12 +588,6 @@ const AuthenticatedTodosIndexRoute = AuthenticatedTodosIndexRouteImport.update({
   path: '/todos/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedToolMarketIndexRoute =
-  AuthenticatedToolMarketIndexRouteImport.update({
-    id: '/tool-market/',
-    path: '/tool-market/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedUsageLogsIndexRoute =
   AuthenticatedUsageLogsIndexRouteImport.update({
     id: '/usage-logs/',
@@ -786,18 +791,20 @@ export interface FileRoutesByFullPath {
   '/scripts/': typeof ScriptsIndexRoute
   '/security/': typeof SecurityIndexRoute
   '/setup/': typeof SetupIndexRoute
+  '/ssmcp/': typeof SsmcpIndexRoute
   '/status/': typeof StatusIndexRoute
   '/store/': typeof StoreIndexRoute
+  '/tool-market/': typeof ToolMarketIndexRoute
   '/webmcp/': typeof WebmcpIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/operations/releases': typeof AuthenticatedOperationsReleasesRoute
-  '/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
-  '/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/operations/sources': typeof AuthenticatedOperationsSourcesRoute
+  '/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
   '/profile/share': typeof AuthenticatedProfileShareRoute
   '/subscriptions/reset': typeof AuthenticatedSubscriptionsResetRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -828,7 +835,6 @@ export interface FileRoutesByFullPath {
   '/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
   '/temporary-activations/': typeof AuthenticatedTemporaryActivationsIndexRoute
   '/todos/': typeof AuthenticatedTodosIndexRoute
-  '/tool-market/': typeof AuthenticatedToolMarketIndexRoute
   '/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/wallet/': typeof AuthenticatedWalletIndexRoute
@@ -897,18 +903,20 @@ export interface FileRoutesByTo {
   '/scripts': typeof ScriptsIndexRoute
   '/security': typeof SecurityIndexRoute
   '/setup': typeof SetupIndexRoute
+  '/ssmcp': typeof SsmcpIndexRoute
   '/status': typeof StatusIndexRoute
   '/store': typeof StoreIndexRoute
+  '/tool-market': typeof ToolMarketIndexRoute
   '/webmcp': typeof WebmcpIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/operations/releases': typeof AuthenticatedOperationsReleasesRoute
-  '/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
-  '/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/operations/sources': typeof AuthenticatedOperationsSourcesRoute
+  '/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
   '/profile/share': typeof AuthenticatedProfileShareRoute
   '/subscriptions/reset': typeof AuthenticatedSubscriptionsResetRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -939,7 +947,6 @@ export interface FileRoutesByTo {
   '/system-settings': typeof AuthenticatedSystemSettingsIndexRoute
   '/temporary-activations': typeof AuthenticatedTemporaryActivationsIndexRoute
   '/todos': typeof AuthenticatedTodosIndexRoute
-  '/tool-market': typeof AuthenticatedToolMarketIndexRoute
   '/usage-logs': typeof AuthenticatedUsageLogsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/wallet': typeof AuthenticatedWalletIndexRoute
@@ -1013,18 +1020,20 @@ export interface FileRoutesById {
   '/scripts/': typeof ScriptsIndexRoute
   '/security/': typeof SecurityIndexRoute
   '/setup/': typeof SetupIndexRoute
+  '/ssmcp/': typeof SsmcpIndexRoute
   '/status/': typeof StatusIndexRoute
   '/store/': typeof StoreIndexRoute
+  '/tool-market/': typeof ToolMarketIndexRoute
   '/webmcp/': typeof WebmcpIndexRoute
   '/(auth)/user/reset': typeof authUserResetRoute
+  '/_authenticated/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/operations/releases': typeof AuthenticatedOperationsReleasesRoute
-  '/_authenticated/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
-  '/_authenticated/admin/pricing': typeof AuthenticatedAdminPricingRoute
   '/_authenticated/operations/sources': typeof AuthenticatedOperationsSourcesRoute
+  '/_authenticated/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
   '/_authenticated/profile/share': typeof AuthenticatedProfileShareRoute
   '/_authenticated/subscriptions/reset': typeof AuthenticatedSubscriptionsResetRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -1055,7 +1064,6 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
   '/_authenticated/temporary-activations/': typeof AuthenticatedTemporaryActivationsIndexRoute
   '/_authenticated/todos/': typeof AuthenticatedTodosIndexRoute
-  '/_authenticated/tool-market/': typeof AuthenticatedToolMarketIndexRoute
   '/_authenticated/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/wallet/': typeof AuthenticatedWalletIndexRoute
@@ -1128,18 +1136,20 @@ export interface FileRouteTypes {
     | '/scripts/'
     | '/security/'
     | '/setup/'
+    | '/ssmcp/'
     | '/status/'
     | '/store/'
+    | '/tool-market/'
     | '/webmcp/'
     | '/user/reset'
+    | '/admin/pricing'
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
     | '/models/$section'
     | '/operations/releases'
-    | '/operations/terminal'
-    | '/admin/pricing'
     | '/operations/sources'
+    | '/operations/terminal'
     | '/profile/share'
     | '/subscriptions/reset'
     | '/usage-logs/$section'
@@ -1170,7 +1180,6 @@ export interface FileRouteTypes {
     | '/system-settings/'
     | '/temporary-activations/'
     | '/todos/'
-    | '/tool-market/'
     | '/usage-logs/'
     | '/users/'
     | '/wallet/'
@@ -1239,18 +1248,20 @@ export interface FileRouteTypes {
     | '/scripts'
     | '/security'
     | '/setup'
+    | '/ssmcp'
     | '/status'
     | '/store'
+    | '/tool-market'
     | '/webmcp'
     | '/user/reset'
+    | '/admin/pricing'
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
     | '/models/$section'
     | '/operations/releases'
-    | '/operations/terminal'
-    | '/admin/pricing'
     | '/operations/sources'
+    | '/operations/terminal'
     | '/profile/share'
     | '/subscriptions/reset'
     | '/usage-logs/$section'
@@ -1281,7 +1292,6 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/temporary-activations'
     | '/todos'
-    | '/tool-market'
     | '/usage-logs'
     | '/users'
     | '/wallet'
@@ -1354,18 +1364,20 @@ export interface FileRouteTypes {
     | '/scripts/'
     | '/security/'
     | '/setup/'
+    | '/ssmcp/'
     | '/status/'
     | '/store/'
+    | '/tool-market/'
     | '/webmcp/'
     | '/(auth)/user/reset'
+    | '/_authenticated/admin/pricing'
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/dashboard/$section'
     | '/_authenticated/errors/$error'
     | '/_authenticated/models/$section'
     | '/_authenticated/operations/releases'
-    | '/_authenticated/operations/terminal'
-    | '/_authenticated/admin/pricing'
     | '/_authenticated/operations/sources'
+    | '/_authenticated/operations/terminal'
     | '/_authenticated/profile/share'
     | '/_authenticated/subscriptions/reset'
     | '/_authenticated/usage-logs/$section'
@@ -1396,7 +1408,6 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/'
     | '/_authenticated/temporary-activations/'
     | '/_authenticated/todos/'
-    | '/_authenticated/tool-market/'
     | '/_authenticated/usage-logs/'
     | '/_authenticated/users/'
     | '/_authenticated/wallet/'
@@ -1453,7 +1464,9 @@ export interface RootRouteChildren {
   ScriptsIndexRoute: typeof ScriptsIndexRoute
   SecurityIndexRoute: typeof SecurityIndexRoute
   SetupIndexRoute: typeof SetupIndexRoute
+  SsmcpIndexRoute: typeof SsmcpIndexRoute
   StatusIndexRoute: typeof StatusIndexRoute
+  ToolMarketIndexRoute: typeof ToolMarketIndexRoute
   WebmcpIndexRoute: typeof WebmcpIndexRoute
   GamesSignalIndexRoute: typeof GamesSignalIndexRoute
   PricingModelIdIndexRoute: typeof PricingModelIdIndexRoute
@@ -1741,6 +1754,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ssmcp/': {
+      id: '/ssmcp/'
+      path: '/ssmcp'
+      fullPath: '/ssmcp/'
+      preLoaderRoute: typeof SsmcpIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/status/': {
       id: '/status/'
       path: '/status'
@@ -1804,6 +1824,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoreSupportRouteImport
       parentRoute: typeof StoreRoute
     }
+    '/tool-market/': {
+      id: '/tool-market/'
+      path: '/tool-market'
+      fullPath: '/tool-market/'
+      preLoaderRoute: typeof ToolMarketIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/webmcp/': {
       id: '/webmcp/'
       path: '/webmcp'
@@ -1817,6 +1844,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/user/reset'
       preLoaderRoute: typeof authUserResetRouteImport
       parentRoute: typeof authRouteRoute
+    }
+    '/_authenticated/admin/pricing': {
+      id: '/_authenticated/admin/pricing'
+      path: '/admin/pricing'
+      fullPath: '/admin/pricing'
+      preLoaderRoute: typeof AuthenticatedAdminPricingRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/ai-directory/': {
       id: '/_authenticated/ai-directory/'
@@ -1944,25 +1978,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOperationsReleasesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/operations/terminal': {
-      id: '/_authenticated/operations/terminal'
-      path: '/operations/terminal'
-      fullPath: '/operations/terminal'
-      preLoaderRoute: typeof AuthenticatedOperationsTerminalRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/admin/pricing': {
-      id: '/_authenticated/admin/pricing'
-      path: '/admin/pricing'
-      fullPath: '/admin/pricing'
-      preLoaderRoute: typeof AuthenticatedAdminPricingRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/operations/sources': {
       id: '/_authenticated/operations/sources'
       path: '/operations/sources'
       fullPath: '/operations/sources'
       preLoaderRoute: typeof AuthenticatedOperationsSourcesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/operations/terminal': {
+      id: '/_authenticated/operations/terminal'
+      path: '/operations/terminal'
+      fullPath: '/operations/terminal'
+      preLoaderRoute: typeof AuthenticatedOperationsTerminalRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/playground/': {
@@ -2054,13 +2081,6 @@ declare module '@tanstack/react-router' {
       path: '/todos'
       fullPath: '/todos/'
       preLoaderRoute: typeof AuthenticatedTodosIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/tool-market/': {
-      id: '/_authenticated/tool-market/'
-      path: '/tool-market'
-      fullPath: '/tool-market/'
-      preLoaderRoute: typeof AuthenticatedToolMarketIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/usage-logs/': {
@@ -2343,14 +2363,14 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
+  AuthenticatedAdminPricingRoute: typeof AuthenticatedAdminPricingRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
   AuthenticatedOperationsReleasesRoute: typeof AuthenticatedOperationsReleasesRoute
-  AuthenticatedOperationsTerminalRoute: typeof AuthenticatedOperationsTerminalRoute
-  AuthenticatedAdminPricingRoute: typeof AuthenticatedAdminPricingRoute
   AuthenticatedOperationsSourcesRoute: typeof AuthenticatedOperationsSourcesRoute
+  AuthenticatedOperationsTerminalRoute: typeof AuthenticatedOperationsTerminalRoute
   AuthenticatedProfileShareRoute: typeof AuthenticatedProfileShareRoute
   AuthenticatedSubscriptionsResetRoute: typeof AuthenticatedSubscriptionsResetRoute
   AuthenticatedUsageLogsSectionRoute: typeof AuthenticatedUsageLogsSectionRoute
@@ -2377,7 +2397,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemInfoIndexRoute: typeof AuthenticatedSystemInfoIndexRoute
   AuthenticatedTemporaryActivationsIndexRoute: typeof AuthenticatedTemporaryActivationsIndexRoute
   AuthenticatedTodosIndexRoute: typeof AuthenticatedTodosIndexRoute
-  AuthenticatedToolMarketIndexRoute: typeof AuthenticatedToolMarketIndexRoute
   AuthenticatedUsageLogsIndexRoute: typeof AuthenticatedUsageLogsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedWalletIndexRoute: typeof AuthenticatedWalletIndexRoute
@@ -2391,14 +2410,14 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
+  AuthenticatedAdminPricingRoute: AuthenticatedAdminPricingRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
   AuthenticatedOperationsReleasesRoute: AuthenticatedOperationsReleasesRoute,
-  AuthenticatedOperationsTerminalRoute: AuthenticatedOperationsTerminalRoute,
-  AuthenticatedAdminPricingRoute: AuthenticatedAdminPricingRoute,
   AuthenticatedOperationsSourcesRoute: AuthenticatedOperationsSourcesRoute,
+  AuthenticatedOperationsTerminalRoute: AuthenticatedOperationsTerminalRoute,
   AuthenticatedProfileShareRoute: AuthenticatedProfileShareRoute,
   AuthenticatedSubscriptionsResetRoute: AuthenticatedSubscriptionsResetRoute,
   AuthenticatedUsageLogsSectionRoute: AuthenticatedUsageLogsSectionRoute,
@@ -2429,7 +2448,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTemporaryActivationsIndexRoute:
     AuthenticatedTemporaryActivationsIndexRoute,
   AuthenticatedTodosIndexRoute: AuthenticatedTodosIndexRoute,
-  AuthenticatedToolMarketIndexRoute: AuthenticatedToolMarketIndexRoute,
   AuthenticatedUsageLogsIndexRoute: AuthenticatedUsageLogsIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedWalletIndexRoute: AuthenticatedWalletIndexRoute,
@@ -2506,7 +2524,9 @@ const rootRouteChildren: RootRouteChildren = {
   ScriptsIndexRoute: ScriptsIndexRoute,
   SecurityIndexRoute: SecurityIndexRoute,
   SetupIndexRoute: SetupIndexRoute,
+  SsmcpIndexRoute: SsmcpIndexRoute,
   StatusIndexRoute: StatusIndexRoute,
+  ToolMarketIndexRoute: ToolMarketIndexRoute,
   WebmcpIndexRoute: WebmcpIndexRoute,
   GamesSignalIndexRoute: GamesSignalIndexRoute,
   PricingModelIdIndexRoute: PricingModelIdIndexRoute,

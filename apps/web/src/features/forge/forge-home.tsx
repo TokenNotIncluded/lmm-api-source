@@ -89,7 +89,7 @@ const HOME_SETUP_PROMPTS = [
 const EXPLORE_DESTINATIONS = [
   {
     id: 'market',
-    href: '/tool-market',
+    href: '/ssmcp',
     label: 'ssmcpd',
     description: 'Use community tools, or publish your own.',
   },
@@ -289,7 +289,7 @@ export function ForgeHome() {
         onConnectionMethodChange={setConnectionMethod}
         t={t}
         toolMarketAction={
-          <Button size='lg' render={<Link to='/tool-market' />}>
+          <Button size='lg' render={<Link to='/ssmcp' />}>
             <Blocks data-icon='inline-start' aria-hidden='true' />
             {t('Open ssmcpd')}
             <ArrowRight data-icon='inline-end' aria-hidden='true' />

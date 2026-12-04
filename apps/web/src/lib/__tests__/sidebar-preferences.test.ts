@@ -99,8 +99,8 @@ describe('sidebar preferences', () => {
     )
     assert.equal(resolveSidebarDefaultRoute(saved('/channels')), '/channels')
     assert.equal(
-      resolveSidebarDefaultRoute(saved('/tool-market')),
-      '/tool-market'
+      resolveSidebarDefaultRoute(saved('/ssmcp')),
+      '/ssmcp'
     )
   })
 

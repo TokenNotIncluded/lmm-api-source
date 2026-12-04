@@ -13,7 +13,7 @@ import {
 
 const now = 100_000
 const plugin: PluginInfo = {
-  name: 'toolmarket',
+  name: 'store',
   version: '1.0.0',
   api_version: 1,
   registration_sha256: 'a'.repeat(64),
@@ -42,21 +42,15 @@ test('capability evidence expires without turning a failed read into permission'
 })
 
 test('module navigation requires every declared dependency and leaves Core routes alone', () => {
+  assert.equal(moduleNavigationState('/store', fresh, now), 'reported_enabled')
   assert.equal(
-    moduleNavigationState('/tool-market', fresh, now),
-    'reported_enabled'
-  )
-  assert.equal(
-    moduleNavigationState('/tool-market', { ...fresh, data: [] }, now),
+    moduleNavigationState('/store', { ...fresh, data: [] }, now),
     'unavailable'
   )
-  assert.equal(
-    moduleNavigationState('/tool-market', fresh, now + 60_000),
-    'unknown'
-  )
+  assert.equal(moduleNavigationState('/store', fresh, now + 60_000), 'unknown')
   assert.equal(
     moduleNavigationState(
-      '/tool-market',
+      '/store',
       {
         ...fresh,
         data: [{ ...plugin, enabled: false }],
@@ -64,6 +58,10 @@ test('module navigation requires every declared dependency and leaves Core route
       now
     ),
     'unavailable'
+  )
+  assert.equal(
+    moduleNavigationState('/ssmcp', { data: [], dataUpdatedAt: 0 }, now),
+    'unaffected'
   )
   assert.equal(
     moduleNavigationState('/users', { data: undefined, dataUpdatedAt: 0 }, now),
@@ -89,7 +87,7 @@ test('runtime declarations only narrow existing navigation and cannot grant a di
       items: [
         {
           title: 'Tools',
-          url: '/tool-market',
+          url: '/store',
           disabled: true,
           requiredRole: 100,
         },

@@ -782,7 +782,7 @@ describe('assistant response parsing', () => {
         path: `/store/products/${id}`,
         query: { owner_preview: true },
       },
-      { type: 'navigate', path: '/tool-market', query: { service_id: id } },
+      { type: 'navigate', path: '/ssmcp', query: {} },
     ]) {
       assert.deepEqual(parseAssistantAction(action), action)
     }
@@ -807,7 +807,7 @@ describe('assistant response parsing', () => {
       [],
     ]) {
       assert.equal(
-        parseAssistantAction({ type: 'navigate', path: '/tool-market', query }),
+        parseAssistantAction({ type: 'navigate', path: '/ssmcp', query }),
         undefined
       )
     }

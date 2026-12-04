@@ -436,7 +436,7 @@ describe('ForgeHome configured destinations', () => {
         0
       )
       assert.ok(
-        rendered.container.querySelector('a[href="/tool-market"]'),
+        rendered.container.querySelector('a[href="/ssmcp"]'),
         'independent tool market stays available'
       )
     } finally {
@@ -455,7 +455,7 @@ describe('ForgeHome configured destinations', () => {
       null
     )
     const marketLink = hidden.container.querySelector(
-      '.lmm-destinations a[href="/tool-market"]'
+      '.lmm-destinations a[href="/ssmcp"]'
     )
     assert.ok(marketLink)
     assert.match(
@@ -1013,7 +1013,7 @@ describe('Primary next step follows account access', () => {
   test('leads with the tool market and retains the account-aware action', async () => {
     const rendered = await renderHome(null)
     const actions = rendered.container.querySelectorAll('.lmm-intro-actions a')
-    assert.equal(actions[0]?.getAttribute('href'), '/tool-market')
+    assert.equal(actions[0]?.getAttribute('href'), '/ssmcp')
     assert.ok(actions[0]?.textContent?.includes('Open ssmcpd'))
     assert.equal(
       actions[1]?.getAttribute('href'),
