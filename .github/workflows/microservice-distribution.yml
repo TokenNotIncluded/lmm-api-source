@@ -181,6 +181,7 @@ jobs:
             require_test "$name" --lib
           done
           require_test billing::charging::tests::legacy_wallet_tests::dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit --lib
+          require_test ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event --lib
           require_test channel_http::recovery_tests::routing_group_lifecycle_preserves_ids_prices_and_active_references --lib
           require_test channel_http::recovery_tests::vault_keys_persist_encrypt_rotate_retire_and_recover_into_real_transport --lib
           require_test channel_http::control::observations::tests::catalogue_loopback_failure_binding_copy_retirement_and_no_publication --lib

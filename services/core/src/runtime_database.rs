@@ -44,6 +44,7 @@ pub struct RequiredCapabilities {
     pub wallet: bool,
     pub bounties: bool,
     pub community: bool,
+    pub ssmcp_relay: bool,
     pub federated_auth: bool,
     pub checkins: bool,
     pub checkin_rewards: bool,
@@ -202,7 +203,7 @@ pub(crate) async fn check_connection(
     let forbidden_write: bool = sqlx::query_scalar(r#"
         SELECT EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
           WHERE c.relkind IN ('r','p','v','m','f') AND (
-            ((n.nspname IN ('core_meta','core_migration','core_model','core_history','core_trust_pricing')
+            ((n.nspname IN ('core_meta','core_migration','core_model','core_history','core_trust_pricing','core_ssmcp_relay')
               OR (n.nspname='core_console' AND c.relname IN ('options','initialization'))
               OR (n.nspname='core_identity' AND c.relname IN ('developer_access','privileged_import_facts','permission_policies','permission_policy_rows','admin_activation_receipts'))
               OR (n.nspname='public' AND c.relname IN ('routing_active_release','routing_groups','routing_routes'))
@@ -339,6 +340,9 @@ pub(crate) async fn check_connection(
         return Err(RuntimeDatabaseError::UnsafePrivileges);
     }
 
+    if required.ssmcp_relay && !crate::ssmcp_relay::has_runtime_access(connection).await? {
+        return Err(RuntimeDatabaseError::MissingPrivileges);
+    }
     crate::directory_ads::check_privileges(connection, required.directory_ads).await?;
     trust_policy::check(connection).await?;
 

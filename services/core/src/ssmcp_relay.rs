@@ -15,6 +15,8 @@ use subtle::ConstantTimeEq;
 use crate::identity::{CredentialKind, IdentityError, IdentityStore};
 
 pub const SCHEMA: &str = include_str!("../schema/ssmcp_relay_billing.sql");
+pub(crate) const CATALOG_SHA256: &str =
+    "b446e17aead5aa48f4882e1e0bf3b6643655398c3fb2f12e3a4f6923af29fa7f";
 
 #[derive(Clone)]
 struct Relay {
@@ -31,17 +33,22 @@ struct Frame {
     bytes: i64,
 }
 
-pub async fn router(pool: PgPool, token: &[u8]) -> std::io::Result<Router> {
-    let ready: bool = sqlx::query_scalar(
+pub(crate) async fn has_runtime_access(
+    connection: &mut sqlx::PgConnection,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
         "SELECT bool_and(coalesce(has_function_privilege(to_regprocedure(fn), 'EXECUTE'), false))
          FROM unnest(ARRAY['core_ssmcp_relay.reserve(text,text,boolean,bigint)',
                           'core_ssmcp_relay.overview(bigint)', 'core_ssmcp_relay.buy(bigint,text)',
                           'core_ssmcp_relay.set_limit(bigint,bigint)']) AS methods(fn)",
     )
-    .fetch_one(&pool)
+    .fetch_one(connection)
     .await
-    .unwrap_or(false);
-    if !ready {
+}
+
+pub async fn router(pool: PgPool, token: &[u8]) -> std::io::Result<Router> {
+    let mut connection = pool.acquire().await.map_err(std::io::Error::other)?;
+    if !has_runtime_access(&mut connection).await.unwrap_or(false) {
         return Err(std::io::Error::other(
             "SSMCP relay billing schema is unavailable",
         ));
@@ -215,6 +222,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+        crate::core_schema::check(&pool).await.unwrap();
         let identity = IdentityStore::from_pool(pool.clone());
         let token = identity.bootstrap_user(31, 0).await.unwrap();
         let wallet = identity
@@ -321,5 +329,10 @@ mod tests {
             browser.oneshot(public).await.unwrap().status(),
             StatusCode::UNAUTHORIZED
         );
+        sqlx::query("ALTER TABLE core_ssmcp_relay.sales ADD COLUMN drift integer")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(crate::core_schema::check(&pool).await.is_err());
     }
 }

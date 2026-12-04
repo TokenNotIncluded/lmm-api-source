@@ -505,7 +505,10 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
     .fetch_one(&mut *connection)
     .await?;
     navigation_options::check_target(&saved)?;
-    if saved != catalog(connection).await? {
+    let actual = catalog(connection).await?;
+    // Keep the base installation receipt and offline upgrade targets intact.
+    // The optional relay can only add the exact independently measured catalog.
+    if saved != actual && crate::hex_codec::encode(actual) != crate::ssmcp_relay::CATALOG_SHA256 {
         return Err(IdentityError::Storage);
     }
     Ok(())

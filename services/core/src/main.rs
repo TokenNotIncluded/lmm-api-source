@@ -439,6 +439,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
                 wallet: config::wallet_configured(),
                 bounties: config::bounties_configured(),
                 community: config::community_configured(),
+                ssmcp_relay: config::ssmcp_relay_configured(),
                 federated_auth,
                 checkins: false,
                 checkin_rewards: config::checkin_rewards_configured(),
