@@ -127,12 +127,19 @@ Do not echo secret contents or place URLs/tokens in process arguments.
    merge the three blocks there when updating the vhost. Check all three paths with
    `?lang=zh-Hant` through the public hostname after reload.
 
-   The public `api.lmm.best` vhost uses the [tool market and SSMCP routes](templates/native-tool-market-locations.conf).
-   A publisher connection such as `ssmcp user@api.lmm.best` discovers its
-   relay via `/.well-known/oauth-protected-resource/tunnel/user`. The discovery
-   redirect stays on that path at `ssmcp.lmm.best`. The client talks directly
-   to the relay for browser authorization and the tunnel. Keep the existing LMM
-   OAuth discovery path and market MCP routes in place.
+   To let SSMCP publishers use the existing LMM account system, register a Web
+   OAuth client with `https://<frontend-host>/ssmcp/oauth/identity/callback`
+   as its callback. Configure that client and the LMM OpenID endpoints in
+   Meter's `publisher_frontend.oidc` section. Use `openid` and LMM's native
+   OAuth resource URL, and require the authorization response issuer.
+
+   Include the [publisher routes](templates/ssmcp-publisher-locations.conf)
+   at server scope with an operator-owned
+   `/etc/nginx/lmm/ssmcp-publisher-upstream.conf` that sends those requests
+   to Meter and configures transport trust. Preserve the original frontend
+   Host through that hop. Publisher OAuth uses the address entered by the
+   user, and the discovered resource identifies the actual relay. The LMM
+   root OAuth issuer and market MCP routes remain separate.
 
    Native plugin settings also use the dedicated
    [plugin locations](templates/native-plugin-settings-locations.conf).
