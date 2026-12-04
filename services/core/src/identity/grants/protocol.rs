@@ -235,7 +235,7 @@ impl LmmProfile {
         scopes.sort_unstable();
         let unique: BTreeSet<_> = scopes.iter().copied().collect();
         let valid = if registered {
-            scopes == ["openid"]
+            registered_oidc_scopes(&scopes)
         } else if input.client_id == CLIENT {
             scopes == ["balance:read", "catalog:read"]
         } else if is_managed_client(&input.client_id) {
@@ -432,6 +432,17 @@ impl TokenWire {
 }
 
 /// Persisted grant/access handles use lowercase hex, independently of bearer codecs.
+pub(super) fn registered_oidc_scopes<S: AsRef<str>>(scopes: &[S]) -> bool {
+    match scopes {
+        [a] => a.as_ref() == "openid",
+        [a, b] => matches!(
+            (a.as_ref(), b.as_ref()),
+            ("openid", "profile") | ("profile", "openid")
+        ),
+        _ => false,
+    }
+}
+
 pub(super) fn stored_handle(value: &str, prefix: &str) -> Result<()> {
     let raw = value
         .strip_prefix(prefix)

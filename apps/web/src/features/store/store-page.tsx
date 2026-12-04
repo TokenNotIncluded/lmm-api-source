@@ -28,7 +28,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { RelayTraffic } from '@/features/ssmcp/traffic'
+import { RelayPackCatalogueCard } from '@/features/ssmcp/traffic'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -75,6 +75,7 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
     !lookup &&
     !categoryId &&
     !filters.tag &&
+    !filters.stock &&
     filters.guestPurchase !== true &&
     filters.aiProcessing !== true &&
     filters.autoDelivery !== false &&
@@ -263,7 +264,6 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
         />
       ) : (
         <>
-          {showRelayPack && <RelayTraffic storefront />}
           <StoreError error={query.error} retry={() => void query.refetch()} />
           {query.isPending ? (
             <StoreLoading />
@@ -302,7 +302,7 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
                     </div>
                   </div>
                 )}
-                {query.data.items.length > 0 && (
+                {(showRelayPack || query.data.items.length > 0) && (
                   <div
                     className={cn(
                       'grid gap-x-4 gap-y-0 [&>article+article]:border-t [&>article+article]:border-border/45 sm:gap-y-8 sm:[&>article+article]:border-t-0',
@@ -318,6 +318,12 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
                         list={view === 'list'}
                       />
                     ))}
+                    {showRelayPack && (
+                      <RelayPackCatalogueCard
+                        featured={query.data.items.length < 3}
+                        list={view === 'list'}
+                      />
+                    )}
                   </div>
                 )}
                 {(query.data.items.length > 0 ||

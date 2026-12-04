@@ -233,6 +233,9 @@ fn page(page: ConsentPage, config: &LegacyAuthConfig, preference: Option<usize>)
         if page.openid {
             body.push_str(&format!("<li>{}</li>", localized(&copy::OPENID)));
         }
+        if page.share_handle {
+            body.push_str(&format!("<li>{}</li>", localized(&copy::SHARE_HANDLE)));
+        }
         if page.maximum_budget_credits.is_some() {
             body.push_str(&format!("<li>{}</li>", localized(&copy::INVOKE)));
         }
@@ -558,6 +561,7 @@ mod tests {
                     let response = page(
                         ConsentPage {
                             openid: false,
+                            share_handle: false,
                             binding: "B".repeat(43),
                             csrf: "C".repeat(43),
                             expires_at: 300,

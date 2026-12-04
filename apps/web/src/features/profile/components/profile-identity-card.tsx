@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { AccountHandleEditor } from '../account-handle'
 import {
   currentProfileIdentity,
   saveProfileDisplayName,
@@ -110,7 +111,7 @@ export function ProfileIdentityCard({
         <Skeleton className='h-32 w-full' />
       ) : (
         <form onSubmit={save} className='space-y-5'>
-          <div className='grid gap-5 sm:grid-cols-2'>
+          <div className='max-w-lg'>
             <div className='space-y-2'>
               <Label htmlFor='profile-display-name-input'>
                 {t('Display Name')}
@@ -135,18 +136,6 @@ export function ProfileIdentityCard({
                 {t(
                   'Leave this empty to use your username. Up to 256 UTF-8 bytes.'
                 )}
-              </p>
-            </div>
-            <div className='space-y-2'>
-              <Label htmlFor='profile-username'>{t('Username')}</Label>
-              <Input
-                id='profile-username'
-                value={profile?.username ?? ''}
-                readOnly
-                className='text-muted-foreground min-h-11'
-              />
-              <p className='text-muted-foreground text-xs'>
-                {t('Your username is used to sign in.')}
               </p>
             </div>
           </div>
@@ -187,6 +176,12 @@ export function ProfileIdentityCard({
             </Button>
           </div>
         </form>
+      )}
+      {!loading && (
+        <AccountHandleEditor
+          key={sessionId}
+          onProfileUpdate={onProfileUpdate}
+        />
       )}
     </section>
   )

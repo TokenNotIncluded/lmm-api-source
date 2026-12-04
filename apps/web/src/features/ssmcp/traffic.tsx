@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -18,9 +17,37 @@ import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { StoreCatalogueCard } from '../store/catalogue-product-card'
+import { StoreAmount, StoreOfficialBadge } from '../store/shared'
+
 const trafficPath = '/api/ssmcp/traffic'
 const gib = 1024 ** 3
-export const relayPackStoreUrl = '/store#relay-traffic-pack'
+export const relayPackStoreId = 'ssmcp-relay-traffic'
+export const relayPackStoreUrl = `/store/products/${relayPackStoreId}`
+const relayPackDescription =
+  '1 GiB free every month. Extra traffic costs USD 1 per GiB.'
+
+export function RelayPackCatalogueCard({
+  featured,
+  list,
+}: {
+  featured: boolean
+  list: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <StoreCatalogueCard
+      id={relayPackStoreId}
+      title={t('SSMCP traffic pack')}
+      description={t(relayPackDescription)}
+      images={[]}
+      price={<StoreAmount quota={500000} />}
+      badges={<StoreOfficialBadge />}
+      featured={featured}
+      list={list}
+    />
+  )
+}
 
 function pendingPurchase(userId: number | undefined, key?: string | null) {
   if (!userId) return
@@ -146,11 +173,9 @@ function TrafficPanel({
       <CardHeader>
         <CardTitle className='flex flex-wrap items-center gap-2'>
           <h2>{storefront ? t('SSMCP traffic pack') : t('Relay traffic')}</h2>
-          {storefront && <Badge variant='secondary'>{t('Official')}</Badge>}
+          {storefront && <StoreOfficialBadge />}
         </CardTitle>
-        <CardDescription>
-          {t('1 GiB free every month. Extra traffic costs USD 1 per GiB.')}
-        </CardDescription>
+        <CardDescription>{t(relayPackDescription)}</CardDescription>
       </CardHeader>
       <CardContent className='space-y-4'>
         {!storefront && (

@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { createFileRoute } from '@tanstack/react-router'
 
+import { RelayTraffic, relayPackStoreId } from '@/features/ssmcp/traffic'
 import { StoreProductPage } from '@/features/store/product-page'
 
 export const Route = createFileRoute('/store/products/$productId')({
@@ -31,6 +32,7 @@ function Page() {
   const { productId } = Route.useParams()
   const { owner_preview, variant_id, quantity, cart_item_id } =
     Route.useSearch()
+  if (productId === relayPackStoreId) return <RelayTraffic storefront />
   return (
     <StoreProductPage
       id={productId}

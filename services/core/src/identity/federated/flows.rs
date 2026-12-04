@@ -372,6 +372,7 @@ impl IdentityStore {
             .bind(user).bind(&username).bind(&display).bind(&email).execute(&mut *connection).await?;
         sqlx::query("INSERT INTO core_federated_auth.identities(provider_id,subject,subject_digest,user_id) VALUES($1,$2,$3,$4)")
             .bind(exchange.provider_id()).bind(&mapped.subject).bind(Sha256::digest(mapped.subject.as_bytes()).as_slice()).bind(user).execute(&mut *connection).await?;
+        crate::identity::handle::require_choice(connection, user).await?;
         crate::abuse::registration::record(connection, user, source)
             .await
             .map_err(|_| IdentityError::Storage)?;

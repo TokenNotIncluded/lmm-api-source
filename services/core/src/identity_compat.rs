@@ -22,6 +22,10 @@ pub(super) fn routes() -> Router<AuthState> {
             "/api/token/{id}/account-balance-access",
             put(balance_access),
         )
+        .route(
+            "/api/user/self/handle",
+            get(account_handle).put(save_account_handle),
+        )
         .route("/api/user/self/groups", get(groups))
         .route("/api/user/models", get(models))
         .route(
@@ -29,6 +33,42 @@ pub(super) fn routes() -> Router<AuthState> {
             get(company).put(save_company),
         )
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HandleInput {
+    handle: String,
+}
+
+async fn account_handle(State(state): State<AuthState>, headers: HeaderMap) -> Response {
+    respond(
+        async {
+            let profile = state.store.dashboard_handle(access(&headers)?).await?;
+            Ok(json!(profile))
+        }
+        .await,
+    )
+}
+
+async fn save_account_handle(
+    State(state): State<AuthState>,
+    headers: HeaderMap,
+    input: Result<Json<HandleInput>, JsonRejection>,
+) -> Response {
+    let Ok(Json(body)) = input else {
+        return auth_failure(IdentityError::Invalid.into());
+    };
+    respond(
+        async {
+            let profile = state
+                .store
+                .set_dashboard_handle(access(&headers)?, &body.handle)
+                .await?;
+            Ok(json!(profile))
+        }
+        .await,
+    )
+}
+
 async fn company(State(state): State<AuthState>, headers: HeaderMap) -> Response {
     respond(async { state.store.company_billing_profile(access(&headers)?).await }.await)
 }

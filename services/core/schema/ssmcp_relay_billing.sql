@@ -72,12 +72,20 @@ DECLARE
     next_down bigint;
     paid_delta bigint;
 BEGIN
-    IF meter_subject IS NULL OR meter_subject !~ '^[1-9][0-9]{0,19}$'
+    IF meter_subject IS NULL OR meter_subject !~ '^(lmm-)?[1-9][0-9]{0,19}$'
         OR event IS NULL OR event !~ '^[0-9a-f]{32}$'
         OR upload IS NULL OR frame_bytes IS NULL OR frame_bytes NOT BETWEEN 1 AND 4194304 THEN
         RETURN 400;
     END IF;
-    SELECT payer INTO account FROM core_ssmcp_relay.relay_identity() WHERE subject = meter_subject;
+    IF left(meter_subject, 4) = 'lmm-' THEN
+        -- The Meter derives this identifier from the verified LMM OIDC subject.
+        IF substring(meter_subject FROM 5)::numeric > 9223372036854775807 THEN RETURN 400; END IF;
+        SELECT u.personal_account_id INTO account FROM core_identity.users u
+        JOIN core_identity.accounts a ON a.id = u.personal_account_id AND a.active
+        WHERE u.id = substring(meter_subject FROM 5)::bigint AND u.active;
+    ELSE
+        SELECT payer INTO account FROM core_ssmcp_relay.relay_identity() WHERE subject = meter_subject;
+    END IF;
     IF NOT FOUND THEN RETURN 403; END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('ssmcp-relay-event:' || event, 0));
     SELECT * INTO saved FROM core_ssmcp_relay.reservations WHERE event_id = event;
@@ -111,7 +119,7 @@ $$;
 CREATE FUNCTION core_ssmcp_relay.overview(user_id bigint)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
     SELECT jsonb_build_object(
-        'linked', relay.payer IS NOT NULL,
+        'linked', true,
         'can_manage', u.platform_role IN ('admin', 'superadmin'),
         'limit_packs', CASE WHEN u.platform_role IN ('admin', 'superadmin') THEN s.limit_packs END,
         'sold_packs', CASE WHEN u.platform_role IN ('admin', 'superadmin') THEN s.sold_packs END,
@@ -120,7 +128,6 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
         'paid_remaining_bytes', coalesce(p.remaining_bytes, 0)
     )
     FROM core_identity.users u CROSS JOIN core_ssmcp_relay.sales s
-    LEFT JOIN core_ssmcp_relay.relay_identity() relay ON relay.actor = u.id
     LEFT JOIN core_ssmcp_relay.paid p ON p.payer = u.personal_account_id
     LEFT JOIN core_ssmcp_relay.traffic t ON t.payer = u.personal_account_id AND t.period = core_ssmcp_relay.current_month()
     WHERE u.id = user_id AND u.active
@@ -148,13 +155,12 @@ BEGIN
     IF operation IS NULL OR operation !~ '^[0-9a-f]{32}$' THEN RETURN 400; END IF;
     -- Lock inventory before checking the order so simultaneous purchases share one cap.
     SELECT * INTO STRICT policy FROM core_ssmcp_relay.sales WHERE singleton FOR UPDATE;
-    SELECT personal_account_id INTO account FROM core_identity.users WHERE id = actor_id AND active;
+    SELECT u.personal_account_id INTO account FROM core_identity.users u
+    JOIN core_identity.accounts a ON a.id = u.personal_account_id AND a.active
+    WHERE u.id = actor_id AND u.active;
     IF NOT FOUND THEN RETURN 403; END IF;
     IF EXISTS (SELECT FROM core_ssmcp_relay.orders WHERE payer = account AND operation_key = operation) THEN
         RETURN 204;
-    END IF;
-    IF NOT EXISTS (SELECT FROM core_ssmcp_relay.relay_identity() WHERE actor = actor_id AND payer = account) THEN
-        RETURN 403;
     END IF;
     IF policy.sold_packs >= policy.limit_packs THEN RETURN 409; END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('ssmcp-relay-wallet:' || account, 0));

@@ -108,7 +108,7 @@ impl OidcAuthorizationRequest {
         let mut scopes: Vec<_> = self.scope.split(' ').collect();
         let registered = is_registered_id(&self.client_id);
         if (self.client_id != protocol::CLIENT && !registered)
-            || (registered && scopes.as_slice() != ["openid"])
+            || (registered && !super::protocol::registered_oidc_scopes(&scopes))
             || scopes.iter().filter(|s| **s == "openid").count() != 1
             || self
                 .nonce
@@ -147,7 +147,7 @@ impl LmmIssuer {
         let issuer = self.profile.issuer();
         let resource = self.profile.resource();
         Some(
-            json!({"issuer":issuer,"authorization_endpoint":format!("{resource}/authorize"),"token_endpoint":format!("{resource}/token"),"revocation_endpoint":format!("{resource}/revoke"),"jwks_uri":format!("{resource}/jwks"),"userinfo_endpoint":format!("{resource}/userinfo"),"response_types_supported":["code"],"response_modes_supported":["query"],"grant_types_supported":["authorization_code","refresh_token"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"],"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"],"scopes_supported":["openid","catalog:read","balance:read"],"claims_supported":["iss","sub","aud","iat","exp","nonce","auth_time"],"claims_parameter_supported":false,"request_parameter_supported":false,"request_uri_parameter_supported":false,"authorization_response_iss_parameter_supported":true,"lmm_client_ids_supported":["lmm"]}),
+            json!({"issuer":issuer,"authorization_endpoint":format!("{resource}/authorize"),"token_endpoint":format!("{resource}/token"),"revocation_endpoint":format!("{resource}/revoke"),"jwks_uri":format!("{resource}/jwks"),"userinfo_endpoint":format!("{resource}/userinfo"),"response_types_supported":["code"],"response_modes_supported":["query"],"grant_types_supported":["authorization_code","refresh_token"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"],"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"],"scopes_supported":["openid","profile","catalog:read","balance:read"],"claims_supported":["iss","sub","aud","iat","exp","nonce","auth_time","preferred_username"],"claims_parameter_supported":false,"request_parameter_supported":false,"request_uri_parameter_supported":false,"authorization_response_iss_parameter_supported":true,"lmm_client_ids_supported":["lmm"]}),
         )
     }
     pub fn oidc_jwks(&self) -> Option<Value> {
@@ -286,8 +286,9 @@ impl LmmIssuer {
         let current = self
             .live(&mut tx, &family, token.try_get("consent_version")?)
             .await?;
+        let scopes: Vec<String> = token.try_get("scopes")?;
         if !super::issuer::scope_subset_is_current(
-            &token.try_get::<Vec<String>, _>("scopes")?,
+            &scopes,
             &family.try_get::<Vec<String>, _>("scopes")?,
             &current,
         )? {
@@ -303,7 +304,14 @@ impl LmmIssuer {
         if !granted {
             return Err(IdentityError::Forbidden.into());
         }
-        let result = json!({"sub":family.try_get::<i64,_>("user_id")?.to_string()});
+        let user_id: i64 = family.try_get("user_id")?;
+        let mut result = json!({"sub":user_id.to_string()});
+        if scopes.iter().any(|scope| scope == "profile") {
+            let profile = crate::identity::handle::status(&mut tx, user_id).await?;
+            if !profile.needs_setup {
+                result["preferred_username"] = json!(profile.handle);
+            }
+        }
         tx.commit().await?;
         Ok(result)
     }

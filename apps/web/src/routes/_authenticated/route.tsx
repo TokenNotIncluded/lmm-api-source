@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   createFileRoute,
+  Navigate,
   Outlet,
   redirect,
   useRouterState,
@@ -25,10 +26,12 @@ import {
 
 import { AuthenticatedLayout } from '@/components/layout'
 import { ForgePublicShell } from '@/features/forge/forge-public-shell'
+import { useAccountHandle } from '@/features/profile/account-handle'
 import { isPublicDirectoryPath } from '@/lib/public-directory-route'
 import { useAuthStore } from '@/stores/auth-store'
 
 function DirectoryAwareLayout() {
+  const { handle } = useAccountHandle()
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
@@ -43,6 +46,13 @@ function DirectoryAwareLayout() {
     )
   }
 
+  if (
+    handle.data?.needs_setup &&
+    pathname !== '/profile' &&
+    pathname !== '/profile/'
+  ) {
+    return <Navigate to='/profile' replace />
+  }
   return <AuthenticatedLayout />
 }
 

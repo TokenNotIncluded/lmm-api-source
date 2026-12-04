@@ -18,6 +18,7 @@ pub struct LmmIssuer {
 /// Server-rendered ceremony material only. Never Debug or a login credential.
 pub struct ConsentPage {
     pub openid: bool,
+    pub share_handle: bool,
     pub binding: String,
     pub csrf: String,
     pub expires_at: i64,
@@ -286,6 +287,7 @@ impl LmmIssuer {
         };
         Ok(ConsentPage {
             openid: false,
+            share_handle: request.scope.split(' ').any(|scope| scope == "profile"),
             binding,
             csrf,
             expires_at: expires,
@@ -810,10 +812,13 @@ impl LmmIssuer {
             .live(&mut tx, &f, token.try_get("consent_version")?)
             .await?;
         let (openid, native_scope) = if is_registered_id(client) {
-            if scope.is_some_and(|value| value != "openid") || self.oidc_keys.is_none() {
+            if scope.is_some_and(|value| {
+                !protocol::registered_oidc_scopes(&value.split(' ').collect::<Vec<_>>())
+            }) || self.oidc_keys.is_none()
+            {
                 return Err(IdentityError::Forbidden);
             }
-            (true, None)
+            (true, scope.map(str::to_owned))
         } else {
             self.oidc_refresh_scope(&mut tx, refresh, scope).await?
         };
@@ -904,7 +909,7 @@ pub(super) fn scope_subset_is_current(
 }
 
 pub(super) fn scope_groups(scopes: &[String]) -> Result<Vec<String>> {
-    if scopes == ["openid"] {
+    if protocol::registered_oidc_scopes(scopes) {
         return Ok(Vec::new());
     }
     if scopes.is_empty() || scopes.len() > 68 {

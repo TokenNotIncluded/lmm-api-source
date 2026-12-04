@@ -105,6 +105,7 @@ impl IdentityStore {
         .bind(user)
         .execute(&mut *tx)
         .await?;
+        super::handle::require_choice(tx, user).await?;
         crate::abuse::registration::record(tx, user, source)
             .await
             .map_err(|_| IdentityError::Storage)?;

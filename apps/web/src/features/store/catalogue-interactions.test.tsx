@@ -67,6 +67,8 @@ const { useStoreViewer } = await import('./store-viewer')
 const { StoreCartPage } = await import('./cart-page')
 const { StoreFavoritesPage } = await import('./favorites-page')
 const { StorePage } = await import('./store-page')
+const { RelayTraffic, relayPackStoreId, relayPackStoreUrl } =
+  await import('@/features/ssmcp/traffic')
 const { SellerCatalogueEditor } = await import('./seller-catalogue-editor')
 const {
   guestCartClear,
@@ -286,13 +288,14 @@ after(() => dom.happyDOM.abort())
 test('the official relay pack is listed even when the merchant catalogue is empty', async () => {
   mockRequests(() => page([]))
   await mount(<StorePage />)
-  const card = required(document.getElementById('relay-traffic-pack'))
+  const card = required(
+    document.querySelector(
+      'article[data-store-product-id="ssmcp-relay-traffic"]'
+    )
+  )
   assert.match(card.textContent ?? '', /SSMCP traffic pack/)
   assert.match(card.textContent ?? '', /USD 1 per GiB/)
-  assert.equal(
-    card.querySelector('a')?.getAttribute('href'),
-    '/sign-in?redirect=%2Fstore%23relay-traffic-pack'
-  )
+  assert.equal(card.querySelector('a')?.getAttribute('href'), relayPackStoreUrl)
   assert.doesNotMatch(document.body.textContent ?? '', /Nothing on the shelves/)
 })
 
@@ -303,7 +306,7 @@ test('the store shows an unopened relay rather than a failed purchase', async ()
       ? { ...result(null), status: 404 }
       : page([])
   )
-  await mount(<StorePage />)
+  await mount(<RelayTraffic storefront />)
   await waitFor(
     () => document.body.textContent?.includes('sales are not open') === true
   )
@@ -328,7 +331,7 @@ test('relay traffic shows a region denial instead of a generic access message', 
     }
     return page([])
   })
-  await mount(<StorePage />)
+  await mount(<RelayTraffic storefront />)
   await waitFor(
     () => document.body.textContent?.includes('Region restricted') === true
   )
@@ -365,7 +368,7 @@ test('store confirmation retries a lost wallet response with the same key and re
     }
     return { status: 204 }
   }) as typeof api.post
-  await mount(<StorePage />)
+  await mount(<RelayTraffic storefront />)
   await click(button('Buy 1 GiB with wallet'))
   assert.deepEqual(attempts, [])
   await click(button('Confirm USD 1 purchase'))
@@ -373,7 +376,7 @@ test('store confirmation retries a lost wallet response with the same key and re
   await act(async () => root?.unmount())
   client?.clear()
   document.body.replaceChildren()
-  await mount(<StorePage />)
+  await mount(<RelayTraffic storefront />)
   await click(button('Confirm USD 1 purchase'))
   assert.equal(attempts.length, 2)
   assert.equal(attempts[0], attempts[1])
@@ -510,14 +513,14 @@ for (const count of [0, 1, 2, 3, 4]) {
     ]
     assert.deepEqual(
       visible.map((card) => card.dataset.storeProductId),
-      cards.map((card) => card.id)
+      [...cards.map((card) => card.id), relayPackStoreId]
     )
     assert.equal(
       visible.filter((card) => card.dataset.storeCardPriority === 'lead')
         .length,
-      Math.min(count, 3)
+      Math.min(count + 1, 3)
     )
-    for (const [index, card] of visible.entries()) {
+    for (const [index, card] of visible.slice(0, count).entries()) {
       assert.equal(card.querySelector('h2')?.textContent, cards[index]?.title)
       assert.equal(card.querySelectorAll('img').length, 0)
       assert.match(card.querySelector('strong')?.textContent ?? '', /–/)
@@ -530,12 +533,10 @@ for (const count of [0, 1, 2, 3, 4]) {
       )
     }
     if (!count) {
-      assert.ok(document.getElementById('relay-traffic-pack'))
       assert.doesNotMatch(
         document.body.textContent ?? '',
         /Nothing on the shelves yet/
       )
-      assert.equal(document.querySelector('[data-store-card-priority]'), null)
     }
   })
 }
@@ -572,7 +573,10 @@ test('large catalogue cards follow freshly sorted server results, while list mod
     [...document.querySelectorAll('article h2')].map((heading) =>
       heading.textContent?.trim()
     ),
-    [...cards].reverse().map((card) => card.title)
+    [...cards]
+      .reverse()
+      .map((card) => card.title)
+      .concat('SSMCP traffic pack')
   )
   assert.equal(
     [...document.querySelectorAll('button')].filter(

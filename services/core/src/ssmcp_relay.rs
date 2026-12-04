@@ -16,6 +16,8 @@ use crate::identity::{CredentialKind, IdentityError, IdentityStore};
 
 pub const SCHEMA: &str = include_str!("../schema/ssmcp_relay_billing.sql");
 pub(crate) const CATALOG_SHA256: &str =
+    "ab0c9e7f8ca208613ae53f4742100898f7b406dc2e158d90c68eda67962e267c";
+pub(crate) const GITHUB_CATALOG_SHA256: &str =
     "b446e17aead5aa48f4882e1e0bf3b6643655398c3fb2f12e3a4f6923af29fa7f";
 
 #[derive(Clone)]
@@ -314,7 +316,11 @@ mod tests {
         assert_eq!(send("823", 2, true, 1, KEY).await, StatusCode::NO_CONTENT);
         assert_eq!(send("823", 2, true, 1, KEY).await, StatusCode::NO_CONTENT);
         assert_eq!(send("823", 2, true, 2, KEY).await, StatusCode::CONFLICT);
-        assert_eq!(send("823", 3, false, 1, KEY).await, StatusCode::NO_CONTENT);
+        assert_eq!(
+            send("lmm-31", 3, false, 1, KEY).await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(send("lmm-32", 4, true, 1, KEY).await, StatusCode::FORBIDDEN);
         let remaining: i64 =
             sqlx::query_scalar("SELECT remaining_bytes FROM core_ssmcp_relay.paid")
                 .fetch_one(&pool)

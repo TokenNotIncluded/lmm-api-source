@@ -112,6 +112,16 @@ pub(super) const OPENID: Labels = [
     "Chia sẻ mã định danh cố định của tài khoản với ứng dụng này.",
 ];
 
+pub(super) const SHARE_HANDLE: Labels = [
+    "Share your public username with this application.",
+    "向此应用提供你的公开用户名。",
+    "向此應用程式提供你的公開使用者名稱。",
+    "Communiquer votre nom d’utilisateur public à cette application.",
+    "公開ユーザー名をこのアプリに共有する。",
+    "Передать этому приложению ваше публичное имя пользователя.",
+    "Chia sẻ tên người dùng công khai của bạn với ứng dụng này.",
+];
+
 pub(super) const INVOKE: Labels = [
     "Call models in the approved groups and charge your personal account within your budget.",
     "调用获准分组中的模型，费用从你的个人账户扣除，上限为你设置的预算。",

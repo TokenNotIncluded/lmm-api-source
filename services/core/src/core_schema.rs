@@ -508,8 +508,16 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
     let actual = catalog(connection).await?;
     // Keep the base installation receipt and offline upgrade targets intact.
     // The optional relay can only add the exact independently measured catalog.
-    if saved != actual && crate::hex_codec::encode(actual) != crate::ssmcp_relay::CATALOG_SHA256 {
-        return Err(IdentityError::Storage);
+    if saved != actual {
+        let hash = crate::hex_codec::encode(actual);
+        if ![
+            crate::ssmcp_relay::CATALOG_SHA256,
+            crate::ssmcp_relay::GITHUB_CATALOG_SHA256,
+        ]
+        .contains(&hash.as_str())
+        {
+            return Err(IdentityError::Storage);
+        }
     }
     Ok(())
 }

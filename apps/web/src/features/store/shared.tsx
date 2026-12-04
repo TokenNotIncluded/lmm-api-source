@@ -163,6 +163,16 @@ export function StoreError({
     </div>
   )
 }
+export function StoreOfficialBadge() {
+  const { t } = useTranslation()
+  return (
+    <span className='bg-primary/10 text-primary inline-flex items-center gap-1 self-start rounded px-2 py-1 text-xs'>
+      <HugeiconsIcon icon={Tick02Icon} className='size-3.5' />
+      {t('Official')}
+    </span>
+  )
+}
+
 export function StoreBadges({ product }: { product: StoreProduct }) {
   const { t } = useTranslation()
   const now = useDeadlineClock([product.promotion_expires_at * 1000])
@@ -178,12 +188,7 @@ export function StoreBadges({ product }: { product: StoreProduct }) {
           {product.category.name}
         </span>
       )}
-      {product.official && (
-        <span className='bg-primary/10 text-primary inline-flex items-center gap-1 rounded px-2 py-1'>
-          <HugeiconsIcon icon={Tick02Icon} className='size-3.5' />
-          {t('Official')}
-        </span>
-      )}
+      {product.official && <StoreOfficialBadge />}
       {product.status === 'published' &&
         !product.trading_paused &&
         ((product.unlimited_supply && product.sale_limit == null) ||
