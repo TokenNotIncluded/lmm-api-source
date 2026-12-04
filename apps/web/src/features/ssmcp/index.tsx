@@ -91,6 +91,11 @@ export function SsmcpPage() {
       })
       if (response.status === 404) return false
       if (!response.ok) throw new Error('MCP discovery is unavailable')
+      if (
+        !response.headers.get('content-type')?.startsWith('application/json')
+      ) {
+        return false
+      }
       const metadata = relayMetadata.parse(await response.json())
       return metadata.authorization_servers.every(
         (issuer) => new URL(issuer).origin === new URL(endpoint).origin
