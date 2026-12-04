@@ -129,7 +129,7 @@ func TestPostgresLegacyReviewedCatalogueAndOrders(t *testing.T) {
 	if len(rows) != 0 {
 		t.Fatal("offset ignored")
 	}
-	invoke("seller", store.LegacyRequest{Action: "sale_limit", ID: id, Body: body(map[string]any{"sale_limit": int64(1)})})
+	invoke("seller", store.LegacyRequest{Action: "sales_availability", ID: id, Body: body(map[string]any{"available_count": int64(1)})})
 	invoke("buyer", store.LegacyRequest{Action: "accept_disclaimer", Body: body(map[string]any{"version": "merchant-store-v1", "accepted": true})})
 	checkout := map[string]any{"product_id": id, "quantity": int64(1), "payment_method": "balance", "request_key": "synthetic-order-1", "disclaimer_version": "merchant-store-v1", "seller_terms_version": terms["version"], "accept_seller_terms": true}
 	created := invoke("buyer", store.LegacyRequest{Action: "create_order", Body: body(checkout)})

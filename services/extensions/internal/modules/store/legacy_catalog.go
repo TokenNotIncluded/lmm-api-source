@@ -523,22 +523,44 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 					m.Status = "unlisted"
 					p.Published = false
 				}
-			case "sale_limit":
-				var raw struct {
-					SaleLimit json.RawMessage `json:"sale_limit"`
+			case "sale_limit", "sales_availability":
+				var field struct {
+					Limit     json.RawMessage `json:"sale_limit"`
+					Available json.RawMessage `json:"available_count"`
 				}
-				if legacyDecode(r.Body, &raw) != nil || len(raw.SaleLimit) == 0 {
+				if legacyDecode(r.Body, &field) != nil {
 					return ErrInvalid
 				}
-				var in struct{ SaleLimit *int64 }
-				if !bytes.Equal(raw.SaleLimit, []byte("null")) {
-					var value int64
-					if json.Unmarshal(raw.SaleLimit, &value) != nil || value < 0 {
+				raw, extra := field.Limit, field.Available
+				if r.Action == "sales_availability" {
+					raw, extra = field.Available, field.Limit
+				}
+				if len(raw) == 0 || len(extra) != 0 {
+					return ErrInvalid
+				}
+				if bytes.Equal(raw, []byte("null")) {
+					m.SaleLimit = nil
+					break
+				}
+				var limit int64
+				if json.Unmarshal(raw, &limit) != nil || limit < 0 {
+					return ErrInvalid
+				}
+				if r.Action == "sales_availability" {
+					stats, ok := tx.(interface{ paidProductQuantity(string) (int64, error) })
+					if !ok {
+						return ErrUnavailable
+					}
+					paid, err := stats.paidProductQuantity(p.ID)
+					if err != nil {
+						return err
+					}
+					if paid < 0 || limit > legacySafeInteger-paid {
 						return ErrInvalid
 					}
-					in.SaleLimit = &value
+					limit += paid
 				}
-				m.SaleLimit = in.SaleLimit
+				m.SaleLimit = &limit
 			default:
 				return ErrUnavailable
 			}

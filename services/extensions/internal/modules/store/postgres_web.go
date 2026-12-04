@@ -8,7 +8,8 @@ import (
 )
 
 const listingFloorSQL = `COALESCE((price_policy.body->>'minimum_unit_price_quota')::bigint,500000)`
-const legacyProductSelect = `SELECT p.shop_id,s.body,p.body,` + listingFloorSQL + `,COALESCE((SELECT jsonb_agg(v.body ORDER BY v.id) FROM lmm_store.variants v WHERE v.shop_id=p.shop_id AND v.body->>'product_id'=p.id),'[]'::jsonb), (SELECT jsonb_build_object('paid_quantity',COALESCE(SUM(CASE WHEN COALESCE(o.body->>'payment_ref','')<>'' OR o.body->>'state' IN ('paid','fulfilled','settled','refund_pending','refunded') THEN (o.body->>'quantity')::bigint ELSE 0 END),0),'reserved_quantity',COALESCE(SUM(CASE WHEN o.body->>'state' IN ('awaiting_payment','payment_pending') AND COALESCE(o.body->>'payment_ref','')='' THEN (o.body->>'quantity')::bigint ELSE 0 END),0),'net_paid_quantity',COALESCE(SUM(CASE WHEN o.body->>'state' IN ('paid','fulfilled','settled') THEN (o.body->>'quantity')::bigint ELSE 0 END),0)) FROM lmm_store.orders o JOIN lmm_store.variants ov ON ov.shop_id=o.shop_id AND ov.id=o.body->>'variant_id' WHERE o.shop_id=p.shop_id AND ov.body->>'product_id'=p.id) FROM lmm_store.products p JOIN lmm_store.shops s ON s.shop_id=p.shop_id AND s.id=p.shop_id LEFT JOIN lmm_store.commands price_policy ON price_policy.shop_id='` + pricePolicyScope + `' AND price_policy.id='` + pricePolicyKey + `' `
+const paidStoreOrderSQL = `COALESCE(o.body->>'payment_ref','')<>'' OR o.body->>'state' IN ('paid','fulfilled','settled','refund_pending','refunded')`
+const legacyProductSelect = `SELECT p.shop_id,s.body,p.body,` + listingFloorSQL + `,COALESCE((SELECT jsonb_agg(v.body ORDER BY v.id) FROM lmm_store.variants v WHERE v.shop_id=p.shop_id AND v.body->>'product_id'=p.id),'[]'::jsonb), (SELECT jsonb_build_object('paid_quantity',COALESCE(SUM(CASE WHEN ` + paidStoreOrderSQL + ` THEN (o.body->>'quantity')::bigint ELSE 0 END),0),'reserved_quantity',COALESCE(SUM(CASE WHEN o.body->>'state' IN ('awaiting_payment','payment_pending') AND COALESCE(o.body->>'payment_ref','')='' THEN (o.body->>'quantity')::bigint ELSE 0 END),0),'net_paid_quantity',COALESCE(SUM(CASE WHEN o.body->>'state' IN ('paid','fulfilled','settled') THEN (o.body->>'quantity')::bigint ELSE 0 END),0)) FROM lmm_store.orders o JOIN lmm_store.variants ov ON ov.shop_id=o.shop_id AND ov.id=o.body->>'variant_id' WHERE o.shop_id=p.shop_id AND ov.body->>'product_id'=p.id) FROM lmm_store.products p JOIN lmm_store.shops s ON s.shop_id=p.shop_id AND s.id=p.shop_id LEFT JOIN lmm_store.commands price_policy ON price_policy.shop_id='` + pricePolicyScope + `' AND price_policy.id='` + pricePolicyKey + `' `
 
 func (p *Postgres) productRows(ctx context.Context, query string, args ...any) ([]LocatedProduct, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -182,4 +183,12 @@ func (p *Postgres) PendingDeliveries(ctx context.Context, after string, limit in
 		out = append(out, row)
 	}
 	return out, rows.Err()
+}
+
+func (t *postgresTx) paidProductQuantity(product string) (int64, error) {
+	var paid int64
+	err := t.tx.QueryRowContext(t.ctx, `SELECT COALESCE(SUM((o.body->>'quantity')::bigint),0)
+		FROM lmm_store.orders o JOIN lmm_store.variants v ON v.shop_id=o.shop_id AND v.id=o.body->>'variant_id'
+		WHERE o.shop_id=$1 AND v.body->>'product_id'=$2 AND (`+paidStoreOrderSQL+`)`, t.shop, product).Scan(&paid)
+	return paid, err
 }

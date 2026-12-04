@@ -514,6 +514,7 @@ func storeLegacyRouteCases() []storeLegacyRouteCase {
 		{method: "DELETE", path: "/api/store/products/product-1", action: "delete_product", id: "product-1"},
 		{method: "PUT", path: "/api/store/products/product-1/paused", action: "paused", id: "product-1", body: `{"paused":false}`},
 		{method: "PUT", path: "/api/store/products/product-1/sale-limit", action: "sale_limit", id: "product-1", body: `{"sale_limit":null}`},
+		{method: "PUT", path: "/api/store/products/product-1/sales-availability", action: "sales_availability", id: "product-1", body: `{"available_count":10}`},
 		{method: "PUT", path: "/api/store/products/product-1/listing", action: "listing", id: "product-1", body: `{"listed":false}`},
 		{method: "POST", path: "/api/store/products/product-1/variants", action: "create_variant", id: "product-1", body: `{"name":"Variant","price_quota":500000,"enabled":true}`},
 		{method: "PUT", path: "/api/store/products/product-1/variants/variant-1", action: "save_variant", id: "product-1", child: "variant-1", body: `{"name":"Variant","price_quota":500001}`},
