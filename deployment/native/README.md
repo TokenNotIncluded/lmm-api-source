@@ -127,6 +127,13 @@ Do not echo secret contents or place URLs/tokens in process arguments.
    merge the three blocks there when updating the vhost. Check all three paths with
    `?lang=zh-Hant` through the public hostname after reload.
 
+   The public `api.lmm.best` vhost uses the [tool market and SSMCP routes](templates/native-tool-market-locations.conf).
+   A publisher connection such as `ssmcp user@api.lmm.best` discovers its
+   relay via `/.well-known/oauth-protected-resource/tunnel/user`. The discovery
+   redirect stays on that path at `ssmcp.lmm.best`. The client talks directly
+   to the relay for browser authorization and the tunnel. Keep the existing LMM
+   OAuth discovery path and market MCP routes in place.
+
    Native plugin settings also use the dedicated
    [plugin locations](templates/native-plugin-settings-locations.conf).
    Include this file only in the native server block. RSS and HeroSMS
