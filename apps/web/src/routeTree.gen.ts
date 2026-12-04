@@ -77,6 +77,7 @@ import { Route as AuthenticatedEmailActivationsIndexRouteImport } from './routes
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedGettingStartedIndexRouteImport } from './routes/_authenticated/getting-started/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
+import { Route as AuthenticatedOauthSessionsIndexRouteImport } from './routes/_authenticated/oauth-sessions/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
 import { Route as AuthenticatedOpenSourceBountiesIndexRouteImport } from './routes/_authenticated/open-source-bounties/index'
@@ -476,6 +477,11 @@ const AuthenticatedKeysIndexRoute = AuthenticatedKeysIndexRouteImport.update({
   path: '/keys/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOauthSessionsIndexRoute = AuthenticatedOauthSessionsIndexRouteImport.update({
+  id: '/oauth-sessions/',
+  path: '/oauth-sessions/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedModelsIndexRoute =
   AuthenticatedModelsIndexRouteImport.update({
     id: '/models/',
@@ -822,6 +828,7 @@ export interface FileRoutesByFullPath {
   '/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
   '/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
+  '/oauth-sessions/': typeof AuthenticatedOauthSessionsIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
   '/open-source-bounties/': typeof AuthenticatedOpenSourceBountiesIndexRoute
   '/playground/': typeof AuthenticatedPlaygroundIndexRoute
@@ -934,6 +941,7 @@ export interface FileRoutesByTo {
   '/email-activations': typeof AuthenticatedEmailActivationsIndexRoute
   '/getting-started': typeof AuthenticatedGettingStartedIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
+  '/oauth-sessions': typeof AuthenticatedOauthSessionsIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
   '/open-source-bounties': typeof AuthenticatedOpenSourceBountiesIndexRoute
   '/playground': typeof AuthenticatedPlaygroundIndexRoute
@@ -1051,6 +1059,7 @@ export interface FileRoutesById {
   '/_authenticated/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
   '/_authenticated/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
+  '/_authenticated/oauth-sessions/': typeof AuthenticatedOauthSessionsIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
   '/_authenticated/open-source-bounties/': typeof AuthenticatedOpenSourceBountiesIndexRoute
   '/_authenticated/playground/': typeof AuthenticatedPlaygroundIndexRoute
@@ -1167,6 +1176,7 @@ export interface FileRouteTypes {
     | '/email-activations/'
     | '/getting-started/'
     | '/keys/'
+    | '/oauth-sessions/'
     | '/models/'
     | '/open-source-bounties/'
     | '/playground/'
@@ -1279,6 +1289,7 @@ export interface FileRouteTypes {
     | '/email-activations'
     | '/getting-started'
     | '/keys'
+    | '/oauth-sessions'
     | '/models'
     | '/open-source-bounties'
     | '/playground'
@@ -1395,6 +1406,7 @@ export interface FileRouteTypes {
     | '/_authenticated/email-activations/'
     | '/_authenticated/getting-started/'
     | '/_authenticated/keys/'
+    | '/_authenticated/oauth-sessions/'
     | '/_authenticated/models/'
     | '/_authenticated/open-source-bounties/'
     | '/_authenticated/playground/'
@@ -1950,6 +1962,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedKeysIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/oauth-sessions/': {
+      id: '/_authenticated/oauth-sessions/'
+      path: '/oauth-sessions'
+      fullPath: '/oauth-sessions/'
+      preLoaderRoute: typeof AuthenticatedOauthSessionsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/models/': {
       id: '/_authenticated/models/'
       path: '/models'
@@ -2385,6 +2404,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedEmailActivationsIndexRoute: typeof AuthenticatedEmailActivationsIndexRoute
   AuthenticatedGettingStartedIndexRoute: typeof AuthenticatedGettingStartedIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
+  AuthenticatedOauthSessionsIndexRoute: typeof AuthenticatedOauthSessionsIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
   AuthenticatedOpenSourceBountiesIndexRoute: typeof AuthenticatedOpenSourceBountiesIndexRoute
   AuthenticatedPlaygroundIndexRoute: typeof AuthenticatedPlaygroundIndexRoute
@@ -2433,6 +2453,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedEmailActivationsIndexRoute,
   AuthenticatedGettingStartedIndexRoute: AuthenticatedGettingStartedIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
+  AuthenticatedOauthSessionsIndexRoute: AuthenticatedOauthSessionsIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
   AuthenticatedOpenSourceBountiesIndexRoute:
     AuthenticatedOpenSourceBountiesIndexRoute,

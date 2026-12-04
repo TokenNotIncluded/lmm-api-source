@@ -41,6 +41,7 @@ import {
   RotateCcw,
   Server,
   ServerCog,
+  ShieldCheck,
   Settings,
   Terminal,
   Ticket,
@@ -136,6 +137,11 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
         items: [
           { title: t('Integration guide'), url: '/developers', icon: FileText },
           { title: t('API Keys'), url: '/keys', icon: Key },
+          {
+            title: t('OAuth client sessions'),
+            url: '/oauth-sessions',
+            icon: ShieldCheck,
+          },
           { title: t('Usage Logs'), url: '/usage-logs/common', icon: FileText },
           { title: t('Status detection'), url: '/status', icon: Server },
         ],

@@ -40,12 +40,18 @@ export function ApiKeys() {
   const user = useAuthStore((state) => state.auth.user)
   const creationMode = route.useSearch().mode ?? 'manual'
   const navigate = route.useNavigate()
+  const oauthLink = (
+    <Button variant='outline' render={<a href='/oauth-sessions' />}>
+      {t('OAuth client sessions')}
+    </Button>
+  )
   // Keep this explanation reachable without mounting key queries or actions.
   // A balance, role or local onboarding flag must not grant API access.
   if (!canManageApiKeys(user)) {
     return (
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('API Keys')}</SectionPageLayout.Title>
+        <SectionPageLayout.Actions>{oauthLink}</SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <AccountStatus showRequestDetails />
           <Button variant='outline' render={<a href='/wallet' />}>
@@ -61,6 +67,7 @@ export function ApiKeys() {
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('API Keys')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
+          {oauthLink}
           {creationMode === 'manual' ? <ApiKeysPrimaryButtons /> : null}
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>

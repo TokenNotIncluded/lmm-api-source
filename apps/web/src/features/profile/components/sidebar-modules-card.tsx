@@ -295,7 +295,13 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
     requiresConsole: true,
     modules: [
       module('/developers', 'Integration guide'),
-      ...general.modules.filter((item) => developerRoutes.has(item.id)),
+      ...general.modules
+        .filter((item) => developerRoutes.has(item.id))
+        .flatMap((item) =>
+          item.id === '/keys'
+            ? [item, module('/oauth-sessions', 'OAuth client sessions')]
+            : [item]
+        ),
       module('/status', 'Status detection'),
     ],
   }
@@ -347,6 +353,7 @@ const DEFAULT_ROUTES: DefaultRouteDef[] = [
     requiresConsole: true,
   },
   { route: '/keys', title: 'API Keys', requiresConsole: true },
+  { route: '/oauth-sessions', title: 'OAuth client sessions', requiresConsole: true },
   { route: '/wallet', title: 'Wallet', requiresConsole: true },
   { route: '/company', title: 'Company', requiresConsole: true },
   { route: '/drawing', title: 'Drawing studio', requiresConsole: true },
