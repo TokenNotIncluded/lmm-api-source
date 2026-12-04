@@ -403,6 +403,13 @@ function PluginInventory({
         </select>
         <div className='flex flex-wrap gap-2 @min-[36rem]/plugins:ms-auto'>
           <Button
+            variant='outline'
+            className='min-h-11'
+            render={<a href='/ssmcp#traffic-settings' />}
+          >
+            {t('Configure ssmcpd')}
+          </Button>
+          <Button
             variant='ghost'
             className='min-h-11'
             onClick={() => void query.refetch()}

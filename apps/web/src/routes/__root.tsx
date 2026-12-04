@@ -93,10 +93,17 @@ function RootComponent() {
     select: (state) => state.location.pathname,
   })
   const isHomeIntroSurface = isHomeIntroPath(pathname)
+  const signedIn = useAuthStore(
+    (state) => !!state.auth.user && !!state.auth.accessToken
+  )
   const hasConsoleLayout = useRouterState({
     select: (state) =>
-      state.matches.some((match) => match.routeId === '/_authenticated') &&
-      !isPublicDirectoryPath(state.location.pathname),
+      state.matches.some((match) =>
+        match.staticData?.pluginShell
+          ? signedIn
+          : match.routeId === '/_authenticated' &&
+            !isPublicDirectoryPath(state.location.pathname)
+      ),
   })
 
   // Load system configuration (logo, system name, etc.) from backend

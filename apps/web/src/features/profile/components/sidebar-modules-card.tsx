@@ -299,7 +299,11 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
         .filter((item) => developerRoutes.has(item.id))
         .flatMap((item) =>
           item.id === '/keys'
-            ? [item, module('/oauth-sessions', 'OAuth client sessions')]
+            ? [
+                item,
+                module('/oauth-sessions', 'OAuth client sessions'),
+                module('/ssmcp', 'ssmcpd'),
+              ]
             : [item]
         ),
       module('/status', 'Status detection'),
@@ -319,7 +323,6 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
     module('/store', 'Shop'),
     module('/ai-directory', 'AI directory'),
     module('/rss', 'RSS'),
-    module('/ssmcp', 'ssmcpd'),
     module('/scripts', 'Scripts')
   )
   personal.title = t('Account')
@@ -354,6 +357,7 @@ const DEFAULT_ROUTES: DefaultRouteDef[] = [
   },
   { route: '/keys', title: 'API Keys', requiresConsole: true },
   { route: '/oauth-sessions', title: 'OAuth client sessions', requiresConsole: true },
+  { route: '/ssmcp', title: 'ssmcpd', requiresConsole: true },
   { route: '/wallet', title: 'Wallet', requiresConsole: true },
   { route: '/company', title: 'Company', requiresConsole: true },
   { route: '/drawing', title: 'Drawing studio', requiresConsole: true },

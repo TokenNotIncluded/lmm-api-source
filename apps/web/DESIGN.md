@@ -69,6 +69,12 @@ Choose the console page, interaction or navigation script for the changed behavi
 - [design rule] Give shrinking grid and flex children `min-width: 0`; wrap long labels and values at the owning component. Keep tables or code that require horizontal comparison inside a local scroll region. Their width must not force the surrounding page to scroll sideways.
 - [design rule] Separate sections with space and, where needed, a quiet surface or one divider. Reserve visible boundaries for controls and meaningful groups; do not stack decorative frames.
 
+### Plugin pages
+
+First-party plugin pages use the host application's appearance providers and semantic UI primitives. Use `SectionPageLayout` for the plugin workspace, `Card` for a group of actions, and `Button` and `Input` for controls. State colors use semantic roles. Theme presets, light and dark mode, typography, radius, and scale are selected once in the host settings and inherited by plugin content and overlays.
+
+A public plugin route that also works in the signed-in console uses `PluginRouteShell` and marks `staticData.pluginShell`. This gives signed-in users the existing console navigation and theme drawer and gives public visitors the standard public header. An authenticated-only plugin route already inherits the console shell from its parent. External linked sites have their own document and need their own theme integration.
+
 ### Settings workspace
 
 Settings use a quiet 15.5rem directory beside a form area with a 60rem maximum

@@ -12,10 +12,8 @@ const hostFields: Record<string, readonly string[]> = {
 export function pluginHostFields(name: string) {
   if (name === 'ssmcpd')
     return [
-      'ssmcpd.base_url',
-      'ssmcpd.token_file',
-      'ssmcpd.seller_kind',
-      'ssmcpd.seller_id',
+      'ssmcp_relay.socket',
+      'ssmcp_relay.token_file',
     ]
   return Object.hasOwn(hostFields, name) ? hostFields[name] : undefined
 }
