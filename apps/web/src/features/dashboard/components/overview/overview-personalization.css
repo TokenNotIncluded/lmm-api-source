@@ -28,15 +28,12 @@
   display: block;
   padding-block: 0.25rem 0.5rem;
 }
-.overview-greeting-mark {
-  display: none;
-}
 .overview-greeting-message {
   min-width: 0;
   max-width: 36ch;
   margin: 0;
-  font-size: clamp(1.25rem, 2.2cqi, 1.75rem);
-  font-weight: 500;
+  font-size: clamp(1.5rem, 3.2cqi, 2.25rem);
+  font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -55,18 +52,78 @@
   align-items: end;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-block-end: 1.25rem;
 }
-.overview-chart-eyebrow {
-  margin-bottom: 0.4rem;
+.overview-chart-caption {
+  margin-block-start: 0.3rem;
   font-size: 0.75rem;
   color: var(--muted-foreground);
 }
+.overview-chart-controls {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.overview-chart-select {
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.875rem;
+}
+
+.overview-chart-select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.overview-chart-metrics {
+  display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.overview-chart-metrics [data-slot='button'] {
+  min-width: 0;
+  min-height: 2.25rem;
+  height: auto;
+  white-space: normal;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.overview-chart-metrics [aria-pressed='true'] {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.overview-chart-coverage {
+  margin-block: 0 1rem;
+  padding: 0.65rem 0.85rem;
+  border-inline-start: 2px solid var(--border);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
 .overview-chart-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 1.25rem;
-  align-items: start;
+  align-items: stretch;
 }
 .overview-chart-empty {
   display: flex;
@@ -78,7 +135,7 @@
   border: 0;
   border-radius: var(--radius-xl);
   padding: 1.5rem;
-  background: color-mix(in oklch, var(--muted) 25%, var(--background));
+  background: var(--card);
   text-align: center;
 }
 .overview-greeting [data-slot='button']:hover {
@@ -86,8 +143,20 @@
   color: var(--accent-foreground);
 }
 
-@container (max-width: 760px) {
+@container overview (max-width: 48rem) {
   .overview-chart-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container overview (max-width: 30rem) {
+  .overview-chart-controls,
+  .overview-chart-metrics {
+    width: 100%;
+  }
+
+  .overview-chart-select,
+  .overview-chart-metrics > button {
+    flex: 1 1 auto;
   }
 }

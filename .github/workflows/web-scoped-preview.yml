@@ -35,6 +35,10 @@ on:
         description: Run the scoped marketplace regressions before packaging
         type: boolean
         default: false
+      verify_overview:
+        description: Run console overview display and data-state checks
+        type: boolean
+        default: false
       verify_ssmcp_relay:
         description: Run the SSMCP wallet admission regression in isolated PostgreSQL
         type: boolean
@@ -135,6 +139,14 @@ jobs:
                 src/features/profile/components/oauth-grants-card.test.tsx src/features/profile/account-links-api.test.ts \
                 src/context/theme-preference-preview.test.tsx src/components/theme-switch.test.tsx; do
                 bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
+              done
+            )
+          fi
+          if [[ "${{ inputs.verify_overview }}" == true ]]; then
+            (
+              cd apps/web
+              for test in overview-data-states overview-usage-charts overview-greeting performance-health-panel admin-site-statistics; do
+                bun test --preload ./scripts/test-preload.mjs --timeout 15000 "src/features/dashboard/components/overview/$test.test.tsx"
               done
             )
           fi

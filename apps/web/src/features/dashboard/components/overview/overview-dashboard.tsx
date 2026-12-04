@@ -58,25 +58,21 @@ export function OverviewDashboard() {
   const showContentPanels = showLeftContentPanels || showUptimePanel
 
   return (
-    <div className='dashboard-editorial overview-dashboard flex flex-col gap-6 sm:gap-8'>
+    <div className='dashboard-editorial overview-dashboard'>
       <div className='overview-intro'>
         <OverviewGreeting />
         <nav className='overview-quick-actions' aria-label={t('Quick actions')}>
-          <Button
-            variant='outline'
-            className='min-h-11'
-            render={<Link to='/keys' />}
-          >
-            <KeyRound className='size-4' />
+          <Button className='min-h-11' render={<Link to='/keys' />}>
+            <KeyRound aria-hidden='true' />
             {t('API Keys')}
-            <ArrowUpRight className='text-muted-foreground size-3.5' />
+            <ArrowUpRight data-icon='inline-end' aria-hidden='true' />
           </Button>
           <Button
             variant='ghost'
             className='min-h-11'
             render={<Link to='/developers' />}
           >
-            <BookOpen className='size-4' />
+            <BookOpen aria-hidden='true' />
             {t('Developers')}
           </Button>
           <Button
@@ -86,35 +82,35 @@ export function OverviewDashboard() {
               <Link to='/usage-logs/$section' params={{ section: 'common' }} />
             }
           >
-            <ScrollText className='size-4' />
+            <ScrollText aria-hidden='true' />
             {t('Usage Logs')}
           </Button>
         </nav>
       </div>
       <SummaryCards />
-      {!isAdmin && <LatestRequestCard />}
       <OverviewUsageCharts />
+      {!isAdmin && <LatestRequestCard />}
       {isAdmin && <AdminSiteStatisticsPanel />}
 
       {showContentPanels && (
         <div
           className={cn(
-            'grid grid-cols-1 items-start gap-8 sm:gap-10',
+            'overview-support-grid',
             showLeftContentPanels &&
               showUptimePanel &&
-              'xl:grid-cols-[minmax(0,1fr)_22rem]'
+              'overview-support-with-uptime'
           )}
         >
           {showLeftContentPanels && (
             <div
               className={cn(
-                'grid min-w-0 grid-cols-1 items-start gap-8 sm:gap-10',
+                'overview-support-main',
                 (showApiInfoPanel || showAnnouncementsPanel || showFAQPanel) &&
-                  'lg:grid-cols-2'
+                  'overview-support-with-panels'
               )}
             >
               {isAdmin && (
-                <div className='lg:col-span-2'>
+                <div className='col-span-full'>
                   <PerformanceHealthPanel />
                 </div>
               )}

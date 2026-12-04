@@ -189,16 +189,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
           </Button>
         </div>
         <div className='overview-greeting-quote'>
-          <span aria-hidden='true' className='overview-greeting-mark'>
-            “
-          </span>
           <h2 className='overview-greeting-message'>{greeting}</h2>
-          <span
-            aria-hidden='true'
-            className='overview-greeting-mark overview-greeting-mark-end'
-          >
-            ”
-          </span>
         </div>
         <div className='overview-greeting-footer'>
           <span>{site}</span>

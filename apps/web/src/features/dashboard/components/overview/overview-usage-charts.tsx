@@ -102,17 +102,17 @@ export function OverviewUsageCharts() {
     <section className='overview-usage-charts' aria-label={provenance}>
       <header className='overview-chart-toolbar'>
         <div>
-          <p className='overview-chart-eyebrow'>
+          <h2 className='text-xl font-semibold tracking-tight'>
+            {t('Usage statistics')}
+          </h2>
+          <p className='overview-chart-caption'>
             {allAccounts ? provenance : t('Your account only')}
           </p>
-          <h2 className='text-xl font-medium tracking-tight'>
-            {t('Usage at a glance')}
-          </h2>
         </div>
-        <div className='flex flex-wrap items-center gap-2'>
+        <div className='overview-chart-controls'>
           {isAdmin && (
             <select
-              className='border-input bg-background min-h-11 rounded-xl border px-3 text-sm'
+              className='overview-chart-select'
               aria-label={t('Usage scope')}
               value={scope}
               onChange={(event) =>
@@ -124,7 +124,7 @@ export function OverviewUsageCharts() {
             </select>
           )}
           <div
-            className='bg-muted/50 flex rounded-xl p-1'
+            className='overview-chart-metrics'
             role='group'
             aria-label={t('Usage metric')}
           >
@@ -133,7 +133,7 @@ export function OverviewUsageCharts() {
                 type='button'
                 key={value}
                 size='sm'
-                variant={metric === value ? 'secondary' : 'ghost'}
+                variant={metric === value ? 'outline' : 'ghost'}
                 aria-pressed={metric === value}
                 onClick={() => setMetric(value)}
               >
@@ -148,7 +148,7 @@ export function OverviewUsageCharts() {
             ))}
           </div>
           <select
-            className='border-input bg-background h-10 rounded-xl border px-3 text-sm'
+            className='overview-chart-select'
             aria-label={t('Time range')}
             value={days}
             onChange={(event) => setDays(Number(event.target.value))}
@@ -159,7 +159,7 @@ export function OverviewUsageCharts() {
         </div>
       </header>
       {!loading && !failed && partialAdminUsage && (
-        <p className='text-muted-foreground mt-3 text-sm' role='status'>
+        <p className='overview-chart-coverage' role='status'>
           {t(
             'All accounts shows native requests. Imported history is available in Usage logs or My account.'
           )}
