@@ -104,7 +104,16 @@ test('unavailable native payment channels cannot start a quote, including after 
   api.get = (async (url: string) => {
     assert.equal(url, '/api/user/payments/channels')
     reads++
-    return { data: { success: true, data: { available: false, channels: [] } } }
+    return {
+      data: {
+        success: true,
+        data: {
+          available: false,
+          channels: [],
+          pancake_portal_available: true,
+        },
+      },
+    }
   }) as typeof api.get
   api.post = (async () => {
     writes++
@@ -126,10 +135,12 @@ test('unavailable native payment channels cannot start a quote, including after 
     )
     assert.equal(container.querySelector('form'), null)
     assert.equal(container.querySelector('#native-payment-amount'), null)
+    assert.doesNotMatch(container.textContent ?? '', /Create portal link/)
     assert.equal(writes, 0)
     await click('Refresh')
     assert.equal(reads, 2)
     assert.equal(container.querySelector('form'), null)
+    assert.doesNotMatch(container.textContent ?? '', /Create portal link/)
     assert.equal(writes, 0)
     assert.equal(
       readNativeCheckout(

@@ -39,7 +39,6 @@ import {
   getNativePaymentStatus,
   quoteNativePayment,
 } from '../native-checkout-api'
-import { PancakeCustomerPortal } from './pancake-customer-portal'
 
 const providerNames: Record<NativeChannel['provider'], string> = {
   epay: 'EPay',
@@ -102,7 +101,6 @@ function NativeWalletCheckoutForm({
   const [channels, setChannels] = useState<NativeChannel[]>([])
   const [channelsLoading, setChannelsLoading] = useState(true)
   const [channelsFailed, setChannelsFailed] = useState(false)
-  const [portalAvailable, setPortalAvailable] = useState(false)
   const [channelVersion, setChannelVersion] = useState(0)
   const [selectedID, setSelectedID] = useState('')
   const [amountDraft, setAmountDraft] = useState<string | null>(null)
@@ -208,10 +206,7 @@ function NativeWalletCheckoutForm({
     const controller = new AbortController()
     void getNativePaymentChannels(controller.signal)
       .then((data) => {
-        if (isCurrent()) {
-          setChannels(data.available ? data.channels : [])
-          setPortalAvailable(data.pancake_portal_available)
-        }
+        if (isCurrent()) setChannels(data.available ? data.channels : [])
       })
       .catch(() => {
         if (isCurrent() && !controller.signal.aborted) setChannelsFailed(true)
@@ -477,7 +472,6 @@ function NativeWalletCheckoutForm({
               onClick={() => {
                 setChannelsLoading(true)
                 setChannelsFailed(false)
-                setPortalAvailable(false)
                 setChannelVersion((value) => value + 1)
               }}
             >
@@ -873,7 +867,6 @@ function NativeWalletCheckoutForm({
           ) : null}
         </div>
       ) : null}
-      {portalAvailable ? <PancakeCustomerPortal owner={owner} /> : null}
     </section>
   )
 }
