@@ -123,23 +123,33 @@ func (w *Waffo) lookupRefunds(ctx context.Context, o Order) ([]Event, error) {
 	sort.Strings(ids)
 	events := make([]Event, 0, len(ids))
 	for _, id := range ids {
-		r := o.Refunds[id]
-		key := stableKey("submit", r.ID)
-		raw, err := w.api(ctx, "refund/inquiry", map[string]string{"refundRequestId": key})
+		event, err := w.lookupRefund(ctx, o, o.Refunds[id])
 		if err != nil {
 			return nil, err
 		}
-		var response waffoRefund
-		if jsonObject(raw, &response) != nil {
-			return nil, ErrConflict
-		}
-		event, err := w.refundEvent(response)
-		if err != nil || response.RequestID != key || event.OrderID != o.ID || event.Evidence.Transaction != o.PaymentID || event.AmountMinor != r.AmountMinor || event.LocalRefundID != r.ID || r.ProviderID != "" && r.ProviderID != event.RefundID {
-			return nil, ErrConflict
-		}
-		event.Evidence.Payload = raw
-		apiEvidence(&event, event.RefundID, event.Type)
 		events = append(events, event)
 	}
 	return events, nil
+}
+
+func (w *Waffo) lookupRefund(ctx context.Context, o Order, r Refund) (Event, error) {
+	if !providerOrderMatches(o, w.cfg.Channel) || !validKey(r.ID) {
+		return Event{}, ErrInvalid
+	}
+	key := stableKey("submit", r.ID)
+	raw, err := w.api(ctx, "refund/inquiry", map[string]string{"refundRequestId": key})
+	if err != nil {
+		return Event{}, err
+	}
+	var response waffoRefund
+	if jsonObject(raw, &response) != nil {
+		return Event{}, ErrConflict
+	}
+	event, err := w.refundEvent(response)
+	if err != nil || response.RequestID != key || event.OrderID != o.ID || event.Evidence.Transaction != o.PaymentID || event.AmountMinor != r.AmountMinor || event.LocalRefundID != r.ID || r.ProviderID != "" && r.ProviderID != event.RefundID {
+		return Event{}, ErrConflict
+	}
+	event.Evidence.Payload = raw
+	apiEvidence(&event, event.RefundID, event.Type)
+	return event, nil
 }

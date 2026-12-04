@@ -70,7 +70,9 @@ func (f *recoveryPort) Reconcile(_ context.Context, c store.MoneyCommand) (store
 func (f *recoveryPort) CompleteDelivery(_ context.Context, c store.MoneyCommand, payHash, deliveryRef string) (store.Receipt, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.checkDelivery(c)
+	if f.checkDelivery != nil {
+		f.checkDelivery(c)
+	}
 	pay := f.receipts[store.ID("store-money-v1", c.ShopID, c.OrderID, "pay")]
 	if pay.CommandHash != payHash || pay.Reference != c.PaymentRef || len(deliveryRef) != 64 {
 		return store.Receipt{}, store.ErrConflict

@@ -156,7 +156,7 @@ func (s *Service) Step(ctx context.Context, id string) error {
 	var callErr error
 	switch chosen.Kind {
 	case "refund_lookup":
-		callErr = s.Reconcile(bounded, id)
+		callErr = s.reconcile(bounded, snapshot, a, chosen.RefundID)
 	case "refund_dispatch":
 		expected = RefundHeld
 		// Registration may have committed before its ACK was lost. Recover the

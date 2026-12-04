@@ -751,7 +751,26 @@ func (s *Service) Reconcile(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	events, err := a.Lookup(ctx, o)
+	return s.reconcile(ctx, o, a, "")
+}
+
+func (s *Service) reconcile(ctx context.Context, o Order, a Adapter, refundID string) error {
+	var events []Event
+	var err error
+	if lookup, ok := a.(interface {
+		lookupRefund(context.Context, Order, Refund) (Event, error)
+	}); ok && refundID != "" {
+		// A per-refund job must not depend on inquiries for other refunds.
+		refund, exists := o.Refunds[refundID]
+		if !exists {
+			return ErrConflict
+		}
+		var event Event
+		event, err = lookup.lookupRefund(ctx, o, refund)
+		events = []Event{event}
+	} else {
+		events, err = a.Lookup(ctx, o)
+	}
 	if err != nil {
 		return err
 	}
@@ -763,7 +782,7 @@ func (s *Service) Reconcile(ctx context.Context, id string) error {
 	// Explicit trusted-worker recovery retries financial settlement only, using
 	// its original accepted proof and key. Core decides whether capacity is now
 	// sufficient. Never requeue a provider write or manufacture failure evidence.
-	return s.store.Mutate(ctx, id, func(o *Order) error {
+	return s.store.Mutate(ctx, o.ID, func(o *Order) error {
 		resumeRefundSettlements(o, s.now())
 		return nil
 	})

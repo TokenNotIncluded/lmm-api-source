@@ -163,3 +163,65 @@ func TestWaffoUnknownRefundLookupUsesOriginalRequestWithoutResubmitting(t *testi
 		t.Fatal("API observation manufactured trusted proof", found)
 	}
 }
+
+func TestWaffoRefundWorkerQueriesOnlyItsOwnDispatch(t *testing.T) {
+	w, _ := refundWaffoFixture(t)
+	order, _ := refundWaffoOrder(w)
+	order.PancakeBinding = nil
+	unavailable := Refund{ID: "a_unavailable_refund", AmountMinor: 200, HoldReceipt: "hold_unavailable", State: "held", Dispatch: DispatchUnknown}
+	due := Refund{ID: "b_due_refund_fixture", AmountMinor: 300, HoldReceipt: "hold_due", State: "held", Dispatch: DispatchUnknown}
+	order.Refunds = map[string]Refund{unavailable.ID: unavailable, due.ID: due}
+	now := time.Now()
+	enqueueRefundLookup(&order, unavailable.ID, now)
+	enqueueRefundLookup(&order, due.ID, now.Add(-time.Minute))
+
+	var requests []string
+	w.client = &http.Client{Transport: transportFunc(func(request *http.Request) (*http.Response, error) {
+		switch request.URL.Path {
+		case "/api/v1/order/inquiry":
+			var envelope struct{ Result json.RawMessage }
+			if err := json.Unmarshal([]byte(waffoPaid), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			return response(`{"code":"0","data":` + string(envelope.Result) + `}`), nil
+		case "/api/v1/refund/inquiry":
+			var fields map[string]string
+			if err := json.NewDecoder(request.Body).Decode(&fields); err != nil {
+				t.Fatal(err)
+			}
+			key := fields["refundRequestId"]
+			requests = append(requests, key)
+			if key != stableKey("submit", due.ID) {
+				return nil, context.DeadlineExceeded
+			}
+			return response(refundWaffoJSON(t, map[string]any{
+				"code": "0",
+				"data": refundWaffoData(t, due, "ORDER_PARTIALLY_REFUNDED"),
+			})), nil
+		default:
+			t.Fatalf("refund recovery issued unexpected request to %s", request.URL.Path)
+			return nil, ErrInvalid
+		}
+	})}
+	h := setup(t)
+	ctx := context.Background()
+	if err := h.m.Insert(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+	service, err := New(h.m, h.c, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.now = func() time.Time { return now }
+	if err := service.Step(ctx, order.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := h.get(order.ID)
+	job := got.Jobs[stableKey("refund-lookup", due.ID)]
+	if len(requests) != 1 || requests[0] != stableKey("submit", due.ID) || job.State != "pending" || job.ErrorCode != "" {
+		t.Fatalf("due refund did not recover independently: requests=%v job=%+v", requests, job)
+	}
+	if got.Refunds[due.ID].State != "held" || h.c.count("commit") != 0 || h.c.count("release") != 0 {
+		t.Fatal("unsigned inquiry settled a refund hold")
+	}
+}
