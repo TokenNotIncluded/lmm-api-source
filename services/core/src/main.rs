@@ -672,6 +672,9 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
                 .map_err(|_| "bounty schema or runtime authority unavailable")?;
             routes = routes.merge(config::bounties_browser_router(store)?);
         }
+        if config::ssmcp_relay_configured() {
+            routes = routes.merge(lmm_core::ssmcp_relay::browser_router(pool.clone()));
+        }
         // The final readiness router is assembled after the optional RPC checks.
         app = routes;
         database_pool = Some(pool);
