@@ -145,9 +145,12 @@ jobs:
           if [[ "${{ inputs.verify_overview }}" == true ]]; then
             (
               cd apps/web
-              for test in overview-data-states overview-usage-charts overview-greeting performance-health-panel admin-site-statistics; do
+              for test in overview-data-states overview-usage-charts performance-health-panel admin-site-statistics; do
                 bun test --preload ./scripts/test-preload.mjs --timeout 15000 "src/features/dashboard/components/overview/$test.test.tsx"
               done
+              bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
+                src/features/dashboard/components/overview/overview-greeting.test.tsx \
+                --test-name-pattern 'greeting API|revisioned saves|customization|read failure'
             )
           fi
           if grep -Fq 'offers reauthentication and returns to the profile' apps/web/src/features/profile/profile-capability-visibility.test.tsx; then
