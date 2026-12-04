@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { skipToken, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowUpRight, Copy, FolderTree } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
@@ -16,27 +16,14 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import {
-  ACCOUNT_PROVIDER_ISSUERS,
-  readAccountLinks,
-} from '@/features/profile/account-links-api'
-import { useAuthStore } from '@/stores/auth-store'
 
 import { RelayTraffic } from './traffic'
 
-const relayOrigin = new URL('https://ssmcp.lmm.best')
-const endpoint = new URL('/mcp', relayOrigin).href
-const relayIdentityUrl = new URL('/account/identity', relayOrigin).href
-const relayAccountUrl = new URL('/account', relayOrigin).href
-const relaySettingsUrl = new URL('/account/settings', relayOrigin).href
-
-const relayIdentity = z.object({
-  subject: z.string(),
-  handle: z
-    .string()
-    .regex(/^[a-z][a-z0-9_-]{1,30}[a-z0-9]$/)
-    .nullable(),
-  display_name: z.string(),
+const endpoint = 'https://api.lmm.best/mcp'
+const discoveryPath = '/.well-known/oauth-protected-resource/mcp'
+const relayMetadata = z.object({
+  resource: z.literal(endpoint),
+  authorization_servers: z.array(z.string()).nonempty(),
 })
 const installers =
   'https://github.com/LIghtJUNction/ssmcp/releases/latest/download'
@@ -91,118 +78,25 @@ function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-function PublisherCommand() {
-  const { t } = useTranslation()
-  const userId = useAuthStore((state) => state.auth.user?.id)
-  const sessionId = useAuthStore((state) => state.auth.session?.sid)
-  const links = useQuery({
-    queryKey: ['ssmcp-publisher-identity', userId, sessionId],
-    retry: false,
-    queryFn:
-      userId && sessionId
-        ? () => readAccountLinks({ userId, sessionId })
-        : skipToken,
-  })
-  const linked = links.data?.links.find(
-    (link) =>
-      link.active &&
-      link.issuer === ACCOUNT_PROVIDER_ISSUERS.github &&
-      /^[1-9][0-9]{0,19}$/.test(link.subject)
-  )
-
-  const subject = linked?.subject
-  const relay = useQuery({
-    queryKey: ['ssmcp-relay-account', userId, sessionId, subject],
-    retry: false,
-    refetchOnWindowFocus: 'always',
-    queryFn: subject
-      ? async ({ signal }) => {
-          const response = await fetch(relayIdentityUrl, {
-            credentials: 'include',
-            redirect: 'error',
-            signal,
-          })
-          if (response.status === 401) return null
-          if (!response.ok) throw new Error('Could not read the relay identity')
-          const identity = relayIdentity.parse(await response.json())
-          return identity.subject === subject ? identity : null
-        }
-      : skipToken,
-  })
-
-  if (!userId || !sessionId)
-    return (
-      <Button
-        variant='outline'
-        render={<Link to='/sign-in' search={{ redirect: '/ssmcp' }} />}
-      >
-        {t('Sign in to get your connection command')}
-      </Button>
-    )
-  if (links.isPending) return <p role='status'>{t('Loading...')}</p>
-  if (links.isError)
-    return (
-      <Button variant='outline' onClick={() => void links.refetch()}>
-        {t('Retry')}
-      </Button>
-    )
-  if (!linked)
-    return (
-      <Button variant='outline' render={<Link to='/profile' />}>
-        {t('Link your GitHub account')}
-      </Button>
-    )
-
-  if (relay.isPending) return <p role='status'>{t('Loading...')}</p>
-  if (relay.isError)
-    return (
-      <div className='space-y-2'>
-        <p role='status' className='text-muted-foreground'>
-          {t('Unable to read your relay account.')}
-        </p>
-        <Button variant='outline' onClick={() => void relay.refetch()}>
-          {t('Retry')}
-        </Button>
-      </div>
-    )
-  if (!relay.data)
-    return (
-      <Button
-        variant='outline'
-        render={<a href={relayAccountUrl} target='_blank' rel='noopener' />}
-      >
-        {t('Open the relay with the same GitHub account')}
-      </Button>
-    )
-  if (!relay.data.handle)
-    return (
-      <Button
-        variant='outline'
-        render={<a href={relaySettingsUrl} target='_blank' rel='noopener' />}
-      >
-        {t('Set your relay handle')}
-      </Button>
-    )
-
-  return (
-    <div className='space-y-3'>
-      <CopyField
-        label={t('Your connection command')}
-        value={`ssmcp ${relay.data.handle}@${relayOrigin.hostname}`}
-      />
-      <Button
-        variant='ghost'
-        size='sm'
-        render={<a href={relaySettingsUrl} target='_blank' rel='noopener' />}
-      >
-        {t('Edit relay name and handle')}
-      </Button>
-    </div>
-  )
-}
-
 export function SsmcpPage() {
   const { t } = useTranslation()
+  const relay = useQuery({
+    queryKey: ['ssmcp-relay-discovery'],
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(discoveryPath, {
+        credentials: 'omit',
+        redirect: 'error',
+        signal,
+      })
+      if (response.status === 404) return false
+      if (!response.ok) throw new Error('MCP discovery is unavailable')
+      const metadata = relayMetadata.parse(await response.json())
+      return metadata.authorization_servers.every(
+        (issuer) => new URL(issuer).origin === new URL(endpoint).origin
+      )
+    },
+  })
   return (
     <SectionPageLayout>
       <SectionPageLayout.Breadcrumb>
@@ -218,15 +112,6 @@ export function SsmcpPage() {
         </Button>
       </SectionPageLayout.Breadcrumb>
       <SectionPageLayout.Title>ssmcpd</SectionPageLayout.Title>
-      <SectionPageLayout.Actions>
-        <Button
-          render={<a href={new URL('/account/mounts', relayOrigin).href} />}
-        >
-          <FolderTree aria-hidden='true' data-icon='inline-start' />
-          {t('Browse mounts')}
-          <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
-        </Button>
-      </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
         <div className='@container/ssmcp min-w-0 space-y-5'>
           <p className='text-muted-foreground text-sm'>
@@ -238,14 +123,41 @@ export function SsmcpPage() {
                 <CardTitle>
                   <h2>{t('Connect an AI client')}</h2>
                 </CardTitle>
-                <CardDescription>
-                  {t(
-                    'Add the MCP address to your client, then authorize with GitHub in your browser.'
-                  )}
-                </CardDescription>
+                {relay.data === true && (
+                  <CardDescription>
+                    {t(
+                      'Add the MCP address to your client, then authorize with GitHub in your browser.'
+                    )}
+                  </CardDescription>
+                )}
               </CardHeader>
               <CardContent className='space-y-5'>
-                <CopyField label={t('MCP address')} value={endpoint} />
+                {relay.data === true && !relay.isError ? (
+                  <CopyField label={t('MCP address')} value={endpoint} />
+                ) : (
+                  <div className='space-y-2'>
+                    <p className='text-sm font-medium'>{t('MCP address')}</p>
+                    <code dir='ltr' className='font-mono text-sm'>
+                      {endpoint}
+                    </code>
+                    <p role='status' className='text-muted-foreground text-sm'>
+                      {relay.isPending
+                        ? t('Loading...')
+                        : relay.isError
+                          ? t('Unavailable')
+                          : t('Not enabled')}
+                    </p>
+                    {relay.isError && (
+                      <Button
+                        variant='outline'
+                        size='sm'
+                        onClick={() => void relay.refetch()}
+                      >
+                        {t('Retry')}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <details className='border-border/60 space-y-3 border-t pt-4'>
                   <summary className='cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2'>
                     {t('What is this?')}
@@ -274,11 +186,12 @@ export function SsmcpPage() {
                   value={installWindows}
                 />
                 <div className='border-border/60 space-y-4 border-t pt-4'>
-                  <PublisherCommand />
                   <Button
                     variant='ghost'
                     size='sm'
-                    render={<a href={new URL('/guide/', relayOrigin).href} />}
+                    render={
+                      <a href='https://github.com/LIghtJUNction/ssmcp#readme' />
+                    }
                   >
                     {t('Installation guide')}
                     <ArrowUpRight aria-hidden='true' data-icon='inline-end' />

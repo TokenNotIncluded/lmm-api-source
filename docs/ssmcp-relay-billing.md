@@ -1,6 +1,6 @@
 # ssmcpd 中继流量
 
-用户在 `/ssmcp` 获取 MCP 地址、浏览挂载和管理流量。MCP 客户端直接连接独立 ssmcpd 的 `/mcp`。ssmcpd 保持官方发行版，用原生 Meter 协议提交上传和下载流量。安装版 ssmcp、ssmcpd 和 Meter 分别运行。网页通过 Meter 的 GitHub OAuth 浏览用户可访问的原生挂载树。
+用户在 `/ssmcp` 获取 MCP 地址、浏览挂载和管理流量。MCP 客户端使用 LMM 专用 ssmcpd 的 `https://api.lmm.best/mcp`。LMM 使用站内身份、专用 Meter 和钱包配置。独立站点的账号、会话和购买记录不作为 LMM 的数据源。ssmcpd 保持官方发行版，用原生 Meter 协议提交上传和下载流量。安装版 ssmcp、ssmcpd 和 Meter 分别运行。网页通过 Meter 的 GitHub OAuth 浏览用户可访问的原生挂载树。
 
 ## 流量政策
 
