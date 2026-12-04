@@ -1,7 +1,7 @@
 //! The LMM account owns its handle. The stable user ID remains the account key.
 use super::{IdentityError, IdentityStore, Result, audit, auth, session};
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use serde_json::json;
 use sqlx::{PgConnection, Row};
 
@@ -46,7 +46,18 @@ const RESERVED: &[&str] = &[
 pub(crate) struct HandleStatus {
     pub handle: String,
     pub needs_setup: bool,
+    #[serde(serialize_with = "serialize_deadline")]
     pub next_change_at: Option<DateTime<Utc>>,
+}
+
+fn serialize_deadline<S: Serializer>(
+    deadline: &Option<DateTime<Utc>>,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    deadline
+        .as_ref()
+        .map(DateTime::to_rfc3339)
+        .serialize(serializer)
 }
 
 pub(crate) fn normalize(input: &str) -> Result<String> {
