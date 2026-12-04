@@ -19,7 +19,6 @@ For commercial licensing, please contact support@quantumnous.com
 /*
 Copyright (C) 2026 LIghtJUNction
 */
-import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   Box,
@@ -27,24 +26,18 @@ import {
   CreditCard,
   FileText,
   Globe2,
-  Gift as GiftIcon,
-  Image as ImageIcon,
   Key,
   LayoutDashboard,
   LifeBuoy,
-  ListChecks,
   Medal,
-  MessageSquare,
   PhoneCall,
   Radio,
   Rss,
-  RotateCcw,
   Server,
   ServerCog,
   ShieldCheck,
   Settings,
   Terminal,
-  Ticket,
   User,
   Users,
   Wallet,
@@ -55,7 +48,6 @@ import { StoreIcon } from '@/components/layout/components/store-icon'
 import type { SidebarData } from '@/components/layout/types'
 import { useHeroSmsNavigation } from '@/features/email-activations/purchase-capabilities'
 import type { PluginInfo } from '@/features/plugins/api'
-import { getTodos } from '@/features/todos/api'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -93,23 +85,26 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
     Boolean(user) && consoleActivated,
     plugins
   )
-  const todosQuery = useQuery({
-    queryKey: ['todos', 'all'],
-    queryFn: () => getTodos('all'),
-    enabled: Boolean(user) && consoleActivated,
-    staleTime: 30_000,
-    retry: false,
-  })
-  const todoBadge =
-    (todosQuery.data?.total_unread_count ?? 0) > 0
-      ? String(todosQuery.data?.total_unread_count)
-      : undefined
 
   return {
     navGroups: [
       {
         id: 'general',
-        title: t('Use AI'),
+        title: t('Data Analysis'),
+        items: [
+          { title: t('Overview'), url: '/dashboard/overview', icon: Activity },
+          {
+            title: t('Dashboard'),
+            url: '/dashboard/models',
+            icon: LayoutDashboard,
+          },
+          { title: t('Usage Logs'), url: '/usage-logs/common', icon: FileText },
+          { title: t('Rankings'), url: '/rankings', icon: Medal },
+        ],
+      },
+      {
+        id: 'developer',
+        title: t('Developers'),
         items: [
           {
             title: t('Models and pricing'),
@@ -117,24 +112,6 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
             icon: Box,
             interaction: 'model-panel',
           },
-          {
-            title: t('Conversation records'),
-            url: '/chat-management',
-            icon: MessageSquare,
-          },
-          { title: t('Drawing studio'), url: '/drawing', icon: ImageIcon },
-          { title: t('Overview'), url: '/dashboard/overview', icon: Activity },
-          {
-            title: t('Dashboard'),
-            url: '/dashboard/models',
-            icon: LayoutDashboard,
-          },
-        ],
-      },
-      {
-        id: 'developer',
-        title: t('Developers'),
-        items: [
           { title: t('Integration guide'), url: '/developers', icon: FileText },
           { title: t('API Keys'), url: '/keys', icon: Key },
           {
@@ -143,7 +120,6 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
             icon: ShieldCheck,
           },
           { title: t('ssmcpd'), url: '/ssmcp', icon: Box },
-          { title: t('Usage Logs'), url: '/usage-logs/common', icon: FileText },
           { title: t('Status detection'), url: '/status', icon: Server },
         ],
       },
@@ -155,7 +131,6 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
           { title: t('AI directory'), url: '/ai-directory', icon: Globe2 },
           { title: 'RSS', url: '/rss', icon: Rss },
           { title: t('Scripts'), url: '/scripts', icon: FileText },
-          { title: t('Rankings'), url: '/rankings', icon: Medal },
         ],
       },
       {
@@ -166,12 +141,6 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
           { title: t('Company'), url: '/company', icon: Building2 },
           { title: t('Profile'), url: '/profile', icon: User },
           { title: t('Submit a ticket'), url: '/support', icon: LifeBuoy },
-          {
-            title: t('To-dos'),
-            url: '/todos',
-            icon: ListChecks,
-            badge: todoBadge,
-          },
         ],
       },
       ...(showHeroSms
@@ -253,32 +222,6 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
             title: t('Users'),
             url: '/users',
             icon: Users,
-          },
-          {
-            title: t('Redemption Codes'),
-            url: '/redemption-codes',
-            icon: Ticket,
-          },
-          {
-            title: t('Discount Codes'),
-            url: '/discount-codes',
-            icon: Ticket,
-          },
-          {
-            title: t('Red Packets'),
-            url: '/red-packets',
-            icon: GiftIcon,
-          },
-          {
-            title: t('Subscriptions'),
-            url: '/subscriptions',
-            icon: CreditCard,
-          },
-          {
-            title: t('Subscription reset'),
-            url: '/subscriptions/reset',
-            icon: RotateCcw,
-            requiredRole: ROLE.SUPER_ADMIN,
           },
           {
             title: t('System Info'),

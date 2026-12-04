@@ -1,7 +1,7 @@
 //! User-detail statistics from actual private charging and ledger transactions.
 use super::*;
 use crate::billing::{
-    charging::{Charging, Outcome, Price, Request as ChargeRequest, Source, Usage},
+    charging::{Charging, Outcome, Price, Request as ChargeRequest, Usage},
     transactional_ledger::TransactionalLedger,
 };
 use std::sync::Arc;
@@ -225,29 +225,13 @@ async fn exact_user_usage_tracks_receipts_refunds_and_payer_buckets_without_writ
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO core_charging.subscriptions(account_id,grant_reference,period,anchor,seconds,ends_at,limit_credits,models,groups) VALUES($1,'user-usage-subscription','custom',0,86400,253402300799,1000,ARRAY['test-model'],ARRAY['default'])")
-        .bind(account).execute(&mut *tx).await.unwrap();
-    sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_first' WHERE account_id=$1")
-        .bind(account).execute(&mut *tx).await.unwrap();
+    let grant: i64 = sqlx::query_scalar("INSERT INTO core_charging.subscriptions(account_id,grant_reference,period,anchor,seconds,ends_at,limit_credits,models,groups) VALUES($1,'user-usage-subscription','custom',0,86400,253402300799,1000,ARRAY['test-model'],ARRAY['default']) RETURNING id")
+        .bind(account).fetch_one(&mut *tx).await.unwrap();
+    // Imported request evidence from before subscription retirement has no
+    // wallet ledger command. It must still contribute to the original total.
+    sqlx::query("INSERT INTO core_charging.requests(id,actor_user_id,key_id,owner_account_id,payer_account_id,         fingerprint,worker_digest,spec_digest,price,source_subscription_id,source_start,source_end,         authorized_at,lease_until,hard_deadline,state,reserved,output_tokens,settled,outcome)          SELECT 'usage-subscription',actor_user_id,key_id,owner_account_id,payer_account_id,         fingerprint,worker_digest,spec_digest,price,$1,w.start_at,w.end_at,         authorized_at,lease_until,hard_deadline,'settled',15,15,15,'completed'          FROM core_charging.requests r CROSS JOIN LATERAL core_charging.subscription_window($1,r.authorized_at) w          WHERE r.id='usage-personal'")
+        .bind(grant).execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
-    let subscribed = engine
-        .reserve(&personal.secret, &spec("usage-subscription", 100), &WORKER)
-        .await
-        .unwrap();
-    assert!(matches!(subscribed.source, Source::Subscription { .. }));
-    engine.start("usage-subscription", &WORKER).await.unwrap();
-    engine
-        .settle(
-            "usage-subscription",
-            &WORKER,
-            Usage {
-                output: 15,
-                ..Default::default()
-            },
-            Outcome::Completed,
-        )
-        .await
-        .unwrap();
     engine
         .reserve(&personal.secret, &spec("usage-pending", 100), &WORKER)
         .await

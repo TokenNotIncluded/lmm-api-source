@@ -64,14 +64,9 @@ func TestStorePickupTransportDelegatesAnonymousCollectionPolicy(t *testing.T) {
 	}
 }
 
-func TestStorePromotionAndPickupRoutesKeepVerifiedActor(t *testing.T) {
+func TestStorePickupAndFixedContentRoutesKeepVerifiedActor(t *testing.T) {
 	cases := []storeLegacyRouteCase{
-		{method: "GET", path: "/api/store/products/product-1/promotions?offset=3&limit=10", action: "promotions", id: "product-1", offset: 3, limit: 10},
-		{method: "POST", path: "/api/store/products/product-1/promotions", action: "save_promotion", id: "product-1", body: `{"discount_bps":2500,"variant_ids":[],"expires_at":null,"max_uses":1,"status":"active"}`},
-		{method: "PUT", path: "/api/store/products/product-1/promotions/promotion-1", action: "save_promotion", id: "product-1", child: "promotion-1", body: `{"discount_bps":10000}`},
-		{method: "POST", path: "/api/store/products/product-1/promotions/batch", action: "promotion_batch", id: "product-1", body: `{"ids":["promotion-1"],"action":"pause"}`},
-		{method: "POST", path: "/api/store/products/product-1/promotions/cleanup", action: "promotion_cleanup", id: "product-1", body: `{"limit":100}`},
-		{method: "POST", path: "/api/store/products/product-1/promotions/quote", action: "promotion_quote", id: "product-1", body: `{"promotion_code":"coupon","variant_id":"variant-1","quantity":2}`},
+
 		{method: "GET", path: "/api/store/orders/order-1/pickup-link", action: "pickup_link", id: "order-1"},
 		{method: "GET", path: "/api/store/products/product-1/variants/variant-1/fixed-content", action: "fixed_content", id: "product-1", child: "variant-1"},
 	}

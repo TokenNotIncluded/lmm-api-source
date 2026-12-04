@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix='lmm-seo-check-') as temp:
             assert b'<main id="lmm-seo-content">' in body
             assert 'X-Robots-Tag' not in headers, path
             assert headers.get_content_type() == 'text/html', path
-        for path in ['/about', '/pricing', '/sign-in?redirect=/dashboard', '/dashboard', '/dashboard/overview', '/challenges/1', '/oauth/google', '/index.html']:
+        for path in ['/pricing', '/sign-in?redirect=/dashboard', '/dashboard', '/dashboard/overview', '/challenges/1', '/oauth/google', '/index.html']:
             status, headers, body = get(path)
             assert status == 200 and headers['X-Robots-Tag'] == 'noindex, follow', path
             assert b'rel="canonical"' not in body, path

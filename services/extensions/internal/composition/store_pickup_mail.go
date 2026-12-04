@@ -15,7 +15,7 @@ func configureStorePickupMail(s *store.Service, c Config, credentials ...[]byte)
 	if err != nil || len(key) != 32 {
 		return errors.New("private store pickup mail key unavailable")
 	}
-	for _, path := range []string{c.StoreStockKeyFile, c.StoreExtoreKeyFile, c.AssistantCursorKeyFile, c.ToolMarketKeyFile, c.ScriptRepositoryKeyFile, c.IoNetKeyFile, c.DirectoryAdTokenFile, c.UserReadTokenFile, c.ToolMarketTokenFile, c.ToolMarketWitnessTokenFile, c.CheckinTokenFile, c.SupportNoteKeyFile} {
+	for _, path := range []string{c.StoreStockKeyFile, c.StoreExtoreKeyFile, c.AssistantCursorKeyFile, c.ToolMarketKeyFile, c.ScriptRepositoryKeyFile, c.DirectoryAdTokenFile, c.UserReadTokenFile, c.ToolMarketTokenFile, c.ToolMarketWitnessTokenFile, c.CheckinTokenFile, c.SupportNoteKeyFile} {
 		if path == "" {
 			continue
 		}

@@ -107,7 +107,6 @@ test('UNKNOWN image preserves unknown money and count while reporting its separa
       <LogRequestSummary
         log={log}
         other={{ ...other, pricing_dimension: 'image' }}
-        onClose={() => {}}
       />
     </I18nextProvider>
   )

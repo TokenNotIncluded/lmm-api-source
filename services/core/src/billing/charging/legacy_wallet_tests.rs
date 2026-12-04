@@ -297,17 +297,17 @@ async fn legacy_wallet_action_cannot_borrow_from_scope_alone(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn legacy_intent_preserves_subscription_order_and_ceiling(pool: PgPool) {
+async fn legacy_intent_uses_authorized_wallet_after_subscription_retirement(pool: PgPool) {
     let (engine, _) = fixture(&pool).await;
-    let sub = subscription(&pool, 102, 120).await;
+    subscription(&pool, 102, 120).await;
     owner_seed_sql(&pool, "UPDATE core_billing.account_policies SET preference='subscription_first' WHERE account_id=102").await.unwrap();
     let (spec, basis, proof) = prepared_legacy("legacy-subscription-first", 20);
     let charge = engine
         .reserve_prepared_model_with_context(PERSONAL, &spec, &WORKER, None, None, basis, &proof)
         .await
         .unwrap();
-    assert!(matches!(charge.source, Source::Subscription { id, .. } if id == sub));
-    assert_eq!(charge.reserved, 120);
+    assert_eq!(charge.source, Source::Wallet);
+    assert_eq!(charge.reserved, 5);
     let (spec, basis, proof) = prepared_legacy("legacy-subscription-overflow", 20);
     let charge = engine
         .reserve_prepared_model_with_context(PERSONAL, &spec, &WORKER, None, None, basis, &proof)

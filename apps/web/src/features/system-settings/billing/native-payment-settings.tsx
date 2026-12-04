@@ -38,7 +38,6 @@ const bindingSchema = z.object({
         id: z.number().int().positive(),
         currency: z.string().min(1),
         enabled: z.boolean(),
-        subscription_enabled: z.boolean(),
       })
     )
     .min(1),
@@ -80,7 +79,6 @@ const catalogSchema = z.object({
       status: z.string(),
       prodEnabled: z.boolean(),
       onetimeProducts: z.array(productSchema),
-      subscriptionProducts: z.array(productSchema),
     })
   ),
 })
@@ -216,7 +214,6 @@ merchant = "MER_REPLACE_WITH_YOUR_MERCHANT"
 environment = "test"
 currency = "USD"
 enabled = false
-subscription_enabled = false
 private_key_file = "/etc/lmm.conf.d/secrets/extensions/pancake-private-key.pem"
 store_id = "STO_REPLACE_WITH_YOUR_STORE"
 product_id = "PROD_REPLACE_WITH_YOUR_PRODUCT"
@@ -793,16 +790,6 @@ function PaymentEditor({
                     {channel.enabled ? t('Enabled') : t('Disabled')}
                   </dd>
                 </div>
-                <div>
-                  <dt className='text-muted-foreground text-xs'>
-                    {t('Subscription checkout')}
-                  </dt>
-                  <dd className='mt-1 text-sm'>
-                    {channel.subscription_enabled
-                      ? t('Enabled')
-                      : t('Disabled')}
-                  </dd>
-                </div>
               </dl>
             ))}
           </div>
@@ -1062,13 +1049,7 @@ function PaymentEditor({
                   </div>
                   <div className='grid gap-3 sm:grid-cols-2'>
                     {(
-                      [
-                        [t('One-time products'), store.onetimeProducts],
-                        [
-                          t('Subscription products'),
-                          store.subscriptionProducts,
-                        ],
-                      ] as const
+                      [[t('One-time products'), store.onetimeProducts]] as const
                     ).map(([title, products]) => (
                       <div key={title} className='space-y-2'>
                         <h3 className='text-muted-foreground text-xs font-medium'>

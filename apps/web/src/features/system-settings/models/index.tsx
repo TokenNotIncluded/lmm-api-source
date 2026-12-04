@@ -82,8 +82,6 @@ const defaultModelSettings: ModelSettings = {
   'channel_affinity_setting.max_entries': 100000,
   'channel_affinity_setting.default_ttl_seconds': 3600,
   'channel_affinity_setting.rules': '[]',
-  'model_deployment.ionet.api_key': '',
-  'model_deployment.ionet.enabled': false,
 }
 
 export function ModelSettings() {
@@ -92,7 +90,6 @@ export function ModelSettings() {
       routePath='/_authenticated/system-settings/models/$section'
       defaultSettings={defaultModelSettings}
       independentSections={[
-        'model-deployment',
         'routing-reliability',
         'channel-affinity',
         'global',

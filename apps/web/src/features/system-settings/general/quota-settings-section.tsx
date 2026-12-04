@@ -29,15 +29,6 @@ import { SettingsSection } from '../components/settings-section'
 export function QuotaSettingsSection() {
   const { t } = useTranslation()
   const scope = readNativeUsersScope(useAuthStore((state) => state.auth))
-  const destinations = [
-    {
-      to: '/redemption-codes' as const,
-      title: t('Promotion campaigns'),
-      description: t(
-        'Manage reward campaigns, budgets and redemption codes through the Core promotion service.'
-      ),
-    },
-  ]
   return (
     <SettingsSection title={t('Quota Settings')}>
       <div className='max-w-3xl space-y-8'>
@@ -71,26 +62,6 @@ export function QuotaSettingsSection() {
               {t('Open')}
             </Button>
           </div>
-          {destinations.map((destination) => (
-            <div
-              key={destination.to}
-              className='flex flex-col gap-4 py-6 sm:flex-row sm:items-center sm:justify-between'
-            >
-              <div className='space-y-2'>
-                <h3 className='font-medium'>{destination.title}</h3>
-                <p className='text-muted-foreground max-w-xl text-sm'>
-                  {destination.description}
-                </p>
-              </div>
-              <Button
-                render={<Link to={destination.to} />}
-                variant='outline'
-                className='shrink-0 self-start sm:self-auto'
-              >
-                {t('Open')}
-              </Button>
-            </div>
-          ))}
         </div>
       </div>
     </SettingsSection>

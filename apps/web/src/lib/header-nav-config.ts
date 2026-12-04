@@ -43,7 +43,6 @@ export type HeaderNavModules = {
   rankings: ModuleAccess
   security: ModuleAccess
   docs: boolean
-  about: boolean
   [key: string]: unknown
 }
 
@@ -60,7 +59,6 @@ const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
   rankings: { enabled: true, requireAuth: false },
   security: { enabled: true, requireAuth: false },
   docs: true,
-  about: true,
 }
 
 export function cloneHeaderNavDefaults(

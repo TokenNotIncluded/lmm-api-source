@@ -64,7 +64,6 @@ test('both surfaces retain their established route order with legacy/missing con
       '/games/signal',
       '/rankings',
       '/security',
-      '/about',
     ])
     assert.deepEqual(hrefs(makeLinks(raw, 'public')), [
       '/',
@@ -235,7 +234,7 @@ test('docs requires explicit rights, enabled config and a server-provided URL', 
         if (actual) {
           assert.equal(actual.href, docsLink)
           assert.equal(actual.external, true)
-          assert.equal(links.at(-2), actual)
+          assert.equal(links.at(-1), actual)
         }
         assert.ok(
           !makeLinks({ docs }, 'public', {
@@ -308,19 +307,12 @@ test('invalid access objects use defaults and ordinary legacy keys still decode'
     home: '0',
     console: 0,
     docs: 'false',
-    about: false,
     rankings: false,
     directory: 2,
   })
   assert.deepEqual(
-    [
-      parsed.home,
-      parsed.console,
-      parsed.docs,
-      parsed.about,
-      parsed.rankings.enabled,
-    ],
-    [false, false, false, false, false]
+    [parsed.home, parsed.console, parsed.docs, parsed.rankings.enabled],
+    [false, false, false, false]
   )
   assert.equal(parsed.directory, true)
   assert.deepEqual(parsed, parseAdmin(parsed))

@@ -59,7 +59,6 @@ async fn low_balance_is_persistent_scoped_and_rearmed_by_committed_wallet(pool: 
     let owner = IdentityStore::from_pool(pool.clone());
     let admin = owner.bootstrap_user(900, 5).await.unwrap();
     let alice = owner.bootstrap_user(10, 0).await.unwrap();
-    let bob = owner.bootstrap_user(11, 0).await.unwrap();
     let runtime = runtime::RuntimeRole::create(&pool).await;
     runtime.optional("core_console").await;
     let state = ConsoleCompat::new(
@@ -68,7 +67,6 @@ async fn low_balance_is_persistent_scoped_and_rearmed_by_committed_wallet(pool: 
     );
     let app = console_compat::router(state.clone());
     let preferences = "/core/v1/notifications/preferences";
-    let todos = "/api/todos?category=all&p=1&page_size=50";
     assert_eq!(
         get(&app, preferences, &alice.secret).await["data"]["revision"],
         0
@@ -110,29 +108,24 @@ async fn low_balance_is_persistent_scoped_and_rearmed_by_committed_wallet(pool: 
         StatusCode::BAD_REQUEST
     );
     state.notification_sweep(0).await.unwrap();
-    let first = get(&app, todos, &alice.secret).await;
-    assert_eq!(first["data"]["total"], 1);
-    assert_eq!(first["data"]["items"][0]["type"], "low_balance");
-    assert_eq!(first["data"]["items"][0]["details"]["balance_units"], "0");
-    let id = first["data"]["items"][0]["source_id"].as_i64().unwrap();
-    assert_eq!(get(&app, todos, &alice.secret).await["data"]["total"], 1);
-    assert_eq!(get(&app, todos, &bob.secret).await["data"]["total"], 0);
-    let read = json!({"category":"all","ids":[id],"all":false});
+    let notices = || {
+        sqlx::query_scalar::<_, String>(
+            "SELECT details->>'balance_units' FROM core_notifications.inbox WHERE user_id=10 AND kind='low_balance' ORDER BY id DESC",
+        )
+        .fetch_all(&pool)
+    };
+    assert_eq!(notices().await.unwrap(), ["0"]);
     assert_eq!(
-        call(&app, "POST", "/api/todos/read", &bob.secret, read.clone())
+        call(&app, "GET", "/api/todos", &alice.secret, Value::Null)
             .await
-            .1["data"]["marked"],
-        0
+            .0,
+        StatusCode::NOT_FOUND
     );
     assert_eq!(
-        call(&app, "POST", "/api/todos/read", &alice.secret, read)
+        call(&app, "POST", "/api/todos/read", &alice.secret, Value::Null)
             .await
-            .1["data"]["marked"],
-        1
-    );
-    assert_eq!(
-        get(&app, todos, &alice.secret).await["data"]["total_unread_count"],
-        0
+            .0,
+        StatusCode::NOT_FOUND
     );
     // Saving the same threshold does not manufacture a new low-balance episode.
     assert_eq!(
@@ -147,7 +140,8 @@ async fn low_balance_is_persistent_scoped_and_rearmed_by_committed_wallet(pool: 
         .0,
         StatusCode::OK
     );
-    assert_eq!(get(&app, todos, &alice.secret).await["data"]["total"], 1);
+    state.notification_sweep(0).await.unwrap();
+    assert_eq!(notices().await.unwrap(), ["0"]);
     let manager = AdminUsersStore::new(IdentityStore::from_pool(runtime.pool.clone()));
     for (index, delta) in [(1, "200"), (2, "-150")] {
         manager
@@ -164,14 +158,12 @@ async fn low_balance_is_persistent_scoped_and_rearmed_by_committed_wallet(pool: 
             .unwrap();
         state.notification_sweep(0).await.unwrap();
     }
-    let restarted = console_compat::router(ConsoleCompat::new(
+    let restarted = ConsoleCompat::new(
         runtime.pool.clone(),
         IdentityStore::from_pool(runtime.pool.clone()),
-    ));
-    let second = get(&restarted, todos, &alice.secret).await;
-    assert_eq!(second["data"]["total"], 2);
-    assert_eq!(second["data"]["total_unread_count"], 1);
-    assert_eq!(second["data"]["items"][0]["details"]["balance_units"], "50");
+    );
+    restarted.notification_sweep(0).await.unwrap();
+    assert_eq!(notices().await.unwrap(), ["50", "0"]);
     let journals: i64 = sqlx::query_scalar("SELECT count(*) FROM core_billing.ledger_journals")
         .fetch_one(&pool)
         .await

@@ -55,7 +55,6 @@ const render = (
           ...overrides,
         })}
         other={other}
-        onClose={() => {}}
       />
     </I18nextProvider>
   )

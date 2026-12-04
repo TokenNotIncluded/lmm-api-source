@@ -4,7 +4,6 @@ import { after, afterEach, test } from 'node:test'
 
 import { AxiosError, type AxiosAdapter, type AxiosResponse } from 'axios'
 
-import { executeAssistantUserAction } from '@/features/assistant/api'
 import { login, login2fa, logout } from '@/features/auth/api'
 import { updateUserProfile } from '@/features/profile/api'
 import { useAuthStore, type AuthBundle } from '@/stores/auth-store'
@@ -263,22 +262,6 @@ test('password rotation and logout both commit before releasing the shared lock'
       original_password: 'synthetic-old-password',
     })
     assert.equal(useAuthStore.getState().auth.accessToken, 'password')
-    await executeAssistantUserAction(
-      {
-        type: 'user_password_change',
-        requires_confirmation: true,
-        target_user_id: 42,
-        target_username: 'synthetic',
-        target_display_name: 'Synthetic',
-        target_role: 1,
-        target_group: 'default',
-        target_is_self: true,
-      },
-      {
-        currentPassword: 'synthetic-old-password',
-        newPassword: 'synthetic-new-password',
-      }
-    )
     assert.equal(useAuthStore.getState().auth.accessToken, 'password')
     await logout()
     assert.equal(useAuthStore.getState().auth.user, null)

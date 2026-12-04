@@ -20,7 +20,7 @@ mod admin;
 mod hex_codec;
 mod public_listener_activation;
 
-const USAGE: &str = "Usage: lmm-core [--config /absolute/core.toml] [serve | init-db | upgrade-db | upgrade-history | upgrade-offline | create-first-owner | bootstrap-user | complete-setup | install-tool-market-builtins | install-usage-receipt-index | rebuild-channel-usage | reconcile-model-usage | writeoff-model-usage | plan-admin-activation | apply-admin-activation | plan-admin-key-continuity | apply-admin-key-continuity | publish-subscription-pancake-price | schema-manifest | check-db]\n\n\
+const USAGE: &str = "Usage: lmm-core [--config /absolute/core.toml] [serve | init-db | upgrade-db | upgrade-history | upgrade-offline | create-first-owner | bootstrap-user | complete-setup | install-tool-market-builtins | install-usage-receipt-index | rebuild-channel-usage | reconcile-model-usage | writeoff-model-usage | plan-admin-activation | apply-admin-activation | plan-admin-key-continuity | apply-admin-key-continuity | schema-manifest | check-db]\n\n\
 Commands:\n\
   serve           Start the core service (the default without arguments).\n\
   schema-manifest Print the compiled schema contract as JSON; accepts no config options and performs no I/O except stdout.\n\
@@ -49,7 +49,6 @@ Commands:\n\
   install-usage-receipt-index  Offline owner-only index installation; requires explicit --config.\n\
   plan-admin-activation  Read-only candidate binding for one imported admin; requires explicit --config.\n\
   apply-admin-activation Owner-only apply of one human-confirmed activation; requires explicit --config.\n\n\
-  publish-subscription-pancake-price  Publish one price for an existing exact plan revision as offline owner; reads private stdin JSON.\n\
 Options:\n\
   --config PATH  Read one absolute TOML file (default /etc/lmm.conf.d/core.toml).\n\
   -h, --help      Show this help without reading database configuration.\n\
@@ -81,7 +80,6 @@ enum Command {
     ApplyAdminActivation,
     PlanAdminKeyContinuity,
     ApplyAdminKeyContinuity,
-    PublishSubscriptionPancakePrice,
     SchemaManifest,
     CheckDb,
     Help,
@@ -119,10 +117,6 @@ const OPERATIONS: &[(&str, Command)] = &[
     (
         "apply-admin-key-continuity",
         Command::ApplyAdminKeyContinuity,
-    ),
-    (
-        "publish-subscription-pancake-price",
-        Command::PublishSubscriptionPancakePrice,
     ),
     ("schema-manifest", Command::SchemaManifest),
     ("check-db", Command::CheckDb),
@@ -340,18 +334,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             Some(admin::Operation::RebuildChannelUsage)
         }
-        Command::PublishSubscriptionPancakePrice => {
-            if arguments.config.is_none() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "publish-subscription-pancake-price requires explicit owner --config",
-                )
-                .into());
-            }
-            Some(admin::Operation::publish_subscription_pancake_price(
-                io::stdin().lock(),
-            )?)
-        }
         Command::PlanAdminKeyContinuity | Command::ApplyAdminKeyContinuity => {
             if arguments.config.is_none() {
                 return Err(io::Error::new(
@@ -429,7 +411,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
     let mut capabilities = lmm_core::http::Capabilities::default();
     let mut public_status = lmm_core::http::PublicStatus::default();
     let mut database_pool = None;
-    let mut assistant_browser_identity = None;
     let mut model_gateway = None;
     let mut humangrant_engine = None;
     let mut email_runtime = None;
@@ -446,9 +427,9 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
                 payments: config::payments_configured(),
                 commerce: config::commerce_configured(),
                 directory_ads: config::directory_ads_configured(),
-                assistant: config::assistant_configured(),
-                assistant_agent: config::assistant_agent_configured()?,
-                assistant_tools: config::assistant_tools_enabled()?,
+                assistant: false,
+                assistant_agent: false,
+                assistant_tools: false,
                 tool_market: config::tool_market_configured(),
                 console: console_enabled,
                 web_identity: legacy_config.is_some(),
@@ -478,9 +459,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         model_gateway = configured_models;
         if let Some(gateway) = &mut model_gateway {
             gateway.verify_legacy_key_aliases().await?;
-            store = store
-                .with_dashboard_routing(gateway.dashboard_routing())
-                .with_dashboard_images(gateway.image_service());
+            store = store.with_dashboard_routing(gateway.dashboard_routing());
             // Trusted recovery keeps indeterminate upstream holds reserved.
             // A failed recovery prevents listener binding/readiness.
             gateway.recover_expired(64).await?;
@@ -525,16 +504,13 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
             let console = lmm_core::console_compat::ConsoleCompat::new(pool.clone(), store.clone());
             routes = routes
                 .merge(lmm_core::console_compat::router(console.clone()))
-                .merge(lmm_core::subscriptions::router(pool.clone()))
-                .merge(lmm_core::promotions::router(pool.clone()))
-                .merge(lmm_core::promotions::red_packets::router(pool.clone()));
+                .merge(lmm_core::promotions::router(pool.clone()));
             notification_runtime = Some(console);
             capabilities.console = true;
         }
         if let Some(issuer) = config::market_oauth_issuer(pool.clone()).await? {
             routes = routes.merge(lmm_core::market_oauth::http::router(issuer));
         }
-        assistant_browser_identity = Some(store.clone());
         let oauth2 = config::oauth2_issuer(store.clone()).await?;
         let oauth2 = oauth2.map(|issuer| {
             if let Some(gateway) = &model_gateway {
@@ -643,9 +619,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
             routes = routes.merge(
                 lmm_core::pricing_http::PricingHttp::from_gateway(pool.clone(), gateway).router(),
             );
-            if config::image_host_configured() {
-                routes = routes.merge(config::image_browser_router(gateway)?);
-            }
         } else {
             routes = routes
                 .merge(lmm_core::native_key_read::router(pool.clone()))
@@ -678,8 +651,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         // The final readiness router is assembled after the optional RPC checks.
         app = routes;
         database_pool = Some(pool);
-    } else if config::assistant_configured()
-        || config::tool_market_configured()
+    } else if config::tool_market_configured()
         || config::support_projection_configured()
         || config::wallet_configured()
         || config::bounties_configured()
@@ -701,8 +673,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
     // RPC remains usable while accepted public requests and completions drain.
     #[cfg(unix)]
     let (rpc_stop, rpc_stopped) = tokio::sync::watch::channel(false);
-    #[cfg(unix)]
-    let mut assistant_drain = None;
     if config::checkin_rewards_configured() && database_url.is_none() {
         return Err("reward funding requires the Core database".into());
     }
@@ -729,31 +699,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
                 server = server.with_events(events, "extensions")?;
                 capabilities.events = true;
                 let financial = config::financial_rpcs(url, &token).await?;
-                if let Some(assistant) =
-                    config::assistant_rpc(url, model_gateway.as_ref(), &token).await?
-                {
-                    let assistant = if console_enabled {
-                        let subscription_orders =
-                            financial.epay_subscriptions.as_ref().is_some_and(|s| {
-                                s.features()
-                                    .iter()
-                                    .any(|f| f == "subscriptions.epay.orders")
-                            });
-                        assistant
-                            .with_plan_offers(financial.payments.clone(), subscription_orders)
-                            .await?
-                    } else {
-                        assistant
-                    };
-                    assistant_drain = Some(assistant.clone());
-                    server = server.with_assistant(assistant);
-                }
-                if let Some(subscriptions) = financial.epay_subscriptions {
-                    if console_enabled {
-                        app = app.merge(subscriptions.price_router());
-                    }
-                    server = server.with_epay_subscriptions(subscriptions);
-                }
                 if let Some(payments) = financial.payments {
                     if console_enabled {
                         app = app.merge(payments.configuration_router());
@@ -780,7 +725,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
     if rpc.is_none()
         && (config::payments_configured()
             || config::commerce_configured()
-            || config::assistant_configured()
             || config::checkin_rewards_configured())
     {
         return Err("financial RPC configuration requires the private RPC listener".into());
@@ -790,7 +734,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         || config::setting_os("LMM_CORE_RPC_TOKEN_FILE").is_some()
         || config::payments_configured()
         || config::commerce_configured()
-        || config::assistant_configured()
         || config::checkin_rewards_configured()
         || config::tool_market_configured()
         || config::support_projection_configured()
@@ -805,10 +748,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
     }
     #[cfg(unix)]
     let tool_market_server = match database_url.as_deref() {
-        Some(url) => {
-            config::tool_market_server(url, model_gateway.as_ref(), assistant_drain.as_ref())
-                .await?
-        }
+        Some(url) => config::tool_market_server(url, model_gateway.as_ref()).await?,
         None if config::tool_market_configured()
             || config::support_projection_configured()
             || config::wallet_configured()
@@ -822,24 +762,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         }
         None => None,
     };
-    #[cfg(unix)]
-    let browser_assistant = assistant_drain.as_ref();
-    #[cfg(not(unix))]
-    let browser_assistant = None;
-    #[cfg(unix)]
-    if let (Some(gateway), Some(assistant)) = (model_gateway.as_ref(), browser_assistant) {
-        app = app.merge(lmm_core::channel_http::assistant_model_settings(
-            gateway.clone(),
-            assistant.model_policy(),
-        ));
-    }
-    if let (Some(pool), Some(identity)) = (&database_pool, assistant_browser_identity)
-        && let Some(confirmations) =
-            config::assistant_tools_browser_router(pool.clone(), identity, browser_assistant)?
-    {
-        app = app.merge(confirmations);
-        capabilities.weekly_discounts = true;
-    }
     let rpc_running = Arc::new(AtomicBool::new(false));
     let models_healthy = Arc::new(AtomicBool::new(true));
     if let Some(pool) = &database_pool {
@@ -972,8 +894,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
     let signal_lifecycle = lifecycle.clone();
     let signal_stop = stop.clone();
     let signal_gateway = model_gateway.clone();
-    #[cfg(unix)]
-    let signal_assistant = assistant_drain.clone();
     let signal = tokio::spawn(async move {
         #[cfg(unix)]
         tokio::select! {
@@ -983,10 +903,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         #[cfg(not(unix))]
         let _ = tokio::signal::ctrl_c().await;
         signal_lifecycle.begin_drain();
-        #[cfg(unix)]
-        if let Some(assistant) = signal_assistant {
-            assistant.close_admission();
-        }
         let _ = signal_stop.send(true);
         if let Some(gateway) = signal_gateway {
             // Stop admission and cancel an overlong upstream after the grace
@@ -1020,12 +936,6 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
     if let Some(gateway) = &model_gateway {
         while gateway.drain(Duration::from_secs(5)).await.remaining != 0 {
             eprintln!("waiting for durable model finalizers");
-        }
-    }
-    #[cfg(unix)]
-    if let Some(assistant) = assistant_drain {
-        while !assistant.drain(Duration::from_secs(5)).await {
-            eprintln!("waiting for durable assistant finalizers");
         }
     }
     // HTTP EOF/cancellation is not proof that asynchronous completion is done.
@@ -1224,30 +1134,6 @@ mod check_db_parser_tests {
             }
             assert!(!USAGE.contains(name));
         }
-    }
-    #[test]
-    fn owner_pancake_command_accepts_explicit_config_and_rejects_duplicates() {
-        let parsed = command(args(&[
-            "publish-subscription-pancake-price",
-            "--config",
-            "/private/owner.toml",
-        ]))
-        .unwrap();
-        assert!(matches!(
-            parsed.command,
-            Command::PublishSubscriptionPancakePrice
-        ));
-        assert_eq!(parsed.config, Some(PathBuf::from("/private/owner.toml")));
-        assert!(command(args(&["publish-subscription-pancake-price", "serve"])).is_err());
-        assert!(
-            command(args(&[
-                "--legacy-env",
-                "--config",
-                "/private/owner.toml",
-                "publish-subscription-pancake-price"
-            ]))
-            .is_err()
-        );
     }
     #[test]
     fn check_db_is_explicit_and_accepts_both_config_positions() {

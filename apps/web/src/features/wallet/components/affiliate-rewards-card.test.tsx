@@ -54,16 +54,12 @@ function renderCard() {
   )
 }
 
-describe('AffiliateRewardsCard referral description', () => {
-  test('renders the referral explanation without single-line truncation', () => {
+describe('AffiliateRewardsCard historical balance', () => {
+  test('shows available rewards without promoting referrals', () => {
     const markup = renderCard()
 
-    assert.match(
-      markup,
-      /Registration advance and first-payment tail are separate rewards/
-    )
+    assert.doesNotMatch(markup, /Registration advance|First-payment|Invite/i)
     assert.match(markup, /Available Rewards/)
-    assert.match(markup, /Lifetime earnings are not the current balance/)
     assert.doesNotMatch(markup, /Pending/)
     assert.doesNotMatch(markup, /line-clamp-1/)
   })
@@ -93,9 +89,9 @@ test('unavailable financial projections never display stale rewards or submit tr
       />
     </I18nextProvider>
   )
-  assert.equal((markup.match(/Unavailable/g) ?? []).length, 3)
+  assert.equal((markup.match(/Unavailable/g) ?? []).length, 1)
   assert.doesNotMatch(markup, /500,000|900,000/)
-  assert.match(markup, /href="\/core\/v1\/affiliate\/claim"/)
+  assert.doesNotMatch(markup, /href="\/core\/v1\/affiliate\/claim"/)
   assert.doesNotMatch(markup, /<form|aff_transfer|amount_credits/)
 })
 
@@ -113,7 +109,6 @@ test('unavailable usage does not disable authoritative available rewards', () =>
     </I18nextProvider>
   )
   assert.match(markup, /500,000 Credits/)
-  assert.match(markup, /Unavailable/)
   assert.match(markup, /Preview reward transfer/)
   assert.doesNotMatch(
     markup,

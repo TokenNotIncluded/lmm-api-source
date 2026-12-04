@@ -11,17 +11,6 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
-use std::collections::BTreeMap;
-
-const CATEGORIES: &[&str] = &[
-    "all",
-    "account_action",
-    "security_incident",
-    "moderation",
-    "human_support",
-    "open_source_bounty_review",
-    "open_source_bounty",
-];
 
 pub struct NotificationSweep {
     pub next_user: Option<i64>,
@@ -40,34 +29,6 @@ fn exact_numbers(value: Value) -> Value {
         ),
         value => value,
     }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct TodoQuery {
-    #[serde(default = "all")]
-    category: String,
-    #[serde(default = "one")]
-    p: i64,
-    #[serde(default = "page_size")]
-    page_size: i64,
-}
-fn all() -> String {
-    "all".into()
-}
-fn one() -> i64 {
-    1
-}
-fn page_size() -> i64 {
-    50
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct ReadInput {
-    category: String,
-    ids: Vec<i64>,
-    all: bool,
 }
 
 #[derive(Deserialize)]
@@ -251,72 +212,6 @@ impl ConsoleCompat {
         tx.commit().await?;
         Ok(json!({"success":true,"data":events,"next":if more {cursor}else{None}}))
     }
-    async fn notification_page(&self, secret: &str, q: TodoQuery) -> Result<Value, ConsoleError> {
-        if !CATEGORIES.contains(&q.category.as_str())
-            || !(1..=10000).contains(&q.p)
-            || !(1..=100).contains(&q.page_size)
-        {
-            return Err(ConsoleError::Invalid);
-        }
-        let mut tx = self.pool.begin().await?;
-        let actor = session(identity::authorize_in_transaction(&mut tx, secret).await?)?;
-        refresh_balance(&mut tx, actor.user_id).await?;
-        let counts=sqlx::query("SELECT category,count(*)::bigint AS total,count(*) FILTER(WHERE read_at IS NULL)::bigint AS unread FROM core_notifications.inbox WHERE user_id=$1 GROUP BY category ORDER BY category")
-            .bind(actor.user_id).fetch_all(&mut *tx).await?;
-        let mut categories = Vec::new();
-        let mut unread_by_category = BTreeMap::new();
-        let (mut total, mut unread, mut total_unread) = (0_i64, 0_i64, 0_i64);
-        for row in counts {
-            let category: String = row.try_get("category")?;
-            let count: i64 = row.try_get("total")?;
-            let unread_count: i64 = row.try_get("unread")?;
-            total_unread += unread_count;
-            if q.category == "all" || q.category == category {
-                total += count;
-                unread += unread_count;
-            }
-            categories.push(json!({"key":category,"total":count,"unread":unread_count}));
-            unread_by_category.insert(category, unread_count);
-        }
-        let rows=sqlx::query("SELECT id,category,kind,title,summary,details,read_at IS NOT NULL AS read,extract(epoch FROM created_at)::bigint AS created_at FROM core_notifications.inbox WHERE user_id=$1 AND ($2='all' OR category=$2) ORDER BY id DESC LIMIT $3 OFFSET $4")
-            .bind(actor.user_id).bind(&q.category).bind(q.page_size).bind((q.p-1)*q.page_size).fetch_all(&mut *tx).await?;
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            let id: i64 = row.try_get("id")?;
-            let created: i64 = row.try_get("created_at")?;
-            items.push(json!({"id":format!("notification:{id}"),"source_id":id,
-                "category":row.try_get::<String,_>("category")?,"type":row.try_get::<String,_>("kind")?,
-                "title":row.try_get::<String,_>("title")?,"summary":row.try_get::<String,_>("summary")?,
-                "details":row.try_get::<Value,_>("details")?,"read":row.try_get::<bool,_>("read")?,
-                "created_at":created,"updated_at":created}));
-        }
-        tx.commit().await?;
-        Ok(
-            json!({"items":items,"page":q.p,"page_size":q.page_size,"total":total,
-            "category":q.category,"unread_count":unread,"total_unread_count":total_unread,
-            "unread_by_category":unread_by_category,"categories":categories}),
-        )
-    }
-    async fn mark_notifications(
-        &self,
-        secret: &str,
-        input: ReadInput,
-    ) -> Result<u64, ConsoleError> {
-        if !CATEGORIES.contains(&input.category.as_str())
-            || input.ids.len() > 100
-            || input.ids.iter().any(|id| *id <= 0)
-            || input.all && !input.ids.is_empty()
-            || !input.all && input.ids.is_empty()
-        {
-            return Err(ConsoleError::Invalid);
-        }
-        let mut tx = self.pool.begin().await?;
-        let actor = session(identity::authorize_in_transaction(&mut tx, secret).await?)?;
-        let marked=sqlx::query("UPDATE core_notifications.inbox SET read_at=clock_timestamp() WHERE user_id=$1 AND read_at IS NULL AND ($2='all' OR category=$2) AND ($3 OR id=ANY($4))")
-            .bind(actor.user_id).bind(input.category).bind(input.all).bind(input.ids).execute(&mut *tx).await?.rows_affected();
-        tx.commit().await?;
-        Ok(marked)
-    }
     async fn notification_preferences(
         &self,
         secret: &str,
@@ -355,36 +250,6 @@ pub(super) async fn ratio_notifications(
     }
 }
 
-pub(super) async fn todos(
-    State(state): State<ConsoleCompat>,
-    headers: HeaderMap,
-    Query(query): Query<TodoQuery>,
-) -> Response {
-    let result = async { state.notification_page(bearer(&headers)?, query).await }.await;
-    match result {
-        Ok(value) => success(value),
-        Err(err) => error(err),
-    }
-}
-pub(super) async fn mark_read(
-    State(state): State<ConsoleCompat>,
-    headers: HeaderMap,
-    body: Result<Json<ReadInput>, JsonRejection>,
-) -> Response {
-    let result = async {
-        state
-            .mark_notifications(
-                bearer(&headers)?,
-                body.map_err(|_| ConsoleError::Invalid)?.0,
-            )
-            .await
-    }
-    .await;
-    match result {
-        Ok(marked) => success(json!({"marked":marked})),
-        Err(err) => error(err),
-    }
-}
 pub(super) async fn preferences(
     State(state): State<ConsoleCompat>,
     headers: HeaderMap,

@@ -57,8 +57,6 @@ const { QueryClient, QueryClientProvider } =
 const { createInstance } = await import('i18next')
 const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { useAuthStore } = await import('@/stores/auth-store')
-const { consumeQueuedAssistantRequest } =
-  await import('@/features/assistant/assistant-events')
 const { supportApi } = await import('./support-api')
 const { StoreSupportChat } = await import('./support-chat')
 const { StoreSupportPage } = await import('./support-page')
@@ -162,7 +160,6 @@ afterEach(async () => {
   client?.clear()
   Object.assign(supportApi, originals)
   useAuthStore.setState({ auth: originalAuth })
-  consumeQueuedAssistantRequest()
   await i18n.changeLanguage('en')
 })
 after(() => dom.happyDOM.abort())
@@ -222,29 +219,12 @@ test('store navigation and messages use the selected Chinese locale', async () =
   )
 })
 
-test('conversation text is escaped and assistant sharing requires explicit review', async () => {
+test('conversation text is escaped and only human messages can be sent', async () => {
   supportApi.history = async () => history()
-  supportApi.assistantContext = async () => ({
-    role: 'buyer',
-    conversation_id: 'c1',
-    subject: 'First product',
-    messages: [{ role: 'seller', text: 'Useful advice' }],
-  })
   await render(<Composer />)
   assert.equal(document.querySelector('img'), null)
   assert.ok(document.body.textContent?.includes('<img src=x'))
-  assert.equal(consumeQueuedAssistantRequest(), undefined)
-  await click(button('Assistant help'))
-  const preview = document.querySelector(
-    'textarea[aria-label="Text to share with the assistant"]'
-  ) as HTMLTextAreaElement
-  assert.ok(preview.value.includes('Useful advice'))
-  assert.equal(consumeQueuedAssistantRequest(), undefined)
-  await click(button('Open in assistant'))
-  const queued = consumeQueuedAssistantRequest()
-  assert.equal(queued?.autoSend, false)
-  assert.equal(queued?.preset, 'service')
-  assert.ok(queued?.message?.includes('Useful advice'))
+  assert.ok(!document.body.textContent?.includes('Assistant help'))
 })
 
 test('retry after a lost response reuses the request key and clears only a successful draft', async () => {

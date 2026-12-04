@@ -215,8 +215,8 @@ func (r *Runtime) composePayments(ctx context.Context, cfg Config, paymentToken 
 	if err != nil {
 		return err
 	}
-	stripeAdmission := map[int64]bool{}
-	adapters, err := loadPaymentAdaptersWithAdmission(ctx, cfg.PaymentConfigFile, cfg.HostPublicOrigin, cfg.LocalHTTP, bridge, stripeAdmission, credentials...)
+
+	adapters, err := loadPaymentAdaptersWithAdmission(ctx, cfg.PaymentConfigFile, cfg.HostPublicOrigin, cfg.LocalHTTP, bridge, nil, credentials...)
 	if err != nil {
 		return err
 	}
@@ -236,98 +236,34 @@ func (r *Runtime) composePayments(ctx context.Context, cfg Config, paymentToken 
 		return err
 	}
 	var pancake []*payments.Pancake
-	var stripe []*payments.Stripe
-	var creem []*payments.Creem
-	var epay []*payments.EPay
 	for _, adapter := range adapters {
-		if channel, ok := adapter.(*payments.Creem); ok {
-			creem = append(creem, channel)
-		}
 		if channel, ok := adapter.(*payments.Pancake); ok {
 			pancake = append(pancake, channel)
 		}
-		if channel, ok := adapter.(*payments.Stripe); ok {
-			stripe = append(stripe, channel)
-		}
-		if channel, ok := adapter.(*payments.EPay); ok {
-			epay = append(epay, channel)
-		}
-	}
-	if len(epay) > 0 {
-		r.SubscriptionPayments, err = payments.NewEPaySubscriptions(r.PaymentClient, repo, epay, stripeAdmission)
-	}
-	if err != nil {
-		return err
 	}
 	if len(pancake) > 0 {
-		r.PancakeSubscriptionPayments, err = payments.NewPancakeSubscriptions(r.PaymentClient, db, pancake, stripeAdmission)
+		r.PancakeWalletRecovery, err = payments.NewPancakeWalletRecovery(db, pancake)
 		if err != nil {
 			return err
 		}
-	}
-	if r.PancakeSubscriptionPayments != nil {
-		r.PancakeSubscriptionPayments.AttachWallet(r.Payments)
-	}
-	stripeInstalled, e := paymentStorageAddonInstalled(ctx, db, []string{"public.payment_stripe_subscription_checkouts", "public.payment_stripe_subscription_inbox"})
-	if e != nil {
-		return e
-	}
-	stripeRequested := false
-	for _, a := range stripe {
-		stripeRequested = stripeRequested || stripeAdmission[a.Channel().ID]
-	}
-	if stripeRequested && !stripeInstalled {
-		return errors.New("Stripe subscription admission requires explicit storage upgrade")
-	}
-	if len(stripe) > 0 && stripeInstalled {
-		r.StripeSubscriptionPayments, err = payments.NewStripeSubscriptions(r.PaymentClient, db, stripe, stripeAdmission)
-	}
-	if err != nil {
-		return err
-	}
-	creemInstalled, err := paymentStorageAddonInstalled(ctx, db, []string{"public.payment_creem_subscription_checkouts", "public.payment_creem_subscription_inbox"})
-	if err != nil {
-		return err
-	}
-	for _, a := range creem {
-		if stripeAdmission[a.Channel().ID] && !creemInstalled {
-			return errors.New("Creem subscription admission requires explicit storage upgrade")
-		}
-	}
-	if len(creem) > 0 && creemInstalled {
-		r.CreemSubscriptionPayments, err = payments.NewCreemSubscriptions(r.PaymentClient, db, creem, stripeAdmission)
-	}
-	if err == nil && len(pancake) > 0 {
-		r.PancakeAdmin, err = newPancakeAdministration(cfg.PaymentConfigFile, r.Payments, r.PancakeSubscriptionPayments, cfg.PaymentCallbacksEnabled)
+		r.PancakeWalletRecovery.AttachWallet(r.Payments)
+		r.PancakeAdmin, err = newPancakeAdministration(cfg.PaymentConfigFile, r.Payments, r.PancakeWalletRecovery, cfg.PaymentCallbacksEnabled)
 	}
 	if err == nil {
-		r.EPayAdmin, err = payments.NewEPayAdministration(r.PaymentClient, r.Payments, stripeAdmission)
+		r.EPayAdmin, err = payments.NewEPayAdministration(r.PaymentClient, r.Payments, nil)
 	}
 	if err == nil {
-		r.ProviderGateways = payments.DescribeProviderGateways(adapters, stripeAdmission, cfg.PaymentCallbacksEnabled)
+		r.ProviderGateways = payments.DescribeProviderGateways(adapters, nil, cfg.PaymentCallbacksEnabled)
 	}
 	return err
 }
 
-// Keep subscription orders behind the same host authentication and admission
-// as wallet payments, while Core independently authorizes each current user.
 type paymentModule struct {
-	wallet        *payments.Service
-	subscriptions *payments.EPaySubscriptions
-	stripe        *payments.StripeSubscriptions
-	creem         *payments.CreemSubscriptions
-	pancake       *payments.PancakeSubscriptions
+	wallet *payments.Service
 }
 
-func (paymentModule) Name() string { return "payments" }
-func (m paymentModule) Handler() http.Handler {
-	mux := http.NewServeMux()
-	if h := subscriptionPaymentHandler(m.subscriptions, m.stripe, m.pancake, m.creem); h != nil {
-		mux.Handle("/subscriptions/", http.StripPrefix("/subscriptions", h))
-	}
-	mux.Handle("/", m.wallet.Handler())
-	return mux
-}
+func (paymentModule) Name() string            { return "payments" }
+func (m paymentModule) Handler() http.Handler { return m.wallet.Handler() }
 
 func loadedPaymentHostCredential(credentials [][]byte) bool {
 	return len(credentials) > 0 && len(credentials[0]) >= 32
@@ -343,29 +279,4 @@ func isolatedPaymentAPIFile(path, dir string) bool {
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	return ok && stat.Uid == uint32(os.Geteuid()) && stat.Nlink == 1
-}
-
-// SubscriptionPaymentHandler is also mounted by the existing Web user Session
-// wrapper. Callback ingress is mounted separately with host admission.
-func (r *Runtime) SubscriptionPaymentHandler() http.Handler {
-	return subscriptionPaymentHandler(r.SubscriptionPayments, r.StripeSubscriptionPayments, r.PancakeSubscriptionPayments, r.CreemSubscriptionPayments)
-}
-func subscriptionPaymentHandler(epay *payments.EPaySubscriptions, stripe *payments.StripeSubscriptions, pancake *payments.PancakeSubscriptions, creem *payments.CreemSubscriptions) http.Handler {
-	if epay == nil && stripe == nil && pancake == nil && creem == nil {
-		return nil
-	}
-	mux := http.NewServeMux()
-	if creem != nil {
-		mux.Handle("/creem/", http.StripPrefix("/creem", creem.Handler()))
-	}
-	if pancake != nil {
-		mux.Handle("/pancake/", http.StripPrefix("/pancake", pancake.Handler()))
-	}
-	if stripe != nil {
-		mux.Handle("/stripe/", http.StripPrefix("/stripe", stripe.Handler()))
-	}
-	if epay != nil {
-		mux.Handle("/", epay.Handler())
-	}
-	return mux
 }

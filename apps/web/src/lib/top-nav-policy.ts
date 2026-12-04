@@ -45,7 +45,6 @@ const ROUTES = {
   rankings: { title: 'Rankings', href: '/rankings' },
   security: { title: 'Security', href: '/security' },
   docs: { title: 'Docs', href: '' },
-  about: { title: 'About', href: '/about' },
 } as const
 
 const SURFACE_ORDER: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> = {
@@ -60,7 +59,6 @@ const SURFACE_ORDER: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> = {
     'rankings',
     'security',
     'docs',
-    'about',
   ],
   public: [
     'home',

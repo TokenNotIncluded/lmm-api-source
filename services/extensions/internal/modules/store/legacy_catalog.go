@@ -296,10 +296,6 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 		return s.legacyCategories(ctx, token, r)
 	case "product_category":
 		return s.setProductCategory(ctx, actor, r)
-	case "promotions", "save_promotion", "promotion_batch", "promotion_cleanup":
-		return s.legacyPromotions(ctx, actor, r)
-	case "promotion_quote":
-		return s.quotePromotion(ctx, actor, r)
 	case "pickup_link":
 		return s.legacyPickupLink(ctx, token, actor, r.ID)
 	case "submit_product", "unlist_product", "delete_product", "cancel_order", "reconcile_order":

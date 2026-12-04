@@ -77,55 +77,17 @@ type DefaultRouteDef = {
 }
 
 function buildSectionDefs(t: (key: string) => string): SectionDef[] {
-  const sections: SectionDef[] = [
-    {
-      id: 'onboarding',
-      title: t('Explore'),
-      description: t('Explore available features'),
-      modules: [
-        {
-          id: '/todos',
-          key: 'todos',
-          title: t('To-dos'),
-          description: t('Review pending tasks and notices'),
-        },
-      ],
-    },
-    {
-      id: 'forge',
-      title: t('Community'),
-      description: t('Community rankings'),
-      requiresConsole: true,
-      modules: [
-        {
-          id: '/rankings',
-          key: 'rankings',
-          title: t('Rankings'),
-          description: t('Community rankings'),
-        },
-      ],
-    },
-    {
-      id: 'chat',
-      title: t('Conversations'),
-      description: t('Conversation records and tools'),
-      configSection: 'chat',
-      requiresConsole: true,
-      modules: [
-        {
-          id: '/chat-management',
-          key: 'chat-management',
-          title: t('Conversation records'),
-          description: t('Review and manage conversations'),
-          config: { section: 'chat', key: 'chat' },
-        },
-      ],
-    },
+  const module = (id: string, title: string) => ({
+    id,
+    key: id.slice(1),
+    title: t(title),
+    description: t(title),
+  })
+  return [
     {
       id: 'general',
-      title: t('General'),
+      title: t('Data Analysis'),
       description: t('Data management and log viewing'),
-      configSection: 'console',
       requiresConsole: true,
       modules: [
         {
@@ -143,31 +105,48 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
           config: { section: 'console', key: 'detail' },
         },
         {
-          id: '/keys',
-          key: 'keys',
-          title: t('API Keys'),
-          description: t('API token management'),
-          config: { section: 'console', key: 'token' },
-        },
-        {
-          id: '/drawing',
-          key: 'drawing',
-          title: t('Drawing studio'),
-          description: t('Create and review images'),
-          config: { section: 'console', key: 'midjourney' },
-        },
-        {
           id: '/usage-logs/common',
           key: 'usage-logs',
           title: t('Usage Logs'),
           description: t('API usage records'),
           config: { section: 'console', key: 'log' },
         },
+        module('/rankings', 'Rankings'),
+      ],
+    },
+    {
+      id: 'developer',
+      title: t('Developers'),
+      description: t('Client setup and API usage'),
+      requiresConsole: true,
+      modules: [
+        module('/pricing', 'Models and pricing'),
+        module('/developers', 'Integration guide'),
+        {
+          ...module('/keys', 'API Keys'),
+          description: t('API token management'),
+          config: { section: 'console', key: 'token' },
+        },
+        module('/oauth-sessions', 'OAuth client sessions'),
+        module('/ssmcp', 'ssmcpd'),
+        module('/status', 'Status detection'),
+      ],
+    },
+    {
+      id: 'forge',
+      title: t('Ecosystem'),
+      description: t('Ecosystem'),
+      requiresConsole: true,
+      modules: [
+        module('/store', 'Shop'),
+        module('/ai-directory', 'AI directory'),
+        module('/rss', 'RSS'),
+        module('/scripts', 'Scripts'),
       ],
     },
     {
       id: 'personal',
-      title: t('Personal'),
+      title: t('Account'),
       description: t('User personal functions'),
       requiresConsole: true,
       modules: [
@@ -198,13 +177,14 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
           title: t('Submit a ticket'),
           description: t('Contact support'),
         },
-        {
-          id: '/todos',
-          key: 'todos',
-          title: t('To-dos'),
-          description: t('Review pending tasks and notices'),
-        },
       ],
+    },
+    {
+      id: 'services',
+      title: t('Other services'),
+      description: t('Other services'),
+      requiresConsole: true,
+      modules: [module('/temporary-activations', 'Temporary activations')],
     },
     {
       id: 'admin',
@@ -236,26 +216,6 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
           config: { section: 'admin', key: 'user' },
         },
         {
-          id: '/redemption-codes',
-          key: 'redemption-codes',
-          title: t('Redemption Codes'),
-          description: t('Manage redemption codes'),
-          config: { section: 'admin', key: 'redemption' },
-        },
-        {
-          id: '/discount-codes',
-          key: 'discount-codes',
-          title: t('Discount Codes'),
-          description: t('Manage discount codes'),
-        },
-        {
-          id: '/subscriptions',
-          key: 'subscriptions',
-          title: t('Subscriptions'),
-          description: t('Manage subscriptions'),
-          config: { section: 'admin', key: 'subscription' },
-        },
-        {
           id: '/system-info',
           key: 'system-info',
           title: t('System Info'),
@@ -272,75 +232,6 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
       ],
     },
   ]
-  const general = sections.find((section) => section.id === 'general')
-  const chat = sections.find((section) => section.id === 'chat')
-  const ecosystem = sections.find((section) => section.id === 'forge')
-  const personal = sections.find((section) => section.id === 'personal')
-  const onboarding = sections[0]
-  const admin = sections.find((section) => section.id === 'admin')
-  if (!general || !chat || !ecosystem || !personal || !onboarding || !admin) {
-    return sections
-  }
-  const developerRoutes = new Set(['/keys', '/usage-logs/common'])
-  const module = (id: string, title: string) => ({
-    id,
-    key: id.slice(1),
-    title: t(title),
-    description: t(title),
-  })
-  const developer: SectionDef = {
-    id: 'developer',
-    title: t('Developers'),
-    description: t('Client setup and API usage'),
-    requiresConsole: true,
-    modules: [
-      module('/developers', 'Integration guide'),
-      ...general.modules
-        .filter((item) => developerRoutes.has(item.id))
-        .flatMap((item) =>
-          item.id === '/keys'
-            ? [
-                item,
-                module('/oauth-sessions', 'OAuth client sessions'),
-                module('/ssmcp', 'ssmcpd'),
-              ]
-            : [item]
-        ),
-      module('/status', 'Status detection'),
-    ],
-  }
-  general.title = t('Use AI')
-  general.description = t('AI conversations and tools')
-  // Presentation groups no longer align one-to-one with backend capability switches.
-  delete general.configSection
-  general.modules = [
-    module('/pricing', 'Models and pricing'),
-    ...chat.modules,
-    ...general.modules.filter((item) => !developerRoutes.has(item.id)),
-  ]
-  ecosystem.title = t('Ecosystem')
-  ecosystem.modules.push(
-    module('/store', 'Shop'),
-    module('/ai-directory', 'AI directory'),
-    module('/rss', 'RSS'),
-    module('/scripts', 'Scripts')
-  )
-  personal.title = t('Account')
-  return [
-    onboarding,
-    general,
-    developer,
-    ecosystem,
-    personal,
-    {
-      id: 'services',
-      title: t('Other services'),
-      description: t('Other services'),
-      requiresConsole: true,
-      modules: [module('/temporary-activations', 'Temporary activations')],
-    },
-    admin,
-  ]
 }
 
 const DEFAULT_ROUTES: DefaultRouteDef[] = [
@@ -350,18 +241,15 @@ const DEFAULT_ROUTES: DefaultRouteDef[] = [
     requiresConsole: true,
   },
   { route: '/dashboard/models', title: 'Dashboard', requiresConsole: true },
+  { route: '/keys', title: 'API Keys', requiresConsole: true },
   {
-    route: '/chat-management',
-    title: 'Conversation records',
+    route: '/oauth-sessions',
+    title: 'OAuth client sessions',
     requiresConsole: true,
   },
-  { route: '/keys', title: 'API Keys', requiresConsole: true },
-  { route: '/oauth-sessions', title: 'OAuth client sessions', requiresConsole: true },
   { route: '/ssmcp', title: 'ssmcpd', requiresConsole: true },
   { route: '/wallet', title: 'Wallet', requiresConsole: true },
   { route: '/company', title: 'Company', requiresConsole: true },
-  { route: '/drawing', title: 'Drawing studio', requiresConsole: true },
-  { route: '/todos', title: 'To-dos', requiresConsole: true },
   { route: '/profile', title: 'Profile', requiresConsole: true },
   { route: '/ai-directory', title: 'AI directory', requiresConsole: true },
   { route: '/rss', title: 'RSS', requiresConsole: true },
@@ -383,24 +271,6 @@ const DEFAULT_ROUTES: DefaultRouteDef[] = [
   {
     route: '/users',
     title: 'Users',
-    requiredRole: ROLE.ADMIN,
-    requiresConsole: true,
-  },
-  {
-    route: '/redemption-codes',
-    title: 'Redemption Codes',
-    requiredRole: ROLE.ADMIN,
-    requiresConsole: true,
-  },
-  {
-    route: '/discount-codes',
-    title: 'Discount Codes',
-    requiredRole: ROLE.ADMIN,
-    requiresConsole: true,
-  },
-  {
-    route: '/subscriptions',
-    title: 'Subscriptions',
     requiredRole: ROLE.ADMIN,
     requiresConsole: true,
   },

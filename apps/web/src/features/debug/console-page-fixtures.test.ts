@@ -579,10 +579,6 @@ test('native wallet review serves current persona reads through the real API par
   const { nativeWalletReviewProfile } =
     await import('./native-wallet-review-fixtures')
   const { commerceScope } = await import('@/features/commerce/native-client')
-  const { getPublicPlans, getSelfSubscriptionFull } =
-    await import('@/features/subscriptions/api')
-  const { listNativePlans, listNativePurchases } =
-    await import('@/features/subscriptions/native-api')
   const { listCampaigns, rewardHistory } =
     await import('@/features/promotions/native-api')
   const { getNativePaymentChannels } =
@@ -600,8 +596,6 @@ test('native wallet review serves current persona reads through the real API par
     '/api/wallet/balance',
     '/api/wallet-transfer',
     '/api/user/payments/channels',
-    '/core/v1/subscriptions/plans',
-    '/core/v1/subscriptions/purchases',
     '/core/v1/promotions/campaigns',
     '/core/v1/promotions/history',
   ]
@@ -651,28 +645,11 @@ test('native wallet review serves current persona reads through the real API par
         (await listTransfers(scope, transfers[0].id)).map((row) => row.id),
         transfers.slice(1).map((row) => row.id)
       )
-      assert.equal((await listNativePlans(scope)).length, 2)
-      assert.equal((await listNativePurchases(scope)).length, 1)
-      assert.equal((await getPublicPlans(undefined, 'en')).data?.length, 2)
-      assert.equal(
-        (await getSelfSubscriptionFull()).data?.subscriptions.length,
-        1
-      )
-      assert.equal((await listCampaigns(scope)).length, 2)
+      assert.equal((await listCampaigns(scope)).length, 1)
       assert.equal((await rewardHistory(scope))[0].amount_units, '10000')
       const channels = await getNativePaymentChannels()
       assert.equal(channels.available, true)
       assert.equal(channels.channels[0].environment, 'test')
-      for (const provider of ['epay', 'pancake', 'stripe', 'creem']) {
-        assert.deepEqual(
-          (
-            await wrapped(
-              config(`/core/v1/subscriptions/plans/401/${provider}-prices`)
-            )
-          ).data,
-          { prices: [] }
-        )
-      }
       for (const path of reads) {
         for (const method of ['post', 'put', 'patch', 'delete']) {
           await assert.rejects(wrapped(config(path, method)), /unmocked/)

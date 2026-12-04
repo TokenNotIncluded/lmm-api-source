@@ -308,14 +308,6 @@ pub fn router(state: BrowserConfirmation) -> Router {
             "/api/user/assistant/confirmations/{id}/key",
             get(legacy_browser_key),
         )
-        .route(
-            "/api/user/auth/assistant/weekly-discounts",
-            get(super::weekly::browser::history),
-        )
-        .route(
-            "/api/user/auth/assistant/weekly-discounts/{id}",
-            get(super::weekly::browser::inspect).post(super::weekly::browser::claim),
-        )
         .with_state(state)
 }
 fn redirect_current(suffix: &str) -> Response {

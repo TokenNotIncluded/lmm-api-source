@@ -37,7 +37,6 @@ import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
 import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_authenticated/system-settings/route'
-import { Route as AboutIndexRouteImport } from './routes/about/index'
 import { Route as ChallengesIndexRouteImport } from './routes/challenges/index'
 import { Route as ChallengesChallengeIdRouteImport } from './routes/challenges/$challengeId'
 import { Route as DevelopersIndexRouteImport } from './routes/developers/index'
@@ -45,7 +44,6 @@ import { Route as GuideIndexRouteImport } from './routes/guide/index'
 import { Route as OauthProviderRouteImport } from './routes/oauth/$provider'
 import { Route as PricingIndexRouteImport } from './routes/pricing/index'
 import { Route as RankingsIndexRouteImport } from './routes/rankings/index'
-import { Route as RedPacketSlugRouteImport } from './routes/red-packet/$slug'
 import { Route as ScriptsIndexRouteImport } from './routes/scripts/index'
 import { Route as SecurityIndexRouteImport } from './routes/security/index'
 import { Route as SetupIndexRouteImport } from './routes/setup/index'
@@ -66,42 +64,32 @@ import { Route as AuthenticatedAdminPricingRouteImport } from './routes/_authent
 import { Route as AuthenticatedAiDirectoryIndexRouteImport } from './routes/_authenticated/ai-directory/index'
 import { Route as AuthenticatedBountiesIndexRouteImport } from './routes/_authenticated/bounties/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
-import { Route as AuthenticatedChatManagementIndexRouteImport } from './routes/_authenticated/chat-management/index'
 import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authenticated/chat/$chatId'
 import { Route as AuthenticatedCompanyIndexRouteImport } from './routes/_authenticated/company/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
-import { Route as AuthenticatedDiscountCodesIndexRouteImport } from './routes/_authenticated/discount-codes/index'
-import { Route as AuthenticatedDrawingIndexRouteImport } from './routes/_authenticated/drawing/index'
 import { Route as AuthenticatedEmailActivationsIndexRouteImport } from './routes/_authenticated/email-activations/index'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedGettingStartedIndexRouteImport } from './routes/_authenticated/getting-started/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
-import { Route as AuthenticatedOauthSessionsIndexRouteImport } from './routes/_authenticated/oauth-sessions/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
+import { Route as AuthenticatedOauthSessionsIndexRouteImport } from './routes/_authenticated/oauth-sessions/index'
 import { Route as AuthenticatedOpenSourceBountiesIndexRouteImport } from './routes/_authenticated/open-source-bounties/index'
 import { Route as AuthenticatedOperationsReleasesRouteImport } from './routes/_authenticated/operations/releases'
 import { Route as AuthenticatedOperationsSourcesRouteImport } from './routes/_authenticated/operations/sources'
 import { Route as AuthenticatedOperationsTerminalRouteImport } from './routes/_authenticated/operations/terminal'
-import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_authenticated/playground/index'
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
 import { Route as AuthenticatedProfileShareRouteImport } from './routes/_authenticated/profile/share'
-import { Route as AuthenticatedRedPacketsIndexRouteImport } from './routes/_authenticated/red-packets/index'
-import { Route as AuthenticatedRedemptionCodesIndexRouteImport } from './routes/_authenticated/redemption-codes/index'
 import { Route as AuthenticatedRssIndexRouteImport } from './routes/_authenticated/rss/index'
-import { Route as AuthenticatedSubscriptionsIndexRouteImport } from './routes/_authenticated/subscriptions/index'
-import { Route as AuthenticatedSubscriptionsResetRouteImport } from './routes/_authenticated/subscriptions/reset'
 import { Route as AuthenticatedSupportIndexRouteImport } from './routes/_authenticated/support/index'
 import { Route as AuthenticatedSystemInfoIndexRouteImport } from './routes/_authenticated/system-info/index'
 import { Route as AuthenticatedSystemSettingsIndexRouteImport } from './routes/_authenticated/system-settings/index'
 import { Route as AuthenticatedTemporaryActivationsIndexRouteImport } from './routes/_authenticated/temporary-activations/index'
-import { Route as AuthenticatedTodosIndexRouteImport } from './routes/_authenticated/todos/index'
 import { Route as AuthenticatedUsageLogsIndexRouteImport } from './routes/_authenticated/usage-logs/index'
 import { Route as AuthenticatedUsageLogsSectionRouteImport } from './routes/_authenticated/usage-logs/$section'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedWalletIndexRouteImport } from './routes/_authenticated/wallet/index'
-import { Route as AuthenticatedWeeklyDiscountsIndexRouteImport } from './routes/_authenticated/weekly-discounts/index'
 import { Route as AuthenticatedWorkspaceIndexRouteImport } from './routes/_authenticated/workspace/index'
 import { Route as GamesSignalIndexRouteImport } from './routes/games/signal/index'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
@@ -264,11 +252,6 @@ const AuthenticatedSystemSettingsRouteRoute =
     path: '/system-settings',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AboutIndexRoute = AboutIndexRouteImport.update({
-  id: '/about/',
-  path: '/about/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ChallengesIndexRoute = ChallengesIndexRouteImport.update({
   id: '/challenges/',
   path: '/challenges/',
@@ -302,11 +285,6 @@ const PricingIndexRoute = PricingIndexRouteImport.update({
 const RankingsIndexRoute = RankingsIndexRouteImport.update({
   id: '/rankings/',
   path: '/rankings/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RedPacketSlugRoute = RedPacketSlugRouteImport.update({
-  id: '/red-packet/$slug',
-  path: '/red-packet/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ScriptsIndexRoute = ScriptsIndexRouteImport.update({
@@ -413,12 +391,6 @@ const AuthenticatedChannelsIndexRoute =
     path: '/channels/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedChatManagementIndexRoute =
-  AuthenticatedChatManagementIndexRouteImport.update({
-    id: '/chat-management/',
-    path: '/chat-management/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedChatChatIdRoute = AuthenticatedChatChatIdRouteImport.update({
   id: '/chat/$chatId',
   path: '/chat/$chatId',
@@ -440,18 +412,6 @@ const AuthenticatedDashboardSectionRoute =
   AuthenticatedDashboardSectionRouteImport.update({
     id: '/dashboard/$section',
     path: '/dashboard/$section',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedDiscountCodesIndexRoute =
-  AuthenticatedDiscountCodesIndexRouteImport.update({
-    id: '/discount-codes/',
-    path: '/discount-codes/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedDrawingIndexRoute =
-  AuthenticatedDrawingIndexRouteImport.update({
-    id: '/drawing/',
-    path: '/drawing/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedEmailActivationsIndexRoute =
@@ -477,11 +437,6 @@ const AuthenticatedKeysIndexRoute = AuthenticatedKeysIndexRouteImport.update({
   path: '/keys/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedOauthSessionsIndexRoute = AuthenticatedOauthSessionsIndexRouteImport.update({
-  id: '/oauth-sessions/',
-  path: '/oauth-sessions/',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedModelsIndexRoute =
   AuthenticatedModelsIndexRouteImport.update({
     id: '/models/',
@@ -492,6 +447,12 @@ const AuthenticatedModelsSectionRoute =
   AuthenticatedModelsSectionRouteImport.update({
     id: '/models/$section',
     path: '/models/$section',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedOauthSessionsIndexRoute =
+  AuthenticatedOauthSessionsIndexRouteImport.update({
+    id: '/oauth-sessions/',
+    path: '/oauth-sessions/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedOpenSourceBountiesIndexRoute =
@@ -518,12 +479,6 @@ const AuthenticatedOperationsTerminalRoute =
     path: '/operations/terminal',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedPlaygroundIndexRoute =
-  AuthenticatedPlaygroundIndexRouteImport.update({
-    id: '/playground/',
-    path: '/playground/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedProfileIndexRoute =
   AuthenticatedProfileIndexRouteImport.update({
     id: '/profile/',
@@ -536,35 +491,11 @@ const AuthenticatedProfileShareRoute =
     path: '/profile/share',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedRedPacketsIndexRoute =
-  AuthenticatedRedPacketsIndexRouteImport.update({
-    id: '/red-packets/',
-    path: '/red-packets/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedRedemptionCodesIndexRoute =
-  AuthenticatedRedemptionCodesIndexRouteImport.update({
-    id: '/redemption-codes/',
-    path: '/redemption-codes/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedRssIndexRoute = AuthenticatedRssIndexRouteImport.update({
   id: '/rss/',
   path: '/rss/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedSubscriptionsIndexRoute =
-  AuthenticatedSubscriptionsIndexRouteImport.update({
-    id: '/subscriptions/',
-    path: '/subscriptions/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedSubscriptionsResetRoute =
-  AuthenticatedSubscriptionsResetRouteImport.update({
-    id: '/subscriptions/reset',
-    path: '/subscriptions/reset',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedSupportIndexRoute =
   AuthenticatedSupportIndexRouteImport.update({
     id: '/support/',
@@ -589,11 +520,6 @@ const AuthenticatedTemporaryActivationsIndexRoute =
     path: '/temporary-activations/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedTodosIndexRoute = AuthenticatedTodosIndexRouteImport.update({
-  id: '/todos/',
-  path: '/todos/',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedUsageLogsIndexRoute =
   AuthenticatedUsageLogsIndexRouteImport.update({
     id: '/usage-logs/',
@@ -615,12 +541,6 @@ const AuthenticatedWalletIndexRoute =
   AuthenticatedWalletIndexRouteImport.update({
     id: '/wallet/',
     path: '/wallet/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedWeeklyDiscountsIndexRoute =
-  AuthenticatedWeeklyDiscountsIndexRouteImport.update({
-    id: '/weekly-discounts/',
-    path: '/weekly-discounts/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedWorkspaceIndexRoute =
@@ -780,7 +700,6 @@ export interface FileRoutesByFullPath {
   '/chat2link': typeof AuthenticatedChat2linkRoute
   '/challenges/$challengeId': typeof ChallengesChallengeIdRoute
   '/oauth/$provider': typeof OauthProviderRoute
-  '/red-packet/$slug': typeof RedPacketSlugRoute
   '/store/cart': typeof StoreCartRoute
   '/store/favorites': typeof StoreFavoritesRoute
   '/store/manage': typeof StoreManageRoute
@@ -788,7 +707,6 @@ export interface FileRoutesByFullPath {
   '/store/review': typeof StoreReviewRoute
   '/store/settings': typeof StoreSettingsRoute
   '/store/support': typeof StoreSupportRoute
-  '/about/': typeof AboutIndexRoute
   '/challenges/': typeof ChallengesIndexRoute
   '/developers/': typeof DevelopersIndexRoute
   '/guide/': typeof GuideIndexRoute
@@ -812,7 +730,6 @@ export interface FileRoutesByFullPath {
   '/operations/sources': typeof AuthenticatedOperationsSourcesRoute
   '/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
   '/profile/share': typeof AuthenticatedProfileShareRoute
-  '/subscriptions/reset': typeof AuthenticatedSubscriptionsResetRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
   '/store/claim/$token': typeof StoreClaimTokenRoute
   '/store/preview/$productId': typeof StorePreviewProductIdRoute
@@ -820,32 +737,23 @@ export interface FileRoutesByFullPath {
   '/ai-directory/': typeof AuthenticatedAiDirectoryIndexRoute
   '/bounties/': typeof AuthenticatedBountiesIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
-  '/chat-management/': typeof AuthenticatedChatManagementIndexRoute
   '/company/': typeof AuthenticatedCompanyIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
-  '/discount-codes/': typeof AuthenticatedDiscountCodesIndexRoute
-  '/drawing/': typeof AuthenticatedDrawingIndexRoute
   '/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
   '/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
-  '/oauth-sessions/': typeof AuthenticatedOauthSessionsIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
+  '/oauth-sessions/': typeof AuthenticatedOauthSessionsIndexRoute
   '/open-source-bounties/': typeof AuthenticatedOpenSourceBountiesIndexRoute
-  '/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/profile/': typeof AuthenticatedProfileIndexRoute
-  '/red-packets/': typeof AuthenticatedRedPacketsIndexRoute
-  '/redemption-codes/': typeof AuthenticatedRedemptionCodesIndexRoute
   '/rss/': typeof AuthenticatedRssIndexRoute
-  '/subscriptions/': typeof AuthenticatedSubscriptionsIndexRoute
   '/support/': typeof AuthenticatedSupportIndexRoute
   '/system-info/': typeof AuthenticatedSystemInfoIndexRoute
   '/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
   '/temporary-activations/': typeof AuthenticatedTemporaryActivationsIndexRoute
-  '/todos/': typeof AuthenticatedTodosIndexRoute
   '/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/wallet/': typeof AuthenticatedWalletIndexRoute
-  '/weekly-discounts/': typeof AuthenticatedWeeklyDiscountsIndexRoute
   '/workspace/': typeof AuthenticatedWorkspaceIndexRoute
   '/games/signal/': typeof GamesSignalIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
@@ -893,7 +801,6 @@ export interface FileRoutesByTo {
   '/chat2link': typeof AuthenticatedChat2linkRoute
   '/challenges/$challengeId': typeof ChallengesChallengeIdRoute
   '/oauth/$provider': typeof OauthProviderRoute
-  '/red-packet/$slug': typeof RedPacketSlugRoute
   '/store/cart': typeof StoreCartRoute
   '/store/favorites': typeof StoreFavoritesRoute
   '/store/manage': typeof StoreManageRoute
@@ -901,7 +808,6 @@ export interface FileRoutesByTo {
   '/store/review': typeof StoreReviewRoute
   '/store/settings': typeof StoreSettingsRoute
   '/store/support': typeof StoreSupportRoute
-  '/about': typeof AboutIndexRoute
   '/challenges': typeof ChallengesIndexRoute
   '/developers': typeof DevelopersIndexRoute
   '/guide': typeof GuideIndexRoute
@@ -925,7 +831,6 @@ export interface FileRoutesByTo {
   '/operations/sources': typeof AuthenticatedOperationsSourcesRoute
   '/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
   '/profile/share': typeof AuthenticatedProfileShareRoute
-  '/subscriptions/reset': typeof AuthenticatedSubscriptionsResetRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
   '/store/claim/$token': typeof StoreClaimTokenRoute
   '/store/preview/$productId': typeof StorePreviewProductIdRoute
@@ -933,32 +838,23 @@ export interface FileRoutesByTo {
   '/ai-directory': typeof AuthenticatedAiDirectoryIndexRoute
   '/bounties': typeof AuthenticatedBountiesIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
-  '/chat-management': typeof AuthenticatedChatManagementIndexRoute
   '/company': typeof AuthenticatedCompanyIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
-  '/discount-codes': typeof AuthenticatedDiscountCodesIndexRoute
-  '/drawing': typeof AuthenticatedDrawingIndexRoute
   '/email-activations': typeof AuthenticatedEmailActivationsIndexRoute
   '/getting-started': typeof AuthenticatedGettingStartedIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
-  '/oauth-sessions': typeof AuthenticatedOauthSessionsIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
+  '/oauth-sessions': typeof AuthenticatedOauthSessionsIndexRoute
   '/open-source-bounties': typeof AuthenticatedOpenSourceBountiesIndexRoute
-  '/playground': typeof AuthenticatedPlaygroundIndexRoute
   '/profile': typeof AuthenticatedProfileIndexRoute
-  '/red-packets': typeof AuthenticatedRedPacketsIndexRoute
-  '/redemption-codes': typeof AuthenticatedRedemptionCodesIndexRoute
   '/rss': typeof AuthenticatedRssIndexRoute
-  '/subscriptions': typeof AuthenticatedSubscriptionsIndexRoute
   '/support': typeof AuthenticatedSupportIndexRoute
   '/system-info': typeof AuthenticatedSystemInfoIndexRoute
   '/system-settings': typeof AuthenticatedSystemSettingsIndexRoute
   '/temporary-activations': typeof AuthenticatedTemporaryActivationsIndexRoute
-  '/todos': typeof AuthenticatedTodosIndexRoute
   '/usage-logs': typeof AuthenticatedUsageLogsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/wallet': typeof AuthenticatedWalletIndexRoute
-  '/weekly-discounts': typeof AuthenticatedWeeklyDiscountsIndexRoute
   '/workspace': typeof AuthenticatedWorkspaceIndexRoute
   '/games/signal': typeof GamesSignalIndexRoute
   '/pricing/$modelId': typeof PricingModelIdIndexRoute
@@ -1011,7 +907,6 @@ export interface FileRoutesById {
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
   '/challenges/$challengeId': typeof ChallengesChallengeIdRoute
   '/oauth/$provider': typeof OauthProviderRoute
-  '/red-packet/$slug': typeof RedPacketSlugRoute
   '/store/cart': typeof StoreCartRoute
   '/store/favorites': typeof StoreFavoritesRoute
   '/store/manage': typeof StoreManageRoute
@@ -1019,7 +914,6 @@ export interface FileRoutesById {
   '/store/review': typeof StoreReviewRoute
   '/store/settings': typeof StoreSettingsRoute
   '/store/support': typeof StoreSupportRoute
-  '/about/': typeof AboutIndexRoute
   '/challenges/': typeof ChallengesIndexRoute
   '/developers/': typeof DevelopersIndexRoute
   '/guide/': typeof GuideIndexRoute
@@ -1043,7 +937,6 @@ export interface FileRoutesById {
   '/_authenticated/operations/sources': typeof AuthenticatedOperationsSourcesRoute
   '/_authenticated/operations/terminal': typeof AuthenticatedOperationsTerminalRoute
   '/_authenticated/profile/share': typeof AuthenticatedProfileShareRoute
-  '/_authenticated/subscriptions/reset': typeof AuthenticatedSubscriptionsResetRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
   '/store/claim/$token': typeof StoreClaimTokenRoute
   '/store/preview/$productId': typeof StorePreviewProductIdRoute
@@ -1051,32 +944,23 @@ export interface FileRoutesById {
   '/_authenticated/ai-directory/': typeof AuthenticatedAiDirectoryIndexRoute
   '/_authenticated/bounties/': typeof AuthenticatedBountiesIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
-  '/_authenticated/chat-management/': typeof AuthenticatedChatManagementIndexRoute
   '/_authenticated/company/': typeof AuthenticatedCompanyIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
-  '/_authenticated/discount-codes/': typeof AuthenticatedDiscountCodesIndexRoute
-  '/_authenticated/drawing/': typeof AuthenticatedDrawingIndexRoute
   '/_authenticated/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
   '/_authenticated/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
-  '/_authenticated/oauth-sessions/': typeof AuthenticatedOauthSessionsIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
+  '/_authenticated/oauth-sessions/': typeof AuthenticatedOauthSessionsIndexRoute
   '/_authenticated/open-source-bounties/': typeof AuthenticatedOpenSourceBountiesIndexRoute
-  '/_authenticated/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
-  '/_authenticated/red-packets/': typeof AuthenticatedRedPacketsIndexRoute
-  '/_authenticated/redemption-codes/': typeof AuthenticatedRedemptionCodesIndexRoute
   '/_authenticated/rss/': typeof AuthenticatedRssIndexRoute
-  '/_authenticated/subscriptions/': typeof AuthenticatedSubscriptionsIndexRoute
   '/_authenticated/support/': typeof AuthenticatedSupportIndexRoute
   '/_authenticated/system-info/': typeof AuthenticatedSystemInfoIndexRoute
   '/_authenticated/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
   '/_authenticated/temporary-activations/': typeof AuthenticatedTemporaryActivationsIndexRoute
-  '/_authenticated/todos/': typeof AuthenticatedTodosIndexRoute
   '/_authenticated/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/wallet/': typeof AuthenticatedWalletIndexRoute
-  '/_authenticated/weekly-discounts/': typeof AuthenticatedWeeklyDiscountsIndexRoute
   '/_authenticated/workspace/': typeof AuthenticatedWorkspaceIndexRoute
   '/games/signal/': typeof GamesSignalIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
@@ -1128,7 +1012,6 @@ export interface FileRouteTypes {
     | '/chat2link'
     | '/challenges/$challengeId'
     | '/oauth/$provider'
-    | '/red-packet/$slug'
     | '/store/cart'
     | '/store/favorites'
     | '/store/manage'
@@ -1136,7 +1019,6 @@ export interface FileRouteTypes {
     | '/store/review'
     | '/store/settings'
     | '/store/support'
-    | '/about/'
     | '/challenges/'
     | '/developers/'
     | '/guide/'
@@ -1160,7 +1042,6 @@ export interface FileRouteTypes {
     | '/operations/sources'
     | '/operations/terminal'
     | '/profile/share'
-    | '/subscriptions/reset'
     | '/usage-logs/$section'
     | '/store/claim/$token'
     | '/store/preview/$productId'
@@ -1168,32 +1049,23 @@ export interface FileRouteTypes {
     | '/ai-directory/'
     | '/bounties/'
     | '/channels/'
-    | '/chat-management/'
     | '/company/'
     | '/dashboard/'
-    | '/discount-codes/'
-    | '/drawing/'
     | '/email-activations/'
     | '/getting-started/'
     | '/keys/'
-    | '/oauth-sessions/'
     | '/models/'
+    | '/oauth-sessions/'
     | '/open-source-bounties/'
-    | '/playground/'
     | '/profile/'
-    | '/red-packets/'
-    | '/redemption-codes/'
     | '/rss/'
-    | '/subscriptions/'
     | '/support/'
     | '/system-info/'
     | '/system-settings/'
     | '/temporary-activations/'
-    | '/todos/'
     | '/usage-logs/'
     | '/users/'
     | '/wallet/'
-    | '/weekly-discounts/'
     | '/workspace/'
     | '/games/signal/'
     | '/pricing/$modelId/'
@@ -1241,7 +1113,6 @@ export interface FileRouteTypes {
     | '/chat2link'
     | '/challenges/$challengeId'
     | '/oauth/$provider'
-    | '/red-packet/$slug'
     | '/store/cart'
     | '/store/favorites'
     | '/store/manage'
@@ -1249,7 +1120,6 @@ export interface FileRouteTypes {
     | '/store/review'
     | '/store/settings'
     | '/store/support'
-    | '/about'
     | '/challenges'
     | '/developers'
     | '/guide'
@@ -1273,7 +1143,6 @@ export interface FileRouteTypes {
     | '/operations/sources'
     | '/operations/terminal'
     | '/profile/share'
-    | '/subscriptions/reset'
     | '/usage-logs/$section'
     | '/store/claim/$token'
     | '/store/preview/$productId'
@@ -1281,32 +1150,23 @@ export interface FileRouteTypes {
     | '/ai-directory'
     | '/bounties'
     | '/channels'
-    | '/chat-management'
     | '/company'
     | '/dashboard'
-    | '/discount-codes'
-    | '/drawing'
     | '/email-activations'
     | '/getting-started'
     | '/keys'
-    | '/oauth-sessions'
     | '/models'
+    | '/oauth-sessions'
     | '/open-source-bounties'
-    | '/playground'
     | '/profile'
-    | '/red-packets'
-    | '/redemption-codes'
     | '/rss'
-    | '/subscriptions'
     | '/support'
     | '/system-info'
     | '/system-settings'
     | '/temporary-activations'
-    | '/todos'
     | '/usage-logs'
     | '/users'
     | '/wallet'
-    | '/weekly-discounts'
     | '/workspace'
     | '/games/signal'
     | '/pricing/$modelId'
@@ -1358,7 +1218,6 @@ export interface FileRouteTypes {
     | '/_authenticated/chat2link'
     | '/challenges/$challengeId'
     | '/oauth/$provider'
-    | '/red-packet/$slug'
     | '/store/cart'
     | '/store/favorites'
     | '/store/manage'
@@ -1366,7 +1225,6 @@ export interface FileRouteTypes {
     | '/store/review'
     | '/store/settings'
     | '/store/support'
-    | '/about/'
     | '/challenges/'
     | '/developers/'
     | '/guide/'
@@ -1390,7 +1248,6 @@ export interface FileRouteTypes {
     | '/_authenticated/operations/sources'
     | '/_authenticated/operations/terminal'
     | '/_authenticated/profile/share'
-    | '/_authenticated/subscriptions/reset'
     | '/_authenticated/usage-logs/$section'
     | '/store/claim/$token'
     | '/store/preview/$productId'
@@ -1398,32 +1255,23 @@ export interface FileRouteTypes {
     | '/_authenticated/ai-directory/'
     | '/_authenticated/bounties/'
     | '/_authenticated/channels/'
-    | '/_authenticated/chat-management/'
     | '/_authenticated/company/'
     | '/_authenticated/dashboard/'
-    | '/_authenticated/discount-codes/'
-    | '/_authenticated/drawing/'
     | '/_authenticated/email-activations/'
     | '/_authenticated/getting-started/'
     | '/_authenticated/keys/'
-    | '/_authenticated/oauth-sessions/'
     | '/_authenticated/models/'
+    | '/_authenticated/oauth-sessions/'
     | '/_authenticated/open-source-bounties/'
-    | '/_authenticated/playground/'
     | '/_authenticated/profile/'
-    | '/_authenticated/red-packets/'
-    | '/_authenticated/redemption-codes/'
     | '/_authenticated/rss/'
-    | '/_authenticated/subscriptions/'
     | '/_authenticated/support/'
     | '/_authenticated/system-info/'
     | '/_authenticated/system-settings/'
     | '/_authenticated/temporary-activations/'
-    | '/_authenticated/todos/'
     | '/_authenticated/usage-logs/'
     | '/_authenticated/users/'
     | '/_authenticated/wallet/'
-    | '/_authenticated/weekly-discounts/'
     | '/_authenticated/workspace/'
     | '/games/signal/'
     | '/pricing/$modelId/'
@@ -1466,8 +1314,6 @@ export interface RootRouteChildren {
   errors503Route: typeof errors503Route
   ChallengesChallengeIdRoute: typeof ChallengesChallengeIdRoute
   OauthProviderRoute: typeof OauthProviderRoute
-  RedPacketSlugRoute: typeof RedPacketSlugRoute
-  AboutIndexRoute: typeof AboutIndexRoute
   ChallengesIndexRoute: typeof ChallengesIndexRoute
   DevelopersIndexRoute: typeof DevelopersIndexRoute
   GuideIndexRoute: typeof GuideIndexRoute
@@ -1682,13 +1528,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSystemSettingsRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/about/': {
-      id: '/about/'
-      path: '/about'
-      fullPath: '/about/'
-      preLoaderRoute: typeof AboutIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/challenges/': {
       id: '/challenges/'
       path: '/challenges'
@@ -1736,13 +1575,6 @@ declare module '@tanstack/react-router' {
       path: '/rankings'
       fullPath: '/rankings/'
       preLoaderRoute: typeof RankingsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/red-packet/$slug': {
-      id: '/red-packet/$slug'
-      path: '/red-packet/$slug'
-      fullPath: '/red-packet/$slug'
-      preLoaderRoute: typeof RedPacketSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/scripts/': {
@@ -1885,13 +1717,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChannelsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/chat-management/': {
-      id: '/_authenticated/chat-management/'
-      path: '/chat-management'
-      fullPath: '/chat-management/'
-      preLoaderRoute: typeof AuthenticatedChatManagementIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/chat/$chatId': {
       id: '/_authenticated/chat/$chatId'
       path: '/chat/$chatId'
@@ -1918,20 +1743,6 @@ declare module '@tanstack/react-router' {
       path: '/dashboard/$section'
       fullPath: '/dashboard/$section'
       preLoaderRoute: typeof AuthenticatedDashboardSectionRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/discount-codes/': {
-      id: '/_authenticated/discount-codes/'
-      path: '/discount-codes'
-      fullPath: '/discount-codes/'
-      preLoaderRoute: typeof AuthenticatedDiscountCodesIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/drawing/': {
-      id: '/_authenticated/drawing/'
-      path: '/drawing'
-      fullPath: '/drawing/'
-      preLoaderRoute: typeof AuthenticatedDrawingIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/email-activations/': {
@@ -1962,13 +1773,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedKeysIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/oauth-sessions/': {
-      id: '/_authenticated/oauth-sessions/'
-      path: '/oauth-sessions'
-      fullPath: '/oauth-sessions/'
-      preLoaderRoute: typeof AuthenticatedOauthSessionsIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/models/': {
       id: '/_authenticated/models/'
       path: '/models'
@@ -1981,6 +1785,13 @@ declare module '@tanstack/react-router' {
       path: '/models/$section'
       fullPath: '/models/$section'
       preLoaderRoute: typeof AuthenticatedModelsSectionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/oauth-sessions/': {
+      id: '/_authenticated/oauth-sessions/'
+      path: '/oauth-sessions'
+      fullPath: '/oauth-sessions/'
+      preLoaderRoute: typeof AuthenticatedOauthSessionsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/open-source-bounties/': {
@@ -2011,13 +1822,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOperationsTerminalRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/playground/': {
-      id: '/_authenticated/playground/'
-      path: '/playground'
-      fullPath: '/playground/'
-      preLoaderRoute: typeof AuthenticatedPlaygroundIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/profile/': {
       id: '/_authenticated/profile/'
       path: '/profile'
@@ -2032,39 +1836,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileShareRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/red-packets/': {
-      id: '/_authenticated/red-packets/'
-      path: '/red-packets'
-      fullPath: '/red-packets/'
-      preLoaderRoute: typeof AuthenticatedRedPacketsIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/redemption-codes/': {
-      id: '/_authenticated/redemption-codes/'
-      path: '/redemption-codes'
-      fullPath: '/redemption-codes/'
-      preLoaderRoute: typeof AuthenticatedRedemptionCodesIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/rss/': {
       id: '/_authenticated/rss/'
       path: '/rss'
       fullPath: '/rss/'
       preLoaderRoute: typeof AuthenticatedRssIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/subscriptions/': {
-      id: '/_authenticated/subscriptions/'
-      path: '/subscriptions'
-      fullPath: '/subscriptions/'
-      preLoaderRoute: typeof AuthenticatedSubscriptionsIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/subscriptions/reset': {
-      id: '/_authenticated/subscriptions/reset'
-      path: '/subscriptions/reset'
-      fullPath: '/subscriptions/reset'
-      preLoaderRoute: typeof AuthenticatedSubscriptionsResetRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/support/': {
@@ -2095,13 +1871,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTemporaryActivationsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/todos/': {
-      id: '/_authenticated/todos/'
-      path: '/todos'
-      fullPath: '/todos/'
-      preLoaderRoute: typeof AuthenticatedTodosIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/usage-logs/': {
       id: '/_authenticated/usage-logs/'
       path: '/usage-logs'
@@ -2128,13 +1897,6 @@ declare module '@tanstack/react-router' {
       path: '/wallet'
       fullPath: '/wallet/'
       preLoaderRoute: typeof AuthenticatedWalletIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/weekly-discounts/': {
-      id: '/_authenticated/weekly-discounts/'
-      path: '/weekly-discounts'
-      fullPath: '/weekly-discounts/'
-      preLoaderRoute: typeof AuthenticatedWeeklyDiscountsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/workspace/': {
@@ -2391,36 +2153,26 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedOperationsSourcesRoute: typeof AuthenticatedOperationsSourcesRoute
   AuthenticatedOperationsTerminalRoute: typeof AuthenticatedOperationsTerminalRoute
   AuthenticatedProfileShareRoute: typeof AuthenticatedProfileShareRoute
-  AuthenticatedSubscriptionsResetRoute: typeof AuthenticatedSubscriptionsResetRoute
   AuthenticatedUsageLogsSectionRoute: typeof AuthenticatedUsageLogsSectionRoute
   AuthenticatedAiDirectoryIndexRoute: typeof AuthenticatedAiDirectoryIndexRoute
   AuthenticatedBountiesIndexRoute: typeof AuthenticatedBountiesIndexRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
-  AuthenticatedChatManagementIndexRoute: typeof AuthenticatedChatManagementIndexRoute
   AuthenticatedCompanyIndexRoute: typeof AuthenticatedCompanyIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
-  AuthenticatedDiscountCodesIndexRoute: typeof AuthenticatedDiscountCodesIndexRoute
-  AuthenticatedDrawingIndexRoute: typeof AuthenticatedDrawingIndexRoute
   AuthenticatedEmailActivationsIndexRoute: typeof AuthenticatedEmailActivationsIndexRoute
   AuthenticatedGettingStartedIndexRoute: typeof AuthenticatedGettingStartedIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
-  AuthenticatedOauthSessionsIndexRoute: typeof AuthenticatedOauthSessionsIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
+  AuthenticatedOauthSessionsIndexRoute: typeof AuthenticatedOauthSessionsIndexRoute
   AuthenticatedOpenSourceBountiesIndexRoute: typeof AuthenticatedOpenSourceBountiesIndexRoute
-  AuthenticatedPlaygroundIndexRoute: typeof AuthenticatedPlaygroundIndexRoute
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
-  AuthenticatedRedPacketsIndexRoute: typeof AuthenticatedRedPacketsIndexRoute
-  AuthenticatedRedemptionCodesIndexRoute: typeof AuthenticatedRedemptionCodesIndexRoute
   AuthenticatedRssIndexRoute: typeof AuthenticatedRssIndexRoute
-  AuthenticatedSubscriptionsIndexRoute: typeof AuthenticatedSubscriptionsIndexRoute
   AuthenticatedSupportIndexRoute: typeof AuthenticatedSupportIndexRoute
   AuthenticatedSystemInfoIndexRoute: typeof AuthenticatedSystemInfoIndexRoute
   AuthenticatedTemporaryActivationsIndexRoute: typeof AuthenticatedTemporaryActivationsIndexRoute
-  AuthenticatedTodosIndexRoute: typeof AuthenticatedTodosIndexRoute
   AuthenticatedUsageLogsIndexRoute: typeof AuthenticatedUsageLogsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedWalletIndexRoute: typeof AuthenticatedWalletIndexRoute
-  AuthenticatedWeeklyDiscountsIndexRoute: typeof AuthenticatedWeeklyDiscountsIndexRoute
   AuthenticatedWorkspaceIndexRoute: typeof AuthenticatedWorkspaceIndexRoute
   AuthenticatedExtensionsPluginsIndexRoute: typeof AuthenticatedExtensionsPluginsIndexRoute
   AuthenticatedExtensionsSettingsIndexRoute: typeof AuthenticatedExtensionsSettingsIndexRoute
@@ -2439,41 +2191,29 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedOperationsSourcesRoute: AuthenticatedOperationsSourcesRoute,
   AuthenticatedOperationsTerminalRoute: AuthenticatedOperationsTerminalRoute,
   AuthenticatedProfileShareRoute: AuthenticatedProfileShareRoute,
-  AuthenticatedSubscriptionsResetRoute: AuthenticatedSubscriptionsResetRoute,
   AuthenticatedUsageLogsSectionRoute: AuthenticatedUsageLogsSectionRoute,
   AuthenticatedAiDirectoryIndexRoute: AuthenticatedAiDirectoryIndexRoute,
   AuthenticatedBountiesIndexRoute: AuthenticatedBountiesIndexRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
-  AuthenticatedChatManagementIndexRoute: AuthenticatedChatManagementIndexRoute,
   AuthenticatedCompanyIndexRoute: AuthenticatedCompanyIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
-  AuthenticatedDiscountCodesIndexRoute: AuthenticatedDiscountCodesIndexRoute,
-  AuthenticatedDrawingIndexRoute: AuthenticatedDrawingIndexRoute,
   AuthenticatedEmailActivationsIndexRoute:
     AuthenticatedEmailActivationsIndexRoute,
   AuthenticatedGettingStartedIndexRoute: AuthenticatedGettingStartedIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
-  AuthenticatedOauthSessionsIndexRoute: AuthenticatedOauthSessionsIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
+  AuthenticatedOauthSessionsIndexRoute: AuthenticatedOauthSessionsIndexRoute,
   AuthenticatedOpenSourceBountiesIndexRoute:
     AuthenticatedOpenSourceBountiesIndexRoute,
-  AuthenticatedPlaygroundIndexRoute: AuthenticatedPlaygroundIndexRoute,
   AuthenticatedProfileIndexRoute: AuthenticatedProfileIndexRoute,
-  AuthenticatedRedPacketsIndexRoute: AuthenticatedRedPacketsIndexRoute,
-  AuthenticatedRedemptionCodesIndexRoute:
-    AuthenticatedRedemptionCodesIndexRoute,
   AuthenticatedRssIndexRoute: AuthenticatedRssIndexRoute,
-  AuthenticatedSubscriptionsIndexRoute: AuthenticatedSubscriptionsIndexRoute,
   AuthenticatedSupportIndexRoute: AuthenticatedSupportIndexRoute,
   AuthenticatedSystemInfoIndexRoute: AuthenticatedSystemInfoIndexRoute,
   AuthenticatedTemporaryActivationsIndexRoute:
     AuthenticatedTemporaryActivationsIndexRoute,
-  AuthenticatedTodosIndexRoute: AuthenticatedTodosIndexRoute,
   AuthenticatedUsageLogsIndexRoute: AuthenticatedUsageLogsIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedWalletIndexRoute: AuthenticatedWalletIndexRoute,
-  AuthenticatedWeeklyDiscountsIndexRoute:
-    AuthenticatedWeeklyDiscountsIndexRoute,
   AuthenticatedWorkspaceIndexRoute: AuthenticatedWorkspaceIndexRoute,
   AuthenticatedExtensionsPluginsIndexRoute:
     AuthenticatedExtensionsPluginsIndexRoute,
@@ -2535,8 +2275,6 @@ const rootRouteChildren: RootRouteChildren = {
   errors503Route: errors503Route,
   ChallengesChallengeIdRoute: ChallengesChallengeIdRoute,
   OauthProviderRoute: OauthProviderRoute,
-  RedPacketSlugRoute: RedPacketSlugRoute,
-  AboutIndexRoute: AboutIndexRoute,
   ChallengesIndexRoute: ChallengesIndexRoute,
   DevelopersIndexRoute: DevelopersIndexRoute,
   GuideIndexRoute: GuideIndexRoute,

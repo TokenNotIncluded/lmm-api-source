@@ -59,10 +59,6 @@ const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { SidebarProvider } = await import('@/components/ui/sidebar')
 const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
-const { consumeQueuedAssistantRequest, subscribeToAssistantOpen } =
-  await import('@/features/assistant/assistant-events')
-const { isAssistantRailOpen, setAssistantRailOpen } =
-  await import('@/features/assistant/assistant-rail')
 const { AppHeader } = await import('./app-header')
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -76,15 +72,12 @@ const originalGet = api.get
 afterEach(() => {
   api.get = originalGet
   useAuthStore.getState().auth.setUser(null)
-  consumeQueuedAssistantRequest()
-  setAssistantRailOpen(false)
   document.body.replaceChildren()
 })
 after(() => domWindow.close())
 
 async function renderHeader(
   width: number,
-  showAssistant = true,
   assistantEnabled = true,
   headerOptions: { showStore?: boolean; showNotifications?: boolean } = {}
 ) {
@@ -137,8 +130,6 @@ async function renderHeader(
           showConfigDrawer={false}
           showProfileDropdown={false}
           showNotifications={false}
-          showAssistant={showAssistant}
-          showMobileAssistant
           leftContent={<span>Users</span>}
           {...headerOptions}
         />
@@ -172,86 +163,8 @@ async function renderHeader(
   }
 }
 
-test('the mobile header opens the same assistant request and keeps the wallet entry named', async () => {
-  const requests: Array<{ autoSend: boolean }> = []
-  const unsubscribe = subscribeToAssistantOpen((request) =>
-    requests.push(request)
-  )
+test('the header retains the wallet and omits the AI assistant', async () => {
   const rendered = await renderHeader(390)
-  try {
-    const assistant = rendered.container.querySelector<HTMLButtonElement>(
-      '[data-testid="header-assistant-launcher"]'
-    )
-    assert.ok(assistant)
-    assert.equal(assistant.getAttribute('aria-label'), 'Open AI assistant')
-    await act(async () => assistant.click())
-    assert.equal(requests.length, 1)
-    assert.equal(requests[0]?.autoSend, false)
-    const wallet = rendered.container.querySelector<HTMLAnchorElement>(
-      '[data-testid="mobile-account-balance"]'
-    )
-    assert.ok(wallet)
-    assert.equal(wallet.getAttribute('href'), '/wallet')
-    assert.equal(wallet.getAttribute('aria-label'), 'Balance: Unknown · Wallet')
-  } finally {
-    unsubscribe()
-    await rendered.cleanup()
-  }
-})
-
-test('the desktop header keeps toggling its rail instead of queuing a mobile request', async () => {
-  const requests: unknown[] = []
-  const unsubscribe = subscribeToAssistantOpen((request) =>
-    requests.push(request)
-  )
-  const rendered = await renderHeader(1440)
-  try {
-    const assistant = rendered.container.querySelector<HTMLButtonElement>(
-      '[data-testid="header-assistant-launcher"]'
-    )
-    assert.ok(assistant)
-    await act(async () => assistant.click())
-    assert.equal(isAssistantRailOpen(), true)
-    await act(async () => assistant.click())
-    assert.equal(isAssistantRailOpen(), false)
-    assert.equal(requests.length, 0)
-  } finally {
-    unsubscribe()
-    await rendered.cleanup()
-  }
-})
-
-test('signed-in mobile users keep the existing launcher entry when the public assistant flag is off', async () => {
-  const rendered = await renderHeader(390, true, false)
-  try {
-    const assistant = rendered.container.querySelector<HTMLButtonElement>(
-      '[data-testid="header-assistant-launcher"]'
-    )
-    assert.ok(assistant)
-    await act(async () => assistant.click())
-    assert.equal(consumeQueuedAssistantRequest()?.autoSend, false)
-  } finally {
-    await rendered.cleanup()
-  }
-})
-
-test('the desktop assistant remains visible when live model access is disabled', async () => {
-  const rendered = await renderHeader(1440, true, false)
-  try {
-    const assistant = rendered.container.querySelector<HTMLButtonElement>(
-      '[data-testid="header-assistant-launcher"]'
-    )
-    assert.ok(assistant)
-    assert.ok(!assistant.classList.contains('md:hidden'))
-    await act(async () => assistant.click())
-    assert.equal(isAssistantRailOpen(), true)
-  } finally {
-    await rendered.cleanup()
-  }
-})
-
-test('a header that hides the assistant does not expose the compact entry', async () => {
-  const rendered = await renderHeader(390, false)
   try {
     assert.equal(
       rendered.container.querySelector(
@@ -259,12 +172,13 @@ test('a header that hides the assistant does not expose the compact entry', asyn
       ),
       null
     )
+    assert.ok(rendered.container.querySelector('a[href="/wallet"]'))
   } finally {
     await rendered.cleanup()
   }
 })
 
-test('the shop link stays named and reachable when the assistant is hidden', async () => {
+test('the shop link stays named and reachable', async () => {
   const rendered = await renderHeader(390, false)
   try {
     const shop = rendered.container.querySelector<HTMLAnchorElement>(
@@ -281,7 +195,7 @@ test('the shop link stays named and reachable when the assistant is hidden', asy
 
 for (const width of [320, 640, 767]) {
   test(`the ${width}px header groups secondary controls without hiding the wallet`, async () => {
-    const rendered = await renderHeader(width, true, true, {
+    const rendered = await renderHeader(width, true, {
       showNotifications: true,
     })
     try {
@@ -331,7 +245,7 @@ for (const width of [320, 640, 767]) {
 }
 
 test('the desktop header leaves secondary controls directly available', async () => {
-  const rendered = await renderHeader(1440, true, true, {
+  const rendered = await renderHeader(1440, true, {
     showNotifications: true,
   })
   try {
@@ -348,7 +262,7 @@ test('the desktop header leaves secondary controls directly available', async ()
 })
 
 test('disabled secondary controls do not create an empty more menu', async () => {
-  const rendered = await renderHeader(390, true, true, { showStore: false })
+  const rendered = await renderHeader(390, true, { showStore: false })
   try {
     assert.equal(
       rendered.container.querySelector('[data-testid="header-more-actions"]'),

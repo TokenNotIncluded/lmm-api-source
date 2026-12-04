@@ -74,10 +74,9 @@ func TestPickupMailRealPostgresTLS(t *testing.T) {
 	db, repo, sender, cfg, key := mailPG(t)
 	ctx := context.Background()
 	f, policy := limitFixture(t, 100, 10)
-	promo := testPromotion(f, 10000, 100)
-	writePromotion(t, f, promo)
+
 	// Copy synthetic catalogue/terms into real PG; every purchase/outbox thereafter
-	// uses real PG transactions. Free orders invoke no synthetic financial port.
+	// uses real PG transactions and the synthetic wallet payment port.
 	must(t, f.repo.Within(ctx, f.shop.ID, func(mem Tx) error {
 		return repo.Within(ctx, f.shop.ID, func(pg Tx) error {
 			for _, kind := range []string{"shops", "products", "variants", "commands"} {
@@ -105,11 +104,12 @@ func TestPickupMailRealPostgresTLS(t *testing.T) {
 				}
 			}
 			must(t, pg.Put("commands", "@web:seller-terms", legacySellerTerms{Version: policy.Version, Content: "Synthetic terms", UpdatedAt: 1}))
-			return pg.Put("commands", "@web:promotions:"+f.product.ID, promotionList{Items: []Promotion{promo}})
+			return nil
 		})
 	}))
+	ledger := &a06StateFunds{}
 	service := func() *Service {
-		s, err := New(repo, f.auth, nil)
+		s, err := New(repo, f.auth, ledger)
 		must(t, err)
 		must(t, s.WithPickupMail(sender, key, cfg.Origin))
 		return s
@@ -117,7 +117,11 @@ func TestPickupMailRealPostgresTLS(t *testing.T) {
 	s := service()
 	purchase := func(label, email string) Order {
 		t.Helper()
-		o, err := s.Purchase(ctx, buyerToken, Purchase{ShopID: f.shop.ID, VariantID: f.variant.ID, Buyer: Account{"personal", 2}, Quantity: 1, Key: label, Policy: policy, PromotionCode: promo.Code, RequireFree: true, PickupEmail: email})
+		o, err := s.Purchase(ctx, buyerToken, Purchase{ShopID: f.shop.ID, VariantID: f.variant.ID, Buyer: Account{"personal", 2}, Quantity: 1, Key: label, Policy: policy, PickupEmail: email})
+		must(t, err)
+		o, err = s.ChangeOrder(ctx, buyerToken, OrderChange{ShopID: f.shop.ID, OrderID: o.ID, Action: "pay"})
+		must(t, err)
+		o, err = s.FinalizeDelivery(ctx, f.shop.ID, o.ID)
 		must(t, err)
 		return o
 	}

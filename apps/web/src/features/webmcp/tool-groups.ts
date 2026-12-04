@@ -21,7 +21,6 @@ const GROUP_LABELS: Record<string, string> = {
   status: 'Rankings and status',
   directory: 'AI directory',
   ai: 'AI directory',
-  red: 'Red packets',
   security: 'Security',
   scripts: 'Scripts',
   account: 'Account',
@@ -34,7 +33,6 @@ const GROUP_LABELS: Record<string, string> = {
 
 const GROUP_ALIASES: Record<string, string> = {
   home: 'site',
-  about: 'site',
   developers: 'site',
   guide: 'site',
   release: 'site',
@@ -58,7 +56,7 @@ export function isReadOnly(tool: WebMcpToolSummary) {
   return tool.readOnly && !tool.consequential
 }
 
-/** The area segment of a tool name: lmm_red_packet_read -> "red". */
+/** The area segment of a tool name: lmm_account_get_wallet -> "account". */
 export function toolGroupKey(name: string, fallback = FALLBACK_TOOL_GROUP) {
   const parts = name.split('_')
   if (parts.length < 2) return fallback

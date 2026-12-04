@@ -35,7 +35,6 @@ import {
   isApiSuccess,
   getAllBillingHistory,
   getUserBillingHistory,
-  getAffiliateCode,
   previewAffiliateTransfer,
   confirmAffiliateTransfer,
 } from './api'
@@ -85,16 +84,14 @@ test('affiliate APIs use native code and explicit preview confirmation routes', 
     calls.push([url, body])
     return { data: { id: 7, amount: 500000, csrf: 'token' } }
   }) as typeof api.post
-  await getAffiliateCode()
   await previewAffiliateTransfer('500000')
   await confirmAffiliateTransfer(7, 'token')
   assert.deepEqual(calls, [
-    ['/core/v1/affiliate/code', undefined],
     ['/core/v1/affiliate/preview', { amount_credits: '500000' }],
     ['/core/v1/affiliate/claim/7', { csrf: 'token' }],
   ])
   await assert.rejects(previewAffiliateTransfer('9007199254740992'))
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 2)
 })
 
 test('credit money gateways bind the server order before returning to their caller', async () => {

@@ -135,9 +135,6 @@ async function invalidateOptionQueries(
   if (changedKeys.includes('AIDirectoryLinks')) {
     refreshes.push(invalidate(['ai-directory']))
   }
-  if (changedKeys.includes('About')) {
-    refreshes.push(invalidate(['about-content']))
-  }
   if (changedKeys.includes('RSSFeeds')) {
     refreshes.push(invalidate(['rss']))
   }
@@ -257,8 +254,7 @@ export function useUpdateOptions(expectedValues?: Record<string, string>) {
     mutationFn: async (values: Record<string, string>) => {
       const options = requireCurrentOptions(queryClient)
       const allowedValues: Record<string, string> = {}
-      const expected: Record<string, string> | undefined =
-        expectedValues && {}
+      const expected: Record<string, string> | undefined = expectedValues && {}
       for (const [key, value] of Object.entries(values)) {
         const allowedKey = writableOptionKey(options?.capabilities, key)
         if (!allowedKey) throw new Error(i18next.t('Read only'))

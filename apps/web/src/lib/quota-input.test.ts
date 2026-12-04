@@ -17,12 +17,6 @@ import {
   transformFormDataToPayload as keyPayload,
 } from '@/features/keys/lib/api-key-form'
 import { validateBountyDraft } from '@/features/open-source-bounties/validation'
-import {
-  REDEMPTION_FORM_DEFAULT_VALUES,
-  getRedemptionFormSchema,
-  transformFormDataToPayload as redemptionPayload,
-} from '@/features/redemption-codes/lib/redemption-form'
-import { planTermsSchema } from '@/features/subscriptions/native-api'
 
 import { creditAmountSchema, signedCreditAmountSchema } from './quota-input'
 
@@ -37,12 +31,6 @@ test('money schemas and request mappings preserve literal raw credit and the exa
       remain_quota_credits: raw,
     })
     assert.equal(keyPayload(key).remain_quota, raw)
-    const redemption = getRedemptionFormSchema(t).parse({
-      ...REDEMPTION_FORM_DEFAULT_VALUES,
-      name: 'code',
-      quota_credits: raw,
-    })
-    assert.equal(redemptionPayload(redemption).quota, raw)
   }
 })
 test('all quota payload boundaries reject invalid, negative, fractional and unsafe amounts', () => {
@@ -64,25 +52,11 @@ test('all quota payload boundaries reject invalid, negative, fractional and unsa
       }).success,
       false
     )
-    assert.equal(
-      getRedemptionFormSchema(t).safeParse({
-        ...REDEMPTION_FORM_DEFAULT_VALUES,
-        name: 'code',
-        quota_credits: raw,
-      }).success,
-      false
-    )
     assert.throws(() =>
       keyPayload({
         ...getApiKeyFormDefaultValues(false),
         unlimited_quota: false,
         remain_quota_credits: raw,
-      })
-    )
-    assert.throws(() =>
-      redemptionPayload({
-        ...REDEMPTION_FORM_DEFAULT_VALUES,
-        quota_credits: raw,
       })
     )
   }
@@ -94,7 +68,6 @@ test('all quota payload boundaries reject invalid, negative, fractional and unsa
 })
 test('creation defaults keep their previous raw budget and bounty escrow multiplication is bounded', () => {
   assert.equal(getApiKeyFormDefaultValues(false).remain_quota_credits, 5000000)
-  assert.equal(REDEMPTION_FORM_DEFAULT_VALUES.quota_credits, 5000000)
   const draft = {
     repositoryUrl: 'https://github.com/owner/repo',
     title: 'Good title',
@@ -119,25 +92,4 @@ test('creation defaults keep their previous raw budget and bounty escrow multipl
       { rawCredits: true }
     ).rewardAmount
   )
-})
-
-test('native subscription prices and quotas preserve exact credit strings and reject values outside Core limits', () => {
-  for (const name of ['price_units', 'limit_units'] as const) {
-    const schema = planTermsSchema.shape[name]
-    for (const value of ['1', '500001', '1000000000000']) {
-      assert.equal(schema.parse(value), value)
-    }
-    for (const value of [
-      '0',
-      '-1',
-      '0.1',
-      '1000000000001',
-      'NaN',
-      'Infinity',
-      '01',
-      500001,
-    ]) {
-      assert.equal(schema.safeParse(value).success, false)
-    }
-  }
 })

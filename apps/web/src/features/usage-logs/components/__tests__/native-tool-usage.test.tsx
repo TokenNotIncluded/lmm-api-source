@@ -42,7 +42,7 @@ test('text request fees retain their billing quantity and measured token availab
     const html = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
         <LogUsageDisplay log={log} other={{ completed_requests: 0 }} />
-        <LogRequestSummary log={log} other={null} onClose={() => {}} />
+        <LogRequestSummary log={log} other={null} />
       </I18nextProvider>
     )
     assert.match(
@@ -79,7 +79,7 @@ test('native tool logs preserve zero and successful requests without displaying 
     const html = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
         <LogUsageDisplay log={log} other={null} />
-        <LogRequestSummary log={log} other={null} onClose={() => {}} />
+        <LogRequestSummary log={log} other={null} />
       </I18nextProvider>
     )
     assert.match(html, new RegExp(`Successful tool requests.*${tool_requests}`))
@@ -123,7 +123,6 @@ test('grounding summary preserves text tokens and separates unbilled retrieval i
       <LogRequestSummary
         log={log}
         other={{ grounded_requests: 1, tool_input_tokens: 40 }}
-        onClose={() => {}}
       />
     </I18nextProvider>
   )

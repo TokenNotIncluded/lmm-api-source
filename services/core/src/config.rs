@@ -1658,7 +1658,6 @@ pub fn ssmcp_relay_configured() -> bool {
 pub async fn tool_market_server(
     url: &str,
     gateway: Option<&crate::model_http::ModelGateway>,
-    assistant: Option<&crate::assistant_model::rpc::AssistantRpc>,
 ) -> io::Result<Option<crate::tool_market::server::ToolMarketServer>> {
     if !tool_market_configured()
         && !support_projection_configured()
@@ -1791,7 +1790,6 @@ pub async fn tool_market_server(
     for token in &credentials {
         for name in [
             "LMM_CORE_RPC_TOKEN_FILE",
-            "LMM_CORE_ASSISTANT_TOKEN_FILE",
             "LMM_CORE_PAYMENTS_TOKEN_FILE",
             "LMM_CORE_COMMERCE_TOKEN_FILE",
             "LMM_CORE_INGRESS_TOKEN_FILE",
@@ -1865,11 +1863,6 @@ pub async fn tool_market_server(
         if let Some(role) = witness_role.as_deref() {
             credit = credit.with_fixed_witness_role(role);
         }
-        if let Some(runtime) =
-            assistant.and_then(crate::assistant_model::rpc::AssistantRpc::market_runtime)
-        {
-            credit = credit.with_assistant_runtime(runtime);
-        }
         if let Some(profile) = market_profile {
             credit = credit.with_market_oauth_profile(profile);
         }
@@ -1886,7 +1879,6 @@ pub async fn tool_market_server(
                 .collect::<Vec<_>>();
             for name in [
                 "LMM_CORE_RPC_TOKEN_FILE",
-                "LMM_CORE_ASSISTANT_TOKEN_FILE",
                 "LMM_CORE_PAYMENTS_TOKEN_FILE",
                 "LMM_CORE_COMMERCE_TOKEN_FILE",
                 "LMM_CORE_INGRESS_TOKEN_FILE",
@@ -2200,7 +2192,16 @@ pub async fn assistant_rpc(
     })?;
     let agent = config
         .agent
-        .map(|host| {
+        .map(|mut host| {
+            for name in [
+                "prepare_weekly_discount",
+                "get_weekly_discount_status",
+                "send_invitation",
+                "get_invitation_rewards",
+            ] {
+                host.policy.allowed_tools.remove(name);
+                host.policy.initial_tools.remove(name);
+            }
             crate::assistant_model::agent::store::AgentService::from_host(service.clone(), host)
         })
         .transpose()
@@ -2226,10 +2227,6 @@ pub async fn assistant_rpc(
             .check_readonly()
             .await
             .map_err(|_| invalid_config("assistant business facts read authority unavailable"))?;
-        facts
-            .enable_invitation_facts()
-            .await
-            .map_err(|_| invalid_config("assistant invitation facts read authority unavailable"))?;
         facts.enable_admin_skill_facts().await.map_err(|_| {
             invalid_config("assistant administrator skill read authority unavailable")
         })?;
@@ -2532,7 +2529,6 @@ fn rpc_configuration(
 pub struct FinancialRpcs {
     pub checkin_ledger: Option<crate::checkin_ledger::CheckinLedger>,
     pub payments: Option<crate::payments::rpc::PaymentsRpc>,
-    pub epay_subscriptions: Option<crate::subscriptions::epay_rpc::EPaySubscriptionsRpc>,
     pub commerce: Option<crate::commerce::rpc::CommerceRpc>,
     pub directory_ads: Option<crate::directory_ads::rpc::DirectoryAdsRpc>,
 }
@@ -2638,7 +2634,6 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
             "LMM_CORE_PAYMENTS_TOKEN_FILE",
             "LMM_CORE_COMMERCE_TOKEN_FILE",
             "LMM_CORE_DIRECTORY_ADS_TOKEN_FILE",
-            "LMM_CORE_ASSISTANT_TOKEN_FILE",
             "LMM_CORE_TOOL_MARKET_TOKEN_FILE",
             "LMM_CORE_INGRESS_TOKEN_FILE",
         ] {
@@ -2678,7 +2673,6 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
     } else {
         None
     };
-    let mut epay_subscriptions = None;
     let payments = if let Some((document, token)) = payments {
         let config: PaymentConfig = parse_document(&document)
             .map_err(|_| invalid_config("invalid payment configuration"))?;
@@ -2701,35 +2695,23 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
         let store = crate::payments::PaymentsStore::new(pool.clone(), channels)
             .and_then(|store| store.with_configuration_file(PathBuf::from(path), &document))
             .map_err(|_| invalid_config("invalid payment channel configuration"))?;
-        let subscription_permissions = crate::subscriptions::epay_rpc::Permissions {
-            user_orders: p.subscription_epay_user_orders,
-            proof_ingress: p.subscription_epay_proof_ingress,
-            proof_read: p.subscription_epay_proof_read,
-            grant: p.subscription_epay_grant,
-        };
-        if subscription_permissions.user_orders
-            || subscription_permissions.proof_ingress
-            || subscription_permissions.proof_read
-            || subscription_permissions.grant
-        {
-            epay_subscriptions = Some(
-                crate::subscriptions::epay_rpc::EPaySubscriptionsRpc::new(
-                    crate::subscriptions::SubscriptionStore::new(pool),
-                    store.clone(),
-                    &token,
-                    subscription_permissions,
-                )
-                .map_err(|_| invalid_config("invalid EPay subscription RPC configuration"))?,
-            );
-        }
         let rpc = crate::payments::rpc::PaymentsRpc::new(store, &token, permissions)
             .map_err(|_| invalid_config("invalid payment RPC configuration"))?;
-        if rpc.features().is_empty() && epay_subscriptions.is_none() {
+        if !rpc.features().is_empty() {
+            Some(rpc)
+        } else if p.subscription_epay_user_orders
+            || p.subscription_epay_proof_ingress
+            || p.subscription_epay_proof_read
+            || p.subscription_epay_grant
+        {
+            // Older subscription-only deployments can load their configuration.
+            // There is no wallet authority to mount in this deployment.
+            None
+        } else {
             return Err(invalid_config(
                 "payment RPC requires explicit service permissions",
             ));
         }
-        Some(rpc)
     } else {
         None
     };
@@ -2766,7 +2748,6 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
     };
     Ok(FinancialRpcs {
         payments,
-        epay_subscriptions,
         commerce,
         directory_ads,
         checkin_ledger,

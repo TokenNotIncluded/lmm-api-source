@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
-import { requestAssistantOpen } from '@/features/assistant/assistant-events'
-import { safeLogDiagnostic } from '@/features/usage-logs/lib/recovery'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { latestRequestStatus, loadLatestRequest } from './latest-request'
@@ -94,18 +92,6 @@ export function LatestRequestCard() {
             >
               {t('View details')}
             </Button>
-            {status === 'failed' && (
-              <Button
-                onClick={() =>
-                  requestAssistantOpen(
-                    'usage',
-                    `${t('Help me diagnose this API request.')}\n${safeLogDiagnostic(JSON.stringify({ request_id: log.request_id, model: log.model_name }))}`
-                  )
-                }
-              >
-                {t('Ask AI assistant')}
-              </Button>
-            )}
           </div>
         </>
       )}

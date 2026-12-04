@@ -27,12 +27,11 @@ type SupportService interface {
 	SendWeb(context.Context, string, int64, string, string, string) (support.WebMessage, error)
 	MarkReadWeb(context.Context, string, int64, string, int64) error
 	StatusWeb(context.Context, string, int64, string, string) error
-	AssistantContextWeb(context.Context, string, int64, string) (map[string]any, error)
 	ListCustomersWeb(context.Context, string, int64, string, int, int) ([]support.WebCustomer, error)
 	SaveCustomerWeb(context.Context, string, int64, int64, string, []string, int64) error
 }
 
-// RegisterSupport preserves the nine authenticated /api/store support routes.
+// RegisterSupport preserves the authenticated /api/store support routes.
 // Authenticator runs for every request; only its verified user ID becomes actor.
 func RegisterSupport(mux RouteRegistrar, auth *Authenticator, service SupportService) {
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request, string, int64)) {
@@ -194,14 +193,6 @@ func RegisterSupport(mux RouteRegistrar, auth *Authenticator, service SupportSer
 			return
 		}
 		Respond(w, map[string]any{}, service.StatusWeb(r.Context(), token, actor, r.PathValue("id"), in.Status))
-	})
-	route("GET /api/store/support/conversations/{id}/assistant-context", func(w http.ResponseWriter, r *http.Request, token string, actor int64) {
-		if _, err := supportQuery(r); err != nil || !supportID(r.PathValue("id")) {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		value, err := service.AssistantContextWeb(r.Context(), token, actor, r.PathValue("id"))
-		Respond(w, value, err)
 	})
 	route("GET /api/store/my/customers", func(w http.ResponseWriter, r *http.Request, token string, actor int64) {
 		q, err := supportQuery(r, "offset", "limit", "q")

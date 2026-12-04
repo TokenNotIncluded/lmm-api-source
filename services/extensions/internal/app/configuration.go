@@ -260,6 +260,7 @@ func LoadConfig(path string) (GoConfig, error) {
 	if err := validateMarketReviewConfiguration(cfg); err != nil {
 		return cfg, err
 	}
+	// Continue validating the legacy configuration shape while the old runtime stays retired.
 	if err := validateAssistantConfiguration(cfg); err != nil {
 		return cfg, err
 	}

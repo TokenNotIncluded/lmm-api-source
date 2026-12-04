@@ -110,8 +110,6 @@ By accepting, you confirm that you have read these terms and understand that you
 // reach the persona adapter and fail closed; no payment or administrative write
 // is added here. Activated only by console_review=1 in the development entry.
 const reads: Record<string, unknown> = {
-  '/api/about':
-    '# Local review\nSynthetic content for layout review.\n\n## Account\nUse your own account.\n\n## Keys\nDo not share keys.\n\n## Usage\nReview recorded usage.\n\n## Support\nKeep your request ID.',
   '/api/assistant/workspace/greeting': {
     templates: {},
     revision: 0,
@@ -391,7 +389,6 @@ const reads: Record<string, unknown> = {
   '/api/hero-sms/email/products': { items: [] },
   '/api/hero-sms/email/activations': page,
   '/api/hero-sms/email/activations/current': null,
-  '/api/drawing/self/settings': { enabled: false },
   '/api/option/pricing': {
     schema_version: 2,
     currency: 'USD',
@@ -672,21 +669,6 @@ export function consolePageFixture(
         ],
         has_more: false,
         next_offset: 2,
-      },
-    }
-  }
-  if (path === '/api/todos') {
-    const category = url.searchParams.get('category') || 'all'
-    return {
-      success: true,
-      data: {
-        ...page,
-        category,
-        page_size: 50,
-        unread_count: 0,
-        total_unread_count: 0,
-        unread_by_category: {},
-        categories: [],
       },
     }
   }

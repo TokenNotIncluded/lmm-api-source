@@ -487,8 +487,6 @@ pub fn router(state: ConsoleCompat) -> Router {
             "/api/ratio-notifications",
             get(notifications::ratio_notifications),
         )
-        .route("/api/todos", get(notifications::todos))
-        .route("/api/todos/read", post(notifications::mark_read))
         .route(
             "/core/v1/notifications/preferences",
             get(notifications::preferences).put(notifications::update_preferences),

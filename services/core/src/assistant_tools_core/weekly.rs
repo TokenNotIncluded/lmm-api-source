@@ -10,7 +10,6 @@ pub(crate) const STATUS_TOOL_SCHEMA: &str =
     r#"{"additionalProperties":false,"properties":{},"type":"object"}"#;
 
 pub(crate) mod agent;
-pub(super) mod browser;
 mod intent;
 
 pub(super) fn week_start(stamp: i64) -> i64 {

@@ -2,7 +2,6 @@ package composition
 
 import (
 	"fmt"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/payments"
@@ -33,18 +32,5 @@ success_url='https://example.test/paid'
 				t.Fatal("Creem adapter not assembled")
 			}
 		}
-	}
-}
-
-func TestCreemSubscriptionOnlyRuntimeMountsUserRoutes(t *testing.T) {
-	r := &Runtime{CreemSubscriptionPayments: &payments.CreemSubscriptions{}}
-	h := r.SubscriptionPaymentHandler()
-	if h == nil {
-		t.Fatal("Creem-only subscriptions disappeared")
-	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/creem/orders/original", nil))
-	if w.Code != 403 {
-		t.Fatal("subscription route absent or missing credential admitted", w.Code)
 	}
 }

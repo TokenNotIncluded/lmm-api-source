@@ -182,7 +182,7 @@ impl Charging {
             preference,
         };
         let mut last = Error::NoFunds;
-        for source in limits::sources(c, &payer, &request.price, at).await? {
+        for source in limits::sources(&payer)? {
             sqlx::query("SAVEPOINT assistant_funding")
                 .execute(&mut *c)
                 .await?;

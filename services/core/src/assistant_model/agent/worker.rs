@@ -649,13 +649,12 @@ impl AgentService {
                 let outcome = crate::gift::agent::execute(&mut tx, &context, &proposal).await?;
                 domain_receipt = outcome.domain_receipt_id;
                 outcome.result
-            } else if name == crate::assistant_tools_core::weekly::agent::TOOL_NAME {
-                let outcome = crate::assistant_tools_core::weekly::agent::execute(
-                    &mut tx, &context, &proposal,
-                )
-                .await?;
-                domain_receipt = outcome.domain_receipt_id;
-                outcome.result
+            } else if matches!(
+                name.as_str(),
+                "prepare_weekly_discount" | "get_weekly_discount_status"
+            ) {
+                domain_receipt = format!("core-tool-retired-{operation_id}");
+                json!({"ok":false,"executed":false,"error":"tool_retired"})
             } else if name == "end_conversation" {
                 let value: Value = serde_json::from_slice(bytes).map_err(|_| Error::Invalid)?;
                 let message = value

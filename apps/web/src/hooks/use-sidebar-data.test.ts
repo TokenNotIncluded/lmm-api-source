@@ -34,28 +34,25 @@ describe('authenticated sidebar discovery', () => {
     assert.doesNotMatch(source, /remote-control|Remote control/)
   })
 
-  test('exposes the reset workspace only as a root navigation item', () => {
-    const resetStart = source.indexOf("title: t('Subscription reset')")
-    const resetSection =
-      resetStart >= 0 ? source.slice(resetStart, resetStart + 180) : ''
-
-    assert.ok(resetSection)
-    assert.match(resetSection, /url: '\/subscriptions\/reset'/)
-    assert.match(resetSection, /requiredRole: ROLE\.SUPER_ADMIN/)
+  test('omits retired financial features from navigation', () => {
+    assert.doesNotMatch(
+      source,
+      /url: '\/(?:subscriptions|redemption-codes|discount-codes|red-packets)/
+    )
   })
 
   test('keeps the model square visible without making it navigable', () => {
-    const generalStart = source.indexOf("id: 'general'")
-    const personalStart = source.indexOf("id: 'personal'", generalStart)
-    const activatedGeneralSection =
-      generalStart >= 0 && personalStart > generalStart
-        ? source.slice(generalStart, personalStart)
+    const developerStart = source.indexOf("id: 'developer'")
+    const forgeStart = source.indexOf("id: 'forge'", developerStart)
+    const developerSection =
+      developerStart >= 0 && forgeStart > developerStart
+        ? source.slice(developerStart, forgeStart)
         : ''
 
-    assert.ok(activatedGeneralSection)
-    assert.match(activatedGeneralSection, /title: t\('Models and pricing'\)/)
-    assert.match(activatedGeneralSection, /url: '\/pricing'/)
-    assert.match(activatedGeneralSection, /interaction: 'model-panel'/)
+    assert.ok(developerSection)
+    assert.match(developerSection, /title: t\('Models and pricing'\)/)
+    assert.match(developerSection, /url: '\/pricing'/)
+    assert.match(developerSection, /interaction: 'model-panel'/)
   })
 
   test('separates developer tools, ecosystem, account and standalone services', () => {
@@ -65,9 +62,20 @@ describe('authenticated sidebar discovery', () => {
         activated.indexOf(`id: '${id}'`),
         activated.indexOf(`id: '${next}'`)
       )
-    assert.match(section('general', 'developer'), /title: t\('Use AI'\)/)
+    assert.match(section('general', 'developer'), /title: t\('Data Analysis'\)/)
     assert.doesNotMatch(section('general', 'developer'), /getting-started/)
-    assert.match(section('general', 'developer'), /url: '\/chat-management'/)
+    assert.deepEqual(
+      [...section('general', 'developer').matchAll(/url: '([^']+)'/g)].map(
+        ([, path]) => path
+      ),
+      [
+        '/dashboard/overview',
+        '/dashboard/models',
+        '/usage-logs/common',
+        '/rankings',
+      ]
+    )
+    assert.doesNotMatch(source, /url: '\/(?:chat-management|drawing|todos)'/)
     assert.match(section('developer', 'forge'), /url: '\/keys'/)
     assert.match(section('developer', 'forge'), /url: '\/developers'/)
     assert.doesNotMatch(

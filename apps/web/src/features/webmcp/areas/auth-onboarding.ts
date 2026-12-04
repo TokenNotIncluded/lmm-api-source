@@ -6,7 +6,6 @@ it under the terms of the GNU Affero General Public License as
 published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
-import { requestAssistantOpen } from '@/features/assistant/assistant-events'
 import { federatedProviders } from '@/features/auth/lib/federated-oauth'
 import {
   hasRegistrationMethod,
@@ -27,7 +26,6 @@ import {
   ensureNotAborted,
   ensureObject,
   optionalEnum,
-  requireSignedIn,
   type ModelContextTool,
   type WebMcpToolFactory,
 } from '../tool-kit'
@@ -41,9 +39,6 @@ const AUTH_PAGES = [
   '/reset',
 ] as const
 type AuthPage = (typeof AUTH_PAGES)[number]
-
-/** Presets an agent may hand to the assistant; free-form text stays a human's job. */
-const ASSISTANT_PRESETS = ['onboarding', 'human', 'plan'] as const
 
 const OAUTH_METHODS = [
   'google',
@@ -162,30 +157,6 @@ export const authOnboardingTools: WebMcpToolFactory = ({ router }) => {
       execute: async (_input, options) => {
         ensureNotAborted(options.signal)
         return onboardingSnapshot()
-      },
-    },
-    {
-      name: 'lmm_onboarding_open_assistant',
-      title: 'Open onboarding help',
-      description:
-        'Open setup help in the console assistant for a signed-in account. This tool sends no message.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          preset: { type: 'string', enum: ASSISTANT_PRESETS },
-        },
-        required: ['preset'],
-        additionalProperties: false,
-      },
-      annotations: { readOnlyHint: true },
-      execute: async (rawInput, options) => {
-        requireSignedIn()
-        const input = ensureObject(rawInput)
-        const preset = optionalEnum(input, 'preset', ASSISTANT_PRESETS)
-        if (!preset) throw new TypeError('preset is required')
-        ensureNotAborted(options.signal)
-        requestAssistantOpen(preset)
-        return { preset, opened: true }
       },
     },
     {

@@ -4,7 +4,6 @@ package webcompat
 import (
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/ssmcprelay"
 	"net/http"
-	"strings"
 
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/acquisition"
@@ -40,7 +39,6 @@ type AdditionalServices struct {
 	PancakeAdmin          PancakeAdmin
 	EPayAdmin             EPayAdmin
 	ProviderGateways      *payments.ProviderGatewayConfiguration
-	SubscriptionPayments  http.Handler
 	Plugins               PluginController
 	Community             *community.Service
 	Acquisition           *acquisition.Service
@@ -79,18 +77,6 @@ func Mount(host *modules.Host, auth *Authenticator, catalogue StoreService, supp
 		RegisterPancakeAdmin(routes, auth, additional.PancakeAdmin)
 		RegisterEPayAdmin(routes, auth, additional.EPayAdmin)
 		registerProviderGatewayConfiguration(routes, auth, additional.ProviderGateways)
-		if !store.Missing(additional.SubscriptionPayments) {
-			subscriptions := http.StripPrefix("/api/user/payments/subscriptions", additional.SubscriptionPayments)
-			routes.Handle("/api/user/payments/subscriptions/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if _, err := auth.Verify(r.Context(), r); err != nil {
-					Respond(w, nil, err)
-					return
-				}
-				request := r.Clone(r.Context())
-				request.Header.Set("X-LMM-User-Credential", strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-				subscriptions.ServeHTTP(w, request)
-			}))
-		}
 		if !store.Missing(additional.Assistant) {
 			RegisterAssistant(routes.forPlugins("assistant"), auth, additional.Assistant, additional.AssistantChat)
 		}
@@ -98,7 +84,9 @@ func Mount(host *modules.Host, auth *Authenticator, catalogue StoreService, supp
 		if store.Missing(assistantSupport) {
 			assistantSupport, _ = additional.AssistantServices.(AssistantSupport)
 		}
-		if !store.Missing(assistantSupport) {
+		if !store.Missing(additional.HumanSupport) {
+			RegisterAssistantSupport(routes, auth, additional.HumanSupport)
+		} else if !store.Missing(assistantSupport) {
 			RegisterAssistantSupport(routes.forPlugins("assistant"), auth, assistantSupport)
 		}
 		if !store.Missing(additional.AssistantServices) {

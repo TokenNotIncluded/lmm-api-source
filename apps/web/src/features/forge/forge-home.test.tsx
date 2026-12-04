@@ -17,12 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { after, afterEach, describe, test } from 'node:test'
 
 import { Window } from 'happy-dom'
 
-import { ASSISTANT_PROMPT_PRESET_COPY_VERSION } from '@/features/assistant/assistant-prompt-presets'
 import type { AuthUser } from '@/stores/auth-store'
 
 const domWindow = new Window({ url: 'https://console.example.test/' })
@@ -109,9 +107,8 @@ const {
 const { createInstance } = await import('i18next')
 const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { api } = await import('@/lib/api')
-const { consumeQueuedAssistantRequest, subscribeToAssistantOpen } =
-  await import('@/features/assistant/assistant-events')
 const { useAuthStore } = await import('@/stores/auth-store')
+const { Footer } = await import('@/components/layout/components/footer')
 const { ForgeHome } = await import('./forge-home')
 
 const originalGet = api.get
@@ -130,15 +127,21 @@ async function flushEffects() {
   await new Promise((resolve) => setTimeout(resolve, 20))
 }
 
-function makeRouter(component = ForgeHome) {
-  const rootRoute = createRootRoute({ component: Outlet })
+function makeRouter(component = ForgeHome, includeSharedFooter = false) {
+  const rootRoute = createRootRoute({
+    component: () => (
+      <>
+        <Outlet />
+        {includeSharedFooter && <Footer />}
+      </>
+    ),
+  })
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
     component,
   })
   const routes = [
-    '/about',
     '/challenges',
     '/dashboard',
     '/developers',
@@ -185,6 +188,7 @@ async function renderHome(
     headerNavModules?: string
     serverAddress?: string
     footerHtml?: string
+    includeSharedFooter?: boolean
   } = {}
 ) {
   useAuthStore.getState().auth.setUser(user)
@@ -197,7 +201,7 @@ async function renderHome(
       },
     },
   })
-  const router = makeRouter(options.component)
+  const router = makeRouter(options.component, options.includeSharedFooter)
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -296,35 +300,7 @@ async function unmountHome(rendered: Awaited<ReturnType<typeof renderHome>>) {
   rendered.container.remove()
 }
 
-function findMessageInput(container: HTMLElement) {
-  const input = container.querySelector<HTMLInputElement>('#forge-home-message')
-  assert.ok(input)
-  return input
-}
-
-async function submitMessage(container: HTMLElement, message: string) {
-  const input = findMessageInput(container)
-  const form = container.querySelector<HTMLFormElement>('form')
-  assert.ok(form)
-  const setValue = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    'value'
-  )?.set
-  assert.ok(setValue)
-
-  await act(async () => {
-    setValue.call(input, message)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    await flushEffects()
-  })
-  await act(async () => {
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-    await flushEffects()
-  })
-}
-
 afterEach(() => {
-  consumeQueuedAssistantRequest()
   api.get = originalGet
   useAuthStore.getState().auth.reset('complete')
   window.localStorage.clear()
@@ -337,12 +313,18 @@ after(() => domWindow.close())
 test('publishes the configured site footer through the inline HTML renderer', async () => {
   const rendered = await renderHome(null, false, false, {
     footerHtml: '<strong>Operator footer</strong>',
+    includeSharedFooter: true,
   })
   try {
     const footer = rendered.container.querySelector(
       '.lmm-home-footer .custom-footer'
     )
     assert.equal(footer?.textContent, 'Operator footer')
+    assert.equal(rendered.container.querySelector('.lmm-home-footer img'), null)
+    assert.equal(
+      rendered.container.querySelectorAll('footer .lmm-brand-icon').length,
+      1
+    )
   } finally {
     await unmountHome(rendered)
   }
@@ -398,7 +380,6 @@ describe('ForgeHome configured destinations', () => {
         rankings: false,
         security: false,
         docs: false,
-        about: false,
       }),
     })
     try {
@@ -419,7 +400,6 @@ describe('ForgeHome configured destinations', () => {
         '/scripts',
         '/challenges',
         '/security',
-        '/about',
       ]) {
         assert.equal(
           rendered.container.querySelectorAll(
@@ -599,419 +579,12 @@ describe('ForgeHome API examples', () => {
   })
 })
 
-describe('ForgeHome assistant entry', () => {
-  test('starts app setup from a visible suggestion and preserves guidance across sign-in', async () => {
-    const rendered = await renderHome(null)
-    const suggestion = Array.from(
-      rendered.container.querySelectorAll<HTMLButtonElement>(
-        '.forge-home-assistant-prompts button'
-      )
-    ).find((button) => button.textContent?.includes('Connect my API key'))
-    assert.ok(suggestion)
-
-    await act(async () => {
-      suggestion.click()
-      await flushEffects()
-    })
-
-    assert.equal(rendered.router.state.location.pathname, '/sign-in')
-    const queued = consumeQueuedAssistantRequest()
-    assert.equal(queued?.autoSend, true)
-    assert.match(queued?.message ?? '', /Ask which app and device I use/)
-    assert.match(
-      queued?.message ?? '',
-      /Do not ask me to paste my key into chat/
-    )
-    await unmountHome(rendered)
-  })
-
-  test('animates server-generated prompts and stops when the visitor interacts', async () => {
-    const rendered = await renderHome(null)
-    const input = findMessageInput(rendered.container)
-
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 90))
-    })
-    assert.match(
-      input.placeholder,
-      /^C|^Co/,
-      'typewriter should start with the first server-generated prompt'
-    )
-
-    await act(async () => {
-      input.focus()
-      await flushEffects()
-    })
-    assert.equal(input.placeholder, 'Describe what you need...')
-
-    await unmountHome(rendered)
-  })
-
-  test('localizes cached placeholders immediately while each language request is pending', async () => {
-    const key = 'Where should I start?'
-    const localizedPrompts = await Promise.all(
-      Object.entries({
-        en: 'en',
-        'zh-CN': 'zh-CN',
-        'zh-TW': 'zh-TW',
-        fr: 'fr',
-        ja: 'ja',
-        ru: 'ru',
-        vi: 'vi',
-      }).map(async ([language, file]) => {
-        const resource = JSON.parse(
-          await readFile(
-            new URL(`../../i18n/locales/${file}.json`, import.meta.url),
-            'utf8'
-          )
-        ) as { translation: Record<string, string> }
-        return { language, prompt: resource.translation[key] }
-      })
-    )
-    for (const { language, prompt } of localizedPrompts) {
-      i18n.addResourceBundle(language, 'translation', { [key]: prompt })
-    }
-    const rendered = await renderHome(null)
-    const requestedLanguages: string[] = []
-    const originalHomeGet = api.get
-    api.get = (async (
-      url: string,
-      config?: { params?: { language?: string } }
-    ) => {
-      if (url === '/api/assistant/pre-conversation-presets') {
-        requestedLanguages.push(config?.params?.language ?? '')
-        return await new Promise(() => undefined)
-      }
-      return originalHomeGet(url)
-    }) as typeof api.get
-    try {
-      await act(async () => {
-        rendered.queryClient.setQueryData(
-          [
-            'assistant-pre-conversation-presets',
-            'en',
-            ASSISTANT_PROMPT_PRESET_COPY_VERSION,
-          ],
-          {
-            generation: 17,
-            version: 'aggregate-topic-v1',
-            presets: [
-              { id: 'getting_started', prompt: '请围绕旧模板说明权限边界。' },
-            ],
-          }
-        )
-        await flushEffects()
-      })
-      for (const { language, prompt } of localizedPrompts) {
-        await act(async () => {
-          await i18n.changeLanguage(language)
-          await flushEffects()
-        })
-        await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 90))
-        })
-        const input = findMessageInput(rendered.container)
-        assert.ok(input.placeholder.length > 0)
-        assert.ok(
-          prompt.startsWith(input.placeholder),
-          `${language}: unexpected placeholder ${input.placeholder}`
-        )
-        assert.equal(
-          input.value,
-          '',
-          'A placeholder must not become a submitted draft'
-        )
-        if (language !== 'en') {
-          assert.ok(requestedLanguages.includes(language))
-          assert.equal(
-            rendered.queryClient.getQueryState([
-              'assistant-pre-conversation-presets',
-              language,
-              ASSISTANT_PROMPT_PRESET_COPY_VERSION,
-            ])?.status,
-            'pending'
-          )
-        }
-      }
-      assert.equal(requestedLanguages.length, 6)
-    } finally {
-      await unmountHome(rendered)
-      await i18n.changeLanguage('en')
-    }
-  })
-
-  test('queues onboarding with the message and redirects anonymous users to sign-in', async () => {
-    const opened: Array<{
-      autoSend: boolean
-      message: string | undefined
-      preset: string | undefined
-    }> = []
-    const unsubscribe = subscribeToAssistantOpen((queued) => {
-      opened.push({
-        preset: queued.preset,
-        message: queued.message,
-        autoSend: queued.autoSend,
-      })
-    })
-    const rendered = await renderHome(null)
-
-    await submitMessage(rendered.container, '  Help me configure the SDK  ')
-
-    assert.deepEqual(opened, [
-      {
-        preset: undefined,
-        message: 'Help me configure the SDK',
-        autoSend: true,
-      },
-    ])
-    assert.equal(rendered.router.state.location.pathname, '/sign-in')
-    assert.deepEqual(
-      { ...rendered.router.state.location.search },
-      {
-        redirect: '/dashboard',
-      }
-    )
-
-    unsubscribe()
-    await unmountHome(rendered)
-  })
-
-  test('opens the assistant dashboard for an ordinary user with stale access metadata', async () => {
-    const opened: Array<{
-      autoSend: boolean
-      message: string | undefined
-      preset: string | undefined
-    }> = []
-    const unsubscribe = subscribeToAssistantOpen((queued) => {
-      opened.push({
-        preset: queued.preset,
-        message: queued.message,
-        autoSend: queued.autoSend,
-      })
-    })
-    const rendered = await renderHome(
-      JSON.parse(
-        JSON.stringify({
-          id: 7,
-          username: 'l0-user',
-          role: 1,
-          developer_access_granted: false,
-        })
-      )
-    )
-
-    await submitMessage(rendered.container, '  Help me connect my client  ')
-
-    assert.deepEqual(opened, [
-      {
-        preset: 'service',
-        message: 'Help me connect my client',
-        autoSend: true,
-      },
-    ])
-    assert.equal(rendered.router.state.location.pathname, '/dashboard')
-
-    unsubscribe()
-    await unmountHome(rendered)
-  })
-
-  test('queues service guidance and opens the dashboard for a signed-in user', async () => {
-    const opened: Array<{
-      autoSend: boolean
-      message: string | undefined
-      preset: string | undefined
-    }> = []
-    const unsubscribe = subscribeToAssistantOpen((queued) => {
-      opened.push({
-        preset: queued.preset,
-        message: queued.message,
-        autoSend: queued.autoSend,
-      })
-    })
-    const rendered = await renderHome(
-      JSON.parse(
-        JSON.stringify({
-          id: 8,
-          username: 'l1-user',
-          role: 1,
-          developer_access_granted: true,
-        })
-      )
-    )
-
-    await submitMessage(rendered.container, '  Show me the API setup  ')
-
-    assert.deepEqual(opened, [
-      { preset: 'service', message: 'Show me the API setup', autoSend: true },
-    ])
-    assert.equal(rendered.router.state.location.pathname, '/dashboard')
-
-    unsubscribe()
-    await unmountHome(rendered)
-  })
-
-  test('checks the signed-in account before enabling Ask when the public assistant is disabled', async () => {
-    let enableAssistant!: () => void
-    const accountStatus = new Promise<{ enabled: boolean }>((resolve) => {
-      enableAssistant = () => resolve({ enabled: true })
-    })
-    const rendered = await renderHome(
-      { id: 9, username: 'signed-in', role: 1 },
-      false,
-      false,
-      { accountAssistantStatus: () => accountStatus }
-    )
-    try {
-      const input = findMessageInput(rendered.container)
-      assert.equal(input.disabled, true)
-      assert.equal(input.form?.getAttribute('aria-busy'), 'true')
-      await act(async () => {
-        enableAssistant()
-        await flushEffects()
-      })
-      assert.equal(input.disabled, false)
-      await submitMessage(rendered.container, 'Help me configure my client')
-      assert.equal(rendered.router.state.location.pathname, '/dashboard')
-      assert.equal(
-        consumeQueuedAssistantRequest()?.message,
-        'Help me configure my client'
-      )
-    } finally {
-      await unmountHome(rendered)
-    }
-  })
-
-  for (const [name, accountAssistantStatus] of [
-    ['disabled', async () => ({ enabled: false })],
-    [
-      'without a route',
-      async () => ({ enabled: true, route_available: false }),
-    ],
-    [
-      'unavailable',
-      async () => {
-        throw new Error('Status unavailable')
-      },
-    ],
-  ] as const) {
-    test(`keeps Ask disabled for a signed-in account when its assistant is ${name}`, async () => {
-      const rendered = await renderHome(
-        { id: 9, username: 'signed-in', role: 1 },
-        true,
-        false,
-        { accountAssistantStatus }
-      )
-      try {
-        assert.equal(findMessageInput(rendered.container).disabled, true)
-        await submitMessage(rendered.container, 'Help me configure my client')
-        assert.equal(rendered.router.state.location.pathname, '/')
-        assert.equal(consumeQueuedAssistantRequest(), undefined)
-      } finally {
-        await unmountHome(rendered)
-      }
-    })
-  }
-
-  test('does not submit whitespace-only messages', async () => {
-    const opened: Array<string | undefined> = []
-    const unsubscribe = subscribeToAssistantOpen((request) => {
-      opened.push(request.preset)
-    })
-    const rendered = await renderHome(null)
-
-    await submitMessage(rendered.container, '   \n\t  ')
-
-    const submit = rendered.container.querySelector<HTMLButtonElement>(
-      'button[type="submit"]'
-    )
-    assert.ok(submit)
-    assert.equal(submit.disabled, true)
-    assert.deepEqual(opened, [])
-    assert.equal(rendered.router.state.location.pathname, '/')
-
-    unsubscribe()
-    await unmountHome(rendered)
-  })
-
-  test('keeps the homepage input available while status is loading', async () => {
-    const rendered = await renderHome(null, true, true)
-
-    await submitMessage(rendered.container, 'Help me configure the SDK')
-
-    assert.equal(rendered.router.state.location.pathname, '/sign-in')
-    assert.equal(consumeQueuedAssistantRequest()?.autoSend, true)
-
-    await unmountHome(rendered)
-  })
-
-  test('does not queue or navigate for a single punctuation mark', async () => {
-    const opened: string[] = []
-    const unsubscribe = subscribeToAssistantOpen((request) => {
-      opened.push(request.id)
-    })
-    const rendered = await renderHome(null)
-
-    await submitMessage(rendered.container, '.')
-
-    assert.deepEqual(opened, [])
-    assert.equal(rendered.router.state.location.pathname, '/')
-    assert.equal(consumeQueuedAssistantRequest(), undefined)
-
-    unsubscribe()
-    await unmountHome(rendered)
-  })
-
-  test('does not leave a queued message when the assistant is disabled', async () => {
-    const rendered = await renderHome(null, false)
-    assert.equal(
-      rendered.container.querySelector('.forge-home-assistant-prompts'),
-      null
-    )
-
-    await submitMessage(rendered.container, 'Help me configure the SDK')
-
-    assert.equal(rendered.router.state.location.pathname, '/')
-    assert.equal(consumeQueuedAssistantRequest(), undefined)
-
-    await unmountHome(rendered)
-  })
-
-  test('redacts sensitive values before queuing them across login', async () => {
-    const queued: Array<
-      NonNullable<ReturnType<typeof consumeQueuedAssistantRequest>>
-    > = []
-    const unsubscribe = subscribeToAssistantOpen((request) => {
-      queued.push(request)
-    })
-    const rendered = await renderHome(null)
-
-    await submitMessage(
-      rendered.container,
-      'Help configure the SDK for alice@example.test with sk-secret1234567890'
-    )
-
-    assert.equal(queued.length, 1)
-    assert.equal(queued[0]?.autoSend, true)
-    assert.equal(
-      queued[0]?.message,
-      'Help configure the SDK for [REDACTED_EMAIL] with [REDACTED_API_KEY]'
-    )
-    assert.equal(
-      window.sessionStorage.getItem('lmm_assistant_queued_message'),
-      null
-    )
-    const storage = JSON.stringify({ ...window.sessionStorage })
-    assert.equal(storage.includes('alice@example.test'), false)
-    assert.equal(storage.includes('sk-secret1234567890'), false)
-
-    unsubscribe()
-    await unmountHome(rendered)
-  })
-})
-
 describe('Primary next step follows account access', () => {
   test('leads with the tool market and retains the account-aware action', async () => {
     const rendered = await renderHome(null)
+    assert.equal(rendered.container.querySelector('#lmm-mesh-title'), null)
+    assert.equal(rendered.container.querySelector('#lmm-assistant-title'), null)
+    assert.ok(rendered.container.querySelector('#lmm-connect-title'))
     const actions = rendered.container.querySelectorAll('.lmm-intro-actions a')
     assert.equal(actions[0]?.getAttribute('href'), '/ssmcp')
     assert.ok(actions[0]?.textContent?.includes('Open ssmcpd'))

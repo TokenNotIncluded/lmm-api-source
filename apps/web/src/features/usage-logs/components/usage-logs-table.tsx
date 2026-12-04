@@ -255,8 +255,8 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
           : 'Task history covers asynchronous audio and video jobs. Other API calls appear in Common Logs.'
       )
   const emptyAction = isCommon ? (
-    <Button variant='outline' render={<Link to='/playground' />}>
-      {t('Open the playground')}
+    <Button variant='outline' render={<Link to='/developers' />}>
+      {t('Integration guide')}
     </Button>
   ) : (
     <Button

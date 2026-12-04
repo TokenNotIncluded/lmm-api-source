@@ -772,3 +772,34 @@ func TestCorePaymentAdapterSurvivesLegacyStateAndMarketplaceReload(t *testing.T)
 		t.Fatal("restart", host.last, err)
 	}
 }
+
+func TestPluginManagerIgnoresRetiredAssistantState(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "plugins.json")
+	version := "1.0.0"
+	legacy := pluginStateFile{FormatVersion: 1, Plugins: []pluginState{
+		{Name: "assistant", Version: version, APIVersion: PluginAPIVersion,
+			RegistrationSHA256: RegistrationSHA256("assistant", version), Installed: true, Enabled: true},
+		{Name: "store", Version: version, APIVersion: PluginAPIVersion,
+			RegistrationSHA256: RegistrationSHA256("store", version), Installed: true, Enabled: true},
+	}}
+	raw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	reloader := &pluginTestReloader{}
+	manager, err := NewPluginManager(reloader, []Module{pluginTestModule{"store", version}}, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manager.IsEnabled("assistant") || !manager.IsEnabled("store") ||
+		!reflect.DeepEqual(reloader.last, []string{"store"}) {
+		t.Fatalf("unexpected plugin state: %+v", manager.List())
+	}
+}

@@ -81,11 +81,7 @@ async function setup(context, host, persona) {
     if (url.pathname === '/api/setup') data = { status: true }
     if (url.pathname === '/api/status') data = status
     if (url.pathname === '/api/notice') data = ''
-    if (
-      ['/api/user-agreement', '/api/privacy-policy', '/api/about'].includes(
-        url.pathname
-      )
-    ) {
+    if (['/api/user-agreement', '/api/privacy-policy'].includes(url.pathname)) {
       data = documentFixture
     }
     return route.fulfill({ json: { success: true, data } })
@@ -255,7 +251,6 @@ try {
           '/503',
           '/security',
           '/terms',
-          '/about',
           '/user-agreement',
           '/privacy-policy',
           '/webmcp',
@@ -271,9 +266,6 @@ try {
               page,
               `${path.slice(1)}-${width}-${theme}`
             )
-            if (path === '/about') {
-              assert.equal(new URL(page.url()).pathname, '/challenges')
-            }
             if (['/user-agreement', '/privacy-policy'].includes(path)) {
               assert.ok(
                 (await page.locator('[data-reading-section]').count()) >= 3
@@ -360,7 +352,6 @@ try {
               '/wallet',
               '/profile',
               '/usage-logs/common',
-              '/about',
             ]
           : [
               '/system-settings/site/system-info',
@@ -388,25 +379,6 @@ try {
             await page.getByText(/PERSONA_DEBUG_UNMOCKED_REQUEST/).count(),
             0
           )
-          if (path === '/about') {
-            assert.ok(
-              (await page.locator('[data-reading-section]').count()) >= 3
-            )
-            const chapter = await page
-              .locator('[data-reading-section]')
-              .first()
-              .boundingBox()
-            assert.ok(
-              chapter && chapter.height <= 280,
-              'Chapter must not repeat full-page padding'
-            )
-            assert.equal(
-              await page
-                .locator('.document-section-body .forge-rich-content')
-                .count(),
-              0
-            )
-          }
           if (persona === 'admin') {
             const handle = page.locator('.settings-scrub-handle')
             await handle.click()

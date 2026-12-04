@@ -5,14 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 
-import {
-  act,
-  api,
-  findButton,
-  flushEffects,
-  waitFor,
-} from '@/features/assistant/assistant-key-tool-test-support'
 import type { AssistantSupportRequest } from '@/features/assistant/assistant-support-api'
+
+import { act, api, findButton, flushEffects, waitFor } from './support-test-dom'
 
 const { createRoot } = await import('react-dom/client')
 const { QueryClient, QueryClientProvider } =

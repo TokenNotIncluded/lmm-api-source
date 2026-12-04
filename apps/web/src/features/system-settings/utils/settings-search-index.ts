@@ -87,7 +87,6 @@ const SETTINGS_SYNONYMS: Record<string, readonly string[]> = {
   'models/claude': ['anthropic'],
   'models/grok': ['xai'],
   'models/channel-affinity': ['sticky', 'session', 'load balance'],
-  'models/model-deployment': ['deploy', 'publish', 'endpoint'],
   // Security & Limits
   'security/market-ai-review': [
     'toolmarket',
@@ -131,9 +130,7 @@ const SETTINGS_SYNONYMS: Record<string, readonly string[]> = {
   'content/api-info': ['base url', 'endpoint', 'api url'],
   'content/faq': ['help', 'questions', 'docs'],
   'content/uptime-kuma': ['status page', 'monitoring status'],
-  'content/assistant': ['ai', 'copilot', 'chatbot'],
   'content/chat': ['presets', 'chat models', 'playground'],
-  'content/drawing': ['image', 'midjourney', 'generation'],
   // Operations
   'operations/behavior': ['system settings', 'general', 'defaults'],
   'operations/alerts': ['monitoring', 'notification', 'webhook', 'incident'],

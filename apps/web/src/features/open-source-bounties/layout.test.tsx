@@ -185,8 +185,6 @@ describe('open-source bounty layout', () => {
         }
       } else if (url === '/api/bounties?page=1&page_size=50') {
         data = { items: [project], total: 1, page: 1, page_size: 50 }
-      } else if (url.startsWith('/api/todos?')) {
-        data = { total: 0 }
       } else if (url === '/api/bounties/config') {
         data = { rate_percent: 10, rate_basis_points: 1_000 }
       }

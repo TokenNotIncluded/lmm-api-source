@@ -11,7 +11,6 @@ import { after, afterEach, test } from 'node:test'
 
 import { Window } from 'happy-dom'
 
-import { consumeQueuedAssistantRequest } from '@/features/assistant/assistant-events'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -33,7 +32,6 @@ const signal = () => new AbortController().signal
 
 afterEach(() => {
   api.get = originalGet
-  consumeQueuedAssistantRequest()
   window.sessionStorage.clear()
   useAuthStore.setState({
     auth: { ...useAuthStore.getState().auth, user: null },
@@ -86,7 +84,6 @@ const TOOL_NAMES = [
   'lmm_auth_methods',
   'lmm_auth_open',
   'lmm_onboarding_status',
-  'lmm_onboarding_open_assistant',
   'lmm_setup_status',
 ] as const
 
@@ -311,51 +308,6 @@ test('onboarding status stays readable while signed out', async () => {
     path: '/sign-in',
     label: 'Sign in to get started',
   })
-})
-
-test('opening the assistant queues only a fixed preset', async () => {
-  useAuthStore.getState().auth.setUser(
-    JSON.parse(
-      JSON.stringify({
-        id: 1,
-        username: 'activated',
-        role: 1,
-        developer_access_granted: true,
-      })
-    )
-  )
-  const { tools } = buildTools()
-  const open = byName(tools, 'lmm_onboarding_open_assistant')
-  await open.execute({ preset: 'human' }, { signal: signal() })
-  assert.equal(consumeQueuedAssistantRequest()?.preset, 'human')
-  await assert.rejects(
-    open.execute({ preset: 'whatever' }, { signal: signal() }),
-    /preset must be one of/
-  )
-  await assert.rejects(
-    open.execute({}, { signal: signal() }),
-    /preset is required/
-  )
-})
-
-test('ordinary account setup help opens the assistant without an activation redirect', async () => {
-  useAuthStore.getState().auth.setUser(
-    JSON.parse(
-      JSON.stringify({
-        id: 1,
-        username: 'l0',
-        role: 1,
-        developer_access_granted: false,
-      })
-    )
-  )
-  const { tools, calls } = buildTools()
-  await byName(tools, 'lmm_onboarding_open_assistant').execute(
-    { preset: 'onboarding' },
-    { signal: signal() }
-  )
-  assert.deepEqual(calls, [])
-  assert.equal(consumeQueuedAssistantRequest()?.preset, 'onboarding')
 })
 
 test('setup status reads without exposing setup credentials', async () => {

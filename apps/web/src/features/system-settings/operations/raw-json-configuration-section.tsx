@@ -22,7 +22,6 @@ import {
   Download,
   FileUp,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -45,7 +44,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { requestAssistantOpen } from '@/features/assistant/assistant-events'
 import { SystemJsonCodeEditor } from '@/features/system-settings/components/system-json-code-editor'
 import type { SystemJsonConfigurationKey } from '@/features/system-settings/components/system-json-configurations'
 import { useAuthStore } from '@/stores/auth-store'
@@ -416,15 +414,6 @@ function RawJsonConfigurationEditor() {
       .finally(() => requestScope.pending.delete(request))
   }
 
-  const askAssistant = () => {
-    const safeValue = editorValue.slice(0, 12_000)
-    const prompt = t(
-      'Help me edit the {{key}} admin configuration. Read the current server configuration, explain its fields, and preview the smallest change. Wait for my confirmation before writing. Current editor contents:',
-      { key: selectedKey }
-    )
-    requestAssistantOpen('service', `${prompt}\n\n${safeValue}`)
-  }
-
   return (
     <SettingsSection title={t('Raw JSON Configuration')}>
       <FormNavigationGuard when={dirty} />
@@ -529,15 +518,6 @@ function RawJsonConfigurationEditor() {
           >
             <Download data-icon='inline-start' />
             {t('Export JSON')}
-          </Button>
-          <Button
-            type='button'
-            variant='outline'
-            onClick={askAssistant}
-            disabled={isBusy}
-          >
-            <Sparkles data-icon='inline-start' />
-            {t('Ask AI to edit')}
           </Button>
         </div>
         <SystemJsonCodeEditor

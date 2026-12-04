@@ -24,8 +24,6 @@ const READ_ONLY_TOOLS = [
   'lmm_admin_channels_list',
   'lmm_admin_channels_health',
   'lmm_admin_users_search',
-  'lmm_admin_redemptions_list',
-  'lmm_admin_discount_codes_list',
   'lmm_admin_activations_list',
   'lmm_admin_acquisition_summary',
   'lmm_admin_system_info',

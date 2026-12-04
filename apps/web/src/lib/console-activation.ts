@@ -142,15 +142,7 @@ export function getAuthenticatedLandingRoute(
       : parseSidebarUserSettings(user?.sidebar_modules)
   const requested = settings?.preferences.default_route
   const role = user?.role ?? ROLE.GUEST
-  const adminOnlyRoutes = new Set([
-    '/channels',
-    '/models/metadata',
-    '/users',
-    '/redemption-codes',
-    '/discount-codes',
-    '/red-packets',
-    '/subscriptions',
-  ])
+  const adminOnlyRoutes = new Set(['/channels', '/models/metadata', '/users'])
   const superAdminOnlyRoutes = new Set([
     '/system-info',
     '/system-settings/site',
@@ -168,9 +160,4 @@ export function getAuthenticatedLandingRoute(
     (!superAdminOnlyRoutes.has(requested) || role === ROLE.SUPER_ADMIN)
 
   return allowed ? requested : '/dashboard'
-}
-
-export function isRestrictedPublicRoute(pathname: string): boolean {
-  // Rankings enforces the published navigation policy in its own route.
-  return pathname === '/about' || pathname.startsWith('/about/')
 }

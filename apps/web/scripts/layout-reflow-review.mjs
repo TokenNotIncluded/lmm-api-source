@@ -616,7 +616,6 @@ try {
             '/api/notice': '',
             '/api/user-agreement': documentFixture,
             '/api/privacy-policy': documentFixture,
-            '/api/about': documentFixture,
           }
           if (
             request.method() === 'GET' &&

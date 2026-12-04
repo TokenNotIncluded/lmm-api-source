@@ -39,9 +39,6 @@ type storeProductTermsService interface {
 type storeCategoriesService interface {
 	PublicCategories(context.Context, int, int) (map[string]any, error)
 }
-type storePromotionService interface {
-	ResolvePromotion(context.Context, string, string) (map[string]any, error)
-}
 type storeLikesService interface {
 	ProductLikes(context.Context, string, int64) (map[string]any, error)
 	SetProductLike(context.Context, string, int64, string, bool) (map[string]any, error)
@@ -363,20 +360,6 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		})
 	}
 
-	mux.HandleFunc("GET /api/store/products/{id}/promotions/resolve", public(func(w http.ResponseWriter, r *http.Request, _ int64) {
-		query, err := supportQuery(r, "code")
-		if err != nil || !supportID(r.PathValue("id")) || !store.Text(query.Get("code"), 128) {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		port, ok := service.(storePromotionService)
-		if !ok {
-			Respond(w, nil, store.ErrUnavailable)
-			return
-		}
-		value, err := port.ResolvePromotion(r.Context(), r.PathValue("id"), query.Get("code"))
-		Respond(w, value, err)
-	}))
 	for _, method := range []string{"GET", "POST"} {
 		mux.HandleFunc(method+" /api/user/auth/store-claim/{token}", public(func(w http.ResponseWriter, r *http.Request, actor int64) {
 			if _, err := supportQuery(r); err != nil {
@@ -424,12 +407,7 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		{pattern: "DELETE /api/store/favorites", action: "clear_favorites", bodyLimit: 1 << 10},
 		{pattern: "DELETE /api/store/favorites/{id}", action: "delete_favorite", bodyLimit: 1 << 10},
 		{pattern: "POST /api/store/collections/cleanup", action: "cleanup_collections", bodyLimit: 1 << 10},
-		{pattern: "GET /api/store/products/{id}/promotions", action: "promotions", page: true},
-		{pattern: "POST /api/store/products/{id}/promotions", action: "save_promotion", bodyLimit: 8 << 10, requiredBody: true},
-		{pattern: "PUT /api/store/products/{id}/promotions/{child_id}", action: "save_promotion", bodyLimit: 8 << 10, requiredBody: true},
-		{pattern: "POST /api/store/products/{id}/promotions/batch", action: "promotion_batch", bodyLimit: 8 << 10, requiredBody: true},
-		{pattern: "POST /api/store/products/{id}/promotions/cleanup", action: "promotion_cleanup", bodyLimit: 4 << 10, requiredBody: true},
-		{pattern: "POST /api/store/products/{id}/promotions/quote", action: "promotion_quote", bodyLimit: 4 << 10, requiredBody: true},
+
 		{pattern: "GET /api/store/orders/{id}/pickup-link", action: "pickup_link"},
 		{pattern: "GET /api/store/products/{id}/variants/{child_id}/fixed-content", action: "fixed_content"},
 		{pattern: "GET /api/store/products/{id}/inventory", action: "stock_list", page: true},

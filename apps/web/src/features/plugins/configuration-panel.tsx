@@ -15,11 +15,6 @@ const PromotionLinks = lazy(() =>
     default: module.PromotionLinks,
   }))
 )
-const AssistantPluginSettings = lazy(() =>
-  import('@/features/system-settings/content/assistant-plugin-settings').then(
-    (module) => ({ default: module.AssistantPluginSettings })
-  )
-)
 const CheckinSettingsSection = lazy(() =>
   import('@/features/system-settings/general/checkin-settings-section').then(
     (module) => ({ default: module.CheckinSettingsSection })
@@ -46,11 +41,6 @@ const AIDirectorySection = lazy(() =>
 const HeaderNavigationPluginSettings = lazy(() =>
   import('@/features/system-settings/maintenance/header-navigation-plugin-settings').then(
     (module) => ({ default: module.HeaderNavigationPluginSettings })
-  )
-)
-const IoNetDeploymentSettingsSection = lazy(() =>
-  import('@/features/system-settings/integrations/ionet-deployment-settings-section').then(
-    (module) => ({ default: module.IoNetDeploymentSettingsSection })
   )
 )
 const RSSFeedsSection = lazy(() =>
@@ -115,12 +105,10 @@ export function PluginConfiguration({
         </p>
       </>
     ),
-    assistant: <AssistantPluginSettings />,
     checkins: <CheckinSettingsSection />,
     'hero-sms': <HeroSmsSettingsSection />,
     operations: <ScriptsAdminSection />,
     rss: root && <RSSFeedsSection />,
-    'model-deployment': root && <IoNetDeploymentSettingsSection />,
     community: root && <AIDirectorySection />,
     'directory-ads': root && <AIDirectoryAdsSection />,
     'header-navigation': root && <HeaderNavigationPluginSettings />,
@@ -136,7 +124,6 @@ export function PluginConfiguration({
       ? [
           ['operations', t('Scripts')],
           ['rss', t('RSS')],
-          ['model-deployment', t('Model Deployment')],
         ]
       : owner === 'community'
         ? [

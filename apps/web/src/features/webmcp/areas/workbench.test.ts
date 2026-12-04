@@ -83,58 +83,23 @@ test('every navigation tool starts with lmm_workbench_open_', () => {
   const { tools } = buildTools()
   const opening = tools.filter((tool) => tool.name.includes('_open_'))
   assert.deepEqual(opening.map((tool) => tool.name).sort(), [
-    'lmm_workbench_open_drawing',
     'lmm_workbench_open_models_section',
-    'lmm_workbench_open_playground',
     'lmm_workbench_open_ssmcp',
     'lmm_workbench_open_support_tickets',
   ])
 })
 
-test('write tools refuse without an explicit confirm and carry consequentialHint', async () => {
-  signIn()
-  const { tools } = buildTools()
-  const writes = tools.filter((tool) =>
-    tool.name.startsWith('lmm_workbench_mark_')
-  )
-  assert.ok(writes.length > 0)
-  for (const tool of writes) {
-    assert.equal(tool.annotations?.consequentialHint, true, tool.name)
-    assert.equal(tool.annotations?.readOnlyHint, undefined, tool.name)
-    await assert.rejects(
-      tool.execute({ category: 'all', source_id: 7 }, { signal: signal() }),
-      /Refused/,
-      `${tool.name} refuses without confirm`
-    )
-  }
-})
-
 test('read tools declare readOnlyHint and never consequentialHint', () => {
   const { tools } = buildTools()
   const reads = tools.filter((tool) =>
-    [
-      'lmm_workbench_list_api_keys',
-      'lmm_workbench_list_models',
-      'lmm_workbench_list_deployments',
-      'lmm_workbench_list_todos',
-      'lmm_workbench_image_prompt_ideas',
-    ].includes(tool.name)
+    ['lmm_workbench_list_api_keys', 'lmm_workbench_list_models'].includes(
+      tool.name
+    )
   )
-  assert.equal(reads.length, 5)
+  assert.equal(reads.length, 2)
   for (const tool of reads) {
     assert.equal(tool.annotations?.readOnlyHint, true, tool.name)
     assert.equal(tool.annotations?.consequentialHint, undefined, tool.name)
-  }
-})
-
-test('user-generated content tools carry untrustedContentHint', () => {
-  const { tools } = buildTools()
-  for (const name of ['lmm_workbench_list_todos']) {
-    assert.equal(
-      byName(tools, name).annotations?.untrustedContentHint,
-      true,
-      name
-    )
   }
 })
 
@@ -160,20 +125,10 @@ test('models section navigation only accepts known sections', async () => {
   )
   assert.equal(calls.length, 0)
   assert.deepEqual(
-    await tool.execute({ section: 'deployments' }, { signal: signal() }),
-    { section: 'deployments', note: 'Administrator accounts only.' }
+    await tool.execute({ section: 'metadata' }, { signal: signal() }),
+    { section: 'metadata', note: 'Administrator accounts only.' }
   )
-  assert.deepEqual(calls.at(-1), { to: '/models/deployments' })
-})
-
-test('playground tool routes to /playground or a concrete chat', async () => {
-  signIn()
-  const { tools, calls } = buildTools()
-  const tool = byName(tools, 'lmm_workbench_open_playground')
-  await tool.execute({}, { signal: signal() })
-  assert.equal(calls.at(-1)?.to, '/playground')
-  await tool.execute({ chat_id: 42 }, { signal: signal() })
-  assert.equal(calls.at(-1)?.to, '/chat/42')
+  assert.deepEqual(calls.at(-1), { to: '/models/metadata' })
 })
 
 test('admin-only workbench tools refuse a signed-in ordinary account', async () => {
@@ -181,7 +136,7 @@ test('admin-only workbench tools refuse a signed-in ordinary account', async () 
   const { tools, calls } = buildTools()
   const adminOnly = [
     'lmm_workbench_list_models',
-    'lmm_workbench_list_deployments',
+
     'lmm_workbench_open_models_section',
   ]
   for (const name of adminOnly) {
@@ -195,69 +150,6 @@ test('admin-only workbench tools refuse a signed-in ordinary account', async () 
     )
   }
   assert.equal(calls.length, 0)
-})
-
-test('marking one to-do read needs a concrete category and source id', async () => {
-  signIn()
-  const { tools } = buildTools()
-  const tool = byName(tools, 'lmm_workbench_mark_todo_read')
-  const expectedCategories = [
-    'all',
-    'open_source_bounty_review',
-    'open_source_bounty',
-    'account_action',
-    'security_incident',
-    'moderation',
-    'human_support',
-  ]
-  for (const name of [
-    'lmm_workbench_list_todos',
-    'lmm_workbench_mark_todos_read',
-    'lmm_workbench_mark_todo_read',
-  ]) {
-    const properties = byName(tools, name).inputSchema.properties as Record<
-      string,
-      { enum?: string[] }
-    >
-    assert.deepEqual(properties.category.enum, expectedCategories)
-  }
-  await assert.rejects(
-    tool.execute(
-      { category: 'all', source_id: 3, confirm: true },
-      { signal: signal() }
-    ),
-    /category must name one concrete category/
-  )
-  await assert.rejects(
-    tool.execute(
-      { category: 'human_support', confirm: true },
-      { signal: signal() }
-    ),
-    /source_id is required/
-  )
-  const original = api.post
-  const requested: Array<{ url: string; body: unknown }> = []
-  api.post = (async (url: string, body: unknown) => {
-    requested.push({ url, body })
-    return { data: { success: true, data: { marked: 1 } } }
-  }) as typeof api.post
-  try {
-    assert.deepEqual(
-      await tool.execute(
-        { category: 'moderation', source_id: 7, confirm: true },
-        { signal: signal() }
-      ),
-      { category: 'moderation', source_id: 7, marked: 1 }
-    )
-    assert.deepEqual(requested, [
-      {
-        url: '/api/todos/read',
-        body: { category: 'moderation', ids: [7], all: false },
-      },
-    ])
-  } finally {
-    api.post = original
-  }
 })
 
 test('the key list never echoes a full key, only a mask', async () => {
@@ -300,10 +192,17 @@ test('the key list never echoes a full key, only a mask', async () => {
   }
 })
 
-test('retired bounties and channel sharing are absent from workbench discovery', () => {
+test('retired bounties, channel sharing and deployments are absent from workbench discovery', () => {
   const { tools } = buildTools()
   assert.ok(
-    !tools.some((tool) => /bount|open_workspace|public_relay/.test(tool.name))
+    !tools.some((tool) =>
+      /bount|open_workspace|public_relay|todo|drawing|image_prompt|playground/.test(
+        tool.name
+      )
+    )
+  )
+  assert.ok(
+    !tools.some((tool) => tool.name === 'lmm_workbench_list_deployments')
   )
 })
 
@@ -332,7 +231,7 @@ test('aborted signals stop a tool before it navigates', async () => {
   const controller = new AbortController()
   controller.abort()
   await assert.rejects(
-    byName(tools, 'lmm_workbench_open_drawing').execute(
+    byName(tools, 'lmm_workbench_open_support_tickets').execute(
       {},
       { signal: controller.signal }
     )

@@ -2,10 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { SupportAssistantContext } from './support-api'
 import {
   parseSupportSearch,
-  storeSupportAssistantPrompt,
   storeSupportHref,
   supportMessageAttempt,
 } from './support-helpers'
@@ -57,68 +55,4 @@ test('lost-response retries retain their key but changed messages do not', () =>
   )
   assert.throws(() => supportMessageAttempt({ text: ' ' }))
   assert.throws(() => supportMessageAttempt({ text: '字'.repeat(4001) }))
-})
-
-test('assistant preview uses a fresh allowlist, bounded context and key redaction', () => {
-  const secret = `sk-proj-${'a'.repeat(100)}`
-  const context = {
-    role: 'seller',
-    conversation_id: 'conversation-1',
-    subject: 'A product',
-    note: 'PRIVATE-NOTE',
-    pickup_url: 'PRIVATE-LINK',
-    order: {
-      id: 'order-1',
-      status: 'paid',
-      quantity: 1,
-      ciphertext: 'PRIVATE-CIPHERTEXT',
-    },
-    messages: Array.from({ length: 12 }, (_, index) => ({
-      role: 'buyer',
-      text: index === 11 ? secret : `message-${index} ${'x'.repeat(600)}`,
-      internal_note: 'PRIVATE-MESSAGE-NOTE',
-    })),
-  } as unknown as SupportAssistantContext
-  const prompt = storeSupportAssistantPrompt(context, 'reply', 'zh')
-  for (const hidden of [
-    'PRIVATE-NOTE',
-    'PRIVATE-LINK',
-    'PRIVATE-CIPHERTEXT',
-    'PRIVATE-MESSAGE-NOTE',
-    secret,
-    'message-0 ',
-    'message-1 ',
-    'x'.repeat(501),
-  ]) {
-    assert.equal(prompt.includes(hidden), false, hidden)
-  }
-  assert.ok(prompt.includes('供我检查的草稿'))
-  assert.ok(prompt.includes('不要发送消息'))
-  assert.ok(prompt.includes('paid'))
-})
-
-test('assistant prompts distinguish buyers from sellers and task intent', () => {
-  const context: SupportAssistantContext = {
-    role: 'buyer',
-    conversation_id: 'c',
-    subject: 'Product',
-    messages: [],
-  }
-  assert.ok(
-    storeSupportAssistantPrompt(context, 'summary', 'en').includes(
-      'I am the buyer'
-    )
-  )
-  assert.ok(
-    storeSupportAssistantPrompt(context, 'summary', 'en').includes(
-      'agreed facts'
-    )
-  )
-  assert.ok(
-    storeSupportAssistantPrompt(
-      { ...context, role: 'seller' },
-      'help',
-      'zh'
-    ).includes('可核实的处理步骤')
-  )
 })

@@ -511,8 +511,8 @@ export function UsageLogsMobileList<TData extends RowData>({
           </EmptyHeader>
           <EmptyContent>
             {emptyAction ?? (
-              <Button variant='outline' render={<Link to='/playground' />}>
-                {t('Open the playground')}
+              <Button variant='outline' render={<Link to='/developers' />}>
+                {t('Integration guide')}
               </Button>
             )}
           </EmptyContent>

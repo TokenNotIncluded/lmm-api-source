@@ -13,9 +13,6 @@ export const EXTENSION_SETTINGS_HOME = '/extensions/plugins'
 const LEGACY_EXTENSION_SETTINGS_HOME = '/extensions/settings'
 const PLUGINS = EXTENSION_SETTINGS_HOME
 const CORE_PAYMENT_SETTINGS = '/system-settings/billing/payment'
-export const ASSISTANT_PRESET_SETTINGS_PATH =
-  '/system-settings/content/assistant'
-
 export type SettingsScope = 'core' | 'extensions'
 type SectionPolicy = {
   owner: 'core' | 'plugin' | 'shared' | 'compatibility' | 'unavailable'
@@ -175,7 +172,6 @@ const sections: Readonly<Record<string, SectionPolicy>> = {
     'grok.violation_deduction_amount'
   ),
   'models/channel-affinity': core,
-  'models/model-deployment': plugin,
   'content/dashboard': compatibility(
     'DataExportEnabled',
     'DataExportInterval',
@@ -198,16 +194,7 @@ const sections: Readonly<Record<string, SectionPolicy>> = {
     'console_setting.uptime_kuma_enabled',
     'console_setting.uptime_kuma_groups'
   ),
-  'content/assistant': plugin,
   'content/chat': compatibility('Chats'),
-  'content/drawing': compatibility(
-    'DrawingEnabled',
-    'MjNotifyEnabled',
-    'MjAccountFilterEnabled',
-    'MjForwardUrlEnabled',
-    'MjModeClearEnabled',
-    'MjActionCheckSuccessEnabled'
-  ),
   'operations/behavior': compatibility(
     'DefaultCollapseSidebar',
     'DemoSiteEnabled',
@@ -398,7 +385,6 @@ export function canReadSystemSettingsPath(
   if (!root && role !== ROLE.ADMIN) return false
   if (
     path === CORE_SETTINGS_HOME ||
-    path === ASSISTANT_PRESET_SETTINGS_PATH ||
     path === '/system-settings/security/market-ai-review'
   ) {
     return true

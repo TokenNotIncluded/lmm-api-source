@@ -1,14 +1,10 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import type { InternalAxiosRequestConfig } from 'axios'
 
 import type {
   NativeCampaign,
   NativeReward,
 } from '@/features/promotions/native-api'
-import type {
-  NativePlan,
-  NativePurchase,
-} from '@/features/subscriptions/native-api'
 import { useAuthStore, type AuthUser } from '@/stores/auth-store'
 
 const profiles: Record<
@@ -61,49 +57,7 @@ const profiles: Record<
 }
 const startsAt = 1793491200
 const endsAt = 1796083200
-const plans: NativePlan[] = [
-  {
-    id: 401,
-    revision: 1,
-    archived: false,
-    terms: {
-      title: 'Developer monthly',
-      price_units: '250000',
-      duration_seconds: 0,
-      duration_months: 1,
-      reset_period: 'month',
-      reset_seconds: 0,
-      limit_units: '500000',
-      models: ['*'],
-      groups: ['*'],
-      max_purchases_per_user: 1,
-      enabled: true,
-      allow_balance_pay: true,
-    },
-    payment_methods: ['wallet'],
-  },
-  {
-    id: 402,
-    revision: 1,
-    archived: false,
-    terms: {
-      title: 'Team monthly',
-      price_units: '1250000',
-      duration_seconds: 0,
-      duration_months: 1,
-      reset_period: 'month',
-      reset_seconds: 0,
-      limit_units: '3000000',
-      models: ['*'],
-      groups: ['*'],
-      max_purchases_per_user: 1,
-      enabled: true,
-      allow_balance_pay: true,
-    },
-    payment_methods: ['wallet'],
-  },
-]
-const campaigns: NativeCampaign[] = (['checkin', 'envelope'] as const).map(
+const campaigns: NativeCampaign[] = (['checkin'] as const).map(
   (kind, index) => ({
     id: String(index + 1).repeat(64),
     revision: 1,
@@ -279,24 +233,6 @@ export function nativeWalletReviewFixture(
     return undefined
   }
 
-  if (
-    url.pathname === '/api/subscription/plans' ||
-    url.pathname === '/api/subscription/self'
-  ) {
-    throw new AxiosError(
-      'Native subscription review route',
-      AxiosError.ERR_BAD_REQUEST,
-      config,
-      undefined,
-      {
-        config,
-        status: 404,
-        statusText: 'Not Found',
-        headers: {},
-        data: { error: { code: 'ROUTE_NOT_FOUND' } },
-      }
-    )
-  }
   if (url.pathname === '/api/wallet/balance') {
     return {
       success: true,
@@ -315,43 +251,6 @@ export function nativeWalletReviewFixture(
         public_available_credits: String(profile.spendable),
       },
     }
-  }
-  if (url.pathname === '/core/v1/subscriptions/plans') {
-    return {
-      contract: 'core.subscriptions.v1',
-      plans: structuredClone(plans),
-      payment_methods: ['wallet'],
-      automatic_renewal: false,
-    }
-  }
-  if (url.pathname === '/core/v1/subscriptions/purchases') {
-    const plan = plans[0]
-    const purchases: NativePurchase[] =
-      profile.spendable && plan
-        ? [
-            {
-              id: user.id * 10 + 1,
-              subscription_id: user.id * 10 + 2,
-              plan: structuredClone(plan),
-              starts_at: startsAt,
-              ends_at: endsAt,
-              used_units: '75000',
-              reserved_units: '12500',
-              entitlement_active: true,
-              renewal_canceled: false,
-              canceled_at: null,
-              refund_journal_id: null,
-            },
-          ]
-        : []
-    return { contract: 'core.subscriptions.v1', purchases }
-  }
-  if (
-    /^\/core\/v1\/subscriptions\/plans\/(401|402)\/(epay|pancake|stripe|creem)-prices$/.test(
-      url.pathname
-    )
-  ) {
-    return { prices: [] }
   }
   if (url.pathname === '/core/v1/promotions/campaigns') {
     return {

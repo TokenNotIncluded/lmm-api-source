@@ -65,8 +65,8 @@ pub(crate) struct Registration {
     pub(crate) password: String,
     pub(crate) email: String,
     pub(crate) verification_code: String,
-    #[serde(default)]
-    pub(crate) aff_code: String,
+    #[serde(default, rename = "aff_code")]
+    pub(crate) _retired_aff_code: String,
     pub(crate) accepted_legal: Option<bool>,
     #[serde(default)]
     pub(crate) turnstile: String,
@@ -226,7 +226,7 @@ impl EmailHttp {
         let email = address(&body.email)?;
         let pending = self
             .store
-            .register_with_email_and_affiliate(
+            .register_with_email(
                 &self.challenges,
                 &EmailRegistration {
                     username: &body.username,
@@ -236,7 +236,6 @@ impl EmailHttp {
                         code: &body.verification_code,
                     },
                 },
-                &body.aff_code,
             )
             .await
             .map_err(business_error)?;

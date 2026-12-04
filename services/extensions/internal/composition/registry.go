@@ -33,13 +33,13 @@ var moduleRegistrations = []moduleRegistration{
 		bind:       func(r *Runtime) (modules.Module, error) { return r.Support, nil },
 	},
 	{
-		descriptor: modules.Descriptor{Name: "assistant", Version: "1.0.0", NavigationPaths: []string{"/chat-management"}},
+		descriptor: modules.Descriptor{Name: "assistant", Version: "1.0.0"},
 		bind:       func(r *Runtime) (modules.Module, error) { return r.Assistant, nil },
 	},
 	{
 		descriptor: modules.Descriptor{Name: "payments", Version: "1.0.0"},
 		bind: func(r *Runtime) (modules.Module, error) {
-			return paymentModule{wallet: r.Payments, subscriptions: r.SubscriptionPayments, stripe: r.StripeSubscriptionPayments, creem: r.CreemSubscriptionPayments, pancake: r.PancakeSubscriptionPayments}, nil
+			return paymentModule{wallet: r.Payments}, nil
 		},
 	},
 	{
@@ -71,6 +71,9 @@ func ModuleDescriptors() []modules.Descriptor {
 // An assembled settings adapter must not advertise unsupported purchase pages.
 func (r *Runtime) ModuleDescriptors() []modules.Descriptor {
 	result := ModuleDescriptors()
+	if r.Assistant == nil {
+		result = slices.DeleteFunc(result, func(descriptor modules.Descriptor) bool { return descriptor.Name == "assistant" })
+	}
 	if r.HeroSMS == nil || !r.HeroSMS.PurchasesAvailable {
 		for i := range result {
 			if result[i].Name == "hero-sms" {

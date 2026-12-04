@@ -2,11 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import {
-  act,
-  api,
-  flushEffects,
-} from '@/features/assistant/assistant-key-tool-test-support'
+import { act, api, flushEffects } from './support-test-dom'
 
 // Use Motion's JS fallback: Happy DOM rejects canceled WAAPI animations during
 // unmount. This test checks the mounted support page, not animation timing.

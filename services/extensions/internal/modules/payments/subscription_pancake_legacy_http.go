@@ -57,6 +57,10 @@ func (s *PancakeSubscriptions) legacyWebhookHandler(wallet *Service, keys *panca
 			return copy
 		}
 		if strings.HasPrefix(event.Data.Reference, "WAFFO_PANCAKE_SUB-") || strings.HasPrefix(event.Data.Reference, "sub_") || strings.HasPrefix(event.EventType, "subscription.") {
+			if s.core == nil {
+				paymentError(w, ErrNotFound)
+				return
+			}
 			if _, err = s.Accept(r.Context(), 0, request()); err != nil {
 				paymentError(w, err)
 				return

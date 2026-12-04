@@ -516,64 +516,44 @@ async fn authorized_fallback_and_team_wallet_isolation(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn subscription_priority_fallback_and_eligibility(pool: PgPool) {
+async fn retired_subscriptions_cannot_fund_new_requests(pool: PgPool) {
     let (engine, ledger) = fixture(&pool).await;
-    let sub = subscription(&pool, 102, 50).await;
-    sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_first' WHERE account_id=102").execute(&pool).await.unwrap();
-    let first = engine
-        .reserve(PERSONAL, &request("sub", 40), &WORKER)
+    subscription(&pool, 102, 50).await;
+    for preference in ["subscription_first", "wallet_first", "wallet_only"] {
+        owner_seed_query(
+            &pool,
+            sqlx::query(
+                "UPDATE core_billing.account_policies SET preference=$1 WHERE account_id=102",
+            )
+            .bind(preference),
+        )
         .await
         .unwrap();
-    assert!(matches!(first.source, Source::Subscription { id, .. } if id == sub));
-    assert_eq!(
-        engine
-            .reserve(PERSONAL, &request("wallet-overflow", 11), &WORKER)
+        let charge = engine
+            .reserve(PERSONAL, &request(preference, 5), &WORKER)
             .await
-            .unwrap()
-            .source,
-        Source::Wallet
-    );
-    sqlx::query(
-        "UPDATE core_billing.account_policies SET preference='wallet_first' WHERE account_id=102",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        engine
-            .reserve(PERSONAL, &request("wallet-priority", 1), &WORKER)
-            .await
-            .unwrap()
-            .source,
-        Source::Wallet
-    );
+            .unwrap();
+        assert_eq!(charge.source, Source::Wallet);
+    }
     ledger.mode.store(1, Ordering::SeqCst);
-    assert!(matches!(
+    assert_eq!(
         engine
             .reserve(PERSONAL, &request("wallet-empty", 5), &WORKER)
             .await
-            .unwrap()
-            .source,
-        Source::Subscription { .. }
-    ));
-    sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=102").execute(&pool).await.unwrap();
+            .unwrap_err(),
+        Error::NoFunds
+    );
+    ledger.mode.store(0, Ordering::SeqCst);
+    owner_seed_sql(&pool, "UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=102")
+        .await.unwrap();
     assert_eq!(
         engine
-            .reserve(PERSONAL, &request("quota-empty", 6), &WORKER)
+            .reserve(PERSONAL, &request("no-wallet-authority", 5), &WORKER)
             .await
             .unwrap_err(),
         Error::NoFunds
     );
-    let mut wrong_model = request("wrong-model", 1);
-    wrong_model.price.model = "not-entitled".into();
-    assert_eq!(
-        engine
-            .reserve(PERSONAL, &wrong_model, &WORKER)
-            .await
-            .unwrap_err(),
-        Error::NoFunds
-    );
-    assert_eq!(count(&pool, "reserve").await, 4); // rejected wallet attempt rolled back
+    assert_eq!(count(&pool, "reserve").await, 3);
 }
 
 #[sqlx::test(migrations = false)]
@@ -994,15 +974,17 @@ async fn status_resolution_waits_for_inflight_commit_and_replay_is_safe(pool: Pg
 }
 
 // Fixture-only historical rows: these test attribution, not real ledger money.
-async fn historical(pool: &PgPool, source_id: &str, old_id: &str, subscription_cycle: bool) {
+async fn historical(pool: &PgPool, source_id: &str, old_id: &str, subscription_id: Option<i64>) {
     let mut tx = owner_seed(pool).await;
-    let sql = if subscription_cycle {
+    let sql = if subscription_id.is_some() {
         "INSERT INTO core_charging.requests(id,actor_user_id,key_id,owner_account_id,payer_account_id, \
          fingerprint,worker_digest,spec_digest,price,source_subscription_id,source_start,source_end, \
          authorized_at,lease_until,hard_deadline,state,reserved,output_tokens,settled,outcome) \
          SELECT $2,actor_user_id,key_id,owner_account_id,payer_account_id,fingerprint,worker_digest,spec_digest,price, \
-         source_subscription_id,source_start-86400,source_end-86400,authorized_at-86400,lease_until-86400, \
-         hard_deadline-86400,'settled',reserved,reserved,reserved,'completed' FROM core_charging.requests WHERE id=$1"
+         s.id,w.start_at,w.end_at,authorized_at-86400,lease_until-86400, \
+         hard_deadline-86400,'settled',reserved,reserved,reserved,'completed' FROM core_charging.requests r \
+         JOIN core_charging.subscriptions s ON s.id=$3 \
+         CROSS JOIN LATERAL core_charging.subscription_window(s.id,r.authorized_at-86400) w WHERE r.id=$1"
     } else {
         "INSERT INTO core_charging.requests(id,actor_user_id,key_id,owner_account_id,payer_account_id, \
          fingerprint,worker_digest,spec_digest,price,authorized_at,lease_until,hard_deadline, \
@@ -1011,12 +993,11 @@ async fn historical(pool: &PgPool, source_id: &str, old_id: &str, subscription_c
          w.start_at-1,w.start_at+299,w.start_at+3599,'settled',r.reserved,r.reserved,r.reserved,'completed' \
          FROM core_charging.requests r CROSS JOIN LATERAL core_charging.period_window('month',0,0,r.authorized_at) w WHERE r.id=$1"
     };
-    sqlx::query(sql)
-        .bind(source_id)
-        .bind(old_id)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    let mut insert = sqlx::query(sql).bind(source_id).bind(old_id);
+    if let Some(id) = subscription_id {
+        insert = insert.bind(id);
+    }
+    insert.execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
 }
 
@@ -1028,7 +1009,7 @@ async fn monthly_rollover_and_old_refund_do_not_restore_new_window(pool: PgPool)
         .await
         .unwrap();
     engine.release("template", &WORKER).await.unwrap();
-    historical(&pool, "template", "last-month", false).await;
+    historical(&pool, "template", "last-month", None).await;
     engine
         .set_budget(MEMBER_SESSION, &cap("self", None, Some(2), None, 100))
         .await
@@ -1058,14 +1039,13 @@ async fn monthly_rollover_and_old_refund_do_not_restore_new_window(pool: PgPool)
 #[sqlx::test(migrations = false)]
 async fn subscription_rollover_refunds_stay_in_original_cycle(pool: PgPool) {
     let (engine, _) = fixture(&pool).await;
-    subscription(&pool, 102, 50).await;
-    sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=102").execute(&pool).await.unwrap();
+    let sub = subscription(&pool, 102, 50).await;
     engine
         .reserve(PERSONAL, &request("sub-template", 50), &WORKER)
         .await
         .unwrap();
     engine.release("sub-template", &WORKER).await.unwrap();
-    historical(&pool, "sub-template", "last-cycle", true).await;
+    historical(&pool, "sub-template", "last-cycle", Some(sub)).await;
     let current = engine
         .reserve(PERSONAL, &request("this-cycle", 50), &WORKER)
         .await
@@ -1079,7 +1059,9 @@ async fn subscription_rollover_refunds_stay_in_original_cycle(pool: PgPool) {
         )
         .await
         .unwrap();
-    assert_ne!(old_refund.source, current.source);
+    assert!(matches!(old_refund.source, Source::Subscription { id, .. } if id == sub));
+    assert_eq!(current.source, Source::Wallet);
+    owner_seed_sql(&pool, "UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=102").await.unwrap();
     assert_eq!(
         engine
             .reserve(PERSONAL, &request("no-new-quota", 1), &WORKER)
@@ -1087,33 +1069,6 @@ async fn subscription_rollover_refunds_stay_in_original_cycle(pool: PgPool) {
             .unwrap_err(),
         Error::NoFunds
     );
-}
-
-#[sqlx::test(migrations = false)]
-async fn running_stream_cannot_top_up_from_new_subscription_cycle(pool: PgPool) {
-    let (engine, _) = fixture(&pool).await;
-    owner_seed_sql(&pool, "INSERT INTO core_charging.subscriptions(account_id,grant_reference,period,anchor,seconds,ends_at,limit_credits,models,groups) \
-        VALUES (102,'short-cycle','custom',0,1,253402300799,100,ARRAY['test-model'],ARRAY['default']); \
-        UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=102").await.unwrap();
-    let original = engine
-        .reserve(PERSONAL, &request("cycle-crossing", 10), &WORKER)
-        .await
-        .unwrap();
-    engine.start("cycle-crossing", &WORKER).await.unwrap();
-    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    assert_eq!(
-        engine
-            .increase(PERSONAL, "cycle-crossing", &WORKER, 11)
-            .await
-            .unwrap_err(),
-        Error::NoFunds
-    );
-    let final_charge = engine
-        .settle("cycle-crossing", &WORKER, usage(5), Outcome::Completed)
-        .await
-        .unwrap();
-    assert_eq!(final_charge.source, original.source);
-    assert_eq!(final_charge.settled, 5);
 }
 
 async fn lifetime_cap(pool: &PgPool, key: i64, limit: i64, unlimited: bool, used: i64) {
@@ -1372,12 +1327,7 @@ async fn imported_subscription(
 #[sqlx::test(migrations = false)]
 async fn imported_subscription_keeps_exact_next_reset_and_explicit_later_reset_basis(pool: PgPool) {
     let (engine, _) = fixture(&pool).await;
-    let (id, start, end) = imported_subscription(&pool, "legacy-sub-current", 30, false, 25).await;
-    let current = engine
-        .reserve(PERSONAL, &request("opening-sub-exact", 5), &WORKER)
-        .await
-        .unwrap();
-    assert_eq!(current.source, Source::Subscription { id, start, end });
+    let (id, _, end) = imported_subscription(&pool, "legacy-sub-current", 30, false, 25).await;
     assert_eq!(
         engine
             .reserve(PERSONAL, &request("opening-sub-over", 1), &WORKER)
@@ -1447,10 +1397,13 @@ async fn subscription_historical_overspend_is_preserved_and_unlimited_zero_is_ex
     .await
     .unwrap();
     imported_subscription(&pool, "unlimited-zero-sub", 0, true, 123).await;
-    engine
-        .reserve(PERSONAL, &request("unlimited-sub-admitted", 1000), &WORKER)
-        .await
-        .unwrap();
+    assert_eq!(
+        engine
+            .reserve(PERSONAL, &request("retired-unlimited-sub", 1000), &WORKER)
+            .await
+            .unwrap_err(),
+        Error::NoFunds
+    );
     assert_eq!(sqlx::query_scalar::<_, i64>("SELECT consumed_credits FROM core_charging.subscription_opening_consumption WHERE subscription_id=$1")
         .bind(first).fetch_one(&pool).await.unwrap(), 12);
 }
@@ -1477,18 +1430,6 @@ async fn non_resetting_subscription_keeps_one_whole_grant_window_and_opening_con
         .bind(id).bind(anchor).bind(end)).await.unwrap();
     sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=102")
         .execute(&pool).await.unwrap();
-    let charge = engine
-        .reserve(PERSONAL, &request("never-reset-exact", 10), &WORKER)
-        .await
-        .unwrap();
-    assert_eq!(
-        charge.source,
-        Source::Subscription {
-            id,
-            start: anchor,
-            end
-        }
-    );
     assert_eq!(
         engine
             .reserve(PERSONAL, &request("never-reset-over", 1), &WORKER)
@@ -1517,19 +1458,6 @@ async fn non_resetting_subscription_keeps_one_whole_grant_window_and_opening_con
                 .is_none()
         );
     }
-    let mut c = pool.acquire().await.unwrap();
-    assert_eq!(
-        super::limits::entitlement(&mut c, &charge, 10, end)
-            .await
-            .unwrap_err(),
-        Error::NoFunds
-    );
-    drop(c);
-    engine.release("never-reset-exact", &WORKER).await.unwrap();
-    engine
-        .reserve(PERSONAL, &request("never-reset-released", 10), &WORKER)
-        .await
-        .unwrap();
     assert_eq!(sqlx::query_scalar::<_, i64>("SELECT consumed_credits FROM core_charging.subscription_opening_consumption WHERE subscription_id=$1")
         .bind(id).fetch_one(&pool).await.unwrap(), 40);
     assert!(owner_seed_sql(&pool, "INSERT INTO core_charging.subscriptions \

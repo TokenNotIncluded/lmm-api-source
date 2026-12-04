@@ -818,34 +818,8 @@ impl PaymentsStore {
             payment: evidence.payment.clone(),
             accepted_unix_seconds: now()?,
         };
-        // Freeze referral source eligibility at the same trusted verification boundary.
-        // The EPay adapter also carries community/internal credits; never infer cash
-        // from its provider name or from Go's interpretation of a callback.
-        let channel = self.channel(&intent)?;
-        let method = channel
-            .verification
-            .payment_type
-            .trim()
-            .to_ascii_lowercase();
-        let referral_cash_eligible = intent.provider != "epay"
-            || (intent.currency == "CNY"
-                && !matches!(
-                    method.as_str(),
-                    "balance"
-                        | "gift"
-                        | "bonus"
-                        | "checkin"
-                        | "invite"
-                        | "bounty"
-                        | "ldc"
-                        | "linuxdo"
-                        | "linux_do"
-                        | "linuxdo_credit"
-                        | "internal"
-                        | "admin"
-                ));
         let mut verified_facts = serde_json::to_value(&verified).map_err(|_| Error::Storage)?;
-        verified_facts["referral_cash_eligible"] = json!(referral_cash_eligible);
+        verified_facts["referral_cash_eligible"] = json!(false);
         sqlx::query("INSERT INTO core_payments.accepted_proofs(id,channel_id,event_id,intent_id,payload_hash,signed_payload,signature,verified_facts,receipt_wire) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)")
             .bind(&receipt.proof_id).bind(intent.channel_id).bind(verified.event_id.clone()).bind(intent.id)
             .bind(digest).bind(&evidence.signed_payload).bind(&evidence.signature).bind(Json(verified_facts)).bind(receipt.encode_to_vec())
@@ -1019,7 +993,7 @@ impl PaymentsStore {
             tx.commit().await?;
             return Ok(intent);
         }
-        if !channel.enabled() {
+        if !discount_code.is_empty() || !channel.enabled() {
             return Err(Error::Denied);
         }
         // Subscription-only Creem channels have no wallet product. Existing
@@ -1038,34 +1012,10 @@ impl PaymentsStore {
             identity::NewResourceAction::PaymentIntent,
         )
         .await?;
-        let discount = if discount_code.is_empty() {
-            None
-        } else {
-            // Only credit-quantity channels can preserve the credit anchor.
-            if channel.credit_quote.is_none() {
-                return Err(Error::Invalid);
-            }
-            Some(
-                discounts::eligible(
-                    &mut tx,
-                    &discount_code,
-                    request.requested_credit_units,
-                    actor,
-                )
-                .await
-                .map_err(|error| match error {
-                    Error::NotFound | Error::Denied | Error::Conflict => Error::Invalid,
-                    other => other,
-                })?,
-            )
-        };
         let (amount_minor, credit_units, quote) = match &channel.credit_quote {
             Some(policy) => {
                 units(request.requested_credit_units)?;
-                let mut quote = policy.freeze(request.requested_credit_units)?;
-                if let Some(code) = &discount {
-                    quote.apply_code_percent(code.discount_percent)?;
-                }
+                let quote = policy.freeze(request.requested_credit_units)?;
                 let amount = quote.amount_minor(request.requested_credit_units)?;
                 if request.amount_minor < 0
                     || (request.amount_minor != 0 && request.amount_minor != amount)
@@ -1094,15 +1044,6 @@ impl PaymentsStore {
         }
         let id: i64 = sqlx::query_scalar("INSERT INTO core_payments.intents(account_id,created_by_user_id,channel_id,provider,merchant,environment,currency,amount_minor,credit_units,credits_per_minor,prepare_key,prepare_hash,credit_quote) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id")
             .bind(request.account_id).bind(actor).bind(channel.id).bind(&channel.provider).bind(&channel.merchant).bind(&channel.environment).bind(&channel.currency).bind(amount_minor).bind(credit_units).bind(channel.credits_per_minor).bind(key).bind(&request_hash).bind(quote).fetch_one(&mut *tx).await?;
-        if let Some(code) = &discount {
-            sqlx::query(
-                "INSERT INTO core_payments.discount_reservations(intent_id,code_id) VALUES($1,$2)",
-            )
-            .bind(id)
-            .bind(code.id)
-            .execute(&mut *tx)
-            .await?;
-        }
         let intent = pb::PaymentIntent {
             intent_id: id,
             account_id: request.account_id,

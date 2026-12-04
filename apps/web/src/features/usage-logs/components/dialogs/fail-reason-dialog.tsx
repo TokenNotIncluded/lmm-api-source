@@ -26,7 +26,6 @@ import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { requestAssistantOpen } from '@/features/assistant/assistant-events'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 
 /*
@@ -74,19 +73,6 @@ export function FailReasonDialog({
       contentHeight='auto'
       bodyClassName='space-y-4'
     >
-      <Button
-        type='button'
-        variant='outline'
-        onClick={() => {
-          onOpenChange(false)
-          requestAssistantOpen(
-            'usage',
-            `${t('Help me diagnose this API request.')}\n${safeReason}`
-          )
-        }}
-      >
-        {t('Ask AI assistant')}
-      </Button>
       <p className='text-muted-foreground text-sm'>
         {t('Only diagnostic metadata is copied; raw error bodies are omitted.')}
       </p>

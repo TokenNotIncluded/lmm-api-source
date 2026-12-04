@@ -31,7 +31,6 @@ import { ApiKeysDialogs } from './components/api-keys-dialogs'
 import { ApiKeysPrimaryButtons } from './components/api-keys-primary-buttons'
 import { ApiKeysProvider } from './components/api-keys-provider'
 import { ApiKeysTable } from './components/api-keys-table'
-import { AutomaticApiKeyActions } from './components/automatic-api-key-actions'
 
 const route = getRouteApi('/_authenticated/keys/')
 
@@ -90,11 +89,6 @@ export function ApiKeys() {
             </TabsList>
             <TabsContent value={creationMode} className='pt-3'>
               <ApiKeysTable creationMode={creationMode} />
-              {creationMode === 'automatic' ? (
-                <div className='mt-5'>
-                  <AutomaticApiKeyActions />
-                </div>
-              ) : null}
             </TabsContent>
           </Tabs>
         </SectionPageLayout.Content>

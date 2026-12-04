@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -53,10 +53,6 @@ import {
   isPasswordRegistrationEnabled,
   isOAuthRegistrationEnabled,
 } from '@/features/auth/lib/registration'
-import {
-  getAffiliateCode,
-  saveAffiliateCode,
-} from '@/features/auth/lib/storage'
 import type { AuthFormProps } from '@/features/auth/types'
 import { useStatus } from '@/hooks/use-status'
 import { isLocalPreview } from '@/lib/local-preview'
@@ -141,13 +137,6 @@ export function SignUpForm({ className, redirectTo, ...props }: AuthFormProps) {
     setAgreedToLegal(!requiresLegalConsent)
   }
 
-  useEffect(() => {
-    const aff = new URLSearchParams(window.location.search).get('aff')?.trim()
-    if (aff) {
-      saveAffiliateCode(aff)
-    }
-  }, [])
-
   async function onSubmit(data: z.infer<typeof registerFormSchema>) {
     if (!passwordRegistrationEnabled) {
       toast.error(t('Password registration is currently unavailable'))
@@ -180,7 +169,6 @@ export function SignUpForm({ className, redirectTo, ...props }: AuthFormProps) {
         password: data.password,
         email: data.email || undefined,
         verification_code: verificationCode || undefined,
-        aff_code: getAffiliateCode(),
         accepted_legal: agreedToLegal,
         turnstile: turnstileToken,
       })

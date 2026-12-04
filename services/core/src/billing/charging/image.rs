@@ -170,7 +170,7 @@ impl Charging {
             preference,
         };
         let mut last = Error::NoFunds;
-        for funding in limits::sources(c, &payer, &source.price, source.at).await? {
+        for funding in limits::sources(&payer)? {
             sqlx::query("SAVEPOINT image_funding")
                 .execute(&mut *c)
                 .await?;
@@ -326,7 +326,7 @@ impl Charging {
         }
         let mut last = Error::NoFunds;
         for payer in authority::funding(c, &actor).await? {
-            for funding in limits::sources(c, &payer, &frozen, at).await? {
+            for funding in limits::sources(&payer)? {
                 sqlx::query("SAVEPOINT image_key_funding")
                     .execute(&mut *c)
                     .await?;

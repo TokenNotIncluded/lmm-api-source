@@ -510,34 +510,11 @@ export function WaffoPancakeSettingsSection({
             <p className='text-muted-foreground text-xs'>{bindStatusMessage}</p>
           </div>
 
-          {/*
-              Operator-facing explainer: why only ONE store + product needs
-              to be bound at the gateway level, and what each piece is used
-              for. Subscriptions reuse the same Store but get their own
-              per-plan product, configured in the Subscriptions admin.
-            */}
-          <div className='console-info-panel rounded-none p-3 text-xs'>
-            <p className='mb-1 font-medium'>
-              {t('Why only one store + product?')}
-            </p>
-            <ul className='list-inside list-disc space-y-1'>
-              <li>
-                {t(
-                  'The bound Store is the parent container for every Pancake product this platform creates from this admin — both the wallet top-up product and any subscription-plan products. One store is enough; pin a different one only if you genuinely run separate Pancake catalogs.'
-                )}
-              </li>
-              <li>
-                {t(
-                  'The bound Product powers wallet top-ups: when a user enters any amount, this platform runs the checkout against this single Pancake product and overrides the price per session — no need to pre-create 1 USD / 5 USD / 10 USD SKUs.'
-                )}
-              </li>
-              <li>
-                {t(
-                  'Subscription plans do NOT use the bound Product — each plan has its own dedicated Pancake product, set in the Subscriptions admin (or auto-minted via the "+ Create" button there).'
-                )}
-              </li>
-            </ul>
-          </div>
+          <p className='console-info-panel rounded-none p-3 text-xs'>
+            {t(
+              'The bound Product powers wallet top-ups: when a user enters any amount, this platform runs the checkout against this single Pancake product and overrides the price per session — no need to pre-create 1 USD / 5 USD / 10 USD SKUs.'
+            )}
+          </p>
 
           {/* Create section — first, since creating auto-fills the pick-existing dropdowns below. */}
           <div className='space-y-1.5'>

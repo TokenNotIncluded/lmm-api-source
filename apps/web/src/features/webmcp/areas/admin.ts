@@ -37,14 +37,8 @@ import {
 import { CHANNEL_TYPES } from '@/features/channels/constants'
 import { formatBalance } from '@/features/channels/lib/channel-utils'
 import { getCompanyBillingProfile } from '@/features/company/api'
-import { listDiscountCodes } from '@/features/discount-codes/api'
-import { getDiscountCodeAvailability } from '@/features/discount-codes/availability'
 import { listHeroSmsActivations } from '@/features/email-activations/api'
 import { getHeroSmsStatusPresentation } from '@/features/email-activations/status-meta'
-import {
-  getRedemptions,
-  searchRedemptions,
-} from '@/features/redemption-codes/api'
 import { listSystemInstances } from '@/features/system-info/api'
 import { searchUsers } from '@/features/users/api'
 import { USER_STATUSES } from '@/features/users/constants'
@@ -72,8 +66,6 @@ const CHANNEL_STATUS_IDS = ['0', '1', '2', '3', 'all'] as const
 const CHANNEL_STATUS_FILTERS = ['enabled', 'disabled', 'all'] as const
 const USER_ROLE_FILTERS = ['1', '10', '100'] as const
 const USER_STATUS_FILTERS = ['-1', '1', '2'] as const
-const REDEMPTION_STATUS_FILTERS = ['1', '2', '3', 'expired'] as const
-const DISCOUNT_STATUS_FILTERS = ['1', '2'] as const
 
 type ChannelRow = {
   id: number
@@ -116,13 +108,6 @@ const CHANNEL_STATUS_LABELS: Record<number, string> = {
   1: 'Enabled',
   2: 'Disabled',
   3: 'Auto Disabled',
-}
-
-/** Redemption status id -> admin-facing label (mirrors REDEMPTION_STATUSES). */
-const REDEMPTION_STATUS_LABELS: Record<number, string> = {
-  1: 'Unused',
-  2: 'Disabled',
-  3: 'Used',
 }
 
 /** `a@b.com` -> `a•••@b.com`. Admin tools never return a usable address. */
@@ -256,10 +241,7 @@ export function summarizeChannelHealth(
 const ADMIN_PAGES = {
   '/channels': 'Upstream channel management',
   '/users': 'User management',
-  '/redemption-codes': 'Redemption codes',
-  '/discount-codes': 'Discount codes',
   '/temporary-activations': 'Email and temporary activations',
-  '/chat-management': 'Chat presets and assistant history',
   '/company': 'Company billing profile',
   '/operations/sources': 'Acquisition sources',
   '/system-info': 'System information',
@@ -303,34 +285,21 @@ function buildSearch(
         ...(pageNumber === undefined ? {} : { page: pageNumber }),
       }
     }
-    case '/redemption-codes': {
-      return {
-        ...(keyword ? { filter: keyword } : {}),
-        ...(status && status !== 'all' ? { status: [status] } : {}),
-        ...(pageNumber === undefined ? {} : { page: pageNumber }),
-      }
-    }
     case '/temporary-activations': {
       return {
         ...(status ? { status } : {}),
         ...(pageNumber === undefined ? {} : { page: pageNumber }),
       }
     }
-    default: {
-      const search: Record<string, unknown> = {}
-      if (keyword && page === '/discount-codes') search.filter = keyword
-      return Object.keys(search).length ? search : undefined
-    }
+    default:
+      return undefined
   }
 }
 
 const ADMIN_PAGE_CASES: readonly [AdminPage, ...AdminPage[]] = [
   '/channels',
   '/users',
-  '/redemption-codes',
-  '/discount-codes',
   '/temporary-activations',
-  '/chat-management',
   '/company',
   '/operations/sources',
   '/system-info',
@@ -576,118 +545,6 @@ export const adminTools: WebMcpToolFactory = ({ router }) => [
           used_quota: user.used_quota,
           request_count: user.request_count,
           email_masked: maskAdminEmail(user.email),
-        })),
-      }
-    },
-  },
-  {
-    name: 'lmm_admin_redemptions_list',
-    title: 'List redemption codes',
-    description:
-      'Administrator only. List redemption codes with name, status, quota, and used-by information. The code itself is never returned in plaintext — only a masked placeholder. Use keyword to search and status to filter.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        keyword: { type: 'string', maxLength: 128 },
-        status: { type: 'string', enum: [...REDEMPTION_STATUS_FILTERS] },
-        page: { type: 'integer', minimum: 1, maximum: 1000 },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, untrustedContentHint: true },
-    execute: async (rawInput, options) => {
-      requireAdmin()
-      const input = ensureObject(rawInput)
-      const keyword = optionalString(input, 'keyword', 128) ?? ''
-      const status =
-        optionalEnum(input, 'status', REDEMPTION_STATUS_FILTERS) ?? ''
-      const page = optionalInteger(input, 'page', 1, 1000) ?? 1
-
-      ensureNotAborted(options.signal)
-      const response =
-        keyword || status
-          ? await searchRedemptions({
-              keyword,
-              status,
-              p: page,
-              page_size: MAX_ROWS,
-            })
-          : await getRedemptions({ p: page, page_size: MAX_ROWS })
-      ensureNotAborted(options.signal)
-
-      const items = response.data?.items ?? []
-      return {
-        total: response.data?.total ?? items.length,
-        page,
-        count: Math.min(items.length, MAX_ROWS),
-        codes: items.slice(0, MAX_ROWS).map((code) => ({
-          id: code.id,
-          name: clip(code.name, 64),
-          // Masked: the plaintext redemption code is never exposed to agents.
-          code_masked: maskAdminCode(code.key),
-          status: code.status,
-          status_label: REDEMPTION_STATUS_LABELS[code.status] ?? 'Unknown',
-          quota: code.quota,
-          reward_type: code.reward_type ?? null,
-          used_user_id: code.used_user_id || null,
-          created_time: code.created_time,
-          redeemed_time: code.redeemed_time,
-          expired_time: code.expired_time,
-        })),
-      }
-    },
-  },
-  {
-    name: 'lmm_admin_discount_codes_list',
-    title: 'List discount codes',
-    description:
-      'Administrator only. List discount codes with name, discount percent, minimum amount, usage counts, and availability. The code string is masked; share links are not generated.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        keyword: { type: 'string', maxLength: 128 },
-        status: { type: 'string', enum: [...DISCOUNT_STATUS_FILTERS] },
-        page: { type: 'integer', minimum: 1, maximum: 1000 },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, untrustedContentHint: true },
-    execute: async (rawInput, options) => {
-      requireAdmin()
-      const input = ensureObject(rawInput)
-      const keyword = optionalString(input, 'keyword', 128)
-      const status =
-        optionalEnum(input, 'status', DISCOUNT_STATUS_FILTERS) ?? ''
-      const page = optionalInteger(input, 'page', 1, 1000) ?? 1
-
-      ensureNotAborted(options.signal)
-      const response = await listDiscountCodes({
-        page,
-        pageSize: MAX_ROWS,
-        keyword,
-        status,
-      })
-      ensureNotAborted(options.signal)
-
-      const items = response.data?.items ?? []
-      return {
-        total: response.data?.total ?? items.length,
-        page,
-        count: Math.min(items.length, MAX_ROWS),
-        codes: items.slice(0, MAX_ROWS).map((code) => ({
-          id: code.id,
-          name: clip(code.name, 64),
-          code_masked: maskAdminCode(code.code),
-          discount_percent: code.discount_percent,
-          min_amount: code.min_amount,
-          status: code.status,
-          status_label: code.status === 1 ? 'Enabled' : 'Disabled',
-          availability: getDiscountCodeAvailability(code),
-          used_count: code.used_count,
-          /** 0 is the server's "no cap" sentinel. */
-          max_uses: code.max_uses,
-          starts_time: code.starts_time,
-          expired_time: code.expired_time,
         })),
       }
     },

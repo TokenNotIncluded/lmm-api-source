@@ -13,13 +13,13 @@ import (
 )
 
 // Real SQL persistence and service reconstruction; authority is synthetic.
-// Free promotion orders must never invoke the available synthetic funds port.
+// Pickup itself issues no financial command.
 func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 	db := legacyDatabase(t)
 	ctx := context.Background()
 	repo, err := store.NewPostgres(db)
 	must(t, err)
-	ledger := &funds{seen: map[string]store.Receipt{}}
+	ledger := &recoveryPort{receipts: map[string]store.Receipt{}}
 	service, err := store.New(repo, legacyAuthority{}, ledger)
 	must(t, err)
 	body := func(v any) json.RawMessage { raw, err := json.Marshal(v); must(t, err); return raw }
@@ -31,6 +31,8 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 	}
 	terms := invoke("seller", store.LegacyRequest{Action: "save_terms", Body: body(map[string]any{"content": "Synthetic guest pickup terms", "expected_version": ""})}).(map[string]any)
 	invoke("buyer", store.LegacyRequest{Action: "accept_disclaimer", Body: body(map[string]any{"version": "merchant-store-v1", "accepted": true})})
+	wantCount := 0
+	wantEffects := 0
 	for _, required := range []bool{false, true} {
 		t.Run(fmt.Sprintf("login-required-%t", required), func(t *testing.T) {
 			product := invoke("seller", store.LegacyRequest{Action: "save_product", Body: body(map[string]any{"title": "Synthetic bearer pickup", "price_quota": 500001, "template": "fixed-content", "fixed_content": "PRIVATE durable delivery", "payment_methods": []string{"balance"}, "pickup_login_required": required, "pickup_code_required": true})}).(map[string]any)
@@ -39,10 +41,15 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 			invoke("admin", store.LegacyRequest{Action: "review_product", ID: id, Body: body(map[string]any{"approve": true})})
 			row, err := service.LocateProduct(ctx, id)
 			must(t, err)
-			promo := invoke("seller", store.LegacyRequest{Action: "save_promotion", ID: id, Body: body(map[string]any{"discount_bps": 10000, "variant_ids": []string{row.Product.Legacy.DefaultVariantID}, "max_uses": 1, "status": "active"})}).(store.Promotion)
-			created := invoke("buyer", store.LegacyRequest{Action: "create_order", Body: body(map[string]any{"product_id": id, "quantity": 1, "payment_method": "free", "promotion_code": promo.Code, "pickup_code": "Synthetic-pickup-123", "request_key": fmt.Sprintf("frozen-pickup-%t", required), "disclaimer_version": "merchant-store-v1", "seller_terms_version": terms["version"], "accept_seller_terms": true})}).(map[string]any)
+
+			created := invoke("buyer", store.LegacyRequest{Action: "create_order", Body: body(map[string]any{"product_id": id, "quantity": 1, "payment_method": "balance", "pickup_code": "Synthetic-pickup-123", "request_key": fmt.Sprintf("frozen-pickup-%t", required), "disclaimer_version": "merchant-store-v1", "seller_terms_version": terms["version"], "accept_seller_terms": true})}).(map[string]any)
 			orderView := created["order"].(map[string]any)
 			orderID := orderView["id"].(string)
+			invoke("buyer", store.LegacyRequest{Action: "pay_order", ID: orderID, Body: body(map[string]any{})})
+			payment, err := repo.FindOrder(ctx, orderID)
+			must(t, err)
+			must(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM lmm_store.money_operations").Scan(&wantCount))
+			wantEffects = ledger.payEffects + ledger.captureEffects
 			if orderView["pickup_login_required"] != required {
 				t.Fatal("order DTO did not freeze login policy")
 			}
@@ -101,14 +108,14 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 			}
 			persisted, err := repo.FindOrder(ctx, orderID)
 			must(t, err)
-			if persisted.Order.Legacy.PickupLoginRequired != nil || persisted.Order.PaymentRef != "" || persisted.Order.SettlementRef != "" || persisted.Order.RefundRef != "" || persisted.Order.Total.Amount != 0 {
+			if persisted.Order.Legacy.PickupLoginRequired != nil || persisted.Order.PaymentRef != payment.Order.PaymentRef || persisted.Order.SettlementRef != payment.Order.SettlementRef || persisted.Order.RefundRef != payment.Order.RefundRef || persisted.Order.Total != payment.Order.Total {
 				t.Fatal("pickup changed financial facts or backfilled old policy")
 			}
 		})
 	}
 	var count int
 	must(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM lmm_store.money_operations").Scan(&count))
-	if count != 0 || ledger.effects != 0 {
+	if count != wantCount || ledger.payEffects+ledger.captureEffects != wantEffects {
 		t.Fatal("pickup created a money operation")
 	}
 }

@@ -148,26 +148,6 @@
   content: none;
 }
 
-.lmm-home-canvas .lmm-mesh-section {
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
-  gap: clamp(2.5rem, 5vw, 5rem);
-  padding-bottom: 0;
-}
-
-.lmm-mesh-intro > p {
-  max-width: 32ch;
-  margin: 1.5rem 0 1.25rem;
-  color: var(--muted-foreground);
-  font-size: 1rem;
-  line-height: 1.8;
-}
-
-.lmm-mesh-intro .lmm-text-link {
-  font-weight: 550;
-}
-
 .lmm-home-canvas .lmm-connect {
   margin-top: 0;
   border: 0;
@@ -318,30 +298,6 @@
   }
 }
 
-.lmm-home-canvas .lmm-assistant-section {
-  margin-top: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.lmm-home-canvas .lmm-assistant-description {
-  max-width: 32ch;
-  font-size: 0.95rem;
-}
-
-.lmm-home-canvas .lmm-assistant-surface {
-  padding: 0.25rem 0 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.lmm-home-canvas .lmm-assistant-surface .forge-home-input {
-  padding-inline: 0.25rem;
-}
-
 .lmm-home-canvas .lmm-explore-console {
   align-items: stretch;
 }
@@ -392,10 +348,6 @@
   margin-top: clamp(4.5rem, 7vw, 7rem);
 }
 
-.lmm-home-canvas .lmm-footer-brand {
-  padding-block: clamp(2.5rem, 6vw, 5rem);
-}
-
 body:has(.lmm-home-canvas) .forge-public-header > div {
   max-width: none;
   padding-inline: max(clamp(1.25rem, 6vw, 6rem), calc((100vw - 88rem) / 2));
@@ -440,22 +392,6 @@ body:has(.lmm-home-canvas) .forge-public-nav {
   .lmm-home-canvas .lmm-core-continue,
   .lmm-home-canvas .lmm-motion-toggle {
     bottom: 2.1rem;
-  }
-}
-
-@media (max-width: 1000px) {
-  .lmm-home-canvas .lmm-mesh-section {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.25rem;
-  }
-
-  .lmm-mesh-intro > p {
-    max-width: 45ch;
-  }
-
-  .lmm-mesh-figure {
-    width: min(100%, 44rem);
-    margin-inline: auto;
   }
 }
 
@@ -537,10 +473,6 @@ body:has(.lmm-home-canvas) .forge-public-nav {
   .lmm-home-canvas .lmm-story-step {
     min-height: auto;
     padding-block: 1.5rem;
-  }
-
-  .lmm-home-canvas .lmm-assistant-surface {
-    padding: 0;
   }
 
   .lmm-home-canvas .lmm-destinations a {

@@ -17,7 +17,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -182,12 +181,6 @@ export function NotificationTab({ onUpdate }: NotificationTabProps) {
         >
           {t('Reload')}
         </Button>
-        <Link
-          to='/todos'
-          className='text-primary rounded-sm px-2 text-sm underline underline-offset-4 focus-visible:outline-2'
-        >
-          {t('View notifications')}
-        </Link>
       </div>
     </form>
   )

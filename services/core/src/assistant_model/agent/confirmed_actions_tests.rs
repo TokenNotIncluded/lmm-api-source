@@ -989,6 +989,3 @@ mod market_runtime_tests;
 
 #[path = "confirmed_invitation_tests.rs"]
 mod invitation_confirmation;
-
-#[path = "weekly_discount_tests.rs"]
-mod weekly_discount;

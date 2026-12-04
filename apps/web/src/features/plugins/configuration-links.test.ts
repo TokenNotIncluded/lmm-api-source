@@ -28,12 +28,6 @@ describe('plugin configuration links', () => {
       'header-navigation',
       'community',
     ],
-    [
-      '/system-settings/models/model-deployment',
-      '',
-      'model-deployment',
-      'operations',
-    ],
     ['/system-settings/billing/payment', '#merchant-store', 'store', 'store'],
     ['/system-settings/billing/payment/', 'merchant-store', 'store', 'store'],
   ]) {
@@ -71,7 +65,6 @@ describe('plugin configuration links', () => {
       'store',
       'directory-ads',
       'header-navigation',
-      'model-deployment',
     ]) {
       assert.equal(canOpenConfiguration(panel, false), false)
       assert.equal(canOpenConfiguration(panel, true), true)

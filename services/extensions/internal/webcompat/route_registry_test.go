@@ -4,11 +4,9 @@ package webcompat
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
-	pb "github.com/TokenNotIncluded/lmm-api/extensions/internal/corepb"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
 )
 
@@ -75,15 +73,11 @@ func TestRegisteredRouteAutomaticallyUsesPluginAndHostLifecycle(t *testing.T) {
 	}
 }
 
-func TestMountDeploymentRoutesFollowOperationsPluginState(t *testing.T) {
-	host, _ := mountTransportHost(t, nil)
-	core := &authCore{fn: func(context.Context, string) (*pb.AuthorizeResponse, error) {
-		actor := sessionSelf()
-		actor.PlatformLevel = 6
-		return actor, nil
-	}}
-	manager := &pluginControllerFake{enabled: map[string]bool{"operations": false}}
-	handler := Mount(host, newAuth(t, core), nil, nil, AdditionalServices{Plugins: manager})
+func TestMountDoesNotRegisterRetiredDeploymentRoutes(t *testing.T) {
+	host, core := mountTransportHost(t, nil)
+	if err := host.MarkReady(); err != nil {
+		t.Fatal(err)
+	}
 	requests := []struct{ method, path string }{
 		{"GET", "/api/deployments"},
 		{"GET", "/api/deployments/"},
@@ -94,37 +88,18 @@ func TestMountDeploymentRoutesFollowOperationsPluginState(t *testing.T) {
 		{"GET", "/api/deployments/operations"},
 		{"POST", "/api/deployments/operations/receipts/original_operation_0001/recover"},
 	}
-	if err := host.MarkReady(); err != nil {
-		t.Fatal(err)
-	}
-	for _, request := range requests {
-		response := pluginRequest(handler, request.method, request.path, "", webToken)
-		if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "STORE_UNAVAILABLE") || response.Header().Get("Location") != "" {
-			t.Fatalf("disabled %s: status=%d body=%s", request.path, response.Code, response.Body)
+	for _, enabled := range []bool{false, true} {
+		manager := &pluginControllerFake{enabled: map[string]bool{"operations": enabled}}
+		handler := Mount(host, newAuth(t, core), nil, nil, AdditionalServices{Plugins: manager})
+		for _, request := range requests {
+			response := pluginRequest(handler, request.method, request.path, "", webToken)
+			if response.Code != http.StatusNotFound || response.Header().Get("Location") != "" {
+				t.Fatalf("%s %s with operations=%t: status=%d", request.method, request.path, enabled, response.Code)
+			}
 		}
 	}
 	if core.calls != 0 {
-		t.Fatalf("disabled operations reached authentication: %d", core.calls)
-	}
-	manager.enabled["operations"] = true
-	for _, request := range requests {
-		response := pluginRequest(handler, request.method, request.path, "", webToken)
-		if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "OPERATIONS_UNAVAILABLE") {
-			t.Fatalf("enabled route did not reach unavailable service %s: status=%d body=%s", request.path, response.Code, response.Body)
-		}
-	}
-	if core.calls != len(requests) {
-		t.Fatalf("enabled operations skipped live authentication: %d", core.calls)
-	}
-	host.BeginDrain()
-	for _, request := range requests {
-		response := pluginRequest(handler, request.method, request.path, "", webToken)
-		if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") != "1" {
-			t.Fatalf("draining %s: status=%d body=%s", request.path, response.Code, response.Body)
-		}
-	}
-	if core.calls != len(requests) {
-		t.Fatal("draining operations reached authentication")
+		t.Fatalf("retired deployment routes reached authentication: %d", core.calls)
 	}
 }
 

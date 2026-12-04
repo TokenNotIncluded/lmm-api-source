@@ -25,7 +25,6 @@ import {
   nativeAmountMinor,
   nativeCreditUSDDisplay,
   nativeRequestedCreditUnits,
-  nativeDiscountCode,
   nativeCheckoutFinished,
   nativeCheckoutURL,
   readNativeCheckout,
@@ -107,13 +106,6 @@ function NativeWalletCheckoutForm({
   const [channelVersion, setChannelVersion] = useState(0)
   const [selectedID, setSelectedID] = useState('')
   const [amountDraft, setAmountDraft] = useState<string | null>(null)
-  const [discountCode, setDiscountCode] = useState(() => {
-    if (typeof window === 'undefined') return ''
-    const codes = new URLSearchParams(window.location.search).getAll(
-      'discount_code'
-    )
-    return codes.length === 1 ? (nativeDiscountCode(codes[0]) ?? '') : ''
-  })
   const [result, setResult] = useState<NativeCheckout | null>(null)
   const [error, setError] = useState<'unknown' | 'auth' | 'invalid' | null>(
     null
@@ -309,10 +301,6 @@ function NativeWalletCheckoutForm({
       let next = pending
       if (!next) {
         if (!selected) return
-        const code = selected.credit_quantity
-          ? nativeDiscountCode(discountCode)
-          : ''
-        if (code === null) return
         const credits = requestedCreditUnits
         const minor = selected.credit_quantity
           ? credits && '0'
@@ -325,7 +313,6 @@ function NativeWalletCheckoutForm({
             currency: selected.currency,
             amount_minor: minor,
             ...(credits ? { requested_credit_units: credits } : {}),
-            ...(code ? { discount_code: code } : {}),
             request_key: crypto.randomUUID(),
           },
           submitted: false,
@@ -636,29 +623,6 @@ function NativeWalletCheckoutForm({
                 ) : null}
               </div>
             </div>
-            {selected?.credit_quantity ? (
-              <details
-                className='wallet-coupon'
-                open={discountCode ? true : undefined}
-              >
-                <summary className='text-muted-foreground hover:text-foreground w-fit cursor-pointer py-2 text-sm font-medium'>
-                  {t('Discount code')}
-                </summary>
-                <Label className='sr-only' htmlFor='native-payment-discount'>
-                  {t('Discount code')}
-                </Label>
-                <Input
-                  id='native-payment-discount'
-                  className='h-11'
-                  autoComplete='off'
-                  spellCheck={false}
-                  maxLength={64}
-                  value={discountCode}
-                  disabled={busy}
-                  onChange={(event) => setDiscountCode(event.target.value)}
-                />
-              </details>
-            ) : null}
             {selected?.provider === 'coinbase' ? (
               <p className='text-muted-foreground text-sm'>
                 {t(
@@ -673,8 +637,6 @@ function NativeWalletCheckoutForm({
                 busy ||
                 belowMinimum ||
                 !selected ||
-                (selected.credit_quantity &&
-                  nativeDiscountCode(discountCode) === null) ||
                 (!selected.fixed_amount_minor &&
                   !(selected.credit_quantity
                     ? requestedCreditUnits

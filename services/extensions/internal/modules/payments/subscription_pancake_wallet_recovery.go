@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,27 @@ import (
 
 // Original wallet proofs use the wallet settlement path. This queue only closes
 // the crash gap before Core proof admission and never grants subscriptions.
+func NewPancakeWalletRecovery(db *sql.DB, adapters []*Pancake) (*PancakeSubscriptions, error) {
+	s := &PancakeSubscriptions{db: db, adapters: map[int64]*Pancake{}}
+	for _, adapter := range adapters {
+		s.adapters[adapter.Channel().ID] = adapter
+	}
+	var ready bool
+	err := s.scan(context.Background(), `SELECT EXISTS(
+		SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+		WHERE n.nspname='public' AND c.relname='payment_pancake_wallet_inbox'
+		AND has_schema_privilege(n.oid,'USAGE') AND has_table_privilege(c.oid,'SELECT')
+		AND has_table_privilege(c.oid,'INSERT') AND has_table_privilege(c.oid,'UPDATE'))`, nil, &ready)
+	if err != nil || !ready {
+		return nil, ErrUnavailable
+	}
+	return s, nil
+}
+
+func (s *PancakeSubscriptions) RecoverWallet(ctx context.Context, limit int) error {
+	return s.recoverWallet(ctx, limit)
+}
+
 func (s *PancakeSubscriptions) AttachWallet(wallet *Service) {
 	s.wallet = wallet
 	wallet.pancakeRecovery = s

@@ -27,7 +27,7 @@ pub(super) async fn register(state: &AuthState, body: Register) -> Response {
                 password: body.password,
                 email: body.email,
                 verification_code: body.verification_code,
-                aff_code: body.aff_code,
+                _retired_aff_code: String::new(),
                 accepted_legal: body.accepted_legal,
                 turnstile: body.turnstile,
             },

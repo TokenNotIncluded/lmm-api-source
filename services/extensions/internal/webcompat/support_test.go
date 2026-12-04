@@ -87,7 +87,6 @@ func supportRoutes() []supportRouteCase {
 		{"POST", "/api/store/support/conversations/thread-1/messages", `{"request_key":"request-0001","body":"  hello\n世界  "}`, supportCall{method: "send", id: "thread-1", other: "request-0001", body: "hello\n世界"}},
 		{"PUT", "/api/store/support/conversations/thread-1/read", `{"through_id":42}`, supportCall{method: "read", id: "thread-1", number: 42}},
 		{"PUT", "/api/store/support/conversations/thread-1/status", `{"status":"resolved"}`, supportCall{method: "status", id: "thread-1", other: "resolved"}},
-		{"GET", "/api/store/support/conversations/thread-1/assistant-context", "", supportCall{method: "context", id: "thread-1"}},
 		{"GET", "/api/store/my/customers?q=%20hello%20&offset=3&limit=2", "", supportCall{method: "customers", id: "hello", offset: 3, limit: 2}},
 		{"PUT", "/api/store/my/customers/99", `{"note":"  customer note  ","tags":[" hello ","hello","world"],"revision":3}`, supportCall{method: "save", number: 99, body: "customer note", tags: []string{"hello", "world"}, revision: 3}},
 	}
@@ -318,7 +317,7 @@ func TestSupportRoutesRejectMalformedOrAmbiguousQuery(t *testing.T) {
 		"/api/store/support/conversations?actor=999", "/api/store/support/conversations?role=%ZZ", "/api/store/support/conversations?role=buyer;unread=true",
 		"/api/store/support/conversations/thread-1/messages?before=-1", "/api/store/support/conversations/thread-1/messages?before=9223372036854775808",
 		"/api/store/support/conversations/thread-1/messages?before=1&before=1", "/api/store/support/conversations/thread-1/messages?limit=101",
-		"/api/store/support/conversations/thread-1/messages?offset=1", "/api/store/support/conversations/thread-1/assistant-context?actor=999",
+		"/api/store/support/conversations/thread-1/messages?offset=1",
 		"/api/store/my/customers?q=a&q=b", "/api/store/my/customers?q=" + strings.Repeat("x", 101), "/api/store/my/customers?offset=-1",
 		"/api/store/my/customers?user_id=999", "/api/store/my/customers?q=" + strings.Repeat("x", 8193),
 	} {
@@ -473,7 +472,10 @@ func (a *supportLiveAuthority) Check(_ context.Context, token string, account st
 // Actual customer methods are deliberately unavailable until their required core
 // profile and credit aggregate ports exist. A successful empty list would lie.
 func TestSupportCustomerRoutesKeepActualMissingCapabilitiesUnavailable(t *testing.T) {
-	for _, tc := range []supportRouteCase{supportRoutes()[7], supportRoutes()[8]} {
+	for _, tc := range supportRoutes() {
+		if tc.call.method != "customers" && tc.call.method != "save" {
+			continue
+		}
 		storage, directory, authority := &supportNeverStorage{}, &supportNeverDirectory{}, &supportLiveAuthority{}
 		service, err := support.New(storage, authority, directory)
 		if err != nil {

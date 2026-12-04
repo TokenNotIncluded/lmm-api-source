@@ -92,10 +92,6 @@ const { ThemeCustomizationProvider } =
   await import('@/context/theme-customization-provider')
 const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
-const { requestAssistantOpen, consumeQueuedAssistantRequest } =
-  await import('@/features/assistant/assistant-events')
-const { setAssistantRailOpen } =
-  await import('@/features/assistant/assistant-rail')
 const { AuthenticatedLayout } = await import('./authenticated-layout')
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -105,7 +101,7 @@ await i18n
   .init({ lng: 'en', resources: { en: { translation: {} } } })
 after(() => domWindow.close())
 
-test('L0 retains the wallet header and normal assistant shell', async () => {
+test('L0 retains the wallet header without an assistant shell', async () => {
   const originalGet = api.get
   api.get = (async (url) => {
     return {
@@ -131,8 +127,6 @@ test('L0 retains the wallet header and normal assistant shell', async () => {
       })
     )
   )
-  setAssistantRailOpen(true)
-  requestAssistantOpen('onboarding')
   const rootRoute = createRootRoute({ component: Outlet })
   const route = createRoute({
     getParentRoute: () => rootRoute,
@@ -191,16 +185,15 @@ test('L0 retains the wallet header and normal assistant shell', async () => {
       )
       await flush()
     })
-    assert.ok(
+    assert.equal(
       document.querySelector(
         '[data-testid="assistant-rail"], #ai-assistant-panel'
-      )
+      ),
+      null
     )
   } finally {
     await act(async () => root.unmount())
     queryClient.clear()
-    consumeQueuedAssistantRequest()
-    setAssistantRailOpen(false)
     useAuthStore.getState().auth.setUser(null)
     api.get = originalGet
     container.remove()

@@ -32,7 +32,6 @@ const defaultSiteSettings: SiteSettings = {
   SystemName: 'LMM API',
   Logo: '',
   Footer: '',
-  About: '',
   HomePageContent: '',
   ServerAddress: '',
   'legal.user_agreement': '',

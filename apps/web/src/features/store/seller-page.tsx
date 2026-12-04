@@ -80,7 +80,6 @@ import {
   storeProductMediaDraft,
 } from './product-media'
 import { StoreProductMediaEditor } from './product-media-editor'
-import { StorePromotionCodes } from './promotion-codes'
 import { STORE_PUBLISHING_COPY as publishingCopy } from './publishing-copy'
 import {
   storePurchaseLimit,
@@ -176,9 +175,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
   const [inventory, setInventory] = useState<StoreProduct | null>(null)
   const [aiReviewId, setAIReviewId] = useState<string | null>(null)
   const [promoting, setPromoting] = useState<StoreProduct | null>(null)
-  const [promotionCodes, setPromotionCodes] = useState<StoreProduct | null>(
-    null
-  )
   const [lifecycle, setLifecycle] = useState<{
     product: StoreProduct
     kind: 'unlist' | 'delete'
@@ -412,13 +408,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
                         onClick={() => setInventory(product)}
                       >
                         {t('Add inventory')}
-                      </Button>
-                      <Button
-                        size='sm'
-                        variant='outline'
-                        onClick={() => setPromotionCodes(product)}
-                      >
-                        {t('Promotion codes')}
                       </Button>
                       {storeVisibility(product) !== 'private' &&
                         ['draft', 'rejected'].includes(product.status) && (
@@ -696,13 +685,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
           )}
         </DialogContent>
       </Dialog>
-      {promotionCodes && (
-        <StorePromotionCodes
-          key={promotionCodes.id}
-          product={promotionCodes}
-          onClose={() => setPromotionCodes(null)}
-        />
-      )}
       {importing &&
         (config.isPending ? (
           <StoreLoading />

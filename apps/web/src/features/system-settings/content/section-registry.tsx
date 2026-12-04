@@ -28,10 +28,6 @@ const ApiInfoSection = lazyNamedSection(
   () => import('./api-info-section'),
   'ApiInfoSection'
 )
-const AssistantSettingsSection = lazyNamedSection(
-  () => import('./assistant-settings-section'),
-  'AssistantSettingsSection'
-)
 const ChatSettingsSection = lazyNamedSection(
   () => import('./chat-settings-section'),
   'ChatSettingsSection'
@@ -39,10 +35,6 @@ const ChatSettingsSection = lazyNamedSection(
 const DashboardSection = lazyNamedSection(
   () => import('./dashboard-section'),
   'DashboardSection'
-)
-const DrawingSettingsSection = lazyNamedSection(
-  () => import('./drawing-settings-section'),
-  'DrawingSettingsSection'
 )
 const FAQSection = lazyNamedSection(() => import('./faq-section'), 'FAQSection')
 const UptimeKumaSection = lazyNamedSection(
@@ -118,77 +110,10 @@ const CONTENT_SECTIONS = [
     ),
   },
   {
-    id: 'assistant',
-    titleKey: 'AI assistant',
-    build: (settings: ContentSettings) => (
-      <AssistantSettingsSection
-        defaultValues={{
-          AssistantEnabled: settings.AssistantEnabled,
-          AssistantGroup: settings.AssistantGroup,
-          AssistantModel: settings.AssistantModel,
-          AssistantModerationEnabled: settings.AssistantModerationEnabled,
-          AssistantModerationGroup: settings.AssistantModerationGroup,
-          AssistantModerationModel: settings.AssistantModerationModel,
-          AssistantReasoningEffort: settings.AssistantReasoningEffort,
-          AssistantStreamEnabled: settings.AssistantStreamEnabled,
-          AssistantTemperature: settings.AssistantTemperature,
-          AssistantMaxTokens: settings.AssistantMaxTokens,
-          AssistantNewUserGiftMaxCredits:
-            settings.AssistantNewUserGiftMaxCredits,
-          AssistantAgentLoopEnabled: settings.AssistantAgentLoopEnabled,
-          AssistantMaxSteps: settings.AssistantMaxSteps,
-          AssistantTimeoutSeconds: settings.AssistantTimeoutSeconds,
-          AssistantCacheEnabled: settings.AssistantCacheEnabled,
-          AssistantCacheTTLMinutes: settings.AssistantCacheTTLMinutes,
-          AssistantPersona: settings.AssistantPersona,
-          AssistantSystemPrompt: settings.AssistantSystemPrompt,
-          AssistantPreConversationPresets:
-            settings.AssistantPreConversationPresets,
-          AssistantSearchProvider: settings.AssistantSearchProvider,
-          AssistantSearchURL: settings.AssistantSearchURL,
-          AssistantSearchAPIKey: settings.AssistantSearchAPIKey,
-          AssistantSearchMCPTool: settings.AssistantSearchMCPTool,
-          AssistantToolPolicy: settings.AssistantToolPolicy,
-          AssistantSkills: settings.AssistantSkills,
-          AssistantSkillFiles: settings.AssistantSkillFiles,
-          AssistantRegistrationAutoSuspendEnabled:
-            settings.AssistantRegistrationAutoSuspendEnabled,
-          AssistantRegistrationDailySuspendCap:
-            settings.AssistantRegistrationDailySuspendCap,
-
-          AssistantRetentionEnabled: settings.AssistantRetentionEnabled,
-          AssistantActiveRetentionDays: settings.AssistantActiveRetentionDays,
-          AssistantArchivedRetentionDays:
-            settings.AssistantArchivedRetentionDays,
-          AssistantSecurityRetentionDays:
-            settings.AssistantSecurityRetentionDays,
-          AssistantRetentionIntervalHours:
-            settings.AssistantRetentionIntervalHours,
-        }}
-      />
-    ),
-  },
-  {
     id: 'chat',
     titleKey: 'Chat Presets',
     build: (settings: ContentSettings) => (
       <ChatSettingsSection defaultValue={settings.Chats} />
-    ),
-  },
-  {
-    id: 'drawing',
-    titleKey: 'Drawing',
-    build: (settings: ContentSettings) => (
-      <DrawingSettingsSection
-        defaultValues={{
-          DrawingEnabled: settings.DrawingEnabled,
-          MjNotifyEnabled: settings.MjNotifyEnabled,
-          MjAccountFilterEnabled: settings.MjAccountFilterEnabled,
-          MjForwardUrlEnabled: settings.MjForwardUrlEnabled,
-          MjModeClearEnabled: settings.MjModeClearEnabled,
-          MjActionCheckSuccessEnabled: settings.MjActionCheckSuccessEnabled,
-        }}
-      />
     ),
   },
 ] as const

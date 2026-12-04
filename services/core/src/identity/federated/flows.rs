@@ -375,7 +375,6 @@ impl IdentityStore {
         crate::abuse::registration::record(connection, user, source)
             .await
             .map_err(|_| IdentityError::Storage)?;
-        crate::affiliate::bind_registration(connection, user, &exchange.flow.affiliate).await?;
         Ok(user)
     }
 }

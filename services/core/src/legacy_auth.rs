@@ -404,7 +404,8 @@ struct Register {
     #[serde(default)]
     verification_code: String,
     #[serde(default)]
-    aff_code: String,
+    #[serde(rename = "aff_code")]
+    _retired_aff_code: String,
     #[serde(default)]
     accepted_legal: Option<bool>,
     #[serde(default)]
@@ -442,14 +443,11 @@ async fn register(
     }
     match state
         .browser
-        .register_with_affiliate(
-            &BrowserRegistration {
-                username: &body.username,
-                password: &body.password,
-                email: &body.email,
-            },
-            &body.aff_code,
-        )
+        .register(&BrowserRegistration {
+            username: &body.username,
+            password: &body.password,
+            email: &body.email,
+        })
         .await
     {
         Ok(()) => success(None),

@@ -106,7 +106,6 @@ describe('authenticated route access', () => {
       '/dashboard',
       '/keys',
       '/guide',
-      '/todos',
       '/wallet',
       '/profile',
     ]) {

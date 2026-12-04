@@ -18,14 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { ReactNode, Ref } from 'react'
 
-import { BrandLogo } from '@/components/brand-logo'
 import { HtmlContent } from '@/components/html-content'
 import { Button } from '@/components/ui/button'
 import type { ConnectionMethod } from '@/features/onboarding/next-step'
 import { RepositoryLink } from '@/features/repositories/repository-link'
 import type { HeaderNavModules } from '@/lib/header-nav-config'
-
-import { HtmlCanvasMesh } from './html-canvas-mesh'
 
 import './homepage-canvas.css'
 
@@ -39,19 +36,15 @@ const homeClaudeUrl = new URL('./assets/claude-mark.svg', import.meta.url).href
 type HomeLandingProps = {
   rootRef: Ref<HTMLElement>
   brandName: string
-  brandLogo: string
   footerHtml?: string
   apiBaseUrl: string | null
-  pricingHref: string | null
-  navigation: Pick<HeaderNavModules, 'developers' | 'directory' | 'about'>
+  navigation: Pick<HeaderNavModules, 'developers' | 'directory'>
   t: TFunction
-  language: string
   toolMarketAction: ReactNode
   primaryAction: ReactNode
   storeAction: ReactNode
   pricingAction: ReactNode
   topUpAction?: ReactNode
-  assistant: ReactNode
   oauthClients: ReactNode
   code: ReactNode
   explore: ReactNode
@@ -113,10 +106,8 @@ const OAUTH_STEPS = [
 export function HomeLanding({
   rootRef,
   brandName,
-  brandLogo,
   footerHtml,
   apiBaseUrl,
-  pricingHref,
   navigation,
   t,
   toolMarketAction,
@@ -124,7 +115,6 @@ export function HomeLanding({
   storeAction,
   pricingAction,
   topUpAction,
-  assistant,
   oauthClients,
   code,
   explore,
@@ -142,11 +132,7 @@ export function HomeLanding({
       data-motion='loading'
       data-poster-direction='oriku-pointillist-sculpture'
     >
-      <section
-        className='lmm-cinema'
-        data-cinema
-        aria-label={t('ssmcpd')}
-      >
+      <section className='lmm-cinema' data-cinema aria-label={t('ssmcpd')}>
         <div className='lmm-cinema-inner' data-cinema-inner>
           <div className='lmm-poster-art' aria-hidden='true'>
             <img
@@ -187,9 +173,7 @@ export function HomeLanding({
           >
             <h1 id='lmm-home-title'>{headline}</h1>
             <p className='lmm-intro-description'>
-              {t(
-                'Mount your MCP resources'
-              )}
+              {t('Mount your MCP resources')}
             </p>
             <div className='lmm-intro-actions'>
               {toolMarketAction}
@@ -249,11 +233,7 @@ export function HomeLanding({
               aria-hidden='true'
             />
             <h2>{t('ssmcpd')}</h2>
-            <p>
-              {t(
-                'Mount your MCP resources'
-              )}
-            </p>
+            <p>{t('Mount your MCP resources')}</p>
             <a className='lmm-core-link lmm-world-primary' href='/ssmcp'>
               {t('Open ssmcpd')} <Arrow />
             </a>
@@ -295,36 +275,9 @@ export function HomeLanding({
                 'An idea becomes a tool. A tool opens a new path. Bring your imagination, and help shape what comes next.'
               )}
             </p>
-            {navigation.about && (
-              <a className='lmm-core-link lmm-world-primary' href='/about'>
-                {t('Explore the project')} <Arrow />
-              </a>
-            )}
           </section>
         </div>
       </section>
-      <section
-        className='lmm-section lmm-mesh-section'
-        aria-labelledby='lmm-mesh-title'
-      >
-        <div className='lmm-mesh-intro'>
-          <h2 id='lmm-mesh-title'>{t('Frontier AI Technology Watch')}</h2>
-          <p>
-            {t(
-              'Chat, reasoning, vision, and audio models behind one endpoint.'
-            )}
-          </p>
-          {pricingAction}
-        </div>
-        <HtmlCanvasMesh
-          brandName={brandName}
-          brandLogo={brandLogo}
-          pricingHref={pricingHref}
-          guideHref={navigation.developers ? '/developers' : null}
-          t={t}
-        />
-      </section>
-
       <section
         className='lmm-section lmm-connect'
         aria-labelledby='lmm-connect-title'
@@ -455,19 +408,6 @@ export function HomeLanding({
       </section>
 
       <section
-        className='lmm-section lmm-assistant-section'
-        aria-labelledby='lmm-assistant-title'
-      >
-        <div>
-          <h2 id='lmm-assistant-title'>{t('Need a hand connecting?')}</h2>
-          <p className='lmm-assistant-description'>
-            {t('Ask about models, clients, or connection errors.')}
-          </p>
-        </div>
-        <div className='lmm-assistant-surface'>{assistant}</div>
-      </section>
-
-      <section
         className='lmm-section lmm-explore'
         aria-labelledby='lmm-explore-title'
       >
@@ -521,13 +461,6 @@ export function HomeLanding({
             className='custom-footer'
           />
         )}
-        <span className='lmm-footer-brand lmm-brand-hover'>
-          <BrandLogo
-            src={brandLogo}
-            className='lmm-footer-logo lmm-brand-icon'
-            alt={brandName}
-          />
-        </span>
       </footer>
     </main>
   )

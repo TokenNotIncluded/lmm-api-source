@@ -90,7 +90,7 @@ after(() => {
   if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow)
   else Reflect.deleteProperty(globalThis, 'window')
 })
-test('native begin freezes affiliate/legal/state and finish POST applies the real AuthBundle schema once', async () => {
+test('native begin freezes legal consent and state and finish POST applies the real AuthBundle schema once', async () => {
   dom.localStorage.setItem('aff', 'synthetic-inviter')
   const requests: string[] = []
   api.defaults.adapter = async (config) => {
@@ -101,7 +101,6 @@ test('native begin freezes affiliate/legal/state and finish POST applies the rea
     if (requestURL(config).endsWith('/begin')) {
       assert.deepEqual(JSON.parse(config.data), {
         accepted_legal: true,
-        affiliate: 'synthetic-inviter',
       })
     } else {
       assert.deepEqual(JSON.parse(config.data), {

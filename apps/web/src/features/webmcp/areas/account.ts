@@ -14,10 +14,6 @@ import {
   getModelUsageRange,
   type ModelUsageRow,
 } from '@/features/profile/lib/model-usage'
-import type {
-  SelfSubscriptionData,
-  PlanRecord,
-} from '@/features/subscriptions/types'
 import { readLogsPage } from '@/features/usage-logs/api'
 import { UsageHistoryUnavailableError } from '@/features/usage-logs/lib/history-response'
 import { isUsageCostIncomplete } from '@/features/usage-logs/lib/money'
@@ -98,34 +94,11 @@ function numeric(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-function safeSubscription(
-  record: SelfSubscriptionData['subscriptions'][number]
-) {
-  const subscription = record.subscription
-  return {
-    id: subscription.id,
-    plan_id: subscription.plan_id,
-    status: clip(subscription.status, 32),
-    start_time: subscription.start_time,
-    end_time: subscription.end_time,
-    amount_total: subscription.amount_total,
-    amount_used: subscription.amount_used,
-    next_reset_time: subscription.next_reset_time ?? null,
-  }
-}
-
 const NAVIGATION = [
   ['profile', 'Open profile', '/profile', 'signed-in'],
   ['share', 'Open usage sharing', '/profile/share', 'signed-in'],
   ['wallet', 'Open wallet', '/wallet', 'signed-in'],
   ['common_logs', 'Open usage logs', '/usage-logs/common', 'signed-in'],
-  ['subscriptions', 'Open subscription plans', '/subscriptions', 'admin'],
-  [
-    'subscription_reset',
-    'Open subscription reset',
-    '/subscriptions/reset',
-    'root',
-  ],
 ] as const
 
 export const accountTools: WebMcpToolFactory = ({ router }) => [
@@ -167,33 +140,12 @@ export const accountTools: WebMcpToolFactory = ({ router }) => [
         quota: numeric(profile.quota),
         used_quota: numeric(profile.used_quota),
         request_count: numeric(profile.request_count),
-        redemption_enabled: info.enable_redemption !== false,
         online_topup_enabled: info.enable_online_topup === true,
         stripe_enabled: info.enable_stripe_topup === true,
         creem_enabled: info.enable_creem_topup === true,
         waffo_enabled: info.enable_waffo_topup === true,
         waffo_pancake_enabled: info.enable_waffo_pancake_topup === true,
         path: '/wallet',
-      }
-    },
-  },
-  {
-    name: 'lmm_account_get_subscriptions',
-    title: 'Read my subscriptions',
-    description:
-      'Read the signed-in account subscription periods, quota and status. Billing preference is reported without changing it. No purchase, reset or redemption is performed.',
-    inputSchema: EMPTY_INPUT_SCHEMA,
-    annotations: { readOnlyHint: true },
-    execute: async (_, { signal }) => {
-      const data = await read<SelfSubscriptionData>(
-        '/api/subscription/self',
-        signal
-      )
-      return {
-        billing_preference: clip(data.billing_preference, 64),
-        subscriptions: (data.all_subscriptions ?? data.subscriptions ?? []).map(
-          safeSubscription
-        ),
       }
     },
   },
@@ -398,35 +350,6 @@ export const accountTools: WebMcpToolFactory = ({ router }) => [
         page,
         total: data.total,
         items,
-      }
-    },
-  },
-  {
-    name: 'lmm_account_list_subscription_plans',
-    title: 'Read subscription plans',
-    description:
-      'Admin-only read of subscription plan prices, periods and enabled status. Gateway product identifiers and credentials are excluded. No plan changes are available.',
-    inputSchema: EMPTY_INPUT_SCHEMA,
-    annotations: { readOnlyHint: true, untrustedContentHint: true },
-    execute: async (_, { signal }) => {
-      requireAdmin()
-      const data = await read<PlanRecord[]>(
-        '/api/subscription/admin/plans',
-        signal,
-        { include_archived: '1' }
-      )
-      return {
-        plans: data.map(({ plan }) => ({
-          id: plan.id,
-          title: clip(plan.title, 128),
-          price_amount: plan.price_amount,
-          currency: clip(plan.currency, 8),
-          duration_unit: plan.duration_unit,
-          duration_value: plan.duration_value,
-          total_amount: plan.total_amount,
-          enabled: plan.enabled,
-          archived_at: plan.archived_at ?? null,
-        })),
       }
     },
   },

@@ -48,7 +48,6 @@ import {
   storeProductGalleryImages,
   storeProductHeaderImage,
 } from './product-media'
-import { StoreProductPromotion } from './product-promotion'
 import { StoreProductSocialActions } from './product-social-actions'
 import {
   STORE_PURCHASE_LIMIT_COPY as purchaseCopy,
@@ -76,7 +75,6 @@ import type {
 } from './types'
 import { useStoreGuestEmailVerification } from './use-store-guest-email'
 import { useStoreMerchantTerms } from './use-store-merchant-terms'
-import { useStoreProductPromotion } from './use-store-product-promotion'
 import {
   paymentLabel,
   continueStorePayment,
@@ -96,14 +94,12 @@ import {
 export function StoreProductPage({
   id,
   ownerPreview = false,
-  promotionCode = '',
   initialVariantId,
   initialQuantity = 1,
   cartItemId,
 }: {
   id: string
   ownerPreview?: boolean
-  promotionCode?: string
   initialVariantId?: string
   initialQuantity?: number
   cartItemId?: string
@@ -236,10 +232,9 @@ export function StoreProductPage({
           )}
         </section>
         <StoreCheckout
-          key={`${product.id}-${viewer}-${promotionCode}-${initialVariantId || ''}-${initialQuantity}-${cartItemId || ''}`}
+          key={`${product.id}-${viewer}-${initialVariantId || ''}-${initialQuantity}-${cartItemId || ''}`}
           product={product}
           ownerPreview={ownerPreview}
-          promotionCode={promotionCode}
           initialVariantId={initialVariantId}
           initialQuantity={initialQuantity}
           cartItemId={cartItemId}
@@ -252,7 +247,6 @@ export function StoreProductPage({
 type StoreCheckoutProps = {
   product: StoreCatalogueProduct
   ownerPreview?: boolean
-  promotionCode?: string
   initialVariantId?: string
   initialQuantity?: number
   cartItemId?: string
@@ -282,7 +276,6 @@ function ResolvedStoreCheckout({
   initialVariantId,
   initialQuantity = 1,
   cartItemId,
-  promotionCode: initialPromotionCode = '',
 }: StoreCheckoutProps) {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
@@ -395,7 +388,6 @@ function ResolvedStoreCheckout({
   const unlimitedSupply = storeVariantUnlimitedSupply(product, variantId)
   const unitPrice = storeVariantPrice(product, variantId)
   const [method, setMethod] = useState<StorePaymentMethod | ''>('')
-  const [promotionCode, setPromotionCode] = useState(initialPromotionCode)
   const [code, setCode] = useState('')
   const [email, setEmail] = useState('')
   const guestEmail = useStoreGuestEmailVerification(
@@ -461,77 +453,32 @@ function ResolvedStoreCheckout({
     setAcknowledged(false)
   }
   const count = storeQuantity(quantity)
-  const promotion = useStoreProductPromotion({
-    product,
-    variantId,
-    quantity: count,
-    code: promotionCode,
-    userId: user?.id,
-    guestToken: guest.session?.token,
-    guestActorScope: guest.actorScope,
-  })
-  const free = promotion.quote?.free === true
-  const promotionEligible = promotion.quote?.checkout_allowed === true
-  const availablePaymentMethods = promotion.supplied
-    ? promotion.quote?.payment_methods.filter(
-        (item): item is StorePaymentMethod => item !== 'free'
-      ) || []
-    : product.payment_methods || []
+  const availablePaymentMethods = product.payment_methods || []
   const paymentMethods = guestAllowed
     ? availablePaymentMethods.filter((item) => item !== 'balance')
     : availablePaymentMethods
-  const actualMethod = free
-    ? 'free'
-    : paymentMethods.includes(method as StorePaymentMethod)
-      ? method
-      : paymentMethods[0] || ''
-  const promotionVariants = promotion.resolved?.variant_ids
-  if (
-    !variantId &&
-    promotionVariants?.length === 1 &&
-    selectedStoreVariant(product, promotionVariants[0])
-  ) {
-    setVariantId(promotionVariants[0])
-  }
-  // Product availability uses the original seller fee. Promotion quotes check
-  // the discounted fee, stock, sales and buyer limit together on the server.
-  const capacity = promotion.supplied
-    ? Math.min(
-        promotion.quote?.max_quantity ?? 0,
-        free || actualMethod === 'balance' ? 1000 : 100
-      )
-    : storeCheckoutCapacity(
-        {
-          ...product,
-          available_stock: unlimitedSupply
-            ? (selectedVariant?.inventory_available ?? product.available_stock)
-            : variantCapacity,
-          unlimited_supply: unlimitedSupply,
-          price_quota: unitPrice ?? 0,
-        },
-        actualMethod === 'free' ? '' : actualMethod
-      )
-  // Promotion quotes are tied to the chosen quantity. Keep that selection
-  // while quoting; the trusted maximum disables an invalid purchase.
-  const [quantitySource, setQuantitySource] = useState<{
-    capacity: number
-    promotion: string
-  } | null>(null)
-  if (
-    quantitySource?.capacity !== capacity ||
-    quantitySource?.promotion !== promotion.supplied
-  ) {
-    setQuantitySource({ capacity, promotion: promotion.supplied })
-    if (!promotion.supplied) {
-      setQuantity((current) => storeClampQuantity(current, capacity))
-    }
+  const actualMethod =
+    paymentMethods.find((item) => item === method) ?? paymentMethods[0] ?? ''
+  const capacity = storeCheckoutCapacity(
+    {
+      ...product,
+      available_stock: unlimitedSupply
+        ? (selectedVariant?.inventory_available ?? product.available_stock)
+        : variantCapacity,
+      unlimited_supply: unlimitedSupply,
+      price_quota: unitPrice ?? 0,
+    },
+    actualMethod
+  )
+  const [quantityCapacity, setQuantityCapacity] = useState<number>()
+  if (quantityCapacity !== capacity) {
+    setQuantityCapacity(capacity)
+    setQuantity((current) => storeClampQuantity(current, capacity))
   }
   let total: number | undefined
   try {
     if (count !== undefined && unitPrice !== undefined) {
-      total = promotion.supplied
-        ? promotion.quote?.price_quota
-        : storeTotal(unitPrice, count)
+      total = storeTotal(unitPrice, count)
     }
   } catch {
     /* invalid input remains disabled */
@@ -548,17 +495,15 @@ function ResolvedStoreCheckout({
     (!guestAllowed ||
       (actualMethod !== 'balance' && guestEmail.ready && !!guestDetail)) &&
     total !== undefined &&
-    (free || total > 0) &&
+    total > 0 &&
     count !== undefined &&
     count <= capacity &&
-    (!product.trading_paused || promotionEligible) &&
+    !product.trading_paused &&
     (storeVisibility(product) === 'private'
       ? product.seller_id === user?.id &&
         ['draft', 'pending', 'published'].includes(product.status)
       : product.status === 'published') &&
     !!actualMethod &&
-    (free || paymentMethods.includes(actualMethod as StorePaymentMethod)) &&
-    (!promotion.supplied || promotion.quote?.checkout_allowed === true) &&
     (code ? codeValid : !product.pickup_code_required) &&
     (pickupEmail ? emailValid : !product.email_pickup_link)
   async function checkout(accept = false, retry = false) {
@@ -608,10 +553,8 @@ function ResolvedStoreCheckout({
         product_id: product.id,
         variant_id: variantId,
         quantity: count,
-        payment_method: actualMethod as StorePaymentMethod | 'free',
-        ...(promotion.quote
-          ? { promotion_code: promotion.quote.promotion_code }
-          : {}),
+        payment_method: actualMethod as StorePaymentMethod,
+
         ...(termsSupported && sellerTerms.terms
           ? {
               seller_terms_version: sellerTerms.terms.version,
@@ -629,9 +572,7 @@ function ResolvedStoreCheckout({
           productId: product.id,
           variantId,
           quantity: count,
-          ...(promotion.quote
-            ? { promotionCode: promotion.quote.promotion_code }
-            : {}),
+
           ...(cartItemId ? { cartItemId } : {}),
           ...(ownerPreview ? { ownerPreview: true } : {}),
         },
@@ -684,7 +625,7 @@ function ResolvedStoreCheckout({
       issue.orderId === result?.order.id
     ) {
       // Only the server can confirm that no payment obligation was issued.
-      // A fresh quote must reclaim the released promotion use and buyer limits.
+      // A fresh quote must respect the current buyer limits.
       try {
         await recovery.minimumCancellation(issue)
       } catch (failure) {
@@ -698,7 +639,6 @@ function ResolvedStoreCheckout({
       )
       setPayment(null)
       setMethod(paymentMethods.includes('balance') ? 'balance' : '')
-      promotion.refresh()
       void client.invalidateQueries({ queryKey: ['store', 'orders', user?.id] })
     }
   }
@@ -720,7 +660,7 @@ function ResolvedStoreCheckout({
           {unlimitedSupply
             ? t(fixedCopy.unlimited)
             : t('Stock: {{count}}', {
-                count: promotion.quote ? capacity : variantCapacity,
+                count: variantCapacity,
               })}
         </p>
       </div>
@@ -728,7 +668,7 @@ function ResolvedStoreCheckout({
       {guestAllowed && (
         <StoreError error={guest.error} retry={() => void guest.retry()} />
       )}
-      {product.trading_paused && !promotionEligible && (
+      {product.trading_paused && (
         <p className='text-muted-foreground text-sm'>
           {t('This product or payment method is currently unavailable.')}
         </p>
@@ -839,7 +779,6 @@ function ResolvedStoreCheckout({
                       setResult(null)
                       setPayment(null)
                       sellerTerms.setAccepted(false)
-                      promotion.refresh()
                     })
                     .catch(setError)
                     .finally(() => setBusy(false))
@@ -876,10 +815,6 @@ function ResolvedStoreCheckout({
         </div>
       ) : (
         <>
-          <StoreProductPromotion
-            promotion={promotion}
-            onRemove={() => setPromotionCode('')}
-          />
           <fieldset className='space-y-2'>
             <legend className='text-sm font-medium'>
               {t('Product variant')}
@@ -901,27 +836,17 @@ function ResolvedStoreCheckout({
                   checked={variantId === variant.id}
                   onChange={() => setVariantId(variant.id)}
                   disabled={
-                    !(
-                      promotion.resolved &&
-                      (promotion.resolved.variant_ids.length === 0 ||
-                        promotion.resolved.variant_ids.includes(variant.id))
-                    ) &&
-                    (variant.trading_paused ||
-                      storeVariantCapacity(product, variant.id) <= 0)
+                    variant.trading_paused ||
+                    storeVariantCapacity(product, variant.id) <= 0
                   }
                 />
                 <span className='min-w-0 flex-1 break-words'>
                   {variant.name || t('Default variant')}
                   <span className='text-muted-foreground block text-xs'>
-                    {variant.unlimited_supply &&
-                    product.sale_limit == null &&
-                    promotion.quote?.variant_id !== variant.id
+                    {variant.unlimited_supply && product.sale_limit == null
                       ? t(fixedCopy.unlimited)
                       : t('Available to buy: {{count}}', {
-                          count:
-                            promotion.quote?.variant_id === variant.id
-                              ? promotion.quote.max_quantity
-                              : variant.sale_available,
+                          count: variant.sale_available,
                         })}
                   </span>
                 </span>
@@ -937,11 +862,7 @@ function ResolvedStoreCheckout({
           <StoreQuantityControl
             value={quantity}
             max={capacity}
-            disabled={
-              busy ||
-              capacity <= 0 ||
-              (product.trading_paused && !promotionEligible)
-            }
+            disabled={busy || capacity <= 0 || product.trading_paused}
             onChange={setQuantity}
           />
           <StoreCollectionActions
@@ -964,33 +885,31 @@ function ResolvedStoreCheckout({
               })}
             </p>
           )}
-          {!free && (
-            <fieldset className='space-y-2'>
-              <legend className='mb-2 text-sm font-medium'>
-                {t('Payment method')}
-              </legend>
-              {paymentMethods.map((item) => (
-                <label
-                  key={item}
-                  className='has-[:checked]:border-primary flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm'
-                >
-                  <input
-                    type='radio'
-                    name='store-payment'
-                    value={item}
-                    checked={actualMethod === item}
-                    onChange={() => setMethod(item)}
-                  />
-                  {t(paymentLabel(item))}
-                </label>
-              ))}
-              {!paymentMethods.length && !promotion.supplied && (
-                <p className='text-muted-foreground text-sm'>
-                  {t('This seller has no available payment method.')}
-                </p>
-              )}
-            </fieldset>
-          )}
+          <fieldset className='space-y-2'>
+            <legend className='mb-2 text-sm font-medium'>
+              {t('Payment method')}
+            </legend>
+            {paymentMethods.map((item) => (
+              <label
+                key={item}
+                className='has-[:checked]:border-primary flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm'
+              >
+                <input
+                  type='radio'
+                  name='store-payment'
+                  value={item}
+                  checked={actualMethod === item}
+                  onChange={() => setMethod(item)}
+                />
+                {t(paymentLabel(item))}
+              </label>
+            ))}
+            {!paymentMethods.length && (
+              <p className='text-muted-foreground text-sm'>
+                {t('This seller has no available payment method.')}
+              </p>
+            )}
+          </fieldset>
           <div className='space-y-2'>
             <div className='flex items-center justify-between gap-2'>
               <Label htmlFor='store-pickup-code'>{t('Pickup code')}</Label>
@@ -1116,16 +1035,14 @@ function ResolvedStoreCheckout({
               }
               onClick={() => void checkout()}
             >
-              {t(
-                busy ? 'Creating order...' : free ? 'Free claim' : 'Place order'
-              )}
+              {t(busy ? 'Creating order...' : 'Place order')}
             </Button>
           ) : (
             <Button
               className='w-full'
               render={
                 <a
-                  href={`/sign-in?redirect=${encodeURIComponent(storeCheckoutReturnUrl({ productId: product.id, ...(variantId ? { variantId } : {}), quantity: count || 1, ...(promotion.supplied ? { promotionCode: promotion.supplied } : {}), ...(cartItemId ? { cartItemId } : {}), ...(ownerPreview ? { ownerPreview: true } : {}) }))}`}
+                  href={`/sign-in?redirect=${encodeURIComponent(storeCheckoutReturnUrl({ productId: product.id, ...(variantId ? { variantId } : {}), quantity: count || 1, ...(cartItemId ? { cartItemId } : {}), ...(ownerPreview ? { ownerPreview: true } : {}) }))}`}
                 />
               }
             >

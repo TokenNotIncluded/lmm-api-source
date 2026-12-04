@@ -20,7 +20,6 @@ import (
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/edgecontext"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/legal"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/assistant_services"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/operations"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/webcompat"
 )
@@ -68,10 +67,6 @@ func Run() error {
 	if err != nil {
 		return err
 	}
-	assistantDependencies, err := assistantServiceDependencies(cfg)
-	if err != nil {
-		return err
-	}
 	// Assemble the registry before serving requests that consult its live state.
 	var pluginManager *modules.PluginManager
 	runtime, err := composition.New(context.Background(), composition.Config{
@@ -89,26 +84,23 @@ func Run() error {
 		ToolMarketBuiltins:         cfg.ToolMarket.Builtins.composition(),
 		ToolMarketWitnessSocket:    cfg.ToolMarket.FixedWitnessSocket, ToolMarketWitnessTokenFile: cfg.ToolMarket.FixedWitnessTokenFile,
 		ToolMarket: composition.StorageConfig{Component: "toolmarket", URLFile: cfg.ToolMarket.DatabaseURLFile, Database: cfg.ToolMarket.DatabaseName}, ToolMarketKeyFile: cfg.ToolMarket.EncryptionKeyFile, ToolMarketMeteringFile: cfg.ToolMarket.MeteringConfigFile, ToolMarketCallbackURL: cfg.ToolMarket.CallbackURL, ToolMarketSocket: cfg.ToolMarket.CoreSocket, ToolMarketTokenFile: cfg.ToolMarket.CoreTokenFile,
-		CommerceTokenFile:             cfg.Core.CommerceTokenFile,
-		DirectoryAdTokenFile:          cfg.Core.DirectoryAdTokenFile,
-		AssistantTokenFile:            cfg.Core.AssistantTokenFile,
-		AssistantHumanSupport:         cfg.Assistant.HumanSupport,
-		AssistantAgentRequired:        cfg.Assistant.AgentRequired,
-		AssistantServicesPolicies:     assistant_services.PublishedLegalReader{Handler: policies},
-		AssistantServicesDependencies: assistantDependencies,
-		PaymentTokenFile:              cfg.Core.PaymentTokenFile,
-		PaymentConfigFile:             cfg.Payments.ConfigFile,
-		PaymentCallbacksEnabled:       cfg.Payments.CallbacksEnabled,
-		Payments:                      composition.StorageConfig{Component: "payments", URLFile: cfg.Payments.DatabaseURLFile, Database: cfg.Payments.DatabaseName},
-		Store:                         composition.StorageConfig{Component: "store", URLFile: cfg.Store.DatabaseURLFile, Database: cfg.Store.DatabaseName},
-		StorePickupMail:               cfg.Store.PickupMail,
-		StoreStockKeyFile:             cfg.Store.StockKeyFile,
-		StoreExtoreKeyFile:            cfg.Store.ExtoreKeyFile,
-		StoreExtoreRedirectURI:        cfg.Store.ExtoreRedirectURI,
-		StoreExtorePlugin:             cfg.Store.ExtorePlugin,
-		Support:                       composition.StorageConfig{Component: "support", URLFile: cfg.Support.DatabaseURLFile, Database: cfg.Support.DatabaseName},
-		Assistant:                     composition.StorageConfig{Component: "assistant", URLFile: cfg.Assistant.DatabaseURLFile, Database: cfg.Assistant.DatabaseName}, AssistantCursorKeyFile: cfg.Assistant.CursorKeyFile,
-		Operations: composition.StorageConfig{Component: "operations", URLFile: cfg.Operations.DatabaseURLFile, Database: cfg.Operations.DatabaseName}, Scripts: scripts, ScriptRepositoryKeyFile: cfg.Scripts.RepositoryKeyFile, IoNetKeyFile: cfg.IoNet.KeyFile,
+		CommerceTokenFile:       cfg.Core.CommerceTokenFile,
+		DirectoryAdTokenFile:    cfg.Core.DirectoryAdTokenFile,
+		AssistantHumanSupport:   cfg.Assistant.HumanSupport || cfg.Assistant.AgentRequired,
+		HumanSupportOnly:        true,
+		PaymentTokenFile:        cfg.Core.PaymentTokenFile,
+		PaymentConfigFile:       cfg.Payments.ConfigFile,
+		PaymentCallbacksEnabled: cfg.Payments.CallbacksEnabled,
+		Payments:                composition.StorageConfig{Component: "payments", URLFile: cfg.Payments.DatabaseURLFile, Database: cfg.Payments.DatabaseName},
+		Store:                   composition.StorageConfig{Component: "store", URLFile: cfg.Store.DatabaseURLFile, Database: cfg.Store.DatabaseName},
+		StorePickupMail:         cfg.Store.PickupMail,
+		StoreStockKeyFile:       cfg.Store.StockKeyFile,
+		StoreExtoreKeyFile:      cfg.Store.ExtoreKeyFile,
+		StoreExtoreRedirectURI:  cfg.Store.ExtoreRedirectURI,
+		StoreExtorePlugin:       cfg.Store.ExtorePlugin,
+		Support:                 composition.StorageConfig{Component: "support", URLFile: cfg.Support.DatabaseURLFile, Database: cfg.Support.DatabaseName},
+		Assistant:               composition.StorageConfig{Component: "assistant", URLFile: cfg.Assistant.DatabaseURLFile, Database: cfg.Assistant.DatabaseName}, AssistantCursorKeyFile: cfg.Assistant.CursorKeyFile,
+		Operations: composition.StorageConfig{Component: "operations", URLFile: cfg.Operations.DatabaseURLFile, Database: cfg.Operations.DatabaseName}, Scripts: scripts, ScriptRepositoryKeyFile: cfg.Scripts.RepositoryKeyFile,
 		UserReadTokenFile: cfg.Core.UserReadTokenFile,
 		UserReadSocket:    cfg.Core.UserReadSocket,
 		Acquisition:       composition.StorageConfig{Component: "acquisition", URLFile: cfg.Acquisition.DatabaseURLFile, Database: cfg.Acquisition.DatabaseName},
@@ -154,29 +146,18 @@ func Run() error {
 			return err
 		}
 	}
-	subscriptionPayments := runtime.SubscriptionPaymentHandler()
 	if cfg.Host.WebCompat {
-		if runtime.Store == nil && runtime.AssistantHistory == nil && runtime.Operations == nil && runtime.Payments == nil && runtime.ToolMarket == nil && runtime.Community == nil && runtime.Acquisition == nil && runtime.Checkins == nil && runtime.HeroSMS == nil && runtime.MarketReview == nil {
+		if runtime.Store == nil && runtime.HumanSupport == nil && runtime.Operations == nil && runtime.Payments == nil && runtime.ToolMarket == nil && runtime.Community == nil && runtime.Acquisition == nil && runtime.Checkins == nil && runtime.HeroSMS == nil && runtime.MarketReview == nil {
 			return errors.New("Web compatibility requires an assembled Web module")
 		}
 		presetDirectory := walletPresetDirectory(os.Getenv("STATE_DIRECTORY"), cfg.Host.PluginStateFile, cfg.Payments.ConfigFile)
-		api = webcompat.Mount(host, auth, runtime.Store, runtime.Support, webcompat.AdditionalServices{SSMCPRelay: runtime.SSMCPRelay, Checkins: runtime.Checkins, HeroSMS: runtime.HeroSMS, MarketReview: runtime.MarketReview, Builtins: builtinHTTP, ToolMarket: runtime.ToolMarket, ToolMarketMCP: runtime.ToolMarketMCP, Assistant: runtime.AssistantHistory, AssistantChat: runtime.AssistantChat, AssistantServices: runtime.AssistantServices, HumanSupport: runtime.HumanSupport, Operations: runtime.Operations, Payments: webcompat.NewPaymentStatusReader(runtime.Payments), PaymentCheckout: runtime.Payments, WalletPresetDirectory: presetDirectory, PaymentPortal: runtime.Payments, PancakeAdmin: runtime.PancakeAdmin, EPayAdmin: runtime.EPayAdmin, ProviderGateways: runtime.ProviderGateways, SubscriptionPayments: subscriptionPayments, Plugins: pluginManager, Community: runtime.Community, Acquisition: runtime.Acquisition})
+		api = webcompat.Mount(host, auth, runtime.Store, runtime.Support, webcompat.AdditionalServices{SSMCPRelay: runtime.SSMCPRelay, Checkins: runtime.Checkins, HeroSMS: runtime.HeroSMS, MarketReview: runtime.MarketReview, Builtins: builtinHTTP, ToolMarket: runtime.ToolMarket, ToolMarketMCP: runtime.ToolMarketMCP, HumanSupport: runtime.HumanSupport, Operations: runtime.Operations, Payments: webcompat.NewPaymentStatusReader(runtime.Payments), PaymentCheckout: runtime.Payments, WalletPresetDirectory: presetDirectory, PaymentPortal: runtime.Payments, PancakeAdmin: runtime.PancakeAdmin, EPayAdmin: runtime.EPayAdmin, ProviderGateways: runtime.ProviderGateways, Plugins: pluginManager, Community: runtime.Community, Acquisition: runtime.Acquisition})
 	}
 	handler := listenerHandler(policies, api)
 	if cfg.Payments.CallbacksEnabled {
 		handler = mountPaymentCallbacks(host, runtime.Payments.WebhookHandler(), handler)
-		if runtime.SubscriptionPayments != nil {
-			handler = mountPaymentCallbacksAt(host, "/callbacks/subscriptions/", runtime.SubscriptionPayments.Handler(), handler)
-		}
-		if runtime.PancakeSubscriptionPayments != nil {
-			handler = mountLegacyPancakeCallbacks(host, runtime.PancakeSubscriptionPayments.LegacyWebhookHandler(runtime.Payments, cfg.Payments.ExternalLegacyPancakeOwners...), handler)
-			handler = mountPaymentCallbacksAt(host, "/callbacks/subscriptions/pancake/", runtime.PancakeSubscriptionPayments.Handler(), handler)
-		}
-		if runtime.StripeSubscriptionPayments != nil {
-			handler = mountPaymentCallbacksAt(host, "/callbacks/subscriptions/stripe/", runtime.StripeSubscriptionPayments.Handler(), handler)
-		}
-		if runtime.CreemSubscriptionPayments != nil {
-			handler = mountPaymentCallbacksAt(host, "/callbacks/subscriptions/creem/", runtime.CreemSubscriptionPayments.Handler(), handler)
+		if runtime.PancakeWalletRecovery != nil {
+			handler = mountLegacyPancakeCallbacks(host, runtime.PancakeWalletRecovery.LegacyWebhookHandler(runtime.Payments, cfg.Payments.ExternalLegacyPancakeOwners...), handler)
 		}
 	}
 	address := cfg.Host.Listen

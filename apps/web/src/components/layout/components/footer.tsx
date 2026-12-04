@@ -191,7 +191,6 @@ export function Footer(props: FooterProps) {
     isHomeSurface ||
     pathname.startsWith('/pricing') ||
     pathname.startsWith('/rankings') ||
-    pathname.startsWith('/about') ||
     pathname.startsWith('/user-agreement') ||
     pathname.startsWith('/privacy-policy') ||
     pathname.startsWith('/terms') ||
@@ -231,10 +230,6 @@ export function Footer(props: FooterProps) {
           {
             text: t('Privacy'),
             href: '/privacy-policy',
-          },
-          {
-            text: t('Open-source attribution'),
-            href: '/about',
           },
         ],
       },

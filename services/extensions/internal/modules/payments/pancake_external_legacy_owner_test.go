@@ -322,7 +322,7 @@ func TestExternalLegacyPancakeDefaultRetainsInboxAndLegacySettlement(t *testing.
 	})
 }
 
-func TestExternalLegacyPancakeUnknownNativeReferencesRemainRetryable(t *testing.T) {
+func TestExternalLegacyPancakeRejectsUnmatchedWalletAndRetiredSubscriptionReferences(t *testing.T) {
 	keys, private := externalPancakeKeys(t)
 	for _, reference := range []string{"top_2", "sub_unknown"} {
 		t.Run(reference, func(t *testing.T) {
@@ -331,12 +331,8 @@ func TestExternalLegacyPancakeUnknownNativeReferencesRemainRetryable(t *testing.
 			signature := externalPancakeSignature(t, private["test"], payload, time.Now())
 			response := externalPancakeDeliver(f.subscriptions.legacyWebhookHandler(f.wallet, keys,
 				externalPancakeRule("test", "native_only")), "test", payload, signature, false)
-			if reference == "top_2" {
-				if response.Code != http.StatusNotFound || f.inbox.connects.Load() != 0 {
-					t.Fatal("unknown top_ was not kept on native lookup", response.Code)
-				}
-			} else if response.Code != http.StatusServiceUnavailable || f.inbox.connects.Load() != 1 {
-				t.Fatal("sub_ bypassed its original inbox/retry path", response.Code)
+			if response.Code != http.StatusNotFound || f.inbox.connects.Load() != 0 {
+				t.Fatal("unmatched reference entered payment recovery", response.Code)
 			}
 			if f.core.lookups != 0 || f.core.accepts != 0 || f.core.credits != 0 {
 				t.Fatal("native reference fell back to legacy Core")

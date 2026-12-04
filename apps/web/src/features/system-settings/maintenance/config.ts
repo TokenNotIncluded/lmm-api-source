@@ -60,10 +60,8 @@ export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {
     enabled: true,
     channel: true,
     models: true,
-    redemption: true,
     user: true,
     setting: true,
-    subscription: true,
   },
 }
 
@@ -193,10 +191,6 @@ export const toHeaderNavFormValues = (config: HeaderNavModulesConfig) => ({
       : Boolean(config.security.requireAuth),
   docs:
     config.docs === undefined ? HEADER_NAV_DEFAULT.docs : Boolean(config.docs),
-  about:
-    config.about === undefined
-      ? HEADER_NAV_DEFAULT.about
-      : Boolean(config.about),
 })
 
 export type HeaderNavFormValues = ReturnType<typeof toHeaderNavFormValues>
@@ -215,7 +209,6 @@ export function applyHeaderNavFormValues(
     home: values.home,
     console: values.console,
     docs: values.docs,
-    about: values.about,
     pricing: {
       ...(config.pricing ?? HEADER_NAV_DEFAULT.pricing),
       enabled: values.pricingEnabled,

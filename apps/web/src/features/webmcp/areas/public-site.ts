@@ -6,8 +6,6 @@ it under the terms of the GNU Affero General Public License as
 published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
-import { getAboutContent } from '@/features/about/api'
-import { LMM_SOURCE } from '@/features/developers/integration-prompts'
 import {
   buildRequestBody,
   buildRequestSnippet,
@@ -39,7 +37,7 @@ import {
 
 /**
  * Public-site area tools: the read-only, marketing-facing surfaces an agent
- * may explore without an account — home, about, developers, release notes, the legal documents.
+ * may explore without an account — home, developers, release notes, the legal documents.
  *
  * Every tool here is read-only. Nothing in this module writes, spends credit
  * or opens a private page; anything that needs an account or moves money
@@ -209,30 +207,6 @@ export const publicSiteTools: WebMcpToolFactory = () => [
           (status?.assistant as { enabled?: boolean } | undefined)?.enabled ??
           null,
         capabilities_reachable: Boolean(status),
-      }
-    },
-  },
-  {
-    name: 'lmm_about_read',
-    title: 'Read the about page content',
-    description:
-      'Read the public about content: the site description the administrator published, the licence and the source repository. Read-only.',
-    inputSchema: EMPTY_INPUT_SCHEMA,
-    annotations: { readOnlyHint: true, untrustedContentHint: true },
-    execute: async (_rawInput, options) => {
-      ensureNotAborted(options.signal)
-      const response = await getAboutContent()
-      ensureNotAborted(options.signal)
-      const content = typeof response?.data === 'string' ? response.data : ''
-      return {
-        page: '/about',
-        configured: content.trim().length > 0,
-        content: content.trim() ? clip(content, 1200) : null,
-        licence: 'AGPL-3.0-or-later',
-        source_repository: LMM_SOURCE,
-        note: content.trim()
-          ? null
-          : 'No about content is published yet. The page shows the licence and quick links.',
       }
     },
   },

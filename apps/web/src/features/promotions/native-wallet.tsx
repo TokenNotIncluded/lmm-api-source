@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
@@ -12,50 +12,35 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   commerceScope,
   CommerceFailure,
   currentCommerceScope,
   formatCredits,
-  nativeToken,
   operationKey,
   readPending,
   requestKey,
   savePending,
   type CommerceScope,
 } from '@/features/commerce/native-client'
-import { toIntlLocale } from '@/i18n/languages'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
   campaignSchema,
   claimCampaign,
   listCampaigns,
-  redeemCode,
-  redemptionDigest,
   rewardHistory,
   type NativeCampaign,
   type NativeReward,
 } from './native-api'
 
-const pendingSchema = z.discriminatedUnion('kind', [
-  z
-    .object({
-      kind: z.literal('redemption'),
-      operation_key: operationKey,
-      digest: nativeToken,
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('campaign'),
-      operation_key: operationKey,
-      campaign: campaignSchema,
-    })
-    .strict(),
-])
+const pendingSchema = z
+  .object({
+    kind: z.literal('campaign'),
+    operation_key: operationKey,
+    campaign: campaignSchema,
+  })
+  .strict()
 type Pending = z.infer<typeof pendingSchema>
 export function NativeWalletPromotions({
   onUpdated,
@@ -83,7 +68,6 @@ function Rewards({
   const [campaigns, setCampaigns] = useState<NativeCampaign[]>([])
   const [history, setHistory] = useState<NativeReward[]>([])
   const [pending, setPending] = useState<Pending | null>(null)
-  const [code, setCode] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [blocked, setBlocked] = useState(false)
@@ -108,7 +92,17 @@ function Rewards({
   useEffect(() => {
     mounted.current = true
     try {
-      setPending(readPending(scope, 'rewards', pendingSchema))
+      const draft = readPending(
+        scope,
+        'rewards',
+        z.union([pendingSchema, z.object({ kind: z.literal('redemption') })])
+      )
+      if (
+        draft?.kind === 'campaign' &&
+        draft.campaign.spec.kind === 'checkin'
+      ) {
+        setPending(draft)
+      }
     } catch {
       setBlocked(true)
     }
@@ -136,33 +130,16 @@ function Rewards({
     setNotice('')
     setRefused(false)
     try {
-      if (
-        next.kind === 'redemption' &&
-        next.digest !== (await redemptionDigest(code))
-      ) {
-        setNotice(t('Re-enter the same code to recover this request.'))
-        return
-      }
       if (!remember(next)) return
-      const result =
-        next.kind === 'redemption'
-          ? await redeemCode(scope, next.operation_key, code)
-          : await claimCampaign(scope, next.campaign, next.operation_key)
+      const result = await claimCampaign(
+        scope,
+        next.campaign,
+        next.operation_key
+      )
       if (current()) {
         remember(null)
-        setCode('')
         setNotice(
-          'reward_type' in result
-            ? `${t('Reset voucher received')} · #${result.reset_voucher_id} · ${t('Plan')} #${result.reset_plan_id} · ${
-                result.reset_voucher_expires_at === 0
-                  ? t('Never expires')
-                  : t('Expires at {{time}}', {
-                      time: new Date(
-                        result.reset_voucher_expires_at * 1000
-                      ).toLocaleString(toIntlLocale(i18n.language)),
-                    })
-              }`
-            : `${t('Reward received')} · ${formatCredits(result.amount_units, i18n.language)} ${t('Core credits')} · #${result.journal_id}`
+          `${t('Reward received')} · ${formatCredits(result.amount_units, i18n.language)} ${t('Core credits')} · #${result.journal_id}`
         )
         onUpdated?.()
         await load()
@@ -182,18 +159,6 @@ function Rewards({
     } finally {
       running.current = false
       if (current()) setBusy(false)
-    }
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (pending) {
-      await execute(pending)
-      return
-    }
-    if (busy || blocked) return
-    const digest = await redemptionDigest(code)
-    if (current()) {
-      await execute({ kind: 'redemption', operation_key: requestKey(), digest })
     }
   }
   return (
@@ -221,36 +186,6 @@ function Rewards({
             </AlertDescription>
           </Alert>
         )}
-        <form onSubmit={(event) => void submit(event)} className='space-y-2'>
-          <Label htmlFor='native-redeem-code'>{t('Redemption Code')}</Label>
-          <div className='flex flex-wrap gap-2'>
-            <Input
-              id='native-redeem-code'
-              type='password'
-              autoComplete='off'
-              spellCheck={false}
-              className='min-w-0 flex-1'
-              value={code}
-              disabled={busy || pending?.kind === 'campaign'}
-              onChange={(event) => setCode(event.target.value)}
-              required
-              maxLength={48}
-            />
-            <Button
-              type='submit'
-              disabled={
-                busy || blocked || !code || pending?.kind === 'campaign'
-              }
-            >
-              {t(pending ? 'Retry saved request' : 'Redeem')}
-            </Button>
-          </div>
-        </form>
-        {pending?.kind === 'redemption' && (
-          <p className='text-muted-foreground text-sm'>
-            {t('Re-enter the same code to recover this request.')}
-          </p>
-        )}
         {pending?.kind === 'campaign' && (
           <Button
             disabled={busy || blocked}
@@ -274,7 +209,7 @@ function Rewards({
         )}
         <ul className='divide-y'>
           {campaigns
-            .filter((campaign) => campaign.spec.kind !== 'redemption')
+            .filter((campaign) => campaign.spec.kind === 'checkin')
             .map((campaign) => (
               <li
                 key={campaign.id}
@@ -297,11 +232,7 @@ function Rewards({
                     })
                   }
                 >
-                  {t(
-                    campaign.spec.kind === 'checkin'
-                      ? 'Check In'
-                      : 'Claim reward'
-                  )}
+                  {t('Check In')}
                 </Button>
               </li>
             ))}

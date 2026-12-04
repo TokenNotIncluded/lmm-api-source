@@ -43,17 +43,7 @@ pub fn router(pool: PgPool) -> Router {
             get(admin_campaigns).post(create),
         )
         .route("/core/v1/promotions/admin/campaigns/{id}", put(update))
-        .route(
-            "/core/v1/promotions/admin/campaigns/{id}/codes",
-            get(codes).post(issue),
-        )
-        .route("/core/v1/promotions/admin/codes/{id}/revoke", post(revoke))
-        .route("/core/v1/promotions/redemptions", post(redeem))
         .route("/core/v1/promotions/campaigns/{id}/checkin", post(checkin))
-        .route(
-            "/core/v1/promotions/campaigns/{id}/envelope",
-            post(envelope),
-        )
         .route("/core/v1/promotions/history", get(history))
         .layer(DefaultBodyLimit::max(16384))
         .layer(axum::middleware::from_fn(
@@ -72,12 +62,12 @@ pub fn router(pool: PgPool) -> Router {
 }
 async fn campaigns(State(s): State<PromotionStore>, h: HeaderMap) -> Result<Json<Value>> {
     Ok(Json(
-        json!({"contract":CONTRACT,"campaigns":s.campaigns(bearer(&h)?,false).await?,"timezone":"UTC","budget_basis":"authorized_promotional_credit","referral_commissions":false}),
+        json!({"contract":CONTRACT,"campaigns":s.campaigns(bearer(&h)?,false).await?.into_iter().filter(|c| c.spec.kind == "checkin").collect::<Vec<_>>(),"timezone":"UTC","budget_basis":"authorized_promotional_credit","referral_commissions":false}),
     ))
 }
 async fn admin_campaigns(State(s): State<PromotionStore>, h: HeaderMap) -> Result<Json<Value>> {
     Ok(Json(
-        json!({"contract":CONTRACT,"campaigns":s.campaigns(bearer(&h)?,true).await?}),
+        json!({"contract":CONTRACT,"campaigns":s.campaigns(bearer(&h)?,true).await?.into_iter().filter(|c| c.spec.kind == "checkin").collect::<Vec<_>>()}),
     ))
 }
 async fn create(
@@ -87,6 +77,9 @@ async fn create(
 ) -> Result<Json<Campaign>> {
     let secret = bearer(&h)?;
     let Json(input) = j.map_err(|_| Error::Invalid)?;
+    if input.spec.kind != "checkin" {
+        return Err(Error::Invalid);
+    }
     Ok(Json(s.save_campaign(secret, None, input).await?))
 }
 async fn update(
@@ -97,64 +90,10 @@ async fn update(
 ) -> Result<Json<Campaign>> {
     let secret = bearer(&h)?;
     let Json(input) = j.map_err(|_| Error::Invalid)?;
-    Ok(Json(s.save_campaign(secret, Some(&id), input).await?))
-}
-async fn codes(
-    State(s): State<PromotionStore>,
-    Path(id): Path<String>,
-    h: HeaderMap,
-) -> Result<Json<Vec<CodeStatus>>> {
-    Ok(Json(s.codes(bearer(&h)?, &id).await?))
-}
-async fn issue(
-    State(s): State<PromotionStore>,
-    Path(id): Path<String>,
-    h: HeaderMap,
-    j: std::result::Result<Json<IssueRequest>, JsonRejection>,
-) -> Result<Json<Issue>> {
-    let secret = bearer(&h)?;
-    let Json(input) = j.map_err(|_| Error::Invalid)?;
-    Ok(Json(s.issue_codes(secret, &id, input).await?))
-}
-async fn revoke(
-    State(s): State<PromotionStore>,
-    Path(id): Path<String>,
-    h: HeaderMap,
-) -> Result<Json<CodeStatus>> {
-    Ok(Json(s.revoke_code(bearer(&h)?, &id).await?))
-}
-async fn redeem(
-    State(s): State<PromotionStore>,
-    h: HeaderMap,
-    j: std::result::Result<Json<RedeemRequest>, JsonRejection>,
-) -> Result<Json<Value>> {
-    let secret = bearer(&h)?;
-    let Json(input) = j.map_err(|_| Error::Invalid)?;
-    let reset = crate::subscriptions::SubscriptionStore::new(s.pool.clone())
-        .try_redeem_reset_code(
-            secret,
-            crate::subscriptions::ResetCodeRequest {
-                operation_key: input.operation_key.clone(),
-                code: input.code.clone(),
-            },
-        )
-        .await
-        .map_err(|e| match e {
-            crate::subscriptions::Error::Invalid => Error::Invalid,
-            crate::subscriptions::Error::Unauthorized => Error::Unauthorized,
-            crate::subscriptions::Error::Forbidden => Error::Forbidden,
-            crate::subscriptions::Error::NotFound => Error::NotFound,
-            crate::subscriptions::Error::Conflict | crate::subscriptions::Error::Used => {
-                Error::Conflict
-            }
-            crate::subscriptions::Error::Unavailable => Error::Unavailable,
-        })?;
-    if let Some(receipt) = reset {
-        return Ok(Json(receipt));
+    if input.spec.kind != "checkin" {
+        return Err(Error::Invalid);
     }
-    Ok(Json(
-        serde_json::to_value(s.redeem(secret, input).await?).map_err(|_| Error::Unavailable)?,
-    ))
+    Ok(Json(s.save_campaign(secret, Some(&id), input).await?))
 }
 async fn checkin(
     State(s): State<PromotionStore>,
@@ -165,16 +104,6 @@ async fn checkin(
     let secret = bearer(&h)?;
     let Json(input) = j.map_err(|_| Error::Invalid)?;
     Ok(Json(s.checkin(secret, &id, input).await?))
-}
-async fn envelope(
-    State(s): State<PromotionStore>,
-    Path(id): Path<String>,
-    h: HeaderMap,
-    j: std::result::Result<Json<ClaimRequest>, JsonRejection>,
-) -> Result<Json<Receipt>> {
-    let secret = bearer(&h)?;
-    let Json(input) = j.map_err(|_| Error::Invalid)?;
-    Ok(Json(s.envelope(secret, &id, input).await?))
 }
 async fn history(State(s): State<PromotionStore>, h: HeaderMap) -> Result<Json<Value>> {
     Ok(Json(

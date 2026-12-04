@@ -195,31 +195,6 @@ pub(crate) async fn bind_registration(
     Ok(())
 }
 
-async fn affiliate_code(State(s): State<Browser>, headers: HeaderMap) -> Result<Response, Error> {
-    let mut tx = s.store.pool.begin().await?;
-    let actor = BrowserAuth::oauth_identity_in_transaction(&mut tx, cookie(&headers)?).await?;
-    let code = if let Some(code) = existing_invitation_code(&mut tx, actor.user).await? {
-        code
-    } else {
-        let mut bytes = [0u8; 16];
-        SysRng
-            .try_fill_bytes(&mut bytes)
-            .map_err(|_| Error::Unavailable)?;
-        sqlx::query("INSERT INTO core_identity.affiliate_codes(user_id,code) VALUES($1,$2) ON CONFLICT(user_id) DO NOTHING")
-            .bind(actor.user).bind(crate::hex_codec::encode(bytes)).execute(&mut *tx).await?;
-        let code: String =
-            sqlx::query_scalar("SELECT code FROM core_identity.affiliate_codes WHERE user_id=$1")
-                .bind(actor.user)
-                .fetch_one(&mut *tx)
-                .await?;
-        code
-    };
-    tx.commit().await?;
-    Ok(secure(
-        Json(serde_json::json!({"success":true,"message":"","data":code})).into_response(),
-    ))
-}
-
 async fn payment_policy(c: &mut sqlx::PgConnection) -> Result<(), Error> {
     let confirmed: bool = sqlx::query_scalar("SELECT coalesce(bool_or(key='payment_setting.compliance_confirmed' AND value='true'),false) AND coalesce(bool_or(key='payment_setting.compliance_terms_version' AND value='v1'),false) FROM core_console.options WHERE key IN ('payment_setting.compliance_confirmed','payment_setting.compliance_terms_version')").fetch_one(c).await?;
     if confirmed {
@@ -250,8 +225,6 @@ pub fn router(store: Store, origin: String, local_http: bool) -> Result<Router, 
         return Err(Error::Invalid);
     }
     Ok(Router::new()
-        .route("/api/user/aff", get(affiliate_code))
-        .route("/core/v1/affiliate/code", get(affiliate_code))
         .route("/core/v1/affiliate/preview", post(preview_json))
         .route("/core/v1/affiliate/claim", get(page))
         .route("/core/v1/affiliate/claim/{id}", post(confirm))

@@ -878,11 +878,6 @@ export function PaymentSettingsSection({
           <AlertTitle>{t('Compliance confirmation required')}</AlertTitle>
           <AlertDescription>
             <div className='space-y-3'>
-              <p>
-                {t(
-                  'Payment, redemption codes, subscription plans, and invitation rewards are locked until the root administrator confirms the compliance terms.'
-                )}
-              </p>
               <ol className='list-decimal space-y-1 pl-5'>
                 {complianceStatements.map((statement) => (
                   <li key={statement}>{statement}</li>
@@ -921,9 +916,6 @@ export function PaymentSettingsSection({
         open={showComplianceDialog}
         onOpenChange={setShowComplianceDialog}
         title={t('Confirm compliance terms')}
-        description={t(
-          'This confirmation unlocks payment, redemption code, subscription plan, and invitation reward features. Please read the statements carefully.'
-        )}
         items={complianceStatements}
         requiredText={complianceRequiredText}
         requiredTextParts={complianceRequiredTextParts}

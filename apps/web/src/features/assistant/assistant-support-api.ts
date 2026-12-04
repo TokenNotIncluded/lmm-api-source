@@ -18,8 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
-import type { AssistantConversationHistoryMessage } from './api'
-
 export type AssistantSupportRequest = {
   id: number
   user_id: number
@@ -36,7 +34,13 @@ export type AssistantSupportRequest = {
   accepted_at: number
   closed_at: number
 }
-export type AssistantSupportMessage = AssistantConversationHistoryMessage
+export type AssistantSupportMessage = {
+  id: number
+  role: 'user' | 'assistant' | 'human' | 'secure_card'
+  actor_name?: string
+  content: string
+  created_at: number
+}
 export type AssistantSupportDetail = {
   request: AssistantSupportRequest
   messages: AssistantSupportMessage[]

@@ -160,17 +160,6 @@ func (r *Runtime) composeAssistantDelegation(ctx context.Context, cfg Config, db
 				}
 			}
 		}
-		if access.Missing(dependencies.PlanOffers) {
-			if port, ok := any(client).(assistant_services.PlanOffersClient); ok {
-				offers, err := assistant_services.NewCorePlanOffers(port, authority, assistantCheckoutCatalogue{runtime: r})
-				if err != nil {
-					return err
-				}
-				if offers.Ready(ctx) == nil {
-					dependencies.PlanOffers = offers
-				}
-			}
-		}
 		if access.Missing(dependencies.AdminSkills) {
 			if port, ok := any(client).(assistant_services.AdminSkillFactsClient); ok {
 				reader, err := assistant_services.NewCoreAdminSkills(port)
@@ -179,17 +168,6 @@ func (r *Runtime) composeAssistantDelegation(ctx context.Context, cfg Config, db
 				}
 				if reader.Ready(ctx) == nil {
 					dependencies.AdminSkills = reader
-				}
-			}
-		}
-		if access.Missing(dependencies.Invitations) {
-			if port, ok := any(client).(assistant_services.InvitationFactsClient); ok {
-				invitations, err := assistant_services.NewCoreInvitations(port, authority)
-				if err != nil {
-					return err
-				}
-				if invitations.Ready(ctx) == nil {
-					dependencies.Invitations = invitations
 				}
 			}
 		}
@@ -234,7 +212,7 @@ func (r *Runtime) composeAssistantDelegation(ctx context.Context, cfg Config, db
 		if chatErr != nil {
 			return chatErr
 		}
-		r.AssistantChat = chat.WithGifts(gifts).WithHumanSupportGuard(personal.Domain()).WithUIPreferences(personal.Domain()).WithInvitationConfirmations(personal.Domain())
+		r.AssistantChat = chat.WithGifts(gifts).WithHumanSupportGuard(personal.Domain()).WithUIPreferences(personal.Domain())
 		return nil
 	}
 	r.AssistantChat, err = assistant.NewPersonalChat(r.AssistantPending, r.AssistantTurns, r.AssistantHistory, gifts)

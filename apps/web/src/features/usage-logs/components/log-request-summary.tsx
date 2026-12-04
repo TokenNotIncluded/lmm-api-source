@@ -19,7 +19,6 @@ For commercial licensing, please contact support@quantumnous.com
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { requestAssistantOpen } from '@/features/assistant/assistant-events'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useHistoricalQuotaMoney } from '@/hooks/use-historical-quota-money'
 import { formatTokens } from '@/lib/format'
@@ -42,11 +41,9 @@ import type { LogOtherData } from '../types'
 export function LogRequestSummary({
   log,
   other,
-  onClose,
 }: {
   log: UsageLog
   other: LogOtherData | null
-  onClose: () => void
 }) {
   const { t } = useTranslation()
   const { formatHistoricalLogQuota } = useHistoricalQuotaMoney()
@@ -118,13 +115,6 @@ export function LogRequestSummary({
       2
     )
   )
-  const openAssistant = (target: typeof recovery.target) => {
-    onClose()
-    requestAssistantOpen(
-      target,
-      `${t('Help me diagnose this API request.')}\n${diagnostic}`
-    )
-  }
   return (
     <section className='border-border space-y-3 border-b pb-4'>
       <h3 className='font-semibold'>{t('Request and billing summary')}</h3>
@@ -322,23 +312,9 @@ export function LogRequestSummary({
             <Button
               type='button'
               variant='outline'
-              onClick={() => openAssistant(recovery.target)}
-            >
-              {t(recovery.action)}
-            </Button>
-            <Button
-              type='button'
-              variant='outline'
               onClick={() => void copyToClipboard(diagnostic)}
             >
               {t('Copy safe error details')}
-            </Button>
-            <Button
-              type='button'
-              variant='outline'
-              onClick={() => openAssistant('usage')}
-            >
-              {t('Ask AI assistant')}
             </Button>
           </div>
         </>

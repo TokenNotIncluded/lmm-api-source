@@ -16,12 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Share2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { exactCredit, nativeCreditDisplay } from '../lib/wallet-projection'
@@ -77,30 +75,12 @@ export function AffiliateRewardsCard({
       className='bg-muted/30 border-0 py-0 shadow-none'
     >
       <CardContent className='wallet-affiliate-content grid gap-8 p-6 sm:p-8'>
-        <div className='flex min-w-0 items-start gap-4'>
-          <IconBadge tone='chart-3'>
-            <Share2 />
-          </IconBadge>
-          <div className='min-w-0'>
-            <h3 className='text-base font-semibold tracking-tight'>
-              {t('Referral Program')}
-            </h3>
-            <p className='text-muted-foreground mt-2 max-w-prose text-sm leading-6'>
-              {t(
-                'Registration advance and first-payment tail are separate rewards. Available rewards can be transferred to balance. Lifetime earnings are not the current balance.'
-              )}
-            </p>
-          </div>
-        </div>
-
         <div className='wallet-affiliate-stats grid gap-5'>
           {[
             [
               rewardDebt ? t('Reward debt') : t('Available Rewards'),
               nativeRewardDisplay,
             ],
-            [t('Total Earned'), t('Unavailable')],
-            [t('Invites'), t('Unavailable')],
           ].map(([label, value]) => (
             <div key={label}>
               <div className='text-muted-foreground text-xs font-medium'>
@@ -113,28 +93,30 @@ export function AffiliateRewardsCard({
           ))}
         </div>
 
-        <div className='col-span-full flex flex-wrap items-center justify-end gap-3'>
-          {complianceConfirmed ? (
-            <Button
-              render={<a href='/core/v1/affiliate/claim' />}
-              className='min-h-11 shrink-0 px-4'
-              size='sm'
-              variant='outline'
-            >
-              {t('Preview reward transfer')}
-            </Button>
-          ) : (
-            <Button
-              disabled
-              className='min-h-11 shrink-0 px-4'
-              size='sm'
-              variant='outline'
-            >
-              {t('Transfer to Balance')}
-            </Button>
-          )}
-        </div>
-        {!complianceConfirmed ? (
+        {(nativeRewards ?? 0) > 0 && !rewardDebt && (
+          <div className='col-span-full flex flex-wrap items-center justify-end gap-3'>
+            {complianceConfirmed ? (
+              <Button
+                render={<a href='/core/v1/affiliate/claim' />}
+                className='min-h-11 shrink-0 px-4'
+                size='sm'
+                variant='outline'
+              >
+                {t('Preview reward transfer')}
+              </Button>
+            ) : (
+              <Button
+                disabled
+                className='min-h-11 shrink-0 px-4'
+                size='sm'
+                variant='outline'
+              >
+                {t('Transfer to Balance')}
+              </Button>
+            )}
+          </div>
+        )}
+        {!complianceConfirmed && (nativeRewards ?? 0) > 0 && !rewardDebt ? (
           <p className='text-muted-foreground col-span-full text-xs leading-6'>
             {t(
               'Referral reward transfer is disabled until the administrator confirms compliance terms.'

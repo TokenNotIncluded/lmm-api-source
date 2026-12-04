@@ -430,7 +430,7 @@ async fn concurrent_envelopes_never_exceed_budget_and_malformed_http_never_mints
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let response=app.oneshot(Request::post(format!("/core/v1/promotions/campaigns/{}/checkin",c.id)).header("authorization",format!("Bearer {}",f.users[0])).header("content-type","application/json").body(Body::from(r#"{"operation_key":"forged_amount_request","amount_units":"999999","recipient_user_id":8402}"#)).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert_eq!(

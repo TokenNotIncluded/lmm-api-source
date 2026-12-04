@@ -66,7 +66,6 @@ const headerNavSchema = z.object({
   securityEnabled: z.boolean(),
   securityRequireAuth: z.boolean(),
   docs: z.boolean(),
-  about: z.boolean(),
 })
 
 type HeaderNavigationSectionProps = {
@@ -142,11 +141,6 @@ export function HeaderNavigationSection({
       key: 'docs',
       title: t('Docs'),
       description: t('Documentation or external knowledge base.'),
-    },
-    {
-      key: 'about',
-      title: t('About'),
-      description: t('Static page describing the platform.'),
     },
   ]
 

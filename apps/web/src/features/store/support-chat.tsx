@@ -1,23 +1,17 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Send, Sparkles } from 'lucide-react'
+import { ArrowLeft, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { requestAssistantOpen } from '@/features/assistant/assistant-events'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { StoreError, StoreLoading } from './shared'
-import { supportApi, type SupportAssistantContext } from './support-api'
-import {
-  storeSupportAssistantPrompt,
-  supportMessageAttempt,
-  type SupportAssistantTask,
-  type SupportDraft,
-} from './support-helpers'
+import { supportApi } from './support-api'
+import { supportMessageAttempt, type SupportDraft } from './support-helpers'
 import { storeDate } from './utils'
 
 type DraftUpdate = SupportDraft | ((current: SupportDraft) => SupportDraft)
@@ -42,14 +36,7 @@ export function StoreSupportChat({
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const [error, setError] = useState<unknown>(null)
-  const [assistant, setAssistant] = useState<SupportAssistantContext | null>(
-    null
-  )
-  const [assistantBusy, setAssistantBusy] = useState(false)
-  const [task, setTask] = useState<SupportAssistantTask>('reply')
-  const [preview, setPreview] = useState('')
   const alive = useRef(true)
-  const assistantAbort = useRef<AbortController | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const lastElement = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
@@ -80,7 +67,6 @@ export function StoreSupportChat({
     alive.current = true
     return () => {
       alive.current = false
-      assistantAbort.current?.abort()
     }
   }, [])
   useEffect(() => {
@@ -195,30 +181,6 @@ export function StoreSupportChat({
       if (alive.current) setError(issue)
     } finally {
       if (alive.current) setBusy(false)
-    }
-  }
-  async function prepareAssistant() {
-    assistantAbort.current?.abort()
-    const abort = new AbortController()
-    assistantAbort.current = abort
-    setAssistantBusy(true)
-    setError(null)
-    try {
-      const context = await supportApi.assistantContext(id, abort.signal)
-      if (
-        !alive.current ||
-        abort.signal.aborted ||
-        useAuthStore.getState().auth.user?.id !== userId
-      ) {
-        return
-      }
-      setAssistant(context)
-      setTask('reply')
-      setPreview(storeSupportAssistantPrompt(context, 'reply', i18n.language))
-    } catch (issue) {
-      if (alive.current && !abort.signal.aborted) setError(issue)
-    } finally {
-      if (alive.current && !abort.signal.aborted) setAssistantBusy(false)
     }
   }
   return (
@@ -404,16 +366,6 @@ export function StoreSupportChat({
               />
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <Button
-                  type='button'
-                  variant='ghost'
-                  className='min-h-11 rounded-full'
-                  disabled={assistantBusy}
-                  onClick={() => void prepareAssistant()}
-                >
-                  <Sparkles className='size-4' aria-hidden='true' />
-                  {t('Assistant help')}
-                </Button>
-                <Button
                   type='submit'
                   className='min-h-11 rounded-full px-6'
                   disabled={busy || !draft.text.trim()}
@@ -430,75 +382,6 @@ export function StoreSupportChat({
             </form>
           </>
         )
-      )}
-      {assistant && (
-        <section
-          className='bg-background space-y-3 rounded-2xl p-4'
-          aria-label={t('Review assistant context')}
-        >
-          <h3 className='font-medium'>{t('Review assistant context')}</h3>
-          <p className='text-muted-foreground text-sm'>
-            {t(
-              'Only the latest ten messages and basic order status are included. Private notes and delivery data are excluded. Check the text before opening the assistant.'
-            )}
-          </p>
-          <div className='flex flex-wrap gap-1'>
-            {(['reply', 'summary', 'help'] as const).map((value) => (
-              <Button
-                key={value}
-                size='sm'
-                className='min-h-11 rounded-full'
-                variant={task === value ? 'secondary' : 'ghost'}
-                aria-pressed={task === value}
-                onClick={() => {
-                  setTask(value)
-                  setPreview(
-                    storeSupportAssistantPrompt(assistant, value, i18n.language)
-                  )
-                }}
-              >
-                {t(
-                  value === 'reply'
-                    ? 'Draft a reply'
-                    : value === 'summary'
-                      ? 'Summarize conversation'
-                      : 'Suggest next steps'
-                )}
-              </Button>
-            ))}
-          </div>
-          <Textarea
-            aria-label={t('Text to share with the assistant')}
-            value={preview}
-            onChange={(event) => setPreview(event.target.value)}
-            rows={8}
-            maxLength={12000}
-          />
-          <p className='text-muted-foreground text-xs'>
-            {t(
-              'The assistant does not send a reply to the other party. Review its draft before copying it into your message.'
-            )}
-          </p>
-          <div className='flex flex-wrap gap-2'>
-            <Button
-              className='min-h-11 rounded-full'
-              disabled={!preview.trim()}
-              onClick={() => requestAssistantOpen('service', preview)}
-            >
-              {t('Open in assistant')}
-            </Button>
-            <Button
-              variant='ghost'
-              className='min-h-11 rounded-full'
-              onClick={() => {
-                setAssistant(null)
-                setPreview('')
-              }}
-            >
-              {t('Close')}
-            </Button>
-          </div>
-        </section>
       )}
     </section>
   )

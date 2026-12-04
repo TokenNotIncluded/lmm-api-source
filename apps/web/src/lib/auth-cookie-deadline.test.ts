@@ -4,7 +4,6 @@ import { after, test } from 'node:test'
 
 import type { AxiosAdapter, AxiosResponse } from 'axios'
 
-import { executeAssistantUserAction } from '@/features/assistant/api'
 import { login, login2fa, logout } from '@/features/auth/api'
 import { updateUserProfile } from '@/features/profile/api'
 import { useAuthStore, type AuthBundle } from '@/stores/auth-store'
@@ -130,25 +129,12 @@ test('every participating Cookie writer configures the same finite Axios deadlin
     original_password: 'synthetic',
     password: 'synthetic-new',
   })
-  await executeAssistantUserAction(
-    {
-      type: 'user_password_change',
-      requires_confirmation: true,
-      target_user_id: 42,
-      target_username: 'synthetic',
-      target_display_name: 'Synthetic',
-      target_role: 1,
-      target_group: 'default',
-      target_is_self: true,
-    },
-    { currentPassword: 'synthetic', newPassword: 'synthetic-new' }
-  )
   await logout()
   applyAuthBundle(bundle, false)
   await refreshAuthentication()
-  assert.equal(observed.length, 10)
+  assert.equal(observed.length, 9)
   assert.deepEqual(
     observed.map((entry) => entry.timeout),
-    Array(10).fill(10_000)
+    Array(9).fill(10_000)
   )
 })

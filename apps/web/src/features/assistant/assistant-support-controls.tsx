@@ -70,13 +70,11 @@ export function AssistantSupportControls(props: {
                   ? t('Technical support appointment requested')
                   : t('Waiting for an administrator to join')}
             </p>
-            <p className='text-muted-foreground'>
-              {request.status === 'pending' && request.kind === 'appointment'
-                ? `${new Date(request.scheduled_at * 1000).toLocaleString()} · ${t('AI remains available until an administrator joins.')}`
-                : t(
-                    'Messages stay in this conversation. AI replies are paused.'
-                  )}
-            </p>
+            {request.status === 'pending' && request.kind === 'appointment' && (
+              <p className='text-muted-foreground'>
+                {new Date(request.scheduled_at * 1000).toLocaleString()}
+              </p>
+            )}
           </div>
           <Button
             type='button'
@@ -94,9 +92,7 @@ export function AssistantSupportControls(props: {
         </div>
       ) : request ? (
         <p className='text-muted-foreground text-xs' role='status'>
-          {t(
-            'Human support ended. You can continue with AI or request support again.'
-          )}
+          {t('Human support ended.')}
         </p>
       ) : null}
       <div className='flex flex-wrap gap-2'>

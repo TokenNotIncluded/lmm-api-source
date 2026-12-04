@@ -268,8 +268,8 @@ export function ModelUsageReport({
           title={t('No usage in this range yet')}
           description={t('Send one request and your model mix shows up here.')}
           action={
-            <Button variant='outline' render={<Link to='/playground' />}>
-              {t('Open the playground')}
+            <Button variant='outline' render={<Link to='/developers' />}>
+              {t('Integration guide')}
             </Button>
           }
         />

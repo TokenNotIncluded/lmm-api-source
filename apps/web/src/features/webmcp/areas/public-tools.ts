@@ -11,7 +11,6 @@ import { getPricing } from '@/features/pricing/api'
 import { estimateRequestCost } from '@/features/pricing/lib/request-estimate'
 import type { PricingData, PricingModel } from '@/features/pricing/types'
 import { getRankings } from '@/features/rankings/api'
-import { claimRedPacket, getRedPacket } from '@/features/red-packets/api'
 import { getSecurityPolicy, getSecurityStats } from '@/features/security/api'
 import {
   getStatusDetectionMetrics,
@@ -24,10 +23,8 @@ import {
   EMPTY_INPUT_SCHEMA,
   ensureNotAborted,
   ensureObject,
-  optionalBoolean,
   optionalEnum,
   optionalString,
-  requireSignedIn,
   type WebMcpToolFactory,
 } from '../tool-kit'
 
@@ -332,103 +329,6 @@ export const publicToolsTools: WebMcpToolFactory = ({ router }) => [
     },
   },
   {
-    name: 'lmm_red_packet_read',
-    title: 'Read a public red packet',
-    description:
-      'Read the public description of a red packet by its slug: title, description, draw mode, remaining rewards, per-user limit and the exact time window. Read-only; opening it is a separate tool.',
-    inputSchema: {
-      type: 'object',
-      properties: { slug: { type: 'string', maxLength: 128 } },
-      required: ['slug'],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, untrustedContentHint: true },
-    execute: async (rawInput, options) => {
-      const input = ensureObject(rawInput)
-      const slug = optionalString(input, 'slug', 128)
-      if (!slug) throw new TypeError('slug is required')
-      ensureNotAborted(options.signal)
-      const response = await getRedPacket(slug)
-      ensureNotAborted(options.signal)
-      if (!response.success || !response.data) {
-        throw new Error(response.message || 'Red packet not found')
-      }
-      const packet = response.data
-      return {
-        page: `/red-packet/${packet.slug}`,
-        slug: packet.slug,
-        title: clip(packet.title, 160),
-        description: clip(packet.description, 320),
-        draw_mode: packet.draw_mode,
-        enabled: packet.enabled,
-        remaining_items: packet.remaining_items,
-        total_items: packet.total_items,
-        claim_count: packet.claim_count,
-        per_user_limit: packet.per_user_limit,
-        starts_at:
-          packet.start_at > 0
-            ? new Date(packet.start_at * 1000).toISOString()
-            : null,
-        ends_at:
-          packet.end_at > 0
-            ? new Date(packet.end_at * 1000).toISOString()
-            : null,
-        open:
-          packet.enabled &&
-          packet.remaining_items > 0 &&
-          (packet.start_at <= 0 || Date.now() >= packet.start_at * 1000) &&
-          (packet.end_at <= 0 || Date.now() < packet.end_at * 1000),
-      }
-    },
-  },
-  {
-    name: 'lmm_red_packet_open',
-    title: 'Open a red packet for the signed-in account',
-    description:
-      'Claim one draw from a public red packet for the signed-in account. Consumes a real draw against the per-user limit and cannot be undone. Requires confirm: true and a signed-in account; it never signs in or registers one.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        slug: { type: 'string', maxLength: 128 },
-        confirm: { type: 'boolean' },
-      },
-      required: ['slug', 'confirm'],
-      additionalProperties: false,
-    },
-    annotations: { consequentialHint: true, untrustedContentHint: true },
-    execute: async (rawInput, options) => {
-      const input = ensureObject(rawInput)
-      const slug = optionalString(input, 'slug', 128)
-      if (!slug) throw new TypeError('slug is required')
-      if (optionalBoolean(input, 'confirm') !== true) {
-        throw new Error(
-          'Set confirm: true to open this red packet. It uses a real draw from your account.'
-        )
-      }
-      ensureNotAborted(options.signal)
-      const user = requireSignedIn()
-      const response = await claimRedPacket(slug)
-      ensureNotAborted(options.signal)
-      if (!response.success || !response.data) {
-        throw new Error(response.message || 'Red packet draw failed')
-      }
-      const reward = response.data
-      return {
-        page: `/red-packet/${slug}`,
-        opened: true,
-        account: user.username,
-        reward: {
-          type: reward.item_type,
-          name: clip(reward.name, 160),
-          code_masked: reward.code ? '••••' : null,
-          quota: reward.quota ?? null,
-          discount_percent: reward.discount_percent ?? null,
-        },
-        note: 'Open the red packet page to see the unwrap animation and copy the code.',
-      }
-    },
-  },
-  {
     name: 'lmm_security_read',
     title: 'Read the LMM security policy and statistics',
     description:
@@ -483,7 +383,6 @@ export const publicToolsTools: WebMcpToolFactory = ({ router }) => [
             '/scripts',
             '/webmcp',
             '/games/signal',
-            '/red-packets',
           ],
         },
       },
@@ -502,7 +401,6 @@ export const publicToolsTools: WebMcpToolFactory = ({ router }) => [
         '/scripts',
         '/webmcp',
         '/games/signal',
-        '/red-packets',
       ] as const)
       if (!page) throw new TypeError('page is required')
       ensureNotAborted(options.signal)

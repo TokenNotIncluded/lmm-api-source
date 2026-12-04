@@ -24,10 +24,6 @@ const ChannelAffinitySection = lazyNamedSection(
   () => import('../general/channel-affinity'),
   'ChannelAffinitySection'
 )
-const IoNetDeploymentSettingsSection = lazyNamedSection(
-  () => import('../integrations/ionet-deployment-settings-section'),
-  'IoNetDeploymentSettingsSection'
-)
 const ClaudeSettingsCard = lazyNamedSection(
   () => import('./claude-settings-card'),
   'ClaudeSettingsCard'
@@ -132,11 +128,6 @@ const MODELS_SECTIONS = [
     id: 'channel-affinity',
     titleKey: 'Channel Affinity',
     build: () => <ChannelAffinitySection />,
-  },
-  {
-    id: 'model-deployment',
-    titleKey: 'Model Deployment',
-    build: () => <IoNetDeploymentSettingsSection />,
   },
 ] as const
 

@@ -81,15 +81,7 @@ test('connection controls expose both OAuth and API key choices', () => {
   assert.match(css, /\.lmm-connection-method \[aria-pressed='true'\]/)
 })
 
-test('the assistant keeps one visible underline instead of nested focus boxes', () => {
-  const focus = css.match(
-    /\.lmm-home \.forge-home-input:focus-within \{([\s\S]*?)\n\}/
-  )?.[1]
-  assert.ok(focus)
-  assert.match(focus, /outline: 0;/)
-  assert.match(focus, /box-shadow: 0 1px 0 var\(--foreground\);/)
-  assert.match(
-    css,
-    /\.lmm-home \.forge-home-input input:focus-visible \{\s*outline: 0;/
-  )
+test('the homepage omits both retired sections', () => {
+  assert.doesNotMatch(landingSource, /lmm-mesh-section|lmm-assistant-section/)
+  assert.doesNotMatch(source, /forge-home-message|pricingHref=/)
 })

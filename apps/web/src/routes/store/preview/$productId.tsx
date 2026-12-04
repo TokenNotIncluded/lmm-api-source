@@ -5,7 +5,6 @@ import { StoreProductPage } from '@/features/store/product-page'
 
 export const Route = createFileRoute('/store/preview/$productId')({
   validateSearch: (search: Record<string, unknown>) => ({
-    promotion: typeof search.promotion === 'string' ? search.promotion : '',
     variant_id:
       typeof search.variant_id === 'string' &&
       /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(search.variant_id)
@@ -27,12 +26,11 @@ export const Route = createFileRoute('/store/preview/$productId')({
 })
 function Page() {
   const { productId } = Route.useParams()
-  const { promotion, variant_id, quantity, cart_item_id } = Route.useSearch()
+  const { variant_id, quantity, cart_item_id } = Route.useSearch()
   return (
     <StoreProductPage
       id={productId}
       ownerPreview
-      promotionCode={promotion}
       initialVariantId={variant_id}
       initialQuantity={quantity}
       cartItemId={cart_item_id}

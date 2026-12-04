@@ -16,32 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { ArrowRight, Blocks } from 'lucide-react'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { StoreIcon } from '@/components/layout/components/store-icon'
 import { LmmPluginLogo } from '@/components/lmm-plugin-logo'
 import { Button } from '@/components/ui/button'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '@/components/ui/input-group'
-import {
-  getAssistantPreConversationPresets,
-  getAssistantStatus,
-} from '@/features/assistant/api'
-import { requestAssistantSend } from '@/features/assistant/assistant-events'
-import { redactAssistantMessageForRequest } from '@/features/assistant/assistant-message-safety'
-import {
-  ASSISTANT_PROMPT_PRESET_COPY_VERSION,
-  localizeAssistantPreConversationPresets,
-} from '@/features/assistant/assistant-prompt-presets'
-import { getAssistantPromptValidation } from '@/features/assistant/assistant-prompt-validation'
 import {
   CODEWHALE_INSTALL_COMMAND,
   DSH_WEB_INSTALL_PORTABLE_COMMAND,
@@ -57,33 +39,13 @@ import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 import { resolveApiBaseUrl } from '@/lib/api-base-url'
-import { isConsoleActivated } from '@/lib/console-activation'
 import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { ForgePublicShell } from './forge-public-shell'
 import { PurchaseJourney } from './purchase-journey'
-import { useTypewriterPlaceholder } from './use-typewriter-placeholder'
 
 import './forge-home.css'
-
-const HOME_SETUP_PROMPTS = [
-  {
-    label: 'Help me choose an app',
-    prompt:
-      'I am new here. Help me choose an AI app. Ask about my device and what I want to do, then give me its official download link and installation steps.',
-  },
-  {
-    label: 'Connect my API key',
-    prompt:
-      'Help me connect an AI app to {{brand}} step by step. Ask which app and device I use, explain the API address and model settings, and show me where to safely import my API key. Do not ask me to paste my key into chat.',
-  },
-  {
-    label: 'Fix a connection issue',
-    prompt:
-      'My AI app cannot connect. Ask which app I use and what error I see, then walk me through one check at a time. Remind me to hide API keys and personal details in screenshots.',
-  },
-] as const
 
 /** One source of truth for the explore console: nav row plus preview panel. */
 const EXPLORE_DESTINATIONS = [
@@ -140,7 +102,6 @@ function useCopyFeedback() {
 
 export function ForgeHome() {
   const { t, i18n } = useTranslation()
-  const navigate = useNavigate()
   const [connectionMethod, setConnectionMethod] =
     useState<ConnectionMethod>('oauth')
   const { nextStep } = useAccountNextStep(connectionMethod)
@@ -157,7 +118,6 @@ export function ForgeHome() {
       'Continue client setup': t('Continue setup'),
     }[nextStep.label] ?? t(nextStep.label)
   const user = useAuthStore((state) => state.auth.user)
-  const sessionId = useAuthStore((state) => state.auth.session?.sid)
   const { status, loading: statusLoading } = useStatus()
   const apiBaseUrl = status
     ? resolveApiBaseUrl(
@@ -165,7 +125,7 @@ export function ForgeHome() {
         typeof window === 'undefined' ? '' : window.location.origin
       )
     : null
-  const { systemName, logo, footerHtml } = useSystemConfig()
+  const { systemName, footerHtml } = useSystemConfig()
   const navLinks = useTopNavLinks('public')
   const navigation = parseHeaderNavModulesFromStatus(status)
   const pricingLink = navLinks.find((link) => link.href === '/pricing')
@@ -183,8 +143,6 @@ export function ForgeHome() {
     }
   })
   const rootRef = useRef<HTMLElement>(null)
-  const [message, setMessage] = useState('')
-  const [messageFocused, setMessageFocused] = useState(false)
   const [codeTab, setCodeTab] = useState<CodeTab>('Chat')
   const [activeExplore, setActiveExplore] = useState('market')
   const piCopy = useCopyFeedback()
@@ -192,40 +150,7 @@ export function ForgeHome() {
   const codewhaleCopy = useCopyFeedback()
   const codeCopy = useCopyFeedback()
   const snippet = apiBaseUrl ? codeForTab(codeTab, apiBaseUrl) : ''
-  const accountAssistant = useQuery({
-    queryKey: ['assistant-status', user?.id, sessionId],
-    queryFn: getAssistantStatus,
-    enabled: Boolean(user),
-    staleTime: 30_000,
-    retry: false,
-  })
-  const checkingAssistant = Boolean(user) && accountAssistant.isPending
-  const assistantEnabled = user
-    ? accountAssistant.isSuccess &&
-      accountAssistant.data?.enabled === true &&
-      accountAssistant.data.route_available !== false
-    : status?.assistant?.enabled !== false
-  const messageInvalid = getAssistantPromptValidation(message).invalid
   const presetLanguage = i18n.resolvedLanguage || i18n.language || 'en'
-  const preConversationPresetsQuery = useQuery({
-    queryKey: [
-      'assistant-pre-conversation-presets',
-      presetLanguage,
-      ASSISTANT_PROMPT_PRESET_COPY_VERSION,
-    ],
-    queryFn: () => getAssistantPreConversationPresets(presetLanguage),
-    placeholderData: (previous) => previous,
-    enabled: assistantEnabled,
-    staleTime: 5 * 60_000,
-    retry: false,
-  })
-  const animatedPlaceholder = useTypewriterPlaceholder(
-    localizeAssistantPreConversationPresets(
-      preConversationPresetsQuery.data?.presets,
-      t
-    ).map((preset) => preset.prompt),
-    assistantEnabled && message.length === 0 && !messageFocused
-  )
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -245,46 +170,14 @@ export function ForgeHome() {
     }
   }, [presetLanguage, connectionMethod])
 
-  const startAssistant = (prompt: string) => {
-    const safeMessage = redactAssistantMessageForRequest(prompt).content.trim()
-    if (
-      !safeMessage ||
-      getAssistantPromptValidation(prompt).invalid ||
-      !assistantEnabled
-    ) {
-      return
-    }
-    if (!user) {
-      requestAssistantSend(undefined, safeMessage)
-      void navigate({ to: '/sign-in', search: { redirect: '/dashboard' } })
-      return
-    }
-    const activated = isConsoleActivated(user)
-    requestAssistantSend(activated ? 'service' : 'onboarding', safeMessage)
-    void navigate({ to: activated ? '/dashboard' : '/wallet' })
-  }
-  const submitMessage = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    startAssistant(message)
-  }
-
   return (
     <ForgePublicShell>
       <HomeLanding
         rootRef={rootRef}
         brandName={systemName}
-        brandLogo={logo}
         footerHtml={footerHtml}
         apiBaseUrl={apiBaseUrl}
-        pricingHref={
-          pricingLink
-            ? pricingLink.requiresAuth
-              ? '/sign-in?redirect=%2Fpricing'
-              : pricingLink.href
-            : null
-        }
         navigation={navigation}
-        language={presetLanguage}
         connectionMethod={connectionMethod}
         onConnectionMethodChange={setConnectionMethod}
         t={t}
@@ -356,95 +249,6 @@ export function ForgeHome() {
               if (snippet) void codeCopy.copy(snippet)
             }}
           />
-        }
-        assistant={
-          <form onSubmit={submitMessage} aria-busy={checkingAssistant}>
-            <label
-              className='forge-home-assistant-label'
-              htmlFor='forge-home-message'
-            >
-              {t('Describe what you need...')}
-            </label>
-            <InputGroup className='forge-home-input'>
-              <InputGroupInput
-                id='forge-home-message'
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-                onFocus={() => setMessageFocused(true)}
-                onBlur={() => setMessageFocused(false)}
-                className='min-w-0'
-                placeholder={
-                  animatedPlaceholder || t('Describe what you need...')
-                }
-                maxLength={4000}
-                disabled={!assistantEnabled}
-                aria-invalid={messageInvalid}
-                aria-describedby={
-                  messageInvalid ? 'forge-home-message-error' : undefined
-                }
-              />
-              <InputGroupAddon align='inline-end'>
-                <InputGroupButton
-                  type='submit'
-                  variant='default'
-                  size='sm'
-                  className='h-11 rounded-full px-4'
-                  aria-label={t('Ask AI assistant')}
-                  disabled={
-                    !message.trim() || messageInvalid || !assistantEnabled
-                  }
-                >
-                  {t('Ask')}
-                  <ArrowRight
-                    className='forge-home-submit-icon size-4'
-                    aria-hidden='true'
-                  />
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-            {messageInvalid && (
-              <p
-                id='forge-home-message-error'
-                className='text-destructive mt-2 text-sm'
-                role='alert'
-              >
-                {t('Describe your question in words.')}
-              </p>
-            )}
-            {!assistantEnabled && !checkingAssistant && (
-              <p className='text-muted-foreground mt-3 text-sm'>
-                {t(
-                  navigation.developers
-                    ? 'Assistant is unavailable. Open the guide to continue.'
-                    : 'Assistant unavailable'
-                )}{' '}
-                {navigation.developers && (
-                  <Link
-                    to='/developers'
-                    className='underline underline-offset-4'
-                  >
-                    {t('Open guide')}
-                  </Link>
-                )}
-              </p>
-            )}
-            {assistantEnabled && (
-              <div className='forge-home-assistant-prompts'>
-                {HOME_SETUP_PROMPTS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type='button'
-                    onClick={() =>
-                      startAssistant(t(preset.prompt, { brand: systemName }))
-                    }
-                  >
-                    {t(preset.label)}
-                    <ArrowRight className='size-3.5' aria-hidden='true' />
-                  </button>
-                ))}
-              </div>
-            )}
-          </form>
         }
         oauthClients={
           <div className='lmm-provider-list'>

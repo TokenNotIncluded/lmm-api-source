@@ -14,7 +14,7 @@ import { getServerErrorMessage } from '@/lib/server-error-message'
 const features = {
   toolmarket: ['toolReview'],
   store: ['storeReview', 'merchantConfig'],
-  operations: ['scripts', 'deployment'],
+  operations: ['scripts'],
   checkins: ['rewards'],
   acquisition: ['links'],
   assistant: ['assistantRoute'],
@@ -109,7 +109,6 @@ export function PluginSettingsObservations({
     storeReview: t('Market AI first review'),
     merchantConfig: t('Merchant store'),
     scripts: t('Published scripts'),
-    deployment: t('io.net Deployments'),
     rewards: t('Check-in rewards'),
     links: t('Promotion links'),
     assistantRoute: t('AI assistant'),

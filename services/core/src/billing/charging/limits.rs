@@ -361,47 +361,11 @@ pub async fn key_quota_snapshot_for_issuer(
     ))
 }
 
-pub(super) async fn sources(
-    c: &mut PgConnection,
-    payer: &Payer,
-    price: &Price,
-    now: i64,
-) -> Result<Vec<Source>> {
-    let mut subscriptions = Vec::new();
-    if payer.preference != "wallet_only" {
-        let rows = sqlx::query(
-            "SELECT s.id,w.start_at,least(w.end_at,s.ends_at) AS end_at \
-             FROM core_charging.subscriptions s CROSS JOIN LATERAL \
-             core_charging.subscription_window(s.id,$2) w \
-             WHERE s.account_id=$1 AND s.active AND s.anchor<=$2 AND s.ends_at>$2 \
-             AND ($3=ANY(s.models) OR '*'=ANY(s.models)) \
-             AND ($4=ANY(s.groups) OR '*'=ANY(s.groups)) ORDER BY s.ends_at,s.id FOR SHARE OF s",
-        )
-        .bind(payer.id)
-        .bind(now)
-        .bind(&price.model)
-        .bind(&price.group)
-        .fetch_all(&mut *c)
-        .await?;
-        for row in rows {
-            subscriptions.push(Source::Subscription {
-                id: row.try_get("id")?,
-                start: row.try_get("start_at")?,
-                end: row.try_get("end_at")?,
-            });
-        }
-    }
+pub(super) fn sources(payer: &Payer) -> Result<Vec<Source>> {
     match payer.preference.as_str() {
-        "subscription_only" => Ok(subscriptions),
-        "subscription_first" => {
-            subscriptions.push(Source::Wallet);
-            Ok(subscriptions)
-        }
-        "wallet_first" => {
-            subscriptions.insert(0, Source::Wallet);
-            Ok(subscriptions)
-        }
-        "wallet_only" => Ok(vec![Source::Wallet]),
+        "wallet_only" | "wallet_first" | "subscription_first" => Ok(vec![Source::Wallet]),
+        // This account explicitly excluded wallet billing.
+        "subscription_only" => Ok(Vec::new()),
         _ => Err(Error::Invalid),
     }
 }

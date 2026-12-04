@@ -753,7 +753,7 @@ impl Charging {
         let at = now(&mut tx).await?;
         let mut last_error = Error::NoFunds;
         for payer in payers {
-            for source in limits::sources(&mut tx, &payer, &request.price, at).await? {
+            for source in limits::sources(&payer)? {
                 let mut candidate_request = request.clone();
                 if source == Source::Wallet
                     && let Some(legacy) = prepared.and_then(PreparedReservation::legacy_precharge)

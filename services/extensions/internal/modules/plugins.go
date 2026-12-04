@@ -176,6 +176,21 @@ func NewPluginManager(reloader ModuleReloader, registered []Module, stateFile st
 		loaded = slices.Delete(loaded, i, i+1)
 		break
 	}
+	// Read a retired assistant registration without restoring its lifecycle.
+	if _, registered := m.entries["assistant"]; !registered {
+		for i, state := range loaded {
+			if state.Name != "assistant" {
+				continue
+			}
+			if state.Version != "1.0.0" || state.APIVersion != PluginAPIVersion ||
+				state.RegistrationSHA256 != RegistrationSHA256("assistant", state.Version) ||
+				(state.Enabled && !state.Installed) {
+				return nil, ErrPluginState
+			}
+			loaded = slices.Delete(loaded, i, i+1)
+			break
+		}
+	}
 	if exists {
 		// Format v1 stored plugins alphabetically. Reuse the entry order for
 		// precedence so a rolled-back release can still read the same file.

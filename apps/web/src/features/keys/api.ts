@@ -26,7 +26,6 @@ import type {
   SearchApiKeysParams,
   ApiKeyFormData,
   TokenAutoGroupsConfig,
-  PreparedDrawingApiKey,
 } from './types'
 
 // ============================================================================
@@ -85,31 +84,6 @@ export async function createApiKey(
   data: ApiKeyFormData
 ): Promise<ApiResponse<ApiKey>> {
   const res = await api.post('/api/token/', data)
-  return res.data
-}
-
-export async function ensureDrawingApiKey(
-  operationId: string
-): Promise<ApiResponse<{ id: number }>> {
-  const res = await api.post(
-    '/api/token/drawing',
-    { operation_id: operationId },
-    {
-      skipBusinessError: true,
-      skipErrorHandler: true,
-    }
-  )
-  return res.data
-}
-
-export async function ensureAssistantRuntimeApiKey(): Promise<
-  ApiResponse<PreparedDrawingApiKey>
-> {
-  const res = await api.post(
-    '/api/assistant/runtime-key',
-    {},
-    { skipBusinessError: true, skipErrorHandler: true }
-  )
   return res.data
 }
 

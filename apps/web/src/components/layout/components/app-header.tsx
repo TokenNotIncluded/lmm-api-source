@@ -16,8 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { BubbleChatSparkIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,17 +30,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { requestAssistantOpen } from '@/features/assistant/assistant-events'
-import {
-  useAssistantRailOpen,
-  toggleAssistantRail,
-} from '@/features/assistant/assistant-rail'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useNotifications } from '@/hooks/use-notifications'
-import { useStatus } from '@/hooks/use-status'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
-import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
 
 import { AccountBalanceBadge } from './account-balance-badge'
 import { Header } from './header'
@@ -64,9 +54,6 @@ type AppHeaderProps = {
   showLanguageSwitcher?: boolean
   /** Persistent account balance and wallet entry. */
   showBalanceBadge?: boolean
-  showAssistant?: boolean
-  /** The console exposes its assistant here instead of a mobile floating pill. */
-  showMobileAssistant?: boolean
   /** Public community shop entry; available before console activation. */
   showStore?: boolean
 }
@@ -82,29 +69,13 @@ export function AppHeader({
   showBrand = true,
   showLanguageSwitcher = true,
   showBalanceBadge = true,
-  showAssistant = true,
-  showMobileAssistant = false,
   showStore = true,
 }: AppHeaderProps) {
   const dynamicLinks = useTopNavLinks()
   const links = dynamicLinks
   const { t } = useTranslation()
-  const { status } = useStatus()
   const notifications = useNotifications()
   const isMobile = useIsMobile()
-  const user = useAuthStore((state) => state.auth.user)
-  const assistantEnabled = status?.assistant?.enabled !== false
-  const consoleAssistantAvailable = showMobileAssistant && user !== null
-  const railOpen = useAssistantRailOpen()
-
-  const handleAssistantClick = () => {
-    if (window.matchMedia('(min-width: 1280px)').matches) {
-      toggleAssistantRail()
-    } else {
-      requestAssistantOpen()
-    }
-  }
-
   const tools: HeaderTool[] = []
   if (showStore) {
     tools.push({
@@ -206,42 +177,6 @@ export function AppHeader({
             <div className='lg:hidden'>
               <TopNav links={links} aria-label={t('Header navigation')} />
             </div>
-          )}
-          {showAssistant && (assistantEnabled || consoleAssistantAvailable) && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant='ghost'
-                    size='icon'
-                    className={cn(
-                      'text-muted-foreground hover:text-foreground relative h-11 w-auto min-w-11 gap-2 rounded-lg px-2.5 transition-colors hover:bg-accent md:h-9',
-                      !showMobileAssistant && 'hidden md:inline-flex',
-                      railOpen && 'bg-accent text-accent-foreground'
-                    )}
-                    aria-label={t('Open AI assistant')}
-                    title={t('Open AI assistant')}
-                    aria-pressed={railOpen}
-                    aria-keyshortcuts='Control+Shift+Space Meta+Shift+Space'
-                    data-testid='header-assistant-launcher'
-                    onClick={handleAssistantClick}
-                  />
-                }
-              >
-                <HugeiconsIcon
-                  icon={BubbleChatSparkIcon}
-                  strokeWidth={1.8}
-                  className='relative z-10'
-                  aria-hidden='true'
-                />
-                <span className='hidden text-xs font-medium md:inline'>
-                  {t('AI assistant')}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side='bottom'>
-                {t('Open AI assistant')} · Ctrl / ⌘ + ⇧ + Space
-              </TooltipContent>
-            </Tooltip>
           )}
           {showBalanceBadge && <AccountBalanceBadge compactMobile />}
           <HeaderTools

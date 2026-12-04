@@ -20,7 +20,6 @@ import {
   validateFederatedStart,
   type FederatedProvider,
 } from './lib/federated-oauth'
-import { getAffiliateCode } from './lib/storage'
 import type { ApiResponse } from './types'
 
 const options = {
@@ -70,7 +69,7 @@ export async function beginFederatedLogin(
     const res = await transaction.request(() =>
       api.post(
         `/api/oauth/federated/${provider.id}/begin`,
-        { accepted_legal: acceptedLegal, affiliate: getAffiliateCode() || '' },
+        { accepted_legal: acceptedLegal },
         options
       )
     )

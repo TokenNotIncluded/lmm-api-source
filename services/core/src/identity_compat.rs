@@ -13,7 +13,6 @@ pub(super) fn routes() -> Router<AuthState> {
         .route("/api/token/", get(keys).post(create).put(update))
         .route("/api/token/search", get(keys))
         .route("/api/token/auto-groups", get(auto_groups))
-        .route("/api/token/drawing", post(ensure_drawing_key))
         .route("/api/token/batch", post(remove_batch))
         .route("/api/token/batch/keys", post(reveal_batch))
         .route("/api/token/{id}", get(key).delete(remove))
@@ -95,29 +94,6 @@ async fn create(
             state
                 .store
                 .dashboard_create_key(access(&headers)?, &body)
-                .await
-        }
-        .await,
-    )
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DrawingKeyRequest {
-    operation_id: String,
-}
-async fn ensure_drawing_key(
-    State(state): State<AuthState>,
-    headers: HeaderMap,
-    input: Result<Json<DrawingKeyRequest>, JsonRejection>,
-) -> Response {
-    let Ok(Json(body)) = input else {
-        return auth_failure(IdentityError::Invalid.into());
-    };
-    respond(
-        async {
-            state
-                .store
-                .ensure_drawing_key(access(&headers)?, &body.operation_id)
                 .await
         }
         .await,

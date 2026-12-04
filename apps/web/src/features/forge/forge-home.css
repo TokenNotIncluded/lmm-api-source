@@ -639,86 +639,6 @@
   color: var(--foreground);
   font-weight: 500;
 }
-.lmm-assistant-section {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: clamp(2rem, 5vw, 5rem);
-  align-items: start;
-}
-.lmm-assistant-description {
-  color: var(--muted-foreground);
-  font-size: 0.85rem;
-  line-height: 1.9;
-  margin-top: 1.5rem;
-}
-.lmm-assistant-surface {
-  min-width: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
-.lmm-home .forge-home-assistant-label {
-  display: block;
-  font-size: 0.95rem;
-  font-weight: 550;
-  margin-bottom: 1.25rem;
-}
-.lmm-home .forge-home-input {
-  min-height: 3.8rem;
-  height: auto;
-  border: 0;
-  border-bottom: 1px solid var(--home-rule);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0.25rem 0 0.75rem;
-}
-.lmm-home .forge-home-input:focus-within {
-  border-bottom-color: var(--foreground);
-  outline: 0;
-  box-shadow: 0 1px 0 var(--foreground);
-}
-.lmm-home .forge-home-input input {
-  font-size: 1rem;
-  min-width: 0;
-  padding-inline: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-/* The shared input's focus is represented by the group's visible underline,
-   rather than a second rectangular ring inside the composer. */
-.lmm-home .forge-home-input input:focus-visible {
-  outline: 0;
-  box-shadow: none;
-}
-.lmm-home .forge-home-assistant-prompts {
-  display: grid;
-  gap: 0.3rem;
-  margin-top: 1.2rem;
-}
-.lmm-home .forge-home-assistant-prompts button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  background: transparent;
-  border: 0;
-  min-height: 3.25rem;
-  padding-block: 0.5rem;
-  color: var(--muted-foreground);
-  font-size: 0.8rem;
-  text-align: start;
-}
-.lmm-home .forge-home-assistant-prompts button:hover {
-  color: var(--foreground);
-}
-.lmm-home .forge-home-submit-label {
-  display: none;
-}
-.lmm-home .forge-home-submit-icon {
-  display: block;
-}
 .lmm-explore-console {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(15rem, 1fr);
@@ -850,18 +770,6 @@
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
   font-size: 0.75rem;
-}
-.lmm-footer-brand {
-  display: block;
-  width: fit-content;
-  padding-block: clamp(1.25rem, 4vw, 3rem);
-  color: var(--foreground);
-}
-.lmm-footer-logo {
-  display: block;
-  width: clamp(3.5rem, 7vw, 6rem);
-  height: clamp(3.5rem, 7vw, 6rem);
-  object-fit: contain;
 }
 .lmm-copy-button {
   border: 0;
@@ -1122,13 +1030,6 @@
     visibility: visible;
     pointer-events: auto;
     transform: none;
-  }
-  .lmm-assistant-section {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
-  }
-  .lmm-assistant-surface {
-    padding: 0;
   }
   .lmm-destinations a {
     min-height: 4.5rem;

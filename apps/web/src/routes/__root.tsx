@@ -59,7 +59,6 @@ import { Toaster } from '@/components/ui/sonner'
 import { ThemeCustomizationProvider } from '@/context/theme-customization-provider'
 import { SourceConsent } from '@/features/acquisition/consent'
 import { isOAuthBindPopupLocation } from '@/features/auth/lib/oauth-callback-mode'
-import { saveAffiliateCode } from '@/features/auth/lib/storage'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { getSetupStatus } from '@/features/setup/api'
@@ -71,10 +70,7 @@ import {
 import { bootstrapAuthentication } from '@/lib/auth-session'
 import { createAuthSessionReconciler } from '@/lib/auth-session-reconcile'
 import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
-import {
-  isConsoleActivated,
-  isRestrictedPublicRoute,
-} from '@/lib/console-activation'
+import {} from '@/lib/console-activation'
 import { isPublicDirectoryPath } from '@/lib/public-directory-route'
 import { bootstrapPublicEntry } from '@/lib/public-entry-bootstrap'
 import { useAuthStore } from '@/stores/auth-store'
@@ -110,13 +106,6 @@ function RootComponent() {
   useSystemConfig({ autoLoad: true })
 
   useEffect(() => {
-    const aff = new URLSearchParams(window.location.search).get('aff')?.trim()
-    if (aff) {
-      saveAffiliateCode(aff)
-    }
-  }, [])
-
-  useEffect(() => {
     if (__LMM_PERSONA_DEBUG__) return
     const reconciler = createAuthSessionReconciler({
       reload: () => window.location.reload(),
@@ -126,7 +115,12 @@ function RootComponent() {
     })
     const unsubscribe = subscribeAuthSessionEvents((event) => {
       // The opener receives the rotated session and tells the popup when to close.
-      if (isOAuthBindPopupLocation(window.location.pathname, window.location.search)) {
+      if (
+        isOAuthBindPopupLocation(
+          window.location.pathname,
+          window.location.search
+        )
+      ) {
         return
       }
       void reconciler.handle(event)
@@ -294,13 +288,6 @@ export const Route = createRootRouteWithContext<{
       // Public pages can refresh in the background. A binding popup must leave
       // the opener's credential valid until the opener finishes the request.
       void bootstrapAuthentication().catch(() => undefined)
-    }
-
-    if (
-      isRestrictedPublicRoute(pathname) &&
-      !isConsoleActivated(useAuthStore.getState().auth.user)
-    ) {
-      throw redirect({ to: '/' })
     }
   },
   component: RootComponent,

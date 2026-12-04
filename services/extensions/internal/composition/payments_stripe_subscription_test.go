@@ -3,11 +3,8 @@ package composition
 import (
 	"context"
 	"fmt"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/payments"
 )
 
 func TestStripeSubscriptionAdmissionIndependentOfWallet(t *testing.T) {
@@ -62,21 +59,5 @@ cancel_url='https://example.test/cancel'
 	adapters, err := loadPaymentAdaptersWithAdmission(context.Background(), path, "", false, nil, admission)
 	if err != nil || len(adapters) != 1 || adapters[0].Channel().Enabled || !admission[8] {
 		t.Fatal("version1 admission mismatch", err)
-	}
-}
-
-func TestStripeSubscriptionOnlyRuntimeMountsUserRoutes(t *testing.T) {
-	r := &Runtime{StripeSubscriptionPayments: &payments.StripeSubscriptions{}}
-	h := r.SubscriptionPaymentHandler()
-	if h == nil {
-		t.Fatal("Stripe-only subscriptions disappeared")
-	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/stripe/orders/original", nil))
-	if w.Code == 404 || w.Code == 200 {
-		t.Fatal("subscription route absent or missing credential admitted", w.Code)
-	}
-	if (&Runtime{}).SubscriptionPaymentHandler() != nil {
-		t.Fatal("empty runtime exposed subscriptions")
 	}
 }

@@ -48,13 +48,6 @@ export interface StoreCustomer {
   tags: string[]
   revision: number
 }
-export interface SupportAssistantContext {
-  role: SupportRole
-  conversation_id: string
-  subject: string
-  order?: { id: string; status: string; quantity: number }
-  messages: { role: SupportRole; text: string }[]
-}
 export interface SupportPage<T> {
   items: T[]
   has_more: boolean
@@ -143,12 +136,5 @@ export const supportApi = {
   ) =>
     read<Record<string, never>>(
       api.put(`${root}/my/customers/${buyerId}`, input, options)
-    ),
-  assistantContext: (id: string, signal?: AbortSignal) =>
-    read<SupportAssistantContext>(
-      api.get(`${conversationPath(id)}/assistant-context`, {
-        ...options,
-        signal,
-      })
     ),
 }

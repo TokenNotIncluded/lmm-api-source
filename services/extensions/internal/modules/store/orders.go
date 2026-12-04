@@ -51,6 +51,9 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 		} else if !errors.Is(err, ErrNotFound) {
 			return err
 		}
+		if p.PromotionCode != "" {
+			return ErrInvalid
+		}
 		var shop Shop
 		if err := tx.Get("shops", p.ShopID, &shop); err != nil {
 			return err
@@ -83,7 +86,7 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 		if !v.Price.valid() {
 			return ErrInvalid
 		}
-		if product.Legacy == nil && (p.PromotionCode != "" || p.RequireFree || p.PickupCode != "" || p.PickupEmail != "") {
+		if product.Legacy == nil && (p.RequireFree || p.PickupCode != "" || p.PickupEmail != "") {
 			return ErrInvalid
 		}
 		if product.Legacy != nil {
@@ -153,21 +156,6 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 			}
 		}
 		unitPrice := v.Price
-		var promotion *Promotion
-		if p.PromotionCode != "" {
-			if !Text(p.PromotionCode, 128) {
-				return ErrInvalid
-			}
-			value, err := promotionByCode(tx, product.ID, v.ID, p.PromotionCode)
-			if err != nil {
-				return err
-			}
-			unitPrice.Amount, err = discountedUnit(v.Price.Amount, value.DiscountBPS)
-			if err != nil {
-				return err
-			}
-			promotion = &value
-		}
 		if unitPrice.Amount > math.MaxInt64/p.Quantity {
 			return ErrInvalid
 		}
@@ -222,12 +210,6 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 				if err := tx.Put("commands", ID("legacy-order-pickup-v1", out.ID), protection); err != nil {
 					return err
 				}
-			}
-			if promotion != nil {
-				out.Legacy.PromotionID = promotion.ID
-				out.Legacy.PromotionCode = promotion.Code
-				out.Legacy.DiscountBPS = promotion.DiscountBPS
-				out.Legacy.OriginalUnitPrice = v.Price.Amount
 			}
 			if err := tx.Put("commands", ID("legacy-order-delivery-v1", out.ID), struct {
 				Content string `json:"content"`

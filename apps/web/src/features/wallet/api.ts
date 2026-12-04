@@ -36,7 +36,6 @@ import type {
   AmountResponse,
   PaymentResponse,
   StripePaymentResponse,
-  AffiliateCodeResponse,
   BillingHistoryResponse,
   BillingHistorySortBy,
   BillingHistorySortOrder,
@@ -88,14 +87,6 @@ export async function getTopupInfo(
     skipBusinessError: true,
     skipErrorHandler: true,
   })
-  return res.data
-}
-
-/**
- * Get affiliate code
- */
-export async function getAffiliateCode(): Promise<AffiliateCodeResponse> {
-  const res = await api.get('/core/v1/affiliate/code')
   return res.data
 }
 

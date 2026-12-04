@@ -76,6 +76,7 @@ type Config struct {
 	AssistantCursorKeyFile        string
 	AssistantTokenFile            string
 	AssistantHumanSupport         bool
+	HumanSupportOnly              bool
 	AssistantAgentRequired        bool
 	AssistantServicesDependencies func(context.Context, *coreclient.AssistantClient) (assistant_services.Dependencies, error)
 	AssistantServicesPolicies     assistant_services.PolicyReader
@@ -87,7 +88,6 @@ type Config struct {
 	UserReadSocket                string
 	Scripts                       *operations.ScriptConfig
 	ScriptRepositoryKeyFile       string
-	IoNetKeyFile                  string
 }
 
 type Runtime struct {
@@ -103,31 +103,29 @@ type Runtime struct {
 	Client                      *coreclient.Client
 	PaymentClient               *coreclient.Client
 	Payments                    *payments.Service
-	SubscriptionPayments        *payments.EPaySubscriptions
-	StripeSubscriptionPayments  *payments.StripeSubscriptions
-	CreemSubscriptionPayments   *payments.CreemSubscriptions
-	PancakeSubscriptionPayments *payments.PancakeSubscriptions
-	PancakeAdmin                *PancakeAdministration
-	EPayAdmin                   *payments.EPayAdministration
-	ProviderGateways            *payments.ProviderGatewayConfiguration
-	CommerceClient              *coreclient.Client
-	Store                       *store.Service
-	Support                     *support.Service
-	Assistant                   *assistant.Service
-	AssistantHistory            *assistant.HistoryService
-	AssistantModelClient        *coreclient.AssistantClient
-	AssistantPending            *assistant.PendingConversations
-	AssistantTurns              *assistant.DelegatedTurns
-	AssistantChat               assistant.ChatPort
-	AssistantServices           *assistant_services.Service
-	HumanSupport                *assistant_services.Service
-	Operations                  *operations.Service
-	Community                   *community.Service
-	Acquisition                 *acquisition.Service
-	close                       []func() error
-	workerCancel                context.CancelFunc
-	workerDone                  chan struct{}
-	workerOnce                  sync.Once
+
+	PancakeWalletRecovery *payments.PancakeSubscriptions
+	PancakeAdmin          *PancakeAdministration
+	EPayAdmin             *payments.EPayAdministration
+	ProviderGateways      *payments.ProviderGatewayConfiguration
+	CommerceClient        *coreclient.Client
+	Store                 *store.Service
+	Support               *support.Service
+	Assistant             *assistant.Service
+	AssistantHistory      *assistant.HistoryService
+	AssistantModelClient  *coreclient.AssistantClient
+	AssistantPending      *assistant.PendingConversations
+	AssistantTurns        *assistant.DelegatedTurns
+	AssistantChat         assistant.ChatPort
+	AssistantServices     *assistant_services.Service
+	HumanSupport          *assistant_services.Service
+	Operations            *operations.Service
+	Community             *community.Service
+	Acquisition           *acquisition.Service
+	close                 []func() error
+	workerCancel          context.CancelFunc
+	workerDone            chan struct{}
+	workerOnce            sync.Once
 }
 
 func (r *Runtime) Close() error {
@@ -167,17 +165,8 @@ func (r *Runtime) StartWorkers(parent context.Context, host *modules.Host) {
 				if r.Payments != nil {
 					recovery = append(recovery, func(work context.Context) error { return r.Payments.Work(work, 1) })
 				}
-				if r.SubscriptionPayments != nil {
-					recovery = append(recovery, func(work context.Context) error { return r.SubscriptionPayments.Recover(work, 1) })
-				}
-				if r.PancakeSubscriptionPayments != nil {
-					recovery = append(recovery, func(work context.Context) error { return r.PancakeSubscriptionPayments.Recover(work, 1) })
-				}
-				if r.StripeSubscriptionPayments != nil {
-					recovery = append(recovery, func(work context.Context) error { return r.StripeSubscriptionPayments.Recover(work, 1) })
-				}
-				if r.CreemSubscriptionPayments != nil {
-					recovery = append(recovery, func(work context.Context) error { return r.CreemSubscriptionPayments.Recover(work, 1) })
+				if r.PancakeWalletRecovery != nil {
+					recovery = append(recovery, func(work context.Context) error { return r.PancakeWalletRecovery.RecoverWallet(work, 1) })
 				}
 				if r.Store != nil {
 					recovery = append(recovery, r.Store.RecoverDeliveries)
@@ -270,7 +259,7 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		}
 	}()
 	if len(cfg.Selected) == 0 {
-		if cfg.Operations.URLFile != "" || cfg.Operations.Database != "" || cfg.Scripts != nil || cfg.ScriptRepositoryKeyFile != "" || cfg.IoNetKeyFile != "" {
+		if cfg.Operations.URLFile != "" || cfg.Operations.Database != "" || cfg.Scripts != nil || cfg.ScriptRepositoryKeyFile != "" {
 			return nil, errors.New("operations configuration requires explicit module selection")
 		}
 		return r, nil
@@ -468,32 +457,13 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 	if err := r.composeMarketReview(ctx, cfg, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
 		return nil, err
 	}
-	if selected["assistant"] {
+	if selected["assistant"] && (!cfg.HumanSupportOnly || cfg.AssistantHumanSupport) {
 		db, err := openStorageBundle(ctx, cfg.Assistant, assistantStorageBundle(cfg))
 		if err != nil {
 			return nil, err
 		}
 		r.close = append(r.close, db.Close)
-		repo, err := assistant.NewPostgres(ctx, db, cfg.Assistant.Database)
-		if err != nil {
-			return nil, err
-		}
 		auth, err := access.New(r.Client)
-		if err != nil {
-			return nil, err
-		}
-		key, err := coreclient.ReadTokenFile(cfg.AssistantCursorKeyFile)
-		if err != nil {
-			return nil, errors.New("assistant private cursor key unavailable")
-		}
-		if err := independentRuntimeCredentials(key, supportCustomerToken, supportNoteKey); err != nil {
-			return nil, err
-		}
-		r.AssistantHistory, err = assistant.NewHistory(repo, auth, key)
-		if err != nil {
-			return nil, err
-		}
-		r.Assistant, err = assistant.New(repo, auth, nil, assistant.Options{})
 		if err != nil {
 			return nil, err
 		}
@@ -503,8 +473,29 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 				return nil, err
 			}
 		}
-		if err := r.composeAssistantDelegation(ctx, cfg, db, auth, assistantToken); err != nil {
-			return nil, err
+		if !cfg.HumanSupportOnly {
+			repo, err := assistant.NewPostgres(ctx, db, cfg.Assistant.Database)
+			if err != nil {
+				return nil, err
+			}
+			key, err := coreclient.ReadTokenFile(cfg.AssistantCursorKeyFile)
+			if err != nil {
+				return nil, errors.New("assistant private cursor key unavailable")
+			}
+			if err := independentRuntimeCredentials(key, supportCustomerToken, supportNoteKey); err != nil {
+				return nil, err
+			}
+			r.AssistantHistory, err = assistant.NewHistory(repo, auth, key)
+			if err != nil {
+				return nil, err
+			}
+			r.Assistant, err = assistant.New(repo, auth, nil, assistant.Options{})
+			if err != nil {
+				return nil, err
+			}
+			if err := r.composeAssistantDelegation(ctx, cfg, db, auth, assistantToken); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if selected["operations"] {
@@ -533,17 +524,8 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 				return nil, err
 			}
 		}
-		if cfg.IoNetKeyFile != "" {
-			key, err := ioNetKey(cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey)
-			if err != nil {
-				return nil, err
-			}
-			if err := r.Operations.IoNet.WithCredentialKey(ctx, key); err != nil {
-				return nil, err
-			}
-		}
 
-	} else if cfg.Operations.URLFile != "" || cfg.Operations.Database != "" || cfg.Scripts != nil || cfg.ScriptRepositoryKeyFile != "" || cfg.IoNetKeyFile != "" {
+	} else if cfg.Operations.URLFile != "" || cfg.Operations.Database != "" || cfg.Scripts != nil || cfg.ScriptRepositoryKeyFile != "" {
 		return nil, errors.New("operations configuration requires explicit module selection")
 	}
 	var adCore community.DirectoryAdCore
@@ -618,7 +600,11 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 	} else if cfg.Acquisition.URLFile != "" || cfg.Acquisition.Database != "" {
 		return nil, errors.New("acquisition configuration requires explicit module selection")
 	}
-	if err := r.bindModules(cfg.Selected); err != nil {
+	modulesToBind := cfg.Selected
+	if cfg.HumanSupportOnly {
+		modulesToBind = slices.DeleteFunc(slices.Clone(modulesToBind), func(name string) bool { return name == "assistant" })
+	}
+	if err := r.bindModules(modulesToBind); err != nil {
 		return nil, err
 	}
 	return r, nil

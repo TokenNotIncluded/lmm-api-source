@@ -48,11 +48,7 @@ const DEFAULT_CONVERSATION_STARTERS: ConversationStarter[] = [
     label: { default: 'How do I get the new-user gift?' },
     prompt: { default: 'How do I get the new-user gift?' },
   },
-  {
-    id: 'weekly_discount',
-    label: { default: 'Any top-up discounts this week?' },
-    prompt: { default: 'Any top-up discounts this week?' },
-  },
+
   {
     id: 'ai_recommendation',
     label: { default: 'Create an API key' },

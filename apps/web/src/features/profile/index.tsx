@@ -43,7 +43,6 @@ import { ProfileIdentityCard } from './components/profile-identity-card'
 import { ProfileIPAllowlistCard } from './components/profile-ip-allowlist-card'
 import { ProfileSecurityCard } from './components/profile-security-card'
 import { ProfileSettingsCard } from './components/profile-settings-card'
-import { ReferralOverviewCard } from './components/referral-overview-card'
 import { SettlementCurrencyCard } from './components/settlement-currency-card'
 import { SidebarModulesCard } from './components/sidebar-modules-card'
 import { WalletDisplayCurrencyCard } from './components/wallet-display-currency-card'
@@ -185,7 +184,6 @@ export function Profile() {
                   status?.backend_capabilities?.compensation_gifts === true
                 }
               />
-              <ReferralOverviewCard />
               <CheckinHistoryCard />
               <ProfileCheckinCapability />
             </TabsContent>

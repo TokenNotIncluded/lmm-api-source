@@ -56,7 +56,8 @@ async fn catalog(State(state): State<AuthState>) -> Response {
 struct Start {
     accepted_legal: bool,
     #[serde(default)]
-    affiliate: String,
+    #[serde(rename = "affiliate")]
+    _retired_affiliate: String,
 }
 
 async fn begin_login(
@@ -84,7 +85,7 @@ async fn begin_login(
                 &binding,
                 &state.config.origin,
                 input.accepted_legal || !state.config.require_legal_acceptance,
-                &input.affiliate,
+                "",
             )
             .await?;
         Ok::<_, BrowserAuthError>((name, binding, start))

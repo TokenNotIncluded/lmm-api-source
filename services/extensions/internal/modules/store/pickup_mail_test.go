@@ -11,6 +11,10 @@ import (
 func TestPickupMailFrozenTransactionAndLegacyPickup(t *testing.T) {
 	ctx := context.Background()
 	f, policy := limitFixture(t, 100, 10)
+	ledger := &a06StateFunds{}
+	var err error
+	f.s, err = New(f.repo, f.auth, ledger)
+	must(t, err)
 	cfg := PickupSMTPConfig{Host: "smtp.example.test", Port: 465, TLSMode: "implicit", From: "store@example.test", Origin: "https://store.example.test", KeyFile: "/private/mail"}
 	sender, err := NewPickupSMTP(cfg, "", nil)
 	must(t, err)
@@ -22,9 +26,8 @@ func TestPickupMailFrozenTransactionAndLegacyPickup(t *testing.T) {
 		p.Legacy.EmailPickupLink = true
 		return tx.Put("products", p.ID, p)
 	}))
-	promo := testPromotion(f, 10000, 20)
-	writePromotion(t, f, promo)
-	req := Purchase{ShopID: f.shop.ID, VariantID: f.variant.ID, Buyer: Account{"personal", 2}, Quantity: 1, Key: "mail-free", Policy: policy, PromotionCode: promo.Code, RequireFree: true, PickupEmail: "synthetic@example.test"}
+
+	req := Purchase{ShopID: f.shop.ID, VariantID: f.variant.ID, Buyer: Account{"personal", 2}, Quantity: 1, Key: "mail-free", Policy: policy, PickupEmail: "synthetic@example.test"}
 	o, err := f.s.Purchase(ctx, buyerToken, req)
 	must(t, err)
 	var frozen pickupMailRecord
@@ -53,6 +56,11 @@ func TestPickupMailFrozenTransactionAndLegacyPickup(t *testing.T) {
 	if strings.Contains(string(raw), payload.Token) || strings.Contains(string(raw), payload.Recipient) {
 		t.Fatal("plaintext in outbox")
 	}
+	o, err = f.s.ChangeOrder(ctx, buyerToken, OrderChange{ShopID: f.shop.ID, OrderID: o.ID, Action: "pay"})
+	must(t, err)
+	o, err = f.s.FinalizeDelivery(ctx, f.shop.ID, o.ID)
+	must(t, err)
+	fundsCommands := ledger.execCalls.Load() + ledger.captureCalls.Load()
 	indexed := &a06RefundIndex{memoryRepo: f.repo, shop: f.shop.ID}
 	service, err := New(indexed, f.auth, nil)
 	must(t, err)
@@ -78,7 +86,7 @@ func TestPickupMailFrozenTransactionAndLegacyPickup(t *testing.T) {
 	if !errors.Is(err, ErrConflict) {
 		t.Fatal("mail link bypassed refund")
 	}
-	if len(f.funds.commands) != 0 {
+	if ledger.execCalls.Load()+ledger.captureCalls.Load() != fundsCommands {
 		t.Fatal("mail/free claim touched money")
 	}
 }

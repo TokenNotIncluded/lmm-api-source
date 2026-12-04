@@ -303,9 +303,7 @@ test('bounty tabs request only visible lists and keep shared fee and owner dispu
         ? { enabled: true, rate_basis_points: 100, rate_percent: 1 }
         : url === '/api/status'
           ? { backend_capabilities: {} }
-          : url.startsWith('/api/todos?')
-            ? { total: 0 }
-            : []
+          : []
     return {
       config,
       status: 200,

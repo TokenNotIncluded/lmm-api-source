@@ -31,7 +31,6 @@ import { ModelPlazaProvider } from '@/context/model-plaza-provider'
 import { RuntimeCapabilitiesProvider } from '@/context/runtime-capabilities-provider'
 import { SearchProvider } from '@/context/search-provider'
 import { SourceConsent } from '@/features/acquisition/consent'
-import { AssistantLauncher } from '@/features/assistant/assistant-launcher'
 import { MandatoryAnnouncements } from '@/features/onboarding/mandatory-announcements'
 import { ModelPlazaPanel } from '@/features/pricing/components/model-plaza-panel'
 import { ReleaseNoteDialog } from '@/features/release-notes/release-note-dialog'
@@ -87,8 +86,6 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
                             showBrand={false}
                             showLanguageSwitcher={false}
                             showConfigDrawer={false}
-                            showAssistant
-                            showMobileAssistant
                             leftContent={<ConsoleLocation />}
                           />
                         </MobileScrollChrome>
@@ -103,7 +100,6 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
                           >
                             {props.children ?? <AnimatedOutlet />}
                           </div>
-                          <AssistantLauncher hideMobileLauncher />
                         </div>
                       </SidebarInset>
                     </div>

@@ -815,11 +815,7 @@ function DetailsDialogContent(props: DetailsDialogProps) {
           other={other}
           isAdmin={props.isAdmin}
         />
-        <LogRequestSummary
-          log={props.log}
-          other={other}
-          onClose={() => props.onOpenChange(false)}
-        />
+        <LogRequestSummary log={props.log} other={other} />
         {/* Overview section - key identifiers */}
         <div className='min-w-0 space-y-3'>
           {props.log.request_id && (

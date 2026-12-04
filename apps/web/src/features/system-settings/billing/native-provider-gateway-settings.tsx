@@ -22,7 +22,6 @@ const bindingSchema = z.object({
   environment: z.enum(['test', 'live']),
   currency: z.string(),
   wallet_enabled: z.boolean(),
-  subscription_enabled: z.boolean().optional(),
   api_version: z.string().optional(),
   api_key_configured: z.boolean(),
   private_key_configured: z.boolean().optional(),
@@ -158,12 +157,6 @@ export function NativeProviderGatewaySettings({
           ],
           [t('Currency'), binding.currency],
           [t('Wallet checkout'), enabled(binding.wallet_enabled)],
-          [
-            t('Subscription checkout'),
-            binding.subscription_enabled === undefined
-              ? undefined
-              : enabled(binding.subscription_enabled),
-          ],
           [t('API version'), binding.api_version],
           [t('API key'), configured(binding.api_key_configured)],
           [

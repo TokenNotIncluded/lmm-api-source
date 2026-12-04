@@ -118,8 +118,7 @@ impl PaymentsRpc {
         })
     }
     pub fn configuration_router(&self) -> axum::Router {
-        super::discounts::http::router(self.store.clone())
-            .merge(super::configuration::http::router(self.store.clone()))
+        super::configuration::http::router(self.store.clone())
     }
     pub(crate) fn check(&self, metadata: &MetadataMap, allowed: bool) -> Result<(), Status> {
         let token = single(metadata, "authorization")?

@@ -3,23 +3,17 @@
 // Host field names are setup instructions, with no live credential values.
 const hostFields: Record<string, readonly string[]> = {
   acquisition: ['host.public_origin', 'acquisition.database_url_file'],
-  assistant: ['core.assistant_token_file', 'assistant.database_url_file'],
   checkins: ['core.checkin_token_file', 'checkins.database_url_file'],
   'hero-sms': ['hero_sms.core_socket', 'hero_sms.core_token_file'],
   operations: ['operations.database_url_file'],
 }
 
 export function pluginHostFields(name: string) {
-  if (name === 'ssmcpd')
-    return [
-      'ssmcp_relay.socket',
-      'ssmcp_relay.token_file',
-    ]
+  if (name === 'ssmcpd') return ['ssmcp_relay.socket', 'ssmcp_relay.token_file']
   return Object.hasOwn(hostFields, name) ? hostFields[name] : undefined
 }
 
 const legacyPanels = new Map([
-  ['/system-settings/content/assistant', 'assistant'],
   ['/system-settings/billing/checkin', 'checkins'],
   ['/system-settings/operations/hero-sms', 'hero-sms'],
   ['/system-settings/operations/scripts', 'operations'],
@@ -27,7 +21,6 @@ const legacyPanels = new Map([
   ['/system-settings/site/ai-directory-ads', 'directory-ads'],
   ['/system-settings/site/ai-directory', 'community'],
   ['/system-settings/site/header-navigation', 'header-navigation'],
-  ['/system-settings/models/model-deployment', 'model-deployment'],
   ['/system-settings/security/market-ai-review', 'toolmarket'],
 ])
 
@@ -43,7 +36,7 @@ export function legacyPluginPanel(path: string, hash = '') {
 }
 
 export function configurationOwner(panel: string | undefined) {
-  if (panel === 'rss' || panel === 'model-deployment') return 'operations'
+  if (panel === 'rss') return 'operations'
   if (panel === 'directory-ads' || panel === 'header-navigation') {
     return 'community'
   }
@@ -66,7 +59,6 @@ export function canOpenConfiguration(
       panel !== 'checkins' &&
       panel !== 'hero-sms' &&
       panel !== 'store' &&
-      panel !== 'rss' &&
-      panel !== 'model-deployment')
+      panel !== 'rss')
   )
 }

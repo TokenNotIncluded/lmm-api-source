@@ -41,7 +41,6 @@ const bindingSchema = z.object({
   adapter_configured: z.boolean(),
   adapter_matches: z.boolean(),
   wallet_enabled: z.boolean(),
-  subscription_enabled: z.boolean(),
 })
 const configurationSchema = z.object({
   contract: z.literal('core.epay-configuration.v1'),
@@ -252,8 +251,7 @@ function EPayEditor({
     current.payment_type === 'epay' &&
     current.adapter_configured &&
     current.adapter_matches &&
-    !current.wallet_enabled &&
-    !current.subscription_enabled
+    !current.wallet_enabled
   function rejectAccess(error: unknown) {
     if (![401, 403].includes(problem(error).status)) return false
     setDraft(draftOf(current))
@@ -522,10 +520,6 @@ function EPayEditor({
               t('Wallet top-ups'),
               current.wallet_enabled ? t('Enabled') : t('Disabled'),
             ],
-            [
-              t('Subscription checkout'),
-              current.subscription_enabled ? t('Enabled') : t('Disabled'),
-            ],
           ].map(([label, value]) => (
             <div key={label} className='space-y-1'>
               <dt className='text-muted-foreground text-xs'>{label}</dt>
@@ -540,8 +534,7 @@ function EPayEditor({
         </p>
         {current.currency === 'LDC' &&
           !current.enabled &&
-          !current.wallet_enabled &&
-          !current.subscription_enabled && (
+          !current.wallet_enabled && (
             <p className='text-muted-foreground text-sm'>
               {t(
                 'This connection remains disabled. Legacy amount discounts require a separate pricing review before activation.'
