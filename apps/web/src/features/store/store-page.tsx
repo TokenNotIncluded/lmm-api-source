@@ -28,7 +28,6 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { RelayPackCatalogueCard } from '@/features/ssmcp/traffic'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -70,19 +69,6 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
   } | null>(null)
   const user = useAuthStore((state) => state.auth.user)
   const viewer = useStoreViewer()
-  const showRelayPack =
-    !sellerId &&
-    !lookup &&
-    !categoryId &&
-    !filters.tag &&
-    !filters.stock &&
-    filters.guestPurchase !== true &&
-    filters.aiProcessing !== true &&
-    filters.autoDelivery !== false &&
-    page === 1 &&
-    [t('SSMCP traffic pack'), 'ssmcp', '1 GiB'].some((term) =>
-      term.toLocaleLowerCase().includes(search.toLocaleLowerCase())
-    )
   const support = useStoreCatalogueSupport()
   const categories = useStoreCategories(
     support.data?.store_categories_supported === true
@@ -270,7 +256,7 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
           ) : (
             query.data && (
               <>
-                {query.data.items.length === 0 && !showRelayPack && (
+                {query.data.items.length === 0 ? (
                   <div className='flex flex-1 flex-col items-center justify-center gap-6 px-4 py-16 text-center'>
                     <div className='max-w-md space-y-2'>
                       <h2 className='font-semibold'>
@@ -301,8 +287,7 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
                       )}
                     </div>
                   </div>
-                )}
-                {(showRelayPack || query.data.items.length > 0) && (
+                ) : (
                   <div
                     className={cn(
                       'grid gap-x-4 gap-y-0 [&>article+article]:border-t [&>article+article]:border-border/45 sm:gap-y-8 sm:[&>article+article]:border-t-0',
@@ -318,12 +303,6 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
                         list={view === 'list'}
                       />
                     ))}
-                    {showRelayPack && (
-                      <RelayPackCatalogueCard
-                        featured={query.data.items.length < 3}
-                        list={view === 'list'}
-                      />
-                    )}
                   </div>
                 )}
                 {(query.data.items.length > 0 ||

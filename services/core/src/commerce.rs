@@ -120,6 +120,7 @@ pub enum Error {
     Forbidden,
     Conflict,
     Missing,
+    DeliveryConsumed,
     Pending,
     Retry,
     Storage,
@@ -136,6 +137,7 @@ impl From<sqlx::Error> for Error {
         match e.as_database_error().and_then(|e| e.code()).as_deref() {
             Some("40001" | "40P01" | "55P03" | "57014") => Self::Retry,
             Some("23505" | "P1001") => Self::Conflict,
+            Some("P1090") => Self::DeliveryConsumed,
             _ => Self::Storage,
         }
     }

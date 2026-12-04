@@ -67,8 +67,7 @@ const { useStoreViewer } = await import('./store-viewer')
 const { StoreCartPage } = await import('./cart-page')
 const { StoreFavoritesPage } = await import('./favorites-page')
 const { StorePage } = await import('./store-page')
-const { RelayTraffic, relayPackStoreId, relayPackStoreUrl } =
-  await import('@/features/ssmcp/traffic')
+const { RelayTraffic } = await import('@/features/ssmcp/traffic')
 const { SellerCatalogueEditor } = await import('./seller-catalogue-editor')
 const {
   guestCartClear,
@@ -285,38 +284,6 @@ afterEach(async () => {
 })
 after(() => dom.happyDOM.abort())
 
-test('the official relay pack is listed even when the merchant catalogue is empty', async () => {
-  mockRequests(() => page([]))
-  await mount(<StorePage />)
-  const card = required(
-    document.querySelector(
-      'article[data-store-product-id="ssmcp-relay-traffic"]'
-    )
-  )
-  assert.match(card.textContent ?? '', /SSMCP traffic pack/)
-  assert.match(card.textContent ?? '', /USD 1 per GiB/)
-  assert.equal(card.querySelector('a')?.getAttribute('href'), relayPackStoreUrl)
-  assert.doesNotMatch(document.body.textContent ?? '', /Nothing on the shelves/)
-})
-
-test('the store shows an unopened relay rather than a failed purchase', async () => {
-  owner(7)
-  mockRequests((request) =>
-    request.url === '/api/ssmcp/traffic'
-      ? { ...result(null), status: 404 }
-      : page([])
-  )
-  await mount(<RelayTraffic storefront />)
-  await waitFor(
-    () => document.body.textContent?.includes('sales are not open') === true
-  )
-  const card = required(document.getElementById('relay-traffic-pack'))
-  assert.doesNotMatch(
-    card.textContent ?? '',
-    /temporarily unavailable|Confirm USD/
-  )
-})
-
 test('relay traffic shows a region denial instead of a generic access message', async () => {
   owner(7)
   mockRequests((request) => {
@@ -331,62 +298,13 @@ test('relay traffic shows a region denial instead of a generic access message', 
     }
     return page([])
   })
-  await mount(<RelayTraffic storefront />)
+  await mount(<RelayTraffic />)
   await waitFor(
     () => document.body.textContent?.includes('Region restricted') === true
   )
   assert.doesNotMatch(
     document.body.textContent ?? '',
     /temporarily unavailable/
-  )
-})
-
-test('store confirmation retries a lost wallet response with the same key and reads the credited GiB', async () => {
-  owner(7)
-  let applied = false
-  mockRequests((request) =>
-    request.url === '/api/ssmcp/traffic'
-      ? result({
-          linked: true,
-          can_manage: false,
-          limit_packs: null,
-          sold_packs: null,
-          available_packs: applied ? 499 : 500,
-          free_remaining_bytes: 2 ** 30,
-          paid_remaining_bytes: applied ? 2 ** 30 : 0,
-        })
-      : page([])
-  )
-  const attempts: string[] = []
-  api.post = (async (url: string, body: { operation_key: string }) => {
-    assert.equal(url, '/api/ssmcp/traffic/purchase')
-    assert.match(body.operation_key, /^[0-9a-f]{32}$/)
-    attempts.push(body.operation_key)
-    if (attempts.length === 1) {
-      applied = true
-      throw new Error('response lost after commit')
-    }
-    return { status: 204 }
-  }) as typeof api.post
-  await mount(<RelayTraffic storefront />)
-  await click(button('Buy 1 GiB with wallet'))
-  assert.deepEqual(attempts, [])
-  await click(button('Confirm USD 1 purchase'))
-  assert.ok(button('Cancel').disabled)
-  await act(async () => root?.unmount())
-  client?.clear()
-  document.body.replaceChildren()
-  await mount(<RelayTraffic storefront />)
-  await click(button('Confirm USD 1 purchase'))
-  assert.equal(attempts.length, 2)
-  assert.equal(attempts[0], attempts[1])
-  await waitFor(
-    () => document.body.textContent?.includes('1 GiB added') === true
-  )
-  const card = required(document.getElementById('relay-traffic-pack'))
-  assert.deepEqual(
-    [...card.querySelectorAll('dd')].map((value) => value.textContent),
-    ['1 GiB', '1 GiB']
   )
 })
 
@@ -513,12 +431,12 @@ for (const count of [0, 1, 2, 3, 4]) {
     ]
     assert.deepEqual(
       visible.map((card) => card.dataset.storeProductId),
-      [...cards.map((card) => card.id), relayPackStoreId]
+      cards.map((card) => card.id)
     )
     assert.equal(
       visible.filter((card) => card.dataset.storeCardPriority === 'lead')
         .length,
-      Math.min(count + 1, 3)
+      Math.min(count, 3)
     )
     for (const [index, card] of visible.slice(0, count).entries()) {
       assert.equal(card.querySelector('h2')?.textContent, cards[index]?.title)
@@ -533,7 +451,7 @@ for (const count of [0, 1, 2, 3, 4]) {
       )
     }
     if (!count) {
-      assert.doesNotMatch(
+      assert.match(
         document.body.textContent ?? '',
         /Nothing on the shelves yet/
       )
@@ -576,7 +494,7 @@ test('large catalogue cards follow freshly sorted server results, while list mod
     [...cards]
       .reverse()
       .map((card) => card.title)
-      .concat('SSMCP traffic pack')
+
   )
   assert.equal(
     [...document.querySelectorAll('button')].filter(

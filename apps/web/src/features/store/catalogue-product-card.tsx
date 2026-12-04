@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { ArrowUpRight, Ellipsis } from 'lucide-react'
-import { useId, useState, type ReactNode, type Ref } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ export function StoreCatalogueProductCard({
   const impressionRef = useStoreProductImpression(trafficPage, product)
   const [actionsOpen, setActionsOpen] = useState(false)
   const actionsId = useId()
+  const href = `/store/products/${product.id}`
   const sold =
     typeof product.net_paid_quantity === 'number' &&
     Number.isSafeInteger(product.net_paid_quantity) &&
@@ -42,24 +43,75 @@ export function StoreCatalogueProductCard({
       : undefined
 
   return (
-    <StoreCatalogueCard
-      id={product.id}
-      title={product.title}
-      description={product.description}
-      images={product.image_urls || []}
-      price={<StoreProductPrice product={product} />}
-      featured={featured}
-      list={list}
-      articleRef={impressionRef}
-      badges={<StoreBadges product={product} />}
-      metadata={
-        <>
+    <article
+      ref={impressionRef}
+      data-store-product-id={product.id}
+      data-store-card-priority={
+        list ? undefined : featured ? 'lead' : 'standard'
+      }
+      className={cn(
+        'group/product flex min-w-0 flex-col gap-2.5 py-5 sm:py-3',
+        list
+          ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_16rem] sm:gap-x-8'
+          : 'col-span-12 sm:col-span-6 sm:gap-4',
+        !list && (featured ? 'lg:col-span-4' : 'lg:col-span-3')
+      )}
+    >
+      <div
+        className={cn(
+          'flex min-w-0 flex-col gap-4',
+          list && 'sm:row-span-2 sm:flex-row'
+        )}
+      >
+        <StoreProductCardMedia
+          images={product.image_urls || []}
+          title={product.title}
+          list={list}
+          featured={featured && !list}
+          href={href}
+        />
+        <div className='flex min-w-0 flex-1 flex-col gap-2.5'>
+          <StoreBadges product={product} />
+          <h2 className='line-clamp-2 text-xl leading-snug font-semibold tracking-tight break-words'>
+            <a
+              href={href}
+              className='focus-visible:outline-ring rounded-sm underline-offset-4 hover:underline focus-visible:outline-2'
+            >
+              {product.title}
+            </a>
+          </h2>
+          {product.description && (
+            <p className='text-muted-foreground line-clamp-2 text-sm leading-6 break-words'>
+              {product.description}
+            </p>
+          )}
           <StoreCatalogueTags product={product} />
           {product.record_kind === 'native' && <StoreNativeNotice />}
-        </>
-      }
-      sold={sold}
-    >
+        </div>
+      </div>
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
+          !list && 'sm:mt-auto'
+        )}
+      >
+        <div className='flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1'>
+          <strong className='min-w-0 text-2xl leading-8 font-semibold tracking-tight break-words'>
+            <StoreProductPrice product={product} />
+          </strong>
+          {sold && (
+            <span className='text-muted-foreground text-xs'>{sold}</span>
+          )}
+        </div>
+        <Button
+          variant='secondary'
+          className='h-11 max-w-full shrink-0 gap-1.5 rounded-full px-4'
+          render={<a href={href} />}
+        >
+          {t('View details')}
+          <ArrowUpRight className='size-4' aria-hidden='true' />
+        </Button>
+      </div>
       <div className='flex min-w-0 items-center justify-between gap-2'>
         <StoreMerchantIdentity
           seller={product.seller}
@@ -87,109 +139,6 @@ export function StoreCatalogueProductCard({
           <StoreCollectionActions product={product} />
         </div>
       </div>
-    </StoreCatalogueCard>
-  )
-}
-
-export function StoreCatalogueCard({
-  id,
-  title,
-  description,
-  images,
-  price,
-  featured,
-  list,
-  articleRef,
-  badges,
-  metadata,
-  sold,
-  children,
-}: {
-  id: string
-  title: string
-  description: string
-  images: string[]
-  price: ReactNode
-  featured: boolean
-  list: boolean
-  articleRef?: Ref<HTMLElement>
-  badges?: ReactNode
-  metadata?: ReactNode
-  sold?: string
-  children?: ReactNode
-}) {
-  const { t } = useTranslation()
-  const href = `/store/products/${id}`
-  return (
-    <article
-      ref={articleRef}
-      data-store-product-id={id}
-      data-store-card-priority={
-        list ? undefined : featured ? 'lead' : 'standard'
-      }
-      className={cn(
-        'group/product flex min-w-0 flex-col gap-2.5 py-5 sm:py-3',
-        list
-          ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_16rem] sm:gap-x-8'
-          : 'col-span-12 sm:col-span-6 sm:gap-4',
-        !list && (featured ? 'lg:col-span-4' : 'lg:col-span-3')
-      )}
-    >
-      <div
-        className={cn(
-          'flex min-w-0 flex-col gap-4',
-          list && 'sm:row-span-2 sm:flex-row'
-        )}
-      >
-        <StoreProductCardMedia
-          images={images}
-          title={title}
-          list={list}
-          featured={featured && !list}
-          href={href}
-        />
-        <div className='flex min-w-0 flex-1 flex-col gap-2.5'>
-          {badges}
-          <h2 className='line-clamp-2 text-xl leading-snug font-semibold tracking-tight break-words'>
-            <a
-              href={href}
-              className='focus-visible:outline-ring rounded-sm underline-offset-4 hover:underline focus-visible:outline-2'
-            >
-              {title}
-            </a>
-          </h2>
-          {description && (
-            <p className='text-muted-foreground line-clamp-2 text-sm leading-6 break-words'>
-              {description}
-            </p>
-          )}
-          {metadata}
-        </div>
-      </div>
-      <div
-        className={cn(
-          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
-          !list && 'sm:mt-auto'
-        )}
-      >
-        <div className='flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1'>
-          <strong className='min-w-0 text-2xl leading-8 font-semibold tracking-tight break-words'>
-            {price}
-          </strong>
-          {sold && (
-            <span className='text-muted-foreground text-xs'>{sold}</span>
-          )}
-        </div>
-        <Button
-          variant='secondary'
-          className='h-11 max-w-full shrink-0 gap-1.5 rounded-full px-4'
-          render={<a href={href} />}
-        >
-          {t('View details')}
-          <ArrowUpRight className='size-4' aria-hidden='true' />
-        </Button>
-      </div>
-      {children}
     </article>
   )
 }

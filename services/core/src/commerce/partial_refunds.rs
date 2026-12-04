@@ -256,40 +256,71 @@ impl CommerceStore {
         let (amount, units) = match plan(cmd, &totals) {
             Ok(value) => value,
             Err(Error::Conflict | Error::Invalid) => {
-                // A known cap/selection rejection has no money effect. Persist
-                // the exact command's negative receipt, so a concurrent loser
-                // is recoverable rather than becoming permanently UNKNOWN.
-                // These columns record its requested delta; only successful
-                // receipts change the authoritative cumulative counters.
-                let units = match &cmd.total {
-                    Price::Usd(_) => spec.amount.checked_mul(5000).ok_or(Error::Invalid)?,
-                    Price::Credits(_) => spec.amount,
-                };
-                let receipt = Receipt {
-                    key: cmd.key.clone(),
-                    command_hash: hex(digest),
-                    reference: format!("commerce:refund:{}", spec.id),
-                    outcome: "rejected".into(),
-                    rejection_code: "refund_plan_or_limit_conflict".into(),
-                };
-                sqlx::query("INSERT INTO core_commerce.refund_operations(operation_key,refund_id,order_id,command_sha256,command,actor_user_id,amount_units,amount_native,retired_quantity,journal_id,receipt) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL,$10)")
-                    .bind(&cmd.key).bind(&spec.id).bind(oid).bind(digest).bind(Json(cmd)).bind(actor.user_id)
-                    .bind(units).bind(spec.amount).bind(spec.retired_quantity).bind(Json(&receipt)).execute(&mut *tx).await?;
-                tx.commit().await?;
-                return Ok(receipt);
+                return reject_refund(
+                    tx,
+                    cmd,
+                    spec,
+                    oid,
+                    actor.user_id,
+                    digest,
+                    "refund_plan_or_limit_conflict",
+                )
+                .await;
             }
             Err(error) => return Err(error),
         };
-        let journal: Option<i64> =
-            sqlx::query_scalar("SELECT core_commerce.post_refund_delta($1,$2,$3,$4,$5,false)")
+        let mut posting = sqlx::Acquire::begin(&mut tx).await?;
+        let applied: Result<_> = async {
+            let journal: Option<i64> =
+                sqlx::query_scalar("SELECT core_commerce.post_refund_delta($1,$2,$3,$4,$5,false)")
+                    .bind(oid)
+                    .bind(&cmd.key)
+                    .bind(Json(cmd))
+                    .bind(actor.user_id)
+                    .bind(units)
+                    .fetch_one(&mut *posting)
+                    .await
+                    .map_err(money_error)?;
+            let version:i64=sqlx::query_scalar("UPDATE core_commerce.refund_totals SET refunded_units=refunded_units+$2,refunded_native=refunded_native+$3,retired_quantity=retired_quantity+$4,quantity_basis=quantity_basis+$5,quantity_native=quantity_native+$6,revision=revision+1 WHERE order_id=$1 RETURNING revision")
+                .bind(oid).bind(units).bind(amount).bind(spec.retired_quantity)
+                .bind(if spec.mode==RefundMode::Quantity {spec.quantity}else{0})
+                .bind(if spec.mode==RefundMode::Quantity {amount}else{0}).fetch_one(&mut *posting).await.map_err(money_error)?;
+            let changed=sqlx::query("UPDATE core_charging.external_consumption SET refunded=refunded+$2 WHERE id=$1 AND refunded<=amount_credits-$2")
+                .bind(&consumption_id).bind(units).execute(&mut *posting).await?;
+            if changed.rows_affected() != 1 {
+                return Err(Error::Conflict);
+            }
+            if totals.units + units == cmd.total.credits()? {
+                sqlx::query(
+                    "UPDATE core_commerce.orders SET state='refunded',revision=revision+1 WHERE id=$1",
+                )
                 .bind(oid)
-                .bind(&cmd.key)
-                .bind(Json(cmd))
-                .bind(actor.user_id)
-                .bind(units)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(money_error)?;
+                .execute(&mut *posting)
+                .await?;
+            }
+
+            Ok((journal, version))
+        }.await;
+        let (journal, version) = match applied {
+            Ok(receipt) => {
+                posting.commit().await?;
+                receipt
+            }
+            Err(Error::DeliveryConsumed) => {
+                posting.rollback().await?;
+                return reject_refund(
+                    tx,
+                    cmd,
+                    spec,
+                    oid,
+                    actor.user_id,
+                    digest,
+                    "refund_delivery_consumed",
+                )
+                .await;
+            }
+            Err(error) => return Err(error),
+        };
         let receipt = Receipt {
             key: cmd.key.clone(),
             command_hash: hex(digest),
@@ -302,23 +333,6 @@ impl CommerceStore {
         sqlx::query("INSERT INTO core_commerce.refund_operations(operation_key,refund_id,order_id,command_sha256,command,actor_user_id,amount_units,amount_native,retired_quantity,journal_id,receipt) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)")
             .bind(&cmd.key).bind(&spec.id).bind(oid).bind(digest).bind(Json(cmd)).bind(actor.user_id)
             .bind(units).bind(amount).bind(spec.retired_quantity).bind(journal).bind(Json(&receipt)).execute(&mut *tx).await?;
-        let version:i64=sqlx::query_scalar("UPDATE core_commerce.refund_totals SET refunded_units=refunded_units+$2,refunded_native=refunded_native+$3,retired_quantity=retired_quantity+$4,quantity_basis=quantity_basis+$5,quantity_native=quantity_native+$6,revision=revision+1 WHERE order_id=$1 RETURNING revision")
-            .bind(oid).bind(units).bind(amount).bind(spec.retired_quantity)
-            .bind(if spec.mode==RefundMode::Quantity {spec.quantity}else{0})
-            .bind(if spec.mode==RefundMode::Quantity {amount}else{0}).fetch_one(&mut *tx).await?;
-        let changed=sqlx::query("UPDATE core_charging.external_consumption SET refunded=refunded+$2 WHERE id=$1 AND refunded<=amount_credits-$2")
-            .bind(&consumption_id).bind(units).execute(&mut *tx).await?;
-        if changed.rows_affected() != 1 {
-            return Err(Error::Conflict);
-        }
-        if totals.units + units == cmd.total.credits()? {
-            sqlx::query(
-                "UPDATE core_commerce.orders SET state='refunded',revision=revision+1 WHERE id=$1",
-            )
-            .bind(oid)
-            .execute(&mut *tx)
-            .await?;
-        }
         let payload = serde_json::to_vec(&receipt).map_err(|_| Error::Storage)?;
         EventStore::publish(
             &mut tx,
@@ -339,4 +353,31 @@ impl CommerceStore {
         tx.commit().await?;
         Ok(receipt)
     }
+}
+
+async fn reject_refund(
+    mut tx: Transaction<'_, Postgres>,
+    cmd: &MoneyCommand,
+    spec: &RefundSpec,
+    oid: i64,
+    actor: i64,
+    digest: &[u8],
+    reason: &str,
+) -> Result<Receipt> {
+    let units = match &cmd.total {
+        Price::Usd(_) => spec.amount.checked_mul(5000).ok_or(Error::Invalid)?,
+        Price::Credits(_) => spec.amount,
+    };
+    let receipt = Receipt {
+        key: cmd.key.clone(),
+        command_hash: hex(digest),
+        reference: format!("commerce:refund:{}", spec.id),
+        outcome: "rejected".into(),
+        rejection_code: reason.into(),
+    };
+    sqlx::query("INSERT INTO core_commerce.refund_operations(operation_key,refund_id,order_id,command_sha256,command,actor_user_id,amount_units,amount_native,retired_quantity,journal_id,receipt) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL,$10)")
+            .bind(&cmd.key).bind(&spec.id).bind(oid).bind(digest).bind(Json(cmd)).bind(actor)
+            .bind(units).bind(spec.amount).bind(spec.retired_quantity).bind(Json(&receipt)).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(receipt)
 }

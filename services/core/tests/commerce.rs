@@ -1868,3 +1868,120 @@ async fn marked_new_personal_team_and_key_commerce_denied_but_existing_money_fin
             .is_ok()
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn standard_store_sku_credits_relay_at_settlement_and_refunds_unused_units(pool: PgPool) {
+    use lmm_core::commerce::partial_refunds::RefundMode;
+
+    const GIB: i64 = 1 << 30;
+    let f = fixture(&pool, 400).await;
+    for schema in [
+        lmm_core::ssmcp_relay::SCHEMA,
+        include_str!("../schema/ssmcp_relay_store.sql"),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(schema))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let mut pack = command(801, credit_price(200));
+    pack.order_snapshot.quantity = 2;
+    pack.order_snapshot.unit_price = credit_price(100);
+    sqlx::query("INSERT INTO core_ssmcp_relay.store_skus VALUES ($1,$2,$3)")
+        .bind(&pack.shop_id)
+        .bind(&pack.order_snapshot.variant_id)
+        .bind(f.seller_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let other = command(800, credit_price(100));
+    let other_pay = f.store.execute(&f.buyer, &bytes(&other)).await.unwrap();
+    let other_delivery = action(&other, "settle", &other_pay.reference, "");
+    f.store
+        .complete_delivery(&bytes(&other_delivery), &other_pay.command_hash, "ordinary")
+        .await
+        .unwrap();
+    assert_eq!(count(&pool, "core_ssmcp_relay.store_grants").await, 0);
+
+    let pay = f.store.execute(&f.buyer, &bytes(&pack)).await.unwrap();
+    assert_eq!(count(&pool, "core_ssmcp_relay.store_grants").await, 0);
+    let delivery = action(&pack, "settle", &pay.reference, "");
+    let capture = f
+        .store
+        .complete_delivery(&bytes(&delivery), &pay.command_hash, "ordinary-relay")
+        .await
+        .unwrap();
+    assert_eq!(
+        f.store
+            .complete_delivery(&bytes(&delivery), &pay.command_hash, "ordinary-relay")
+            .await
+            .unwrap(),
+        capture
+    );
+    let remaining = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT remaining_bytes FROM core_ssmcp_relay.paid WHERE payer=$1",
+        )
+        .bind(f.buyer_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(remaining().await, 2 * GIB);
+
+    let refund = |key| {
+        partial_refund(
+            &pack,
+            key,
+            RefundMode::Quantity,
+            1,
+            1,
+            100,
+            RefundJournalKeys {
+                payment: &pay.reference,
+                settlement: &capture.reference,
+            },
+        )
+    };
+    let first = bytes(&refund("first"));
+    let returned = f.store.execute(&f.seller, &first).await.unwrap();
+    assert_eq!(returned.outcome, "succeeded");
+    assert_eq!(f.store.execute(&f.seller, &first).await.unwrap(), returned);
+    assert_eq!(remaining().await, GIB);
+
+    sqlx::query(
+        "INSERT INTO core_ssmcp_relay.traffic VALUES ($1,core_ssmcp_relay.current_month(),$2,0)",
+    )
+    .bind(f.buyer_id)
+    .bind(GIB)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>(
+            "SELECT core_ssmcp_relay.reserve('lmm-7','0123456789abcdef0123456789abcdef',true,1)"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        204
+    );
+    assert_eq!(remaining().await, GIB - 1);
+    let second = bytes(&refund("second"));
+    let denied = f.store.execute(&f.seller, &second).await.unwrap();
+    assert_eq!(denied.outcome, "rejected");
+    assert_eq!(denied.rejection_code, "refund_delivery_consumed");
+    assert_eq!(f.store.execute(&f.seller, &second).await.unwrap(), denied);
+    assert_eq!(remaining().await, GIB - 1);
+    assert_eq!(
+        f.ledger.balance(f.buyer_id).await.unwrap().available_units,
+        200
+    );
+    assert_eq!(
+        f.ledger.balance(f.seller_id).await.unwrap().available_units,
+        200
+    );
+    assert_eq!(count(&pool, "core_ssmcp_relay.store_grants").await, 1);
+    balanced(&pool).await;
+}

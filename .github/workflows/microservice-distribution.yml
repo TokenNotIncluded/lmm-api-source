@@ -182,6 +182,7 @@ jobs:
           done
           require_test billing::charging::tests::legacy_wallet_tests::dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit --lib
           require_test ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event --lib
+          require_test standard_store_sku_credits_relay_at_settlement_and_refunds_unused_units --test commerce
           require_test identity::handle::tests::first_choice_and_rename_limit_are_bound_to_the_account --lib
           require_test registered_client_profile_scope_shares_the_lmm_handle --test oauth2_lmm_author
           require_test channel_http::recovery_tests::routing_group_lifecycle_preserves_ids_prices_and_active_references --lib

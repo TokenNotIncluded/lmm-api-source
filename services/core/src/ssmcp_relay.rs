@@ -22,6 +22,8 @@ pub(crate) const GITHUB_CATALOG_SHA256: &str =
 
 pub(crate) const PROFILE_CATALOG_SHA256: &str =
     "98b1fc90aef3c1549a2f5bd83127964e40bf278563649b7c4d2fe18955ad34da";
+pub(crate) const STORE_CATALOG_SHA256: &str =
+    "e2ee60631ac211de53b4c8cedc0529e061a3b9c73382f980ba39b8cb7581c317";
 pub(crate) const PROFILE_OAUTH_CATALOG_SHA256: &str =
     "bc379a5766012ecd303b832a73035f65db0638da9275edd76ebeb0d06ec5c49c";
 
@@ -46,8 +48,7 @@ pub(crate) async fn has_runtime_access(
     sqlx::query_scalar(
         "SELECT bool_and(coalesce(has_function_privilege(to_regprocedure(fn), 'EXECUTE'), false))
          FROM unnest(ARRAY['core_ssmcp_relay.reserve(text,text,boolean,bigint)',
-                          'core_ssmcp_relay.overview(bigint)', 'core_ssmcp_relay.buy(bigint,text)',
-                          'core_ssmcp_relay.set_limit(bigint,bigint)']) AS methods(fn)",
+                          'core_ssmcp_relay.overview(bigint)']) AS methods(fn)",
     )
     .fetch_one(connection)
     .await
@@ -108,9 +109,6 @@ async fn reserve(
 pub fn browser_router(pool: PgPool) -> Router {
     Router::new()
         .route("/api/ssmcp/traffic", get(overview))
-        .route("/api/ssmcp/traffic/purchase", post(buy))
-        .route("/api/ssmcp/traffic/sales-limit", post(set_limit))
-        .layer(DefaultBodyLimit::max(1024))
         .with_state(pool)
 }
 
@@ -151,65 +149,6 @@ async fn overview(State(pool): State<PgPool>, headers: HeaderMap) -> Response {
         Ok(None) => StatusCode::FORBIDDEN.into_response(),
         Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Purchase {
-    operation_key: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SalesLimit {
-    limit_packs: i64,
-}
-
-fn write_response(result: Result<i32, sqlx::Error>) -> StatusCode {
-    match result {
-        Ok(204) => StatusCode::NO_CONTENT,
-        Ok(400) => StatusCode::BAD_REQUEST,
-        Ok(402) => StatusCode::PAYMENT_REQUIRED,
-        Ok(403) => StatusCode::FORBIDDEN,
-        Ok(409) => StatusCode::CONFLICT,
-        _ => StatusCode::SERVICE_UNAVAILABLE,
-    }
-}
-
-async fn buy(
-    State(pool): State<PgPool>,
-    headers: HeaderMap,
-    Json(body): Json<Purchase>,
-) -> StatusCode {
-    let user = match session(&pool, &headers).await {
-        Ok(user) => user,
-        Err(status) => return status,
-    };
-    write_response(
-        sqlx::query_scalar("SELECT core_ssmcp_relay.buy($1,$2)")
-            .bind(user)
-            .bind(body.operation_key)
-            .fetch_one(&pool)
-            .await,
-    )
-}
-
-async fn set_limit(
-    State(pool): State<PgPool>,
-    headers: HeaderMap,
-    Json(body): Json<SalesLimit>,
-) -> StatusCode {
-    let user = match session(&pool, &headers).await {
-        Ok(user) => user,
-        Err(status) => return status,
-    };
-    write_response(
-        sqlx::query_scalar("SELECT core_ssmcp_relay.set_limit($1,$2)")
-            .bind(user)
-            .bind(body.limit_packs)
-            .fetch_one(&pool)
-            .await,
-    )
 }
 
 #[cfg(test)]
