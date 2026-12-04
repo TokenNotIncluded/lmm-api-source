@@ -136,7 +136,9 @@ export function SsmcpPage() {
         <Button
           variant='ghost'
           size='sm'
-          render={<Link to='/dashboard/overview' />}
+          render={
+            <Link to='/dashboard/$section' params={{ section: 'overview' }} />
+          }
         >
           <ArrowLeft aria-hidden='true' />
           {t('Back to console')}
