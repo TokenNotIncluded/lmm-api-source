@@ -86,7 +86,11 @@ pub(in crate::core_schema) async fn check_oauth_contract(
     .bind(Sha256::digest(grants::SCHEMA).to_vec())
     .fetch_one(&mut *connection)
     .await?;
-    if hex(&actual) != target.oauth_catalog_sha256 || grants::catalog(connection).await? != actual {
+    let accepted = hex(&actual);
+    if (accepted != target.oauth_catalog_sha256
+        && accepted != crate::ssmcp_relay::PROFILE_OAUTH_CATALOG_SHA256)
+        || grants::catalog(connection).await? != actual
+    {
         return Err(IdentityError::Storage);
     }
     Ok(())

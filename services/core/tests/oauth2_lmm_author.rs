@@ -1340,6 +1340,15 @@ async fn oidc_runtime_role_can_issue_and_revocation_denies_userinfo(pool: PgPool
 
 #[sqlx::test(migrations = false)]
 async fn registered_client_login_refresh_and_disable(pool: PgPool) {
+    registered_client_login(pool, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn registered_client_profile_scope_shares_the_lmm_handle(pool: PgPool) {
+    registered_client_login(pool, true).await;
+}
+
+async fn registered_client_login(pool: PgPool, share_profile: bool) {
     use axum::{
         body::{Body, to_bytes},
         http::{Request, StatusCode},
@@ -1384,8 +1393,32 @@ async fn registered_client_login_refresh_and_disable(pool: PgPool) {
         .unwrap();
     assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
 
-    let issuer = f
-        .issuer
+    let issuer = if share_profile {
+        sqlx::raw_sql(include_str!("../schema/ssmcp_relay_billing.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../schema/ssmcp_relay_oidc_profile.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE core_oauth.contract SET catalog_fingerprint=decode($1,'hex') WHERE singleton",
+        )
+        .bind("bc379a5766012ecd303b832a73035f65db0638da9275edd76ebeb0d06ec5c49c")
+        .execute(&pool)
+        .await
+        .unwrap();
+        core_schema::managed_applications_ready(&pool)
+            .await
+            .unwrap();
+        LmmIssuer::open(f.store.clone(), profile(), 900, 86400)
+            .await
+            .unwrap()
+    } else {
+        f.issuer
+    };
+    let issuer = issuer
         .with_oidc_signing_keys(oidc_keys("registered"))
         .await
         .unwrap();
@@ -1393,7 +1426,12 @@ async fn registered_client_login_refresh_and_disable(pool: PgPool) {
         let mut input = oidc_request(Some("registered-nonce"));
         input.client_id = client.into();
         input.redirect_uri = redirect_uri.into();
-        input.scope = "openid".into();
+        input.scope = if share_profile {
+            "openid profile"
+        } else {
+            "openid"
+        }
+        .into();
         input
     };
     assert!(
@@ -1404,10 +1442,12 @@ async fn registered_client_login_refresh_and_disable(pool: PgPool) {
     );
     let first = issuer.begin_oidc(request(redirect)).await.unwrap();
     assert_eq!(first.display_label.as_deref(), Some("Example Login"));
+    assert_eq!(first.share_handle, share_profile);
     let page = issuer
         .continue_authorization(&first.binding, &first.csrf, Some(&f.session.refresh_token))
         .await
         .unwrap();
+    assert_eq!(page.share_handle, share_profile);
     let callback = issuer
         .consent(
             &page.binding,
@@ -1428,7 +1468,19 @@ async fn registered_client_login_refresh_and_disable(pool: PgPool) {
     form.client_id = client.into();
     form.redirect_uri = Some(redirect.into());
     let issued = exchange(&issuer, form).await.unwrap();
-    assert_eq!(issued.scope, "openid");
+    assert_eq!(
+        issued.scope,
+        if share_profile {
+            "openid profile"
+        } else {
+            "openid"
+        }
+    );
+    let userinfo = issuer.userinfo(&issued.access_token).await.unwrap();
+    assert_eq!(
+        userinfo["preferred_username"].as_str(),
+        share_profile.then_some("alice")
+    );
     assert!(issued.id_token.is_some());
     assert_eq!(
         issuer.userinfo(&issued.access_token).await.unwrap()["sub"],
@@ -1440,6 +1492,10 @@ async fn registered_client_login_refresh_and_disable(pool: PgPool) {
     refresh.client_id = client.into();
     let rotated = exchange(&issuer, refresh).await.unwrap();
     assert_eq!(rotated.scope, "openid");
+    assert_eq!(
+        issuer.userinfo(&rotated.access_token).await.unwrap()["preferred_username"],
+        Value::Null
+    );
     let disabled = router
         .oneshot(
             Request::delete(format!("/core/v1/oauth-clients/{client}"))

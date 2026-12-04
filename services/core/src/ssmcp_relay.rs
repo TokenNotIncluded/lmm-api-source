@@ -20,6 +20,11 @@ pub(crate) const CATALOG_SHA256: &str =
 pub(crate) const GITHUB_CATALOG_SHA256: &str =
     "b446e17aead5aa48f4882e1e0bf3b6643655398c3fb2f12e3a4f6923af29fa7f";
 
+pub(crate) const PROFILE_CATALOG_SHA256: &str =
+    "98b1fc90aef3c1549a2f5bd83127964e40bf278563649b7c4d2fe18955ad34da";
+pub(crate) const PROFILE_OAUTH_CATALOG_SHA256: &str =
+    "bc379a5766012ecd303b832a73035f65db0638da9275edd76ebeb0d06ec5c49c";
+
 #[derive(Clone)]
 struct Relay {
     pool: PgPool,

@@ -146,8 +146,14 @@ impl LmmIssuer {
         self.oidc_keys.as_ref()?;
         let issuer = self.profile.issuer();
         let resource = self.profile.resource();
+        let mut scopes = vec!["openid", "catalog:read", "balance:read"];
+        let mut claims = vec!["iss", "sub", "aud", "iat", "exp", "nonce", "auth_time"];
+        if self.registered_profile {
+            scopes.push("profile");
+            claims.push("preferred_username");
+        }
         Some(
-            json!({"issuer":issuer,"authorization_endpoint":format!("{resource}/authorize"),"token_endpoint":format!("{resource}/token"),"revocation_endpoint":format!("{resource}/revoke"),"jwks_uri":format!("{resource}/jwks"),"userinfo_endpoint":format!("{resource}/userinfo"),"response_types_supported":["code"],"response_modes_supported":["query"],"grant_types_supported":["authorization_code","refresh_token"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"],"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"],"scopes_supported":["openid","profile","catalog:read","balance:read"],"claims_supported":["iss","sub","aud","iat","exp","nonce","auth_time","preferred_username"],"claims_parameter_supported":false,"request_parameter_supported":false,"request_uri_parameter_supported":false,"authorization_response_iss_parameter_supported":true,"lmm_client_ids_supported":["lmm"]}),
+            json!({"issuer":issuer,"authorization_endpoint":format!("{resource}/authorize"),"token_endpoint":format!("{resource}/token"),"revocation_endpoint":format!("{resource}/revoke"),"jwks_uri":format!("{resource}/jwks"),"userinfo_endpoint":format!("{resource}/userinfo"),"response_types_supported":["code"],"response_modes_supported":["query"],"grant_types_supported":["authorization_code","refresh_token"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"],"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"],"scopes_supported":scopes,"claims_supported":claims,"claims_parameter_supported":false,"request_parameter_supported":false,"request_uri_parameter_supported":false,"authorization_response_iss_parameter_supported":true,"lmm_client_ids_supported":["lmm"]}),
         )
     }
     pub fn oidc_jwks(&self) -> Option<Value> {
@@ -156,6 +162,9 @@ impl LmmIssuer {
     pub async fn begin_oidc(&self, input: OidcAuthorizationRequest) -> Result<ConsentPage> {
         self.oidc_keys.as_ref().ok_or(IdentityError::Forbidden)?;
         let (request, nonce) = input.native()?;
+        if !self.registered_profile && request.scope.split(' ').any(|scope| scope == "profile") {
+            return Err(IdentityError::Forbidden);
+        }
         let mut tx = transaction(&self.identity.pool).await?;
         let request = if is_registered_id(&request.client_id) {
             self.profile.validate_registered_authorization(request)?

@@ -513,6 +513,7 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
         if ![
             crate::ssmcp_relay::CATALOG_SHA256,
             crate::ssmcp_relay::GITHUB_CATALOG_SHA256,
+            crate::ssmcp_relay::PROFILE_CATALOG_SHA256,
         ]
         .contains(&hash.as_str())
         {

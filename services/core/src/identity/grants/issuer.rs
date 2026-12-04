@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 #[derive(Clone)]
 pub struct LmmIssuer {
     pub(super) oidc_keys: Option<std::sync::Arc<super::oidc::OidcSigningKeys>>,
+    pub(super) registered_profile: bool,
     pub(super) identity: IdentityStore,
     pub(super) profile: LmmProfile,
     pub(super) access_ttl: i64,
@@ -70,10 +71,11 @@ impl LmmIssuer {
         IdentityStore::check_schema_connection(&mut tx).await?;
         let r=sqlx::query("SELECT version,ddl_fingerprint,catalog_fingerprint FROM core_oauth.contract WHERE singleton")
             .fetch_one(&mut *tx).await?;
+        let oauth_catalog = r.try_get::<Vec<u8>, _>("catalog_fingerprint")?;
         if r.try_get::<i32, _>("version")? != 1
             || r.try_get::<Vec<u8>, _>("ddl_fingerprint")?
                 != Sha256::digest(SCHEMA.as_bytes()).to_vec()
-            || r.try_get::<Vec<u8>, _>("catalog_fingerprint")? != catalog(&mut tx).await?
+            || oauth_catalog != catalog(&mut tx).await?
         {
             return Err(IdentityError::Storage);
         }
@@ -94,6 +96,8 @@ impl LmmIssuer {
             catalog_surface: None,
             managed_keys: None,
             oidc_keys: None,
+            registered_profile: crate::hex_codec::encode(oauth_catalog)
+                == crate::ssmcp_relay::PROFILE_OAUTH_CATALOG_SHA256,
         })
     }
     /// Only server startup can obtain the opaque validated gateway surface.
