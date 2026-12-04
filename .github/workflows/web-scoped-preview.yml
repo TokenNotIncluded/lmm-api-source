@@ -131,7 +131,8 @@ jobs:
               done
               for test in src/lib/top-nav-policy.test.ts src/lib/runtime-capabilities.test.ts src/lib/__tests__/sidebar-preferences.test.ts \
                 src/features/forge/forge-public-shell.test.ts src/features/forge/forge-home.test.tsx \
-                src/features/webmcp/areas/workbench.test.ts src/features/assistant/api.test.ts src/routes/route-aliases.test.ts; do
+                src/features/webmcp/areas/workbench.test.ts src/features/assistant/api.test.ts src/routes/route-aliases.test.ts \
+                src/features/profile/components/oauth-grants-card.test.tsx; do
                 bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
               done
             )
