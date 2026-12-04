@@ -44,9 +44,6 @@ fn status(e: Error) -> Status {
         Error::Unauthorized => Status::unauthenticated("invalid current user credential"),
         Error::Forbidden => Status::permission_denied("commerce user or funding permission denied"),
         Error::Conflict => Status::already_exists("commerce key or frozen order changed"),
-        Error::DeliveryConsumed => {
-            Status::failed_precondition("delivered service has been consumed")
-        }
         Error::Missing => Status::not_found("commerce payment not found"),
         Error::Pending => Status::failed_precondition(
             "commerce funds unavailable; original operation remains pending",

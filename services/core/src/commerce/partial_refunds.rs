@@ -269,8 +269,9 @@ impl CommerceStore {
             }
             Err(error) => return Err(error),
         };
+        let full = totals.units + units == cmd.total.credits()?;
         let mut posting = sqlx::Acquire::begin(&mut tx).await?;
-        let applied: Result<_> = async {
+        let applied: std::result::Result<_, sqlx::Error> = async {
             let journal: Option<i64> =
                 sqlx::query_scalar("SELECT core_commerce.post_refund_delta($1,$2,$3,$4,$5,false)")
                     .bind(oid)
@@ -279,18 +280,14 @@ impl CommerceStore {
                     .bind(actor.user_id)
                     .bind(units)
                     .fetch_one(&mut *posting)
-                    .await
-                    .map_err(money_error)?;
+                    .await?;
             let version:i64=sqlx::query_scalar("UPDATE core_commerce.refund_totals SET refunded_units=refunded_units+$2,refunded_native=refunded_native+$3,retired_quantity=retired_quantity+$4,quantity_basis=quantity_basis+$5,quantity_native=quantity_native+$6,revision=revision+1 WHERE order_id=$1 RETURNING revision")
                 .bind(oid).bind(units).bind(amount).bind(spec.retired_quantity)
                 .bind(if spec.mode==RefundMode::Quantity {spec.quantity}else{0})
-                .bind(if spec.mode==RefundMode::Quantity {amount}else{0}).fetch_one(&mut *posting).await.map_err(money_error)?;
+                .bind(if spec.mode==RefundMode::Quantity {amount}else{0}).fetch_one(&mut *posting).await?;
             let changed=sqlx::query("UPDATE core_charging.external_consumption SET refunded=refunded+$2 WHERE id=$1 AND refunded<=amount_credits-$2")
                 .bind(&consumption_id).bind(units).execute(&mut *posting).await?;
-            if changed.rows_affected() != 1 {
-                return Err(Error::Conflict);
-            }
-            if totals.units + units == cmd.total.credits()? {
+            if full {
                 sqlx::query(
                     "UPDATE core_commerce.orders SET state='refunded',revision=revision+1 WHERE id=$1",
                 )
@@ -299,14 +296,17 @@ impl CommerceStore {
                 .await?;
             }
 
-            Ok((journal, version))
+            Ok((journal, version, changed.rows_affected()))
         }.await;
         let (journal, version) = match applied {
-            Ok(receipt) => {
+            Ok((journal, version, 1)) => {
                 posting.commit().await?;
-                receipt
+                (journal, version)
             }
-            Err(Error::DeliveryConsumed) => {
+            Ok(_) => return Err(Error::Conflict),
+            Err(error)
+                if error.as_database_error().and_then(|e| e.code()).as_deref() == Some("P1090") =>
+            {
                 posting.rollback().await?;
                 return reject_refund(
                     tx,
@@ -319,7 +319,7 @@ impl CommerceStore {
                 )
                 .await;
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(money_error(error)),
         };
         let receipt = Receipt {
             key: cmd.key.clone(),
