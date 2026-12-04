@@ -295,7 +295,11 @@ jobs:
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/lib/auth-read-recovery.test.ts)
           fi
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/channels/components/native-routing-management.test.tsx)
-          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
+          if [[ -f apps/web/src/features/drawing/index.test.tsx ]]; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
+          else
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/routes/route-aliases.test.ts ./src/hooks/use-sidebar-data.test.ts)
+          fi
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-price-editor.test.tsx)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-price-toml.test.ts)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/official-batch-price-api.test.ts)

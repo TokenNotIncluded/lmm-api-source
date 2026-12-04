@@ -19,7 +19,7 @@ func NewPancakeWalletRecovery(db *sql.DB, adapters []*Pancake) (*PancakeSubscrip
 	}
 	var ready bool
 	err := s.scan(context.Background(), `SELECT EXISTS(
-		SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+		SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
 		WHERE n.nspname='public' AND c.relname='payment_pancake_wallet_inbox'
 		AND has_schema_privilege(n.oid,'USAGE') AND has_table_privilege(c.oid,'SELECT')
 		AND has_table_privilege(c.oid,'INSERT') AND has_table_privilege(c.oid,'UPDATE'))`, nil, &ready)

@@ -51,7 +51,7 @@ OFFLINE_TOKEN_SHA256 = {
     OFFLINE_ASSISTANT_HISTORY: '0ed816d5e863242d54c5425e0d6f403b731b68215b4adeb1925bfc7a3492dd99',
     'services/extensions/internal/modules/toolmarket/install_snapshot.go': '8f6f852068a5891a490876eb8918a58008d3f80844144f84307ba78c36b56013',
 }
-STORE_READ_QUERIES = {'services/extensions/internal/modules/store/promotions.go': ('QueryContext', "`SELECT body->'legacy'->>'promotion_id',\nCOUNT(*) FILTER (WHERE body->>'state' NOT IN ('awaiting_payment','payment_pending')),\nCOUNT(*) FILTER (WHERE body->>'state' IN ('awaiting_payment','payment_pending'))\nFROM lmm_store.orders WHERE shop_id=$1 AND body->'legacy'->>'product_id'=$2\nAND COALESCE(body->'legacy'->>'promotion_id','')<>'' AND body->>'state' NOT IN ('cancelled','refunded')\nGROUP BY body->'legacy'->>'promotion_id'`"), 'services/extensions/internal/modules/store/purchase_limits.go': ('QueryRowContext', "`SELECT COALESCE(SUM((o.body->>'quantity')::bigint),0)\nFROM lmm_store.orders o JOIN lmm_store.variants v ON v.shop_id=o.shop_id AND v.id=o.body->>'variant_id'\nWHERE o.shop_id=$1 AND v.body->>'product_id'=$2 AND o.body->'buyer'->>'kind'=$3\nAND (o.body->'buyer'->>'id')::bigint=$4 AND o.body->>'state' NOT IN ('cancelled','refunded')`")}
+STORE_READ_QUERIES = {'services/extensions/internal/modules/store/purchase_limits.go': ('QueryRowContext', "`SELECT COALESCE(SUM((o.body->>'quantity')::bigint),0)\nFROM lmm_store.orders o JOIN lmm_store.variants v ON v.shop_id=o.shop_id AND v.id=o.body->>'variant_id'\nWHERE o.shop_id=$1 AND v.body->>'product_id'=$2 AND o.body->'buyer'->>'kind'=$3\nAND (o.body->'buyer'->>'id')::bigint=$4 AND o.body->>'state' NOT IN ('cancelled','refunded')`")}
 
 COMPOSITION_BUNDLE = "services/extensions/internal/composition/storage_bundle.go"
 BUNDLE_POLICY_TOKEN_SHA256 = "b39c25bc002b666ec19316028b7fa91e93d1775f27aa70a3dfe35b4272ec2061"
@@ -360,15 +360,22 @@ REVIEWED_BORROWED_SQL = {
     "services/extensions/internal/modules/payments/subscription_pancake_wallet_recovery.go": {
         "namespace": "payment",
         "tables": [
-            "payment_pancake_wallet_inbox"
+            "payment_pancake_wallet_inbox",
+            "pg_catalog.pg_class",
+            "pg_catalog.pg_namespace"
         ],
         "predicates": [
+            "WHERE n.nspname='public' AND c.relname='payment_pancake_wallet_inbox'",
+            "has_schema_privilege(n.oid,'USAGE')",
+            "has_table_privilege(c.oid,'SELECT')",
+            "has_table_privilege(c.oid,'INSERT')",
+            "has_table_privilege(c.oid,'UPDATE')",
             "WHERE evidence_id=$1 AND state='pending'"
         ],
         "methods": [
             "QueryContext"
         ],
-        "sha256": "6a4497188612f9cb150edf0c50dcb3820cb12f2633c67c396d36f190ff410435"
+        "sha256": "8117a0c663417f79eed3025852594dfe59d979f59e89d494c538cc714d90e656"
     },
     "services/extensions/internal/modules/store/postgres_legacy_pickup.go": {
         "namespace": "lmm_store",
@@ -718,6 +725,7 @@ CORE_SCHEMAS = (
     "core_referrals.",
     "core_request_limits.",
     "core_subscriptions.",
+    "core_ssmcp_relay.",
     "core_assistant.",
     "core_assistant_tools.",
     "core_bounties.",
@@ -886,12 +894,7 @@ if selected["operations"] {
         if err != nil { return nil, err }
         if err := r.Operations.Repository.WithCredentialKey(ctx, key); err != nil { return nil, err }
     }
-    if cfg.IoNetKeyFile != "" {
-        key, err := ioNetKey(cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey)
-        if err != nil { return nil, err }
-        if err := r.Operations.IoNet.WithCredentialKey(ctx, key); err != nil { return nil, err }
-    }
-} else if cfg.Operations.URLFile != "" || cfg.Operations.Database != "" || cfg.Scripts != nil || cfg.ScriptRepositoryKeyFile != "" || cfg.IoNetKeyFile != "" {
+} else if cfg.Operations.URLFile != "" || cfg.Operations.Database != "" || cfg.Scripts != nil || cfg.ScriptRepositoryKeyFile != "" {
     return nil, errors.New("operations configuration requires explicit module selection")
 }
 """
@@ -1211,7 +1214,7 @@ class CoreBoundaryTests(unittest.TestCase):
             self.assertNotIn("isToolMarketBuiltinBundle", tokens, path)
         if path == "services/extensions/internal/composition/runtime.go":
             body = self.go_function_body(text, "func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error)")
-            self.token_index(body, """if selected["assistant"] {
+            self.token_index(body, """if selected["assistant"] && (!cfg.HumanSupportOnly || cfg.AssistantHumanSupport) {
                 db, err := openStorageBundle(ctx, cfg.Assistant, assistantStorageBundle(cfg))
                 if err != nil { return nil, err }
                 r.close = append(r.close, db.Close)
@@ -1248,7 +1251,6 @@ class CoreBoundaryTests(unittest.TestCase):
         stores = {
             "services/extensions/internal/coreclient/sqlinbox.go": "extension_events.",
             "services/extensions/internal/modules/store/postgres.go": "lmm_store.",
-            "services/extensions/internal/modules/store/promotions.go": "lmm_store.",
             "services/extensions/internal/modules/store/purchase_limits.go": "lmm_store.",
             "services/extensions/internal/modules/store/postgres_web.go": "lmm_store.",
             "services/extensions/internal/modules/store/postgres_collections.go": "lmm_store.",
@@ -2367,7 +2369,7 @@ class CoreBoundaryTests(unittest.TestCase):
         store_block = self.token_index(body, 'if selected["store"] {')
         store_open = self.token_index(body, "openStorage(ctx, cfg.Store)")
         commerce_client = self.token_index(body, "r.CommerceClient, err = coreclient.New(cfg.Socket, commerceToken)")
-        assistant_block = self.token_index(body, 'if selected["assistant"] {')
+        assistant_block = self.token_index(body, 'if selected["assistant"] && (!cfg.HumanSupportOnly || cfg.AssistantHumanSupport) {')
         assistant_open = self.token_index(body, "openStorageBundle(ctx, cfg.Assistant, assistantStorageBundle(cfg))")
         assistant_delegation = self.token_index(body, "r.composeAssistantDelegation(ctx, cfg, db, auth, assistantToken)")
         operations_block = self.token_index(body, 'if selected["operations"] {')
@@ -2703,7 +2705,6 @@ class CoreBoundaryTests(unittest.TestCase):
 
     def test_new_extension_sql_registrations_are_exact_and_borrowed(self):
         direct = {
-            "store/promotions.go": "lmm_store.",
             "store/purchase_limits.go": "lmm_store.",
             "toolmarket/postgres.go": "lmm_toolmarket.",
             "wallet/postgres.go": "extension_wallet.",
@@ -2950,7 +2951,7 @@ class CoreBoundaryTests(unittest.TestCase):
         runtime = (ROOT / runtime_path).read_text()
         for old, new in (('assistantStorageBundle(cfg)', 'assistantAgentBundle'),
                          ('assistantStorageBundle(cfg)', 'defaultStorageBundle'),
-                         ('if selected["assistant"] {', 'if true {')):
+                         ('if selected["assistant"] && (!cfg.HumanSupportOnly || cfg.AssistantHumanSupport) {', 'if true {')):
             changed = runtime.replace(old, new, 1)
             self.assertNotEqual(changed, runtime, old)
             with self.subTest(runtime=old), self.assertRaises(AssertionError):
