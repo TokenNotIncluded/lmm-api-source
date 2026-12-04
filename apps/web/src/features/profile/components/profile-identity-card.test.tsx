@@ -33,6 +33,8 @@ for (const key of [
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
+const { QueryClient, QueryClientProvider } =
+  await import('@tanstack/react-query')
 const { createInstance } = await import('i18next')
 const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { api } = await import('@/lib/api')
@@ -102,6 +104,15 @@ test('identity form saves a changed name and confirms it through the self endpoi
   login()
   const calls: string[] = []
   api.defaults.adapter = async (config) => {
+    if (config.url === '/api/user/self/handle') {
+      return {
+        config,
+        status: 404,
+        statusText: 'Not Found',
+        headers: {},
+        data: null,
+      }
+    }
     calls.push(config.method ?? '')
     return {
       config,
@@ -117,19 +128,22 @@ test('identity form saves a changed name and confirms it through the self endpoi
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
+  const queryClient = new QueryClient()
   let refreshed = 0
   try {
     await act(async () =>
       root.render(
-        <I18nextProvider i18n={i18n}>
-          <ProfileIdentityCard
-            profile={profile}
-            loading={false}
-            onProfileUpdate={() => {
-              refreshed++
-            }}
-          />
-        </I18nextProvider>
+        <QueryClientProvider client={queryClient}>
+          <I18nextProvider i18n={i18n}>
+            <ProfileIdentityCard
+              profile={profile}
+              loading={false}
+              onProfileUpdate={() => {
+                refreshed++
+              }}
+            />
+          </I18nextProvider>
+        </QueryClientProvider>
       )
     )
     const input = host.querySelector<HTMLInputElement>(
@@ -154,6 +168,7 @@ test('identity form saves a changed name and confirms it through the self endpoi
     assert.match(host.textContent ?? '', /Profile updated successfully/)
   } finally {
     await act(async () => root.unmount())
+    queryClient.clear()
     host.remove()
   }
 })
@@ -162,6 +177,15 @@ test('identity form rejects names above the byte limit and keeps the draft on se
   login()
   let calls = 0
   api.defaults.adapter = async (config) => {
+    if (config.url === '/api/user/self/handle') {
+      return {
+        config,
+        status: 404,
+        statusText: 'Not Found',
+        headers: {},
+        data: null,
+      }
+    }
     calls++
     return {
       config,
@@ -174,18 +198,21 @@ test('identity form rejects names above the byte limit and keeps the draft on se
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
+  const queryClient = new QueryClient()
   try {
     await act(async () =>
       root.render(
-        <I18nextProvider i18n={i18n}>
-          <ProfileIdentityCard
-            profile={profile}
-            loading={false}
-            onProfileUpdate={() => {
-              throw new Error('failed save cannot refresh')
-            }}
-          />
-        </I18nextProvider>
+        <QueryClientProvider client={queryClient}>
+          <I18nextProvider i18n={i18n}>
+            <ProfileIdentityCard
+              profile={profile}
+              loading={false}
+              onProfileUpdate={() => {
+                throw new Error('failed save cannot refresh')
+              }}
+            />
+          </I18nextProvider>
+        </QueryClientProvider>
       )
     )
     const input = host.querySelector<HTMLInputElement>(
@@ -226,6 +253,7 @@ test('identity form rejects names above the byte limit and keeps the draft on se
     )
   } finally {
     await act(async () => root.unmount())
+    queryClient.clear()
     host.remove()
   }
 })
