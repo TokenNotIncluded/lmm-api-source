@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { RelayTraffic } from '@/features/ssmcp/traffic'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -69,6 +70,18 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
   } | null>(null)
   const user = useAuthStore((state) => state.auth.user)
   const viewer = useStoreViewer()
+  const showRelayPack =
+    !sellerId &&
+    !lookup &&
+    !categoryId &&
+    !filters.tag &&
+    filters.guestPurchase !== true &&
+    filters.aiProcessing !== true &&
+    filters.autoDelivery !== false &&
+    page === 1 &&
+    [t('SSMCP traffic pack'), 'ssmcp', '1 GiB'].some((term) =>
+      term.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+    )
   const support = useStoreCatalogueSupport()
   const categories = useStoreCategories(
     support.data?.store_categories_supported === true
@@ -250,13 +263,14 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
         />
       ) : (
         <>
+          {showRelayPack && <RelayTraffic storefront />}
           <StoreError error={query.error} retry={() => void query.refetch()} />
           {query.isPending ? (
             <StoreLoading />
           ) : (
             query.data && (
               <>
-                {query.data.items.length === 0 ? (
+                {query.data.items.length === 0 && !showRelayPack && (
                   <div className='flex flex-1 flex-col items-center justify-center gap-6 px-4 py-16 text-center'>
                     <div className='max-w-md space-y-2'>
                       <h2 className='font-semibold'>
@@ -287,7 +301,8 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
                       )}
                     </div>
                   </div>
-                ) : (
+                )}
+                {query.data.items.length > 0 && (
                   <div
                     className={cn(
                       'grid gap-x-4 gap-y-0 [&>article+article]:border-t [&>article+article]:border-border/45 sm:gap-y-8 sm:[&>article+article]:border-t-0',

@@ -79,7 +79,12 @@ const i18n = createInstance()
 await i18n
   .use(initReactI18next)
   .init({ lng: 'en', resources: { en: { translation: {} } } })
-const original = { get: api.get, put: api.put, delete: api.delete }
+const original = {
+  get: api.get,
+  post: api.post,
+  put: api.put,
+  delete: api.delete,
+}
 let root: ReturnType<typeof createRoot> | undefined
 let client: InstanceType<typeof QueryClient> | undefined
 const product: StoreCatalogueProduct = {
@@ -273,9 +278,114 @@ afterEach(async () => {
   owner(null)
   guestCartClear()
   dom.localStorage.clear()
+  dom.sessionStorage.clear()
   document.body.replaceChildren()
 })
 after(() => dom.happyDOM.abort())
+
+test('the official relay pack is listed even when the merchant catalogue is empty', async () => {
+  mockRequests(() => page([]))
+  await mount(<StorePage />)
+  const card = required(document.getElementById('relay-traffic-pack'))
+  assert.match(card.textContent ?? '', /SSMCP traffic pack/)
+  assert.match(card.textContent ?? '', /USD 1 per GiB/)
+  assert.equal(
+    card.querySelector('a')?.getAttribute('href'),
+    '/sign-in?redirect=%2Fstore%23relay-traffic-pack'
+  )
+  assert.doesNotMatch(document.body.textContent ?? '', /Nothing on the shelves/)
+})
+
+test('the store shows an unopened relay rather than a failed purchase', async () => {
+  owner(7)
+  mockRequests((request) =>
+    request.url === '/api/ssmcp/traffic'
+      ? { ...result(null), status: 404 }
+      : page([])
+  )
+  await mount(<StorePage />)
+  await waitFor(
+    () => document.body.textContent?.includes('sales are not open') === true
+  )
+  const card = required(document.getElementById('relay-traffic-pack'))
+  assert.doesNotMatch(
+    card.textContent ?? '',
+    /temporarily unavailable|Confirm USD/
+  )
+})
+
+test('relay traffic shows a region denial instead of a generic access message', async () => {
+  owner(7)
+  mockRequests((request) => {
+    if (request.url === '/api/ssmcp/traffic') {
+      throw Object.assign(new Error('Forbidden'), {
+        isAxiosError: true,
+        response: {
+          status: 403,
+          headers: { 'x-lmm-access-reason': 'region_restricted' },
+        },
+      })
+    }
+    return page([])
+  })
+  await mount(<StorePage />)
+  await waitFor(
+    () => document.body.textContent?.includes('Region restricted') === true
+  )
+  assert.doesNotMatch(
+    document.body.textContent ?? '',
+    /temporarily unavailable/
+  )
+})
+
+test('store confirmation retries a lost wallet response with the same key and reads the credited GiB', async () => {
+  owner(7)
+  let applied = false
+  mockRequests((request) =>
+    request.url === '/api/ssmcp/traffic'
+      ? result({
+          linked: true,
+          can_manage: false,
+          limit_packs: null,
+          sold_packs: null,
+          available_packs: applied ? 499 : 500,
+          free_remaining_bytes: 2 ** 30,
+          paid_remaining_bytes: applied ? 2 ** 30 : 0,
+        })
+      : page([])
+  )
+  const attempts: string[] = []
+  api.post = (async (url: string, body: { operation_key: string }) => {
+    assert.equal(url, '/api/ssmcp/traffic/purchase')
+    assert.match(body.operation_key, /^[0-9a-f]{32}$/)
+    attempts.push(body.operation_key)
+    if (attempts.length === 1) {
+      applied = true
+      throw new Error('response lost after commit')
+    }
+    return { status: 204 }
+  }) as typeof api.post
+  await mount(<StorePage />)
+  await click(button('Buy 1 GiB with wallet'))
+  assert.deepEqual(attempts, [])
+  await click(button('Confirm USD 1 purchase'))
+  assert.ok(button('Cancel').disabled)
+  await act(async () => root?.unmount())
+  client?.clear()
+  document.body.replaceChildren()
+  await mount(<StorePage />)
+  await click(button('Confirm USD 1 purchase'))
+  assert.equal(attempts.length, 2)
+  assert.equal(attempts[0], attempts[1])
+  await waitFor(
+    () => document.body.textContent?.includes('1 GiB added') === true
+  )
+  const card = required(document.getElementById('relay-traffic-pack'))
+  assert.deepEqual(
+    [...card.querySelectorAll('dd')].map((value) => value.textContent),
+    ['1 GiB', '1 GiB']
+  )
+})
 
 test('browse uses server sorting and independent filters, renders authoritative tags and persists only view preference', async () => {
   const requests = mockRequests()
@@ -420,7 +530,8 @@ for (const count of [0, 1, 2, 3, 4]) {
       )
     }
     if (!count) {
-      assert.match(
+      assert.ok(document.getElementById('relay-traffic-pack'))
+      assert.doesNotMatch(
         document.body.textContent ?? '',
         /Nothing on the shelves yet/
       )
