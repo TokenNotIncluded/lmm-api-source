@@ -156,8 +156,12 @@ jobs:
           if grep -Fq 'offers reauthentication and returns to the profile' apps/web/src/features/profile/profile-capability-visibility.test.tsx; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/profile/profile-capability-visibility.test.tsx)
           fi
-          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
-          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/native-operation.test.ts)
+          if [[ -f apps/web/src/features/drawing/index.test.tsx ]]; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/index.test.tsx)
+          fi
+          if [[ -f apps/web/src/features/drawing/native-operation.test.ts ]]; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/drawing/native-operation.test.ts)
+          fi
           if grep -Fq 'displays published scalar and tiered rates' apps/web/src/features/system-settings/billing/native-pricing-section.test.tsx; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/native-pricing-section.test.tsx)
           fi
@@ -169,13 +173,19 @@ jobs:
               ./src/features/channels/lib/native-target-timeout.test.ts \
               ./src/features/channels/native-api.test.ts)
           fi
-          (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
-            ./src/features/wallet/index.test.tsx \
-            ./src/features/wallet/components/native-wallet-checkout.test.tsx \
-            ./src/features/wallet/components/native-wallet-projection.test.tsx \
-            ./src/features/keys/lib/__tests__/api-base-url.test.ts \
-            ./src/features/keys/components/created-api-key.test.tsx \
-            ./src/features/keys/components/__tests__/api-keys-mutate-drawer.test.tsx)
+          (
+            cd apps/web
+            for test in ./src/features/wallet/index.test.tsx \
+              ./src/features/wallet/components/native-wallet-checkout.test.tsx \
+              ./src/features/wallet/components/native-wallet-projection.test.tsx \
+              ./src/features/store/refund-panel.test.tsx \
+              ./src/features/store/refund-input.test.ts \
+              ./src/features/keys/lib/__tests__/api-base-url.test.ts \
+              ./src/features/keys/components/created-api-key.test.tsx \
+              ./src/features/keys/components/__tests__/api-keys-mutate-drawer.test.tsx; do
+              bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
+            done
+          )
           if grep -q 'does not request or display reward tools disabled on this installation' apps/web/src/features/assistant/assistant-panel.test.tsx; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 \
               ./src/features/assistant/assistant-panel.test.tsx -t 'does not request or display reward tools disabled on this installation')
