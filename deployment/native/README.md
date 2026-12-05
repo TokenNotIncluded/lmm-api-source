@@ -136,11 +136,12 @@ Do not echo secret contents or place URLs/tokens in process arguments.
    Include the [publisher routes](templates/ssmcp-publisher-locations.conf)
    at server scope with an operator-owned
    `/etc/nginx/lmm/ssmcp-publisher-upstream.conf` that sends those requests
-   to Meter and configures transport trust. Preserve the original frontend
-   Host through that hop. Set `$ssmcp_legacy_origin` at server scope to the
-   existing relay origin for older clients that do not request discovery v2. Publisher OAuth uses the address entered by the
-   user, and the discovered resource identifies the actual relay. The LMM
-   root OAuth issuer and market MCP routes remain separate.
+   to the LMM installation's own Meter and configures transport trust. Preserve
+   the original frontend Host through that hop. Configure the publisher and MCP
+   resource URLs on the LMM frontend origin and use the LMM account issuer for
+   authentication. Give the LMM relay its own state directory and signing keys.
+   Older clients use the same discovery endpoint. The LMM root OAuth issuer and
+   market MCP routes remain separate.
 
    Native plugin settings also use the dedicated
    [plugin locations](templates/native-plugin-settings-locations.conf).
