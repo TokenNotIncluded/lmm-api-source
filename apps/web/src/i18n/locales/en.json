@@ -563,7 +563,7 @@
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked CIDRs.": "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked CIDRs.",
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked peers.": "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked peers.",
     "Add the LMM provider": "Add the LMM provider",
-    "Add the MCP address to your client, then authorize with GitHub in your browser.": "Add the MCP address to your client, then authorize with GitHub in your browser.",
+    "Add the MCP address to your client, then sign in with your LMM API account to authorize access.": "Add the MCP address to your client, then sign in with your LMM API account to authorize access.",
     "Add this as a Bearer token in your client. Do not paste it into an Agent conversation.": "Add this as a Bearer token in your client. Do not paste it into an Agent conversation.",
     "Add this tool to the selected client to make it available.": "Add this tool to the selected client to make it available.",
     "Add tier": "Add tier",

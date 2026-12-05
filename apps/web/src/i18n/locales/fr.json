@@ -563,7 +563,7 @@
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked CIDRs.": "Ajoutez les IP ou CIDR de votre Nginx, CDN ou répartiteur tels que vus par ce service. Les sources de confiance peuvent envoyer des en-têtes de transfert et sont prioritaires sur les CIDR bloqués.",
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked peers.": "Ajoutez les IP/CIDR de votre Nginx, CDN ou répartiteur tels que vus par ce service. Les pairs fiables peuvent envoyer des en-têtes de transfert et sont prioritaires sur les pairs bloqués.",
     "Add the LMM provider": "Ajouter le fournisseur LMM",
-    "Add the MCP address to your client, then authorize with GitHub in your browser.": "Ajoutez l’adresse MCP au client, puis autorisez l’accès avec GitHub dans le navigateur.",
+    "Add the MCP address to your client, then sign in with your LMM API account to authorize access.": "Ajoutez l’adresse MCP à votre client, puis connectez-vous à votre compte LMM API pour autoriser l’accès.",
     "Add this as a Bearer token in your client. Do not paste it into an Agent conversation.": "Ajoutez-le comme jeton Bearer dans votre client. Ne le collez pas dans une conversation avec un agent.",
     "Add this tool to the selected client to make it available.": "Ajoutez cet outil au client sélectionné pour le rendre disponible.",
     "Add tier": "Ajouter un palier",

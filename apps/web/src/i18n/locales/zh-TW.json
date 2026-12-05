@@ -563,7 +563,7 @@
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked CIDRs.": "填入本服務所看到的 Nginx、CDN 或負載平衡器 IP/CIDR。受信任來源可以傳送轉送標頭，並優先於封鎖清單。",
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked peers.": "填入服務實際看到的 Nginx、CDN 或負載平衡器 IP/CIDR。受信任對端可以傳送轉送標頭，並優先於封鎖清單。",
     "Add the LMM provider": "新增 LMM 提供者",
-    "Add the MCP address to your client, then authorize with GitHub in your browser.": "將 MCP 位址加到用戶端，再在瀏覽器用 GitHub 授權。",
+    "Add the MCP address to your client, then sign in with your LMM API account to authorize access.": "將 MCP 位址加入用戶端，接著使用你的 LMM API 帳號登入並授權。",
     "Add this as a Bearer token in your client. Do not paste it into an Agent conversation.": "在用戶端中將其設為 Bearer 權杖，請勿貼到 Agent 對話中。",
     "Add this tool to the selected client to make it available.": "將此工具新增至所選用戶端後即可使用。",
     "Add tier": "新增檔位",

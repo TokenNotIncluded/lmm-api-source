@@ -131,7 +131,7 @@ export function SsmcpPage() {
                 {relay.data === true && (
                   <CardDescription>
                     {t(
-                      'Add the MCP address to your client, then authorize with GitHub in your browser.'
+                      'Add the MCP address to your client, then sign in with your LMM API account to authorize access.'
                     )}
                   </CardDescription>
                 )}

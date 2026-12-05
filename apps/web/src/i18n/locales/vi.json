@@ -563,7 +563,7 @@
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked CIDRs.": "Thêm IP hoặc CIDR của Nginx, CDN hay bộ cân bằng tải theo cách dịch vụ này nhìn thấy. Peer tin cậy có thể gửi header chuyển tiếp và được ưu tiên hơn CIDR bị chặn.",
     "Add the IPs or CIDRs of your Nginx, CDN, or load balancer as seen by this service. Trusted peers may send forwarding headers and take precedence over blocked peers.": "Thêm IP/CIDR của Nginx, CDN hoặc bộ cân bằng tải theo góc nhìn của dịch vụ. Máy đáng tin cậy có thể gửi header chuyển tiếp và được ưu tiên hơn máy bị chặn.",
     "Add the LMM provider": "Thêm nhà cung cấp LMM",
-    "Add the MCP address to your client, then authorize with GitHub in your browser.": "Thêm địa chỉ MCP vào ứng dụng, rồi cấp quyền bằng GitHub trong trình duyệt.",
+    "Add the MCP address to your client, then sign in with your LMM API account to authorize access.": "Thêm địa chỉ MCP vào ứng dụng khách, sau đó đăng nhập bằng tài khoản LMM API để cấp quyền truy cập.",
     "Add this as a Bearer token in your client. Do not paste it into an Agent conversation.": "Thêm làm token Bearer trong ứng dụng. Không dán vào cuộc trò chuyện với Agent.",
     "Add this tool to the selected client to make it available.": "Thêm công cụ vào ứng dụng đã chọn để sử dụng.",
     "Add tier": "Thêm bậc",
