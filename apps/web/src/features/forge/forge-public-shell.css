@@ -16,33 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-/* The public landing page has its own palette. Standalone pages inherit the console theme. */
+/* Public pages inherit the shared theme; Forge-specific content keeps its semantic tokens. */
 
 /* The reference landing page keeps its navigation in normal document flow so
  * the hero begins below it instead of hiding underneath a fixed header. */
 .public-header.forge-public-header {
   position: sticky;
   top: 0;
-}
-
-.forge-surface[data-home='true'] {
-  --background: var(--forge-paper-light);
-  --foreground: var(--forge-ink-light);
-  --card: var(--forge-card-light);
-  --card-foreground: var(--forge-ink-light);
-  --popover: var(--forge-paper-light);
-  --popover-foreground: var(--forge-ink-light);
-  --primary: var(--forge-ink-light);
-  --primary-foreground: var(--forge-paper-light);
-  --secondary: var(--forge-secondary-light);
-  --secondary-foreground: var(--forge-ink-light);
-  --muted: var(--forge-muted-light);
-  --muted-foreground: var(--forge-muted-ink-light);
-  --accent: var(--forge-cactus-light);
-  --accent-foreground: var(--forge-ink-light);
-  --border: color-mix(in oklch, var(--forge-ink-light) 10%, transparent);
-  --input: color-mix(in oklch, var(--forge-ink-light) 24%, transparent);
-  --ring: var(--forge-ink-light);
 }
 
 .forge-surface {
@@ -195,26 +175,6 @@ For commercial licensing, please contact support@quantumnous.com
 
 .forge-guide-copy:hover {
   color: var(--forge-clay);
-}
-
-.dark .forge-surface[data-home='true'] {
-  --background: var(--forge-surface-dark);
-  --foreground: var(--forge-foreground-dark);
-  --card: var(--forge-card-dark);
-  --card-foreground: var(--forge-foreground-dark);
-  --popover: var(--forge-card-dark);
-  --popover-foreground: var(--forge-foreground-dark);
-  --primary: var(--forge-foreground-dark);
-  --primary-foreground: var(--forge-surface-dark);
-  --secondary: var(--forge-secondary-dark);
-  --secondary-foreground: var(--forge-foreground-dark);
-  --muted: var(--forge-muted-dark);
-  --muted-foreground: var(--forge-muted-ink-dark);
-  --accent: var(--forge-stage-dark);
-  --accent-foreground: var(--forge-foreground-dark);
-  --border: color-mix(in oklch, var(--forge-foreground-dark) 12%, transparent);
-  --input: color-mix(in oklch, var(--forge-foreground-dark) 26%, transparent);
-  --ring: var(--forge-foreground-dark);
 }
 
 .dark .forge-surface {

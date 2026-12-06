@@ -3,14 +3,18 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const playwright = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const chromium = playwright.chromium ?? playwright.default.chromium
 const origin = process.env.HOME_REVIEW_ORIGIN ?? 'http://127.0.0.1:4175'
 const output = process.env.HOME_REVIEW_OUTPUT ?? 'artifacts/home-review'
 assert.ok(
   ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)
 )
 await mkdir(output, { recursive: true })
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROME_PATH || undefined,
+})
 const results = []
 try {
   for (const [
@@ -55,6 +59,7 @@ try {
       { name: 'lmm_ui_locale', value: language, url: origin },
     ])
     await context.addInitScript((lang) => {
+      if (!/^https?:$/.test(location.protocol)) return
       localStorage.setItem('i18nextLng', lang)
       localStorage.setItem('lmm:source-consent:v2', 'no')
     }, language)
@@ -90,472 +95,81 @@ try {
     try {
       await page.goto(origin, { waitUntil: 'networkidle' })
       await page.locator('#lmm-home-title').waitFor()
-      await page.waitForFunction(
-        () => document.querySelector('.lmm-home')?.dataset.motion !== 'loading'
-      )
-      const film = page.locator('[data-film]')
-      const initiallyOffscreen = await film.evaluate((canvas) => {
-        const rect = canvas.getBoundingClientRect()
-        return rect.bottom <= 0 || rect.top >= window.innerHeight
-      })
-      // Short landscapes place the first canvas below the fold. Enter its
-      // viewport to trigger the real lazy paint, then review the initial view.
-      if (initiallyOffscreen) await film.scrollIntoViewIfNeeded()
-      await page.waitForFunction(
-        () => document.querySelector('[data-film]')?.dataset.ready === 'true'
-      )
-      if (initiallyOffscreen) {
-        await page.evaluate(() =>
-          window.scrollTo({ top: 0, behavior: 'instant' })
-        )
-      }
       await page.evaluate(() => document.fonts.ready)
       assert.equal(await page.locator('html').getAttribute('lang'), language)
-      await page.waitForTimeout(1200)
-      if (language === 'en') {
-        assert.match(
-          await page.locator('#lmm-home-title').textContent(),
-          /AI tools/
-        )
-      }
-      if (language === 'fr') {
-        assert.match(
-          await page.locator('#lmm-home-title').textContent(),
-          /outils IA/
-        )
-      }
-      if (language === 'ru') {
-        assert.match(
-          await page.locator('#lmm-home-title').textContent(),
-          /Инструменты ИИ/
-        )
-      }
-      await page.screenshot({ path: `${output}/${name}.png` })
-      const metrics = await page.evaluate(() => {
-        const box = (selector) => {
-          const rect = document.querySelector(selector)?.getBoundingClientRect()
-          return (
-            rect && {
-              x: rect.x,
-              y: rect.y,
-              width: rect.width,
-              height: rect.height,
-            }
-          )
-        }
-        return {
-          scrollWidth: document.documentElement.scrollWidth,
-          motion: document.querySelector('.lmm-home')?.dataset.motion,
-          title: box('#lmm-home-title'),
-          visual: box('.lmm-poster-art'),
-          controls: box('.lmm-core-steps'),
-          stage: box('[data-cinema-inner]'),
-          runway: box('[data-cinema]'),
-          activePanel: box('[data-cinema-panel][data-active]'),
-          stageBorder: getComputedStyle(
-            document.querySelector('[data-cinema-inner]')
-          ).borderTopWidth,
-          poster: (() => {
-            const canvas = document.querySelector('[data-film]')
-            const context = canvas.getContext('2d')
-            const pixels = context?.getImageData(
-              0,
-              0,
-              canvas.width,
-              canvas.height
-            ).data
-            let colored = 0
-            for (let index = 0; pixels && index < pixels.length; index += 64) {
-              if (
-                Math.max(pixels[index], pixels[index + 1], pixels[index + 2]) >
-                24
-              ) {
-                colored++
-              }
-            }
-            return { width: canvas.width, height: canvas.height, colored }
-          })(),
-          buttons: Array.from(
-            document.querySelectorAll('[data-cinema-jump]')
-          ).map((button) => ({
-            text: button.textContent,
-            width: button.getBoundingClientRect().width,
-            height: button.getBoundingClientRect().height,
-            unobstructed: (() => {
-              const rect = button.getBoundingClientRect()
-              const target = document.elementFromPoint(
-                rect.x + rect.width / 2,
-                rect.y + rect.height / 2
-              )
-              return target === button || button.contains(target)
-            })(),
-          })),
-        }
-      })
-      assert.equal(metrics.scrollWidth, width, `${name}: horizontal overflow`)
-      assert.deepEqual(errors, [], `${name}: browser exceptions`)
-      assert.equal(metrics.stageBorder, '0px', `${name}: framed stage returned`)
-      assert.ok(
-        metrics.poster.width > 0 && metrics.poster.height > 0,
-        `${name}: poster has no bitmap`
-      )
-      assert.ok(metrics.poster.colored > 100, `${name}: poster canvas is blank`)
+      const home = page.locator('.lmm-home')
+      assert.equal(await home.locator('h1').count(), 1)
       assert.equal(
-        await page.locator('[data-cinema-jump]').count(),
-        5,
-        `${name}: missing chapter navigation`
+        await home
+          .locator('h2, canvas, [data-cinema-jump], [data-motion-toggle]')
+          .count(),
+        0
       )
-      const cinematic =
-        motion === 'no-preference' && height > 600 && width > 900
-      if (cinematic) {
-        assert.ok(
-          metrics.runway.height >= height * 4 &&
-            metrics.runway.height <= height * 4.5,
-          `${name}: five chapters need their four native-scroll transitions`
-        )
-        assert.ok(
-          metrics.controls.y + metrics.controls.height <= height,
-          `${name}: navigation below the fold`
-        )
-        for (const button of metrics.buttons) {
-          assert.ok(
-            button.width >= 44 && button.height >= 44,
-            `${name}: undersized navigation target`
-          )
-          assert.ok(
-            button.unobstructed,
-            `${name}: navigation covered by a widget`
-          )
-        }
-        const toggle = page.locator('[data-motion-toggle]')
-        await toggle.click()
-        assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
-        // Let the final paused poster frame finish.
-        await page.evaluate(
-          () =>
-            new Promise((resolve) =>
-              requestAnimationFrame(() => requestAnimationFrame(resolve))
-            )
-        )
-        const pausedPoster = await page
-          .locator('[data-film]')
-          .evaluate((canvas) => canvas.toDataURL())
-        await page.waitForTimeout(180)
-        assert.equal(
-          await page
-            .locator('[data-film]')
-            .evaluate((canvas) => canvas.toDataURL()),
-          pausedPoster,
-          `${name}: paused poster keeps drawing`
-        )
-        await toggle.click()
-        assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
-        await page.locator('[data-cinema-jump="1"]').press('Enter')
-        await page.waitForFunction(() =>
-          document
-            .querySelector('[data-cinema-panel="1"]')
-            ?.hasAttribute('data-active')
-        )
-        await page.screenshot({ path: `${output}/${name}-store.png` })
-        for (const chapter of [2, 3, 4, 0]) {
-          await page.locator(`[data-cinema-jump="${chapter}"]`).click()
-          await page.waitForFunction(
-            (index) =>
-              document
-                .querySelector(`[data-cinema-panel="${index}"]`)
-                ?.hasAttribute('data-active'),
-            chapter
-          )
-          await page.waitForTimeout(850)
-          if (name === 'desktop') {
-            await page.screenshot({
-              path: `${output}/desktop-chapter-${chapter}.png`,
-            })
-          }
-          const bounds = await page.evaluate(() => {
-            const panel = document.querySelector(
-              '[data-cinema-panel][data-active]'
-            )
-            const content = Array.from(panel.children)
-              .filter((element) => getComputedStyle(element).display !== 'none')
-              .map((element) => element.getBoundingClientRect())
-            const controls = document
-              .querySelector('.lmm-core-steps')
-              .getBoundingClientRect()
-            const stage = document
-              .querySelector('[data-cinema-inner]')
-              .getBoundingClientRect()
-            return {
-              top: Math.min(...content.map((rect) => rect.top)),
-              bottom: Math.max(...content.map((rect) => rect.bottom)),
-              controlTop: controls.top,
-              stageTop: stage.top,
-            }
-          })
-          assert.ok(
-            bounds.bottom < bounds.controlTop,
-            `${name}: chapter ${chapter} covers navigation`
-          )
-          assert.ok(
-            bounds.top >= bounds.stageTop,
-            `${name}: chapter ${chapter} clips above stage`
-          )
-        }
-        for (const chapter of [1, 2, 3, 4, 0]) {
-          await page.evaluate((index) => {
-            const cinema = document
-              .querySelector('[data-cinema]')
-              .getBoundingClientRect()
-            const inner = document.querySelector('[data-cinema-inner]')
-            const stage = inner.getBoundingClientRect()
-            const stickyTop =
-              Number.parseFloat(getComputedStyle(inner).top) || 0
-            window.scrollTo(
-              0,
-              window.scrollY +
-                cinema.top -
-                stickyTop +
-                ((cinema.height - stage.height) * index) / 4
-            )
-          }, chapter)
-          await page.waitForFunction(
-            (index) =>
-              document.querySelector('[data-cinema-inner]')?.dataset.chapter ===
-              String(index),
-            chapter
-          )
-        }
-      } else {
-        const panels = await page
-          .locator('[data-cinema-panel]')
-          .evaluateAll((elements) =>
-            elements.map((panel) => {
-              const style = getComputedStyle(panel)
-              const rect = panel.getBoundingClientRect()
-              return {
-                inert: panel.inert,
-                ariaHidden: panel.getAttribute('aria-hidden'),
-                visible: style.visibility,
-                display: style.display,
-                opacity: Number(style.opacity),
-                width: rect.width,
-                height: rect.height,
-              }
-            })
-          )
-        assert.equal(panels.length, 5, `${name}: missing story chapters`)
-        if (motion === 'reduce') {
-          assert.equal(
-            metrics.motion,
-            'reduced',
-            `${name}: reduced motion preference ignored`
-          )
-          assert.equal(
-            await page.locator('[data-motion-toggle]').isVisible(),
-            false,
-            `${name}: reduced motion still offers an animation toggle`
-          )
-        }
-        assert.ok(
-          panels.every(
-            (panel) =>
-              !panel.inert &&
-              panel.ariaHidden !== 'true' &&
-              panel.visible === 'visible' &&
-              panel.display !== 'none' &&
-              panel.opacity > 0 &&
-              panel.width > 0 &&
-              panel.height > 0
-          ),
-          `${name}: static story must keep every chapter accessible`
-        )
-        const entries = page.locator(
-          '[data-cinema-panel] .lmm-intro-actions a, [data-cinema-panel] .lmm-intro-actions button, [data-cinema-panel] .lmm-core-link'
-        )
-        assert.ok((await entries.count()) > 0, `${name}: missing story actions`)
-        for (let index = 0; index < (await entries.count()); index++) {
-          const entry = entries.nth(index)
-          await entry.scrollIntoViewIfNeeded()
-          const target = await entry.evaluate((element) => {
-            const rect = element.getBoundingClientRect()
-            const hit = document.elementFromPoint(
-              rect.x + rect.width / 2,
-              rect.y + rect.height / 2
-            )
-            return {
-              width: rect.width,
-              height: rect.height,
-              unobstructed: hit === element || element.contains(hit),
-            }
-          })
-          assert.ok(
-            target.width >= 44 && target.height >= 44,
-            `${name}: undersized story action`
-          )
-          assert.ok(
-            target.unobstructed,
-            `${name}: story action covered by a widget`
-          )
-        }
-        for (const chapter of [1, 2, 3, 4]) {
-          const poster = page.locator(`[data-chapter-film="${chapter}"]`)
-          await poster.scrollIntoViewIfNeeded()
-          await page.waitForFunction((index) => {
-            const canvas = document.querySelector(
-              `[data-chapter-film="${index}"]`
-            )
-            if (!canvas || !canvas.width || !canvas.height) return false
-            const context = canvas.getContext('2d')
-            const pixels = context?.getImageData(
-              0,
-              0,
-              canvas.width,
-              canvas.height
-            ).data
-            for (
-              let offset = 0;
-              pixels && offset < pixels.length;
-              offset += 128
-            ) {
-              if (
-                Math.max(
-                  pixels[offset],
-                  pixels[offset + 1],
-                  pixels[offset + 2]
-                ) > 24
-              ) {
-                return true
-              }
-            }
-            return false
-          }, chapter)
-          assert.equal(
-            await page
-              .locator(`[data-cinema-panel="${chapter}"]`)
-              .getAttribute('aria-hidden'),
-            'false',
-            `${name}: chapter ${chapter} is inaccessible`
-          )
-        }
+      assert.equal(await page.locator('.home-directory-link').count(), 0)
+      assert.equal(await home.locator('a[href="/ssmcp"]').count(), 1)
+      assert.equal(await home.locator('[data-account-action]').count(), 1)
+      for (const path of [
+        '/store',
+        '/pricing',
+        '/developers',
+        '/ai-directory',
+      ]) {
+        await home.locator(`.lmm-home-links a[href="${path}"]`).waitFor()
       }
-      if (assistantEnabled) {
-        const input = page.locator('#forge-home-message')
-        await input.fill('Help me connect an AI app')
-        const focus = await input.evaluate((element) => {
-          const control = getComputedStyle(element)
-          const group = getComputedStyle(element.closest('.forge-home-input'))
-          return {
-            inputOutline: control.outlineWidth,
-            inputBorder: control.borderTopWidth,
-            groupOutline: group.outlineWidth,
-            groupBorder: group.borderTopWidth,
-            underline: group.boxShadow,
-          }
-        })
-        assert.equal(
-          focus.inputOutline,
-          '0px',
-          `${name}: nested input focus box`
-        )
-        assert.equal(focus.inputBorder, '0px', `${name}: boxed input returned`)
-        assert.equal(
-          focus.groupOutline,
-          '0px',
-          `${name}: framed composer focus`
-        )
-        assert.equal(
-          focus.groupBorder,
-          '0px',
-          `${name}: framed composer returned`
-        )
-        assert.notEqual(
-          focus.underline,
-          'none',
-          `${name}: missing visible focus indicator`
-        )
-        assert.equal(
-          await page
-            .locator('.forge-home-input button[type="submit"]')
-            .isDisabled(),
-          false
-        )
-        assert.equal(
-          await page.evaluate(() => document.documentElement.scrollWidth),
-          width
-        )
-      }
-      if (['desktop', 'mobile', 'dark', 'assistant-enabled'].includes(name)) {
-        await page
-          .locator('.lmm-assistant-section')
-          .screenshot({ path: `${output}/${name}-assistant.png` })
-      }
-      if (['desktop', 'mobile', 'compact'].includes(name)) {
-        const diagram = page.locator('.lmm-mesh-stage')
-        await diagram.scrollIntoViewIfNeeded()
-        const bounds = await diagram.evaluate((stage) => {
-          const rect = stage.getBoundingClientRect()
-          const nodes = Array.from(
-            stage.querySelectorAll('.lmm-mesh-node, .lmm-mesh-core'),
-            (node) => node.getBoundingClientRect()
+      const metrics = await home.evaluate((element) => ({
+        width: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        height: element.getBoundingClientRect().height,
+        animated: element
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === 'running').length,
+      }))
+      assert.ok(
+        metrics.scrollWidth <= width + 1,
+        `${name}: horizontal overflow`
+      )
+      assert.ok(
+        metrics.height < 850,
+        `${name}: homepage has a long scroll runway`
+      )
+      assert.equal(metrics.animated, 0, `${name}: homepage starts an animation`)
+      for (const entry of await home
+        .locator('.lmm-intro-actions a, .lmm-home-links a')
+        .all()) {
+        await entry.scrollIntoViewIfNeeded()
+        const target = await entry.evaluate((element) => {
+          const rect = element.getBoundingClientRect()
+          const hit = document.elementFromPoint(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2
           )
           return {
-            count: nodes.length,
-            fit: nodes.every(
-              (node) =>
-                node.width >= 44 &&
-                node.height >= 44 &&
-                node.left >= rect.left - 1 &&
-                node.right <= rect.right + 1 &&
-                node.top >= rect.top - 1 &&
-                node.bottom <= rect.bottom + 1
-            ),
-            overlap: nodes.some((a, index) =>
-              nodes
-                .slice(index + 1)
-                .some(
-                  (b) =>
-                    a.left < b.right &&
-                    b.left < a.right &&
-                    a.top < b.bottom &&
-                    b.top < a.bottom
-                )
-            ),
+            width: rect.width,
+            height: rect.height,
+            unobstructed: hit === element || element.contains(hit),
           }
         })
-        assert.deepEqual(bounds, { count: 7, fit: true, overlap: false })
-        await diagram.screenshot({ path: `${output}/${name}-routing.png` })
-        const cards = page.locator('.lmm-provider-item')
-        const cardBounds = await cards.evaluateAll((items) =>
-          items.map((item) => item.getBoundingClientRect().toJSON())
+        assert.ok(
+          target.width >= 44 && target.height >= 44,
+          `${name}: small action target`
         )
-        assert.equal(cardBounds.length, 3)
-        for (const [index, card] of cardBounds.entries()) {
-          if (!index) continue
-          const previous = cardBounds[index - 1]
-          if (name === 'desktop') {
-            assert.equal(card.top, previous.top)
-            assert.ok(card.left >= previous.right)
-          } else {
-            assert.equal(card.left, previous.left)
-            assert.ok(card.top >= previous.bottom)
-          }
-        }
-        assert.equal(await page.locator('.lmm-story-steps li').count(), 3)
-        await page
-          .locator('.lmm-connect')
-          .screenshot({ path: `${output}/${name}-connect.png` })
-        const choices = page.locator('.lmm-connection-method button')
-        assert.equal(await choices.count(), 2)
-        await choices.nth(1).click()
-        assert.equal(await choices.nth(1).getAttribute('aria-pressed'), 'true')
-        assert.equal(
-          await page.evaluate(() => document.documentElement.scrollWidth),
-          width
-        )
-        await choices.nth(0).click()
-        assert.equal(await choices.nth(0).getAttribute('aria-pressed'), 'true')
+        assert.ok(target.unobstructed, `${name}: action is covered`)
       }
-      assert.deepEqual(errors, [], `${name}: interaction exceptions`)
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        const label = document.createElement('div')
+        label.textContent = 'SYNTHETIC · local homepage review'
+        label.style.cssText =
+          'position:fixed;bottom:6px;left:6px;z-index:2147483647;background:#082f49;color:white;padding:5px 8px;font:11px monospace;pointer-events:none'
+        document.body.append(label)
+      })
+      await page.screenshot({ path: `${output}/${name}.png`, fullPage: true })
+      const primary = home.locator('.lmm-intro-actions a[href="/ssmcp"]')
+      await primary.focus()
+      await primary.press('Enter')
+      await page.waitForURL('**/ssmcp')
+      await page.locator('#traffic-settings').waitFor()
+      assert.deepEqual(errors, [], `${name}: browser exceptions`)
       results.push({ name, width, height, theme, language, ...metrics, errors })
     } catch (error) {
       results.push({ name, failure: String(error), errors })

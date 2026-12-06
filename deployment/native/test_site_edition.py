@@ -52,6 +52,13 @@ class NativeSiteEdition(unittest.TestCase):
         (root / 'index.html').write_text('Full site')
         (root / 'ssmcp-assets/index.html').write_text('SSMCP site')
         (root / 'ssmcp-assets/relay.js').write_text('Relay bundle')
+        (root / 'ssmcp-assets/static/js').mkdir(parents=True)
+        (root / 'ssmcp-assets/static/js/current.abcdef12.js').write_text('Current SSMCP chunk')
+        (root / 'retained/ssmcp-assets/static/js').mkdir(parents=True)
+        (root / 'retained/ssmcp-assets/static/js/current.abcdef12.js').write_text('Retained stale chunk')
+        (root / 'retained/ssmcp-assets/static/js/previous.fedcba91.js').write_text('Previous SSMCP chunk')
+        (root / 'retained/static/js').mkdir(parents=True)
+        (root / 'retained/static/js/global.1234abcd.js').write_text('Full edition chunk')
         (root / 'products').write_text('Extensions payload')
         self.core = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Core)
         self.core.restricted = True
@@ -96,7 +103,9 @@ class NativeSiteEdition(unittest.TestCase):
                 server {{
                     listen 127.0.0.1:{self.port};
                     root {root};
+                    set $lmm_ssmcp_static_retained_root {root}/retained;
                     include {root}/site-edition-locations.conf;
+                    include {TEMPLATES}/ssmcp-static-retained-locations.conf;
                     include {TEMPLATES}/native-ssmcp-store-locations.conf;
                     location @lmm_extensions_backend {{
                         include {TEMPLATES}/site-edition-extensions.conf;
@@ -172,6 +181,21 @@ class NativeSiteEdition(unittest.TestCase):
         self.core.restricted = False
         self.assertEqual(self.request('/products')[2], b'Extensions payload')
         self.assertEqual(self.request('/')[2], b'Full site')
+
+    def test_ssmcp_static_prefers_current_then_retained_and_never_the_spa(self):
+        for connection in ('mainland', 'outside'):
+            with self.subTest(connection=connection):
+                self.assertEqual(
+                    self.request('/ssmcp-assets/static/js/current.abcdef12.js', connection),
+                    (200, 'no-cache', b'Current SSMCP chunk'),
+                )
+                self.assertEqual(
+                    self.request('/ssmcp-assets/static/js/previous.fedcba91.js', connection),
+                    (200, 'no-cache', b'Previous SSMCP chunk'),
+                )
+                for path in ('missing.abcdfed1.js', 'global.1234abcd.js'):
+                    self.assertEqual(self.request('/ssmcp-assets/static/js/' + path, connection)[0], 404)
+                self.assertEqual(self.request('/ssmcp-assets/index.html', connection)[0], 404)
 
     def test_scoped_store_and_wallet_checkout_keep_the_network_gate(self):
         routes = [

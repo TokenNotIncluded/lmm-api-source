@@ -26,8 +26,6 @@ import { useSystemConfig } from '@/hooks/use-system-config'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 
-import { HomeDirectoryLink } from './home-directory-link'
-
 import './forge-public-shell.css'
 import './forge-navigation.css'
 
@@ -44,9 +42,6 @@ export function ForgePublicShell(props: ForgePublicShellProps) {
     select: (state) => state.location.pathname === '/',
   })
   const navLinks = useTopNavLinks('public')
-  const directoryEnabled = navLinks.some(
-    (link) => link.href === '/ai-directory'
-  )
 
   useEffect(() => {
     const previousTitle = document.title
@@ -75,8 +70,10 @@ export function ForgePublicShell(props: ForgePublicShellProps) {
       }}
     >
       {/* Keep page controls below the full-screen header navigation. */}
-      <div className='forge-surface relative z-0 min-h-svh' data-home={isHome}>
-        {isHome && directoryEnabled && <HomeDirectoryLink />}
+      <div
+        className={`forge-surface relative z-0${isHome ? '' : ' min-h-svh'}`}
+        data-home={isHome}
+      >
         {props.children}
       </div>
     </PublicLayout>

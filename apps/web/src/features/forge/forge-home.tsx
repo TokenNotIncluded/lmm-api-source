@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, Blocks } from 'lucide-react'
-import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { StoreIcon } from '@/components/layout/components/store-icon'
@@ -36,38 +35,17 @@ import { ForgePublicShell } from './forge-public-shell'
 import './forge-home.css'
 
 export function ForgeHome() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
   const { status } = useStatus()
   const { systemName, footerHtml } = useSystemConfig()
   const navLinks = useTopNavLinks('public')
   const navigation = parseHeaderNavModulesFromStatus(status)
   const pricingLink = navLinks.find((link) => link.href === '/pricing')
-  const rootRef = useRef<HTMLElement>(null)
-  const presetLanguage = i18n.resolvedLanguage || i18n.language || 'en'
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-    let disposed = false
-    let release = () => {}
-    root.dataset.motion = 'loading'
-    void import('@/features/home/home-motion')
-      .then(({ mountHomeMotion }) => {
-        if (!disposed) release = mountHomeMotion(root)
-      })
-      .catch(() => {
-        if (!disposed) root.dataset.motion = 'static'
-      })
-    return () => {
-      disposed = true
-      release()
-    }
-  }, [presetLanguage])
 
   return (
     <ForgePublicShell>
       <HomeLanding
-        rootRef={rootRef}
         brandName={systemName}
         footerHtml={footerHtml}
         navigation={navigation}
@@ -97,10 +75,11 @@ export function ForgeHome() {
           </Button>
         }
         storeAction={
-          <Button size='lg' render={<Link to='/store' />}>
-            <StoreIcon data-icon='inline-start' aria-hidden='true' />
+          <Link to='/store' className='lmm-text-link'>
+            <StoreIcon aria-hidden='true' />
             {t('Browse products')}
-          </Button>
+            <ArrowRight aria-hidden='true' />
+          </Link>
         }
         pricingAction={
           pricingLink ? (

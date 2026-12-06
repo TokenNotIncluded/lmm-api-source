@@ -688,6 +688,18 @@ function ResolvedStoreCheckout({
           <p className='text-muted-foreground text-sm'>
             {result.order.variant_name || t('Historic/default variant')}
           </p>
+          <dl className='space-y-2 text-sm'>
+            <div className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'>
+              <dt className='text-muted-foreground'>{t('Quantity')}</dt>
+              <dd className='tabular-nums'>{result.order.quantity}</dd>
+            </div>
+            <div className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'>
+              <dt className='text-muted-foreground'>{t('Total')}</dt>
+              <dd className='font-medium'>
+                <StoreAmount quota={result.order.price_quota} />
+              </dd>
+            </div>
+          </dl>
           <p className='text-muted-foreground text-xs break-all'>
             {result.order.trade_no}
           </p>

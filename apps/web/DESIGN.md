@@ -158,13 +158,13 @@ These rules describe browser behavior. Live server capabilities determine which 
 
 ### Navigation, motion and optional experiences
 
-- Keep the homepage directory entry a real link with click and Enter fallback. Wheel/swipe progress is bounded; reverse movement, multiple touches and interactive controls cancel the gesture. Remove owned listeners on unmount.
+- Keep homepage destinations as ordinary links with click and Enter activation. Scrolling moves the page; it does not open another destination.
 - Use one mobile scroll-chrome provider per layout. Menus, dialogs, text editing and short pages remain reachable; route/keyboard changes reset hiding. Hidden chrome is inert and releases reserved height. Respect explicit scroll roots, ignore markers and reduced motion.
 - Waiting companions are optional local play after four seconds. They never delay output/navigation, send network requests, award rewards or move money. Reset per task, preserve 48px controls, accessible status and restored focus; collapsing play does not cancel the task.
-- Shared shader surfaces use at most one GPU context, bounded initial resolution and frame rate, offscreen/hidden pausing and a static reduced-motion fallback. Preserve generated-source attribution/checksums and composition sync checks. They must not obstruct controls or imply financial status. The homepage poster retains its separately documented rendering budget.
+- Shared shader surfaces use at most one GPU context, bounded initial resolution and frame rate, offscreen/hidden pausing and a static reduced-motion fallback. Preserve generated-source attribution/checksums and composition sync checks. They must not obstruct controls or imply financial status.
 - Signal Path is optional play, never an authentication or anti-bot gate. Agent identity is self-reported. Publishing requires the signed-in user and explicit confirmation; WebMCP state excludes claim tokens and private email. A local game or submission UI does not establish ranked-server availability.
 
-Sources: `src/features/forge/home-directory-gesture.ts`, `src/components/layout/lib/mobile-scroll-controller.ts`, `src/components/wait-companion.tsx`, `src/components/shaders/shader-policy.ts`, `src/features/signal-game/webmcp.ts` and their adjacent tests.
+Sources: `src/features/home/home-landing.tsx`, `src/components/layout/lib/mobile-scroll-controller.ts`, `src/components/wait-companion.tsx`, `src/components/shaders/shader-policy.ts`, `src/features/signal-game/webmcp.ts` and their adjacent tests.
 
 ### Assistant and tool consent
 
@@ -210,24 +210,23 @@ This section consolidates the useful browser constraints from sixteen former gui
 
 - [observed] The default preset uses a soft `--radius` of 0.75rem. The shared `--cut-size` token remains available to brand geometry; console page titles and homepage section headings use plain type without a prefixed cut mark. Named presets and the user's radius axis continue to override the default.
 - [observed] The console sidebar uses a theme-derived tonal surface in both modes. The selected destination uses the secondary container/foreground pair and rounded corners, with an unclipped keyboard focus ring.
-- [observed] Homepage display headings use weight 550 and console titles use 600, with tight tracking. The homepage cinema uses a light primary action against its charcoal ground, a muted tonal account action, and visible keyboard focus rings; warm coral remains in the particle artwork.
+- [observed] Homepage and console titles use weight 600 with tight tracking. The homepage uses the shared light/dark surface, one primary SSMCP action, an outlined account action and visible keyboard focus rings.
 - [observed] `--font-sans` names the bundled family `'Public Sans Variable'` first, followed by a deterministic CJK sans stack. The user's font axis selects the body face through `--font-body`.
 - [observed] Console cards and the sidebar shell use flat tonal surfaces without decorative borders or shadows. Passive cards stay still on hover; selection and focus remain attached to the relevant controls.
 
 ### Global homepage
 
-The global homepage keeps its five existing cinema chapters, chapter navigation,
-motion controls and account-aware destinations. SSMCP is the primary action;
-sign-in or the configured console destination and model pricing remain nearby.
-The page ends with the repository and footer. Connection tutorials, client
-installation commands, code previews and repeated discovery links live in their
-feature pages instead of repeating below the homepage.
+The global homepage helps visitors open SSMCP or reach their account from one
+static hero. A short row of ordinary links exposes the store, model pricing and
+the enabled developer and directory destinations. Navigation settings continue
+to control optional links, and the account action keeps its existing signed-in
+and sign-in destinations. The configured site identity and footer remain visible.
 
-The poster keeps its existing static fallback, offscreen cleanup and reduced
-motion behavior. Small or short screens display readable chapters in document
-flow. Reduced motion disables animation, transitions and transforms. The cinema
-retains its charcoal palette; the surrounding public interface follows the
-selected theme.
+The hero uses the shared theme, plain typography and responsive spacing. All
+actions remain in normal document flow at narrow and short viewport sizes.
+There is no chapter navigation, scroll-triggered route change, canvas artwork or
+animation runtime. Reduced motion also disables control transitions and
+transforms. Tutorials and installation commands remain in their feature pages.
 
 ### Mainland edition
 
@@ -243,6 +242,11 @@ The traffic store reuses Store checkout, buyer order recovery and wallet payment
 It preserves the selected SKU and quantity across login. Its server-owned SKU
 bindings filter products and orders; hiding a link is not its authorization
 boundary. Cross-tab sign-out and account changes use the shared session reconciler.
+
+Created and recovered checkout results show the order's quantity and total before
+the payment action. The total comes from the frozen order amount and uses the
+shared currency formatter; changing the current catalogue price does not change
+the displayed order total.
 
 ### Console interactions
 
@@ -274,7 +278,7 @@ consent retains translated links and its explicit checkbox.
 Public pricing retains its sticky search/filter toolbar, tabular model data,
 visible selected filters and existing price, cache, comparison and payment
 sources. Shared controls and semantic theme files apply these conventions;
-homepage styles live in `forge-home.css` and `homepage-canvas.css`.
+homepage styles live in `forge-home.css`.
 
 ### Material accent roles
 

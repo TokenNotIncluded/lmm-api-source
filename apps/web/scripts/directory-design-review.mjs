@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const playwright = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const chromium = playwright.chromium ?? playwright.default.chromium
 const origin = process.env.HOME_REVIEW_ORIGIN ?? 'http://127.0.0.1:4175'
 const output = process.env.HOME_REVIEW_OUTPUT ?? 'artifacts/home-review'
 assert.ok(
@@ -26,7 +27,10 @@ const links = [
   description: 'This fictional entry is used only in browser tests.',
   enabled: true,
 }))
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROME_PATH || undefined,
+})
 const results = []
 try {
   for (const [name, width, theme, motion] of [
@@ -50,6 +54,7 @@ try {
       { name: 'lmm_ui_locale', value: 'zh-CN', url: origin },
     ])
     await context.addInitScript(() => {
+      if (!/^https?:$/.test(location.protocol)) return
       localStorage.setItem('i18nextLng', 'zh-CN')
       localStorage.setItem('lmm:source-consent:v2', 'no')
     })
@@ -86,54 +91,16 @@ try {
     try {
       await page.goto(origin, { waitUntil: 'networkidle' })
       await page.locator('#lmm-home-title').waitFor()
-      const entry = page.locator('.home-directory-link')
-      const progress = entry.getByRole('progressbar')
-      await progress.waitFor()
-      assert.equal(await page.locator('.lmm-poster-caption').count(), 0)
-      assert.equal(await progress.getAttribute('aria-valuenow'), '0')
-      await page.screenshot({ path: `${output}/directory-entry-${name}.png` })
-      if (mobile) {
-        const box = await entry.boundingBox()
-        assert.ok(box && box.y >= 0)
-        const session = await context.newCDPSession(page)
-        const x = Math.round(box.x + box.width / 2)
-        const startY = Math.round(box.y + box.height - 14)
-        assert.ok(startY > 84, 'the full swipe must fit inside the screen')
-        const touch = (type, y) =>
-          session.send('Input.dispatchTouchEvent', {
-            type,
-            touchPoints: y === undefined ? [] : [{ x, y, id: 0 }],
-          })
-        // A short swipe must not turn into a link click or a route change.
-        await touch('touchStart', startY)
-        await touch('touchMove', startY - 24)
-        await touch('touchEnd')
-        await page.waitForTimeout(100)
-        assert.equal(new URL(page.url()).pathname, '/')
-        assert.equal(await progress.getAttribute('aria-valuenow'), '0')
-        await touch('touchStart', startY)
-        await touch('touchMove', startY - 36)
-        assert.ok(Number(await progress.getAttribute('aria-valuenow')) > 0)
-        await touch('touchMove', startY - 80)
-        assert.equal(await progress.getAttribute('aria-valuenow'), '100')
-        assert.equal(new URL(page.url()).pathname, '/')
-        await touch('touchEnd')
-        await session.detach()
-      } else {
-        await page.mouse.move(width / 2, 350)
-        await page.mouse.wheel(0, -80)
-        await page.waitForTimeout(40)
-        assert.ok(Number(await progress.getAttribute('aria-valuenow')) > 0)
-        await page.mouse.wheel(0, 20)
-        await page.waitForTimeout(40)
-        assert.equal(new URL(page.url()).pathname, '/')
-        assert.equal(await progress.getAttribute('aria-valuenow'), '0')
-        await page.evaluate(() => window.scrollTo(0, 0))
-        for (let i = 0; i < 3; i++) {
-          await page.mouse.wheel(0, -80)
-          await page.waitForTimeout(40)
-        }
-      }
+      const entry = page.locator('.lmm-home-links a[href="/ai-directory"]')
+      await entry.waitFor()
+      assert.equal(
+        await page
+          .locator('.home-directory-link, .home-directory-track')
+          .count(),
+        0
+      )
+      await entry.focus()
+      await entry.press('Enter')
       await page.waitForURL('**/ai-directory')
       await page.waitForFunction(
         () => document.querySelectorAll('.ai-directory-item').length === 6

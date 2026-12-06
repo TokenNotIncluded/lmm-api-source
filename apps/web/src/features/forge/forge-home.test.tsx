@@ -61,10 +61,9 @@ for (const key of [
   })
 }
 
-// Keep unrelated React integration tests on the OS reduced-motion path;
-// the motion lifecycle has its own manually stepped animation tests.
+let reducedMotion = false
 const matchMediaStub = (media: string) => ({
-  matches: media === '(prefers-reduced-motion: reduce)',
+  matches: media === '(prefers-reduced-motion: reduce)' && reducedMotion,
   media,
   addListener() {},
   removeListener() {},
@@ -245,6 +244,7 @@ async function unmountHome(rendered: Awaited<ReturnType<typeof renderHome>>) {
 }
 
 afterEach(() => {
+  reducedMotion = false
   api.get = originalGet
   useAuthStore.getState().auth.reset('complete')
   window.localStorage.clear()
@@ -264,7 +264,7 @@ test('preserves the configured site identity and footer', async () => {
     assert.equal(document.title, 'Community API')
     assert.equal(
       rendered.container
-        .querySelector('.lmm-core-steps')
+        .querySelector('.lmm-home-links')
         ?.getAttribute('aria-label'),
       'Explore Community API'
     )
@@ -282,39 +282,56 @@ test('preserves the configured site identity and footer', async () => {
   }
 })
 
-test('keeps the five cinema chapters without the retired onboarding and promotional blocks', async () => {
-  const rendered = await renderHome(null)
-  try {
-    const home = rendered.container.querySelector('.lmm-home')
-    assert.ok(home)
-    assert.equal(home.querySelectorAll('[data-cinema-panel]').length, 5)
-    assert.equal(home.querySelectorAll('[data-cinema-jump]').length, 5)
-    assert.ok(home.querySelector('[data-motion-toggle]'))
-    assert.ok(home.querySelector('.lmm-home-footer'))
-    for (const selector of [
-      '#lmm-connect-title',
-      '#lmm-explore-title',
-      '.lmm-resources',
-      '.lmm-provider-list',
-      '.lmm-webmcp-note',
-      '.forge-home-code-card',
-      '[data-story]',
-      'a[href="#lmm-connect-title"]',
-    ]) {
-      assert.equal(home.querySelector(selector), null, selector)
+for (const reduced of [false, true]) {
+  test(`the static homepage exposes direct destinations with reduced motion ${reduced}`, async () => {
+    reducedMotion = reduced
+    const rendered = await renderHome(null)
+    try {
+      const home = rendered.container.querySelector('.lmm-home')
+      assert.ok(home)
+      assert.equal(home.querySelectorAll('h1').length, 1)
+      assert.equal(home.querySelector('#lmm-home-title')?.textContent, 'ssmcpd')
+      assert.equal(home.querySelector('h2'), null)
+      assert.equal(home.querySelectorAll('a[href="/ssmcp"]').length, 1)
+      for (const path of [
+        '/store',
+        '/pricing',
+        '/developers',
+        '/ai-directory',
+      ]) {
+        const link: HTMLAnchorElement | null =
+          home.querySelector<HTMLAnchorElement>(
+            `.lmm-home-links a[href="${path}"]`
+          )
+        assert.ok(link, path)
+        assert.equal(link.tabIndex, 0, path)
+        assert.ok(link.textContent?.trim(), path)
+      }
+      assert.ok(home.querySelector('.lmm-home-footer'))
+      for (const selector of [
+        'canvas',
+        '[data-cinema-panel]',
+        '[data-cinema-jump]',
+        '[data-motion-toggle]',
+        '#lmm-connect-title',
+        '#lmm-explore-title',
+        '.lmm-resources',
+        '.lmm-provider-list',
+        '.lmm-webmcp-note',
+        '.forge-home-code-card',
+        '[data-story]',
+      ]) {
+        assert.equal(home.querySelector(selector), null, selector)
+      }
+      assert.equal(
+        rendered.container.querySelector('.home-directory-link'),
+        null
+      )
+    } finally {
+      await unmountHome(rendered)
     }
-    for (const text of [
-      'Connect in three steps',
-      'Install a client',
-      'WebMCP tools for compatible browsers',
-      'Pay for requests with your account balance.',
-    ]) {
-      assert.equal(home.textContent?.includes(text), false, text)
-    }
-  } finally {
-    await unmountHome(rendered)
-  }
-})
+  })
+}
 
 describe('ForgeHome configured destinations', () => {
   test('respects disabled public navigation across the shell and remaining homepage links', async () => {
@@ -377,7 +394,7 @@ describe('ForgeHome configured destinations', () => {
       try {
         const pricing = Array.from(
           rendered.container.querySelectorAll<HTMLAnchorElement>(
-            '.lmm-intro-actions a'
+            '.lmm-home-links a'
           )
         ).find((link) => link.textContent?.includes('View pricing'))
         assert.ok(pricing)

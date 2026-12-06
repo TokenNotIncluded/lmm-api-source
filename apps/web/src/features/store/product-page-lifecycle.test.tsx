@@ -83,6 +83,8 @@ const { SettingsPageProvider } =
   await import('@/features/system-settings/components/settings-page-context')
 const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
+const { useSystemConfigStore } = await import('@/stores/system-config-store')
+const originalSystemConfig = useSystemConfigStore.getState().config
 const { toast } = await import('sonner')
 const messages: { kind: string; message: string }[] = []
 const originalToasts = new Map(
@@ -321,6 +323,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   api.defaults.adapter = originalAdapter
+  useSystemConfigStore.setState({ config: originalSystemConfig })
 })
 const writes = () => requests.filter(({ method }) => method !== 'get')
 function input(id: string) {
@@ -506,23 +509,91 @@ const recoveredOrder: import('./types').StoreOrder = {
   paid_at: 0,
   expires_at: 2000000000,
 }
+function setSummaryCurrency() {
+  useSystemConfigStore.setState({
+    config: {
+      ...originalSystemConfig,
+      currency: {
+        ...originalSystemConfig.currency,
+        currencyUnit: 'credit',
+        creditsPerUsd: 500000,
+        creditsPerUsdExact: '500000',
+      },
+    },
+  })
+}
+function assertOrderSummary(
+  host: HTMLElement,
+  quantity: string,
+  total: string
+) {
+  const value = (label: string) =>
+    [...host.querySelectorAll('dt')].find((node) => node.textContent === label)
+      ?.nextElementSibling?.textContent
+  assert.equal(value('Quantity'), quantity)
+  assert.equal(value('Total'), total)
+}
+
+test('a created checkout shows the authoritative quantity and total before payment', async () => {
+  setSummaryCurrency()
+  const previousTransport = transport
+  transport = async (request) => {
+    if (request.method === 'post' && request.path === '/api/store/orders') {
+      assert.equal(request.body.quantity, 3)
+      return {
+        success: true,
+        data: {
+          created: true,
+          order: {
+            ...recoveredOrder,
+            buyer_id: 41,
+            variant_id: 'fixture-default',
+            quantity: 3,
+            unit_price_quota: 750000,
+            price_quota: 2000000,
+            payment_method: 'balance',
+          },
+        },
+      }
+    }
+    return previousTransport(request)
+  }
+  const ui = await mount(
+    <StoreCheckout product={product} initialQuantity={3} />
+  )
+  await ready()
+  await click(button('Place order'))
+  await until(
+    () => ui.host.textContent?.includes('Order created') === true,
+    'created order'
+  )
+  assertOrderSummary(ui.host, '3', '4 USD')
+  assert.equal(button('Pay with balance').disabled, false)
+  assert.equal(writes().length, 1)
+  assert.equal(writes()[0].path, '/api/store/orders')
+})
+
 test('member-only checkout recovers a lost creation response without guest access or another purchase', async () => {
+  setSummaryCurrency()
   const journal = createStoreCheckoutIntentJournal({
     isActorCurrent: isStoreCheckoutActorCurrent,
   })
   const prepared = await journal.prepare(
     { kind: 'account', accountId: 41 },
-    { productId: product.id, variantId: 'fixture-default', quantity: 1 },
+    { productId: product.id, variantId: 'fixture-default', quantity: 3 },
     {
       product_id: product.id,
       variant_id: 'fixture-default',
-      quantity: 1,
+      quantity: 3,
       payment_method: 'balance',
     }
   )
   const order = {
     ...recoveredOrder,
     buyer_id: 41,
+    quantity: 3,
+    unit_price_quota: 750000,
+    price_quota: 2000000,
     variant_id: 'fixture-default',
     payment_method: 'balance',
   }
@@ -564,6 +635,20 @@ test('member-only checkout recovers a lost creation response without guest acces
   )
   assert.equal(writes().length, 0)
   assert.equal(button('Pay with balance').disabled, false)
+  assertOrderSummary(ui.host, '3', '4 USD')
+  const currentVariant = product.variants?.[0]
+  assert.ok(currentVariant)
+  await ui.render(
+    <StoreCheckout
+      product={{
+        ...product,
+        variants: [{ ...currentVariant, price_quota: 9000000 }],
+      }}
+      initialQuantity={1}
+    />
+  )
+  assertOrderSummary(ui.host, '3', '4 USD')
+  assert.equal(writes().length, 0)
 })
 
 async function prepareGuestRecovery() {

@@ -28,11 +28,13 @@ test('homepage does not load optional GPU ornament runtimes or announce a rotati
   assert.doesNotMatch(source, /HOME_MODEL_NAMES|HOME_MODEL_ROTATION_MS/)
 })
 
-test('the homepage owns and cleans up its progressive motion enhancement', () => {
-  assert.match(source, /import\('@\/features\/home\/home-motion'\)/)
-  assert.match(source, /release = mountHomeMotion\(root\)/)
-  assert.match(source, /disposed = true\s+release\(\)/)
-  assert.doesNotMatch(source, /addEventListener\(['"]scroll/)
+test('the static homepage has no canvas runtime, scroll runway or gesture dependency', () => {
+  assert.doesNotMatch(source, /home-motion|mountHomeMotion|rootRef/)
+  assert.doesNotMatch(
+    landingSource,
+    /<canvas|data-cinema|data-motion|homepage-canvas/
+  )
+  assert.doesNotMatch(css, /@font-face|position: sticky|height: 420svh/)
 })
 
 test('reduced motion disables animation, transitions and transformed surfaces', () => {
