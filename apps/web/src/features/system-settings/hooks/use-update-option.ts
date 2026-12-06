@@ -21,6 +21,7 @@ Copyright (C) 2026 LIghtJUNction
 */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
+import { useRef } from 'react'
 import { toast } from 'sonner'
 
 import { capabilityPhase } from '@/lib/runtime-capabilities'
@@ -184,17 +185,21 @@ function refreshAcknowledgedOptions(
   })
   // Refreshing has its own outcome. Never reject an acknowledged write or
   // make a caller repeat it because a subsequent read is unavailable.
-  void invalidateOptionQueries(queryClient, keys).catch((error: unknown) => {
-    toast.warning(
-      i18next.t('Settings saved, but refreshing failed: {{reason}}', {
-        reason: getSettingsErrorMessage(
-          error,
-          i18next.t('Failed to load settings')
-        ),
-      }),
-      { id, description: response.warnings?.join('\n') }
-    )
-  })
+  return invalidateOptionQueries(queryClient, keys).then(
+    () => true,
+    (error: unknown) => {
+      toast.warning(
+        i18next.t('Settings saved, but refreshing failed: {{reason}}', {
+          reason: getSettingsErrorMessage(
+            error,
+            i18next.t('Failed to load settings')
+          ),
+        }),
+        { id, description: response.warnings?.join('\n') }
+      )
+      return false
+    }
+  )
 }
 
 function reportSaveFailure(error: unknown) {
@@ -231,7 +236,8 @@ function requireCurrentOptions(
 
 export function useUpdateOption() {
   const queryClient = useQueryClient()
-  return useMutation({
+  const refresh = useRef<Promise<boolean> | null>(null)
+  const mutation = useMutation({
     retry: false,
     mutationFn: (request: UpdateOptionRequest) =>
       runSettingsSave(async () => {
@@ -250,10 +256,19 @@ export function useUpdateOption() {
             : await updateSystemOption(allowedRequest, { silent: true })
         )
       }),
-    onSuccess: (data, variables) =>
-      refreshAcknowledgedOptions(queryClient, data, [variables.key]),
+    onSuccess: (data, variables) => {
+      refresh.current = refreshAcknowledgedOptions(queryClient, data, [
+        variables.key,
+      ])
+    },
     onError: reportSaveFailure,
   })
+  return {
+    ...mutation,
+    // Ordered legacy writes can wait for exactly this read, without delaying
+    // ordinary acknowledgements or treating a failed read as a failed write.
+    waitForRefresh: () => refresh.current ?? Promise.resolve(true),
+  }
 }
 
 export function useUpdateOptions(expectedValues?: Record<string, string>) {
@@ -289,8 +304,9 @@ export function useUpdateOptions(expectedValues?: Record<string, string>) {
           )
         )
       }),
-    onSuccess: (data, variables) =>
-      refreshAcknowledgedOptions(queryClient, data, Object.keys(variables)),
+    onSuccess: (data, variables) => {
+      void refreshAcknowledgedOptions(queryClient, data, Object.keys(variables))
+    },
     onError: reportSaveFailure,
   })
 }
@@ -313,12 +329,13 @@ export function useUpdateAssistantOptions() {
           await updateAssistantSystemOptions(request, { silent: true })
         )
       }),
-    onSuccess: (data, request) =>
-      refreshAcknowledgedOptions(
+    onSuccess: (data, request) => {
+      void refreshAcknowledgedOptions(
         queryClient,
         data,
         Object.keys(request.values)
-      ),
+      )
+    },
     onError: (error: unknown) => {
       if (isAssistantToolPolicyConflict(error)) {
         reportSettingsSaveError(error, () => {

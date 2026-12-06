@@ -1559,7 +1559,7 @@ test('provider balance is separate from confirmed consumption and preserves unkn
     assert.equal(
       displayed,
       observation.balance === null
-        ? '0'
+        ? '-'
         : `${observation.balance} provider points`
     )
     assert.match(dialog.textContent ?? '', /Last updated:\s*-/)
@@ -1582,7 +1582,7 @@ test('provider balance is separate from confirmed consumption and preserves unkn
   }
 })
 
-test('an unavailable provider quota displays zero and explains a failed explicit refresh', async () => {
+test('an unavailable provider quota remains unknown and explains a failed explicit refresh', async () => {
   const { AxiosError, AxiosHeaders } = await import('axios')
   for (const status of [501, 403]) {
     api.request = (async (options: { url: string }) => {
@@ -1632,7 +1632,7 @@ test('an unavailable provider quota displays zero and explains a failed explicit
     )
     await act(async () => button(dialog, 'Update Balance').click())
     await until(() => !!dialog.querySelector('[role=alert]'))
-    assert.equal(dialog.querySelector('.text-2xl')?.textContent, '0')
+    assert.equal(dialog.querySelector('.text-2xl')?.textContent, '-')
     assert.equal(
       dialog.textContent?.includes('private internal details'),
       false

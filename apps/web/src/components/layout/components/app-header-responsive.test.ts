@@ -66,7 +66,10 @@ describe('authenticated header responsive navigation', () => {
       /const \{ formatQuota, config, currency \} = useWalletCurrency\(\)/
     )
     assert.match(balanceBadgeSource, /financial_projection_available === false/)
-    assert.match(balanceBadgeSource, /t\('Unavailable'\)/)
+    assert.match(
+      balanceBadgeSource,
+      /nativeCreditDisplay\(projection\.available, t\('Credits'\), t\('Unknown'\)\)/
+    )
     assert.match(balanceBadgeSource, /aria-label=\{t\('Wallet balance'\)\}/)
     assert.match(balanceBadgeSource, /<sup aria-hidden='true'>\?<\/sup>/)
     assert.match(

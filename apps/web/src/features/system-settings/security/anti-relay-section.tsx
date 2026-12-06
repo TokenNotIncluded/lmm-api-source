@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -44,7 +45,12 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
+import {
+  getOptionValue,
+  systemOptionsQueryKey,
+} from '../hooks/use-system-options'
 import { useUpdateOption } from '../hooks/use-update-option'
+import type { SystemOptionsResponse } from '../types'
 
 const antiRelaySchema = z.object({
   AntiRelayEnabled: z.boolean(),
@@ -72,6 +78,19 @@ type AntiRelaySectionProps = {
     AntiRelayBlockedCIDRs: string[]
     AntiRelayTrustedProxyCIDRs: string[]
   }
+}
+
+type SaveRequest = {
+  controller: AbortController
+  readSource: string
+  expectedSources: Set<string>
+}
+
+type SaveResult = {
+  source: string
+  state: 'idle' | 'saved' | 'error'
+  values: NormalizedAntiRelayValues | null
+  expectedSources: string[]
 }
 
 const splitLines = (value: string) =>
@@ -135,34 +154,54 @@ export function AntiRelaySection(props: AntiRelaySectionProps) {
 
 function AntiRelayForm({ defaultValues }: AntiRelaySectionProps) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const updateOption = useUpdateOption()
   const source = JSON.stringify(normalizeDefaults(defaultValues))
-  const [saveResult, setSaveResult] = useState<{
-    source: string
-    state: 'idle' | 'saved' | 'error'
-  }>({ source, state: 'idle' })
-  const saveState = saveResult.source === source ? saveResult.state : 'idle'
-  const setSaveState = (state: typeof saveResult.state) =>
-    setSaveResult({ source, state })
-  const [acknowledged, setAcknowledged] = useState<{
-    source: string
-    values: NormalizedAntiRelayValues
-  } | null>(null)
-  const baseline =
-    acknowledged?.source === source
-      ? acknowledged.values
-      : normalizeDefaults(defaultValues)
-  const requestScope = useMemo(
-    () => ({ source, pending: new Set<AbortController>() }),
-    [source]
-  )
+  const [saveResult, setSaveResult] = useState<SaveResult>({
+    source,
+    state: 'idle',
+    values: null,
+    expectedSources: [],
+  })
+  let currentResult = saveResult
+  if (saveResult.source !== source) {
+    currentResult = saveResult.expectedSources.includes(source)
+      ? {
+          ...saveResult,
+          source,
+          expectedSources: saveResult.expectedSources.filter(
+            (value) => value !== source
+          ),
+        }
+      : { source, state: 'idle', values: null, expectedSources: [] }
+    setSaveResult(currentResult)
+  }
+  const saveState = currentResult.state
+  const setSaveState = (state: SaveResult['state']) =>
+    setSaveResult((current) => ({ ...current, state }))
+  const baseline = currentResult.values ?? normalizeDefaults(defaultValues)
+  const requestScope = useMemo(() => ({ pending: new Set<SaveRequest>() }), [])
+  const [activeSave, setActiveSave] = useState<SaveRequest | null>(null)
+  // A readback can reset RHF's isSubmitting before the ordered save ends.
+  // Unrelated source replacements stop displaying the old request as busy.
+  const isSavingSequence =
+    activeSave !== null &&
+    !activeSave.controller.signal.aborted &&
+    activeSave.expectedSources.has(source)
   useEffect(
     () => () => {
-      for (const request of requestScope.pending) request.abort()
+      for (const request of requestScope.pending) request.controller.abort()
       requestScope.pending.clear()
     },
     [requestScope]
   )
+  useEffect(() => {
+    for (const request of requestScope.pending) {
+      // Each accepted step refreshes its own source. Unrelated replacements
+      // still stop the old sequence, as does unmounting on an account change.
+      if (!request.expectedSources.has(source)) request.controller.abort()
+    }
+  }, [requestScope, source])
   const formDefaults = useMemo(
     () => buildFormDefaults(defaultValues),
     [defaultValues]
@@ -176,10 +215,21 @@ function AntiRelayForm({ defaultValues }: AntiRelaySectionProps) {
   })
 
   // RHF must subscribe to dirty fields to retain edits across source refreshes.
-  const { isDirty, dirtyFields } = form.formState
+  const { isDirty, dirtyFields, isSubmitting } = form.formState
 
   const onSubmit = async (values: AntiRelayFormValues) => {
-    const request = new AbortController()
+    if (
+      [...requestScope.pending].some(
+        ({ controller }) => !controller.signal.aborted
+      )
+    ) {
+      return
+    }
+    const request: SaveRequest = {
+      controller: new AbortController(),
+      readSource: source,
+      expectedSources: new Set([source]),
+    }
     requestScope.pending.add(request)
     const normalized = normalizeFormValues(values)
     const changedKeys = (
@@ -212,29 +262,60 @@ function AntiRelayForm({ defaultValues }: AntiRelaySectionProps) {
       })
     }
 
+    setActiveSave(request)
     setSaveState('idle')
     try {
-      let saveFailed = false
+      let accepted = baseline
+      const acknowledge = () => {
+        const confirmed = accepted
+        const sources = [request.readSource, JSON.stringify(confirmed)]
+        setSaveResult((current) => ({
+          ...current,
+          values: confirmed,
+          expectedSources: sources.filter((value) => value !== current.source),
+        }))
+      }
       for (const key of orderedKeys) {
-        if (request.signal.aborted) return
+        if (request.controller.signal.aborted) return
         const value = normalized[key]
+        const next = { ...accepted, [key]: value }
+        request.expectedSources.add(JSON.stringify(next))
         const response = await updateOption.mutateAsync({
           key,
           value: Array.isArray(value) ? JSON.stringify(value) : value,
         })
-        if (request.signal.aborted) return
+        if (request.controller.signal.aborted) return
         if (!response.success) {
-          saveFailed = true
-          break
+          setSaveState('error')
+          return
         }
-      }
-      if (saveFailed) {
-        setSaveState('error')
-        return
+        // Remember acknowledged writes even when their readback or a later
+        // PUT fails. An explicit retry must only submit the remaining draft.
+        accepted = next
+        acknowledge()
+        const refreshed = await updateOption.waitForRefresh()
+        if (request.controller.signal.aborted) return
+        if (!refreshed) {
+          // A failed final read does not undo acknowledged writes. Finalize
+          // their baseline and retain later edits; the hook reports the read.
+          if (key === orderedKeys.at(-1)) break
+          setSaveState('error')
+          return
+        }
+        const latest = queryClient.getQueryData<SystemOptionsResponse>(
+          systemOptionsQueryKey()
+        )
+        if (latest) {
+          const refreshedSource = JSON.stringify(
+            normalizeDefaults(getOptionValue(latest.data, defaultValues))
+          )
+          if (refreshedSource !== JSON.stringify(accepted)) return
+          request.readSource = refreshedSource
+        }
+        acknowledge()
       }
 
       const current = form.getValues()
-      setAcknowledged({ source: requestScope.source, values: normalized })
       form.reset(
         {
           ...values,
@@ -257,9 +338,10 @@ function AntiRelayForm({ defaultValues }: AntiRelaySectionProps) {
       }
       setSaveState('saved')
     } catch {
-      if (!request.signal.aborted) setSaveState('error')
+      if (!request.controller.signal.aborted) setSaveState('error')
     } finally {
       requestScope.pending.delete(request)
+      setActiveSave((current) => (current === request ? null : current))
     }
   }
 
@@ -269,7 +351,9 @@ function AntiRelayForm({ defaultValues }: AntiRelaySectionProps) {
         <SettingsForm onSubmit={(event) => form.handleSubmit(onSubmit)(event)}>
           <SettingsPageFormActions
             onSave={() => form.handleSubmit(onSubmit)()}
-            isSaving={updateOption.isPending}
+            isSaving={
+              isSavingSequence || updateOption.isPending || isSubmitting
+            }
             saveLabel='Save anti-relay settings'
           />
 

@@ -288,7 +288,9 @@ mock.module('@/features/system-settings/hooks/use-update-option', () => ({
       onSuccess: () =>
         client.invalidateQueries({ queryKey: ['system-options'] }),
     })
-    return componentWriteBoundary ? component : guarded
+    return componentWriteBoundary
+      ? { ...component, waitForRefresh: async () => true }
+      : guarded
   },
 }))
 const { RawJsonConfigurationSection } =
