@@ -5,12 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -25,7 +20,11 @@ const trafficResponse = z.object({
   }),
 })
 
-export function RelayTraffic() {
+export function RelayTraffic({
+  purchaseEnabled = true,
+}: {
+  purchaseEnabled?: boolean
+}) {
   const userId = useAuthStore((state) => state.auth.user?.id)
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
   const { t, i18n } = useTranslation()
@@ -63,9 +62,11 @@ export function RelayTraffic() {
         </CardTitle>
       </CardHeader>
       <CardContent className='space-y-4'>
-        <Button render={<a href='/store' />}>
-          {t('Buy traffic in the store')}
-        </Button>
+        {purchaseEnabled && (
+          <Button render={<a href='/store' />}>
+            {t('Buy traffic in the store')}
+          </Button>
+        )}
         {!userId && (
           <Button
             variant='outline'

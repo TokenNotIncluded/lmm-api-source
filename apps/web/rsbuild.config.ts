@@ -24,8 +24,9 @@ export default defineConfig(({ envMode }) => {
     'http://localhost:3000'
 
   const isProd = envMode === 'production'
+  const ssmcpEdition = process.env.LMM_WEB_EDITION === 'ssmcp'
   const personaDebugEnabled =
-    !isProd && process.env.LMM_ENABLE_PERSONA_DEBUG === '1'
+    !ssmcpEdition && !isProd && process.env.LMM_ENABLE_PERSONA_DEBUG === '1'
   const devProxy = personaDebugEnabled
     ? {}
     : (Object.fromEntries(
@@ -67,12 +68,19 @@ export default defineConfig(({ envMode }) => {
       define: {
         ...env.publicVars,
         __LMM_PERSONA_DEBUG__: JSON.stringify(personaDebugEnabled),
+        'import.meta.env.VITE_LMM_WEB_EDITION': JSON.stringify(
+          ssmcpEdition ? 'ssmcp' : 'full'
+        ),
       },
       entry: {
         // The persona harness is a separate development-only entry. Production
         // builds never import its auth fixtures or request adapter, even when a
         // deployment environment accidentally retains the debug flag.
-        index: personaDebugEnabled ? './src/debug-main.tsx' : './src/main.tsx',
+        index: ssmcpEdition
+          ? './src/ssmcp-main.tsx'
+          : personaDebugEnabled
+            ? './src/debug-main.tsx'
+            : './src/main.tsx',
       },
     },
     resolve: {
@@ -82,10 +90,13 @@ export default defineConfig(({ envMode }) => {
     },
     html: {
       template: './index.html',
+      templateParameters: { ssmcpEdition },
       tags: (tags) => [
         // Rsbuild discovers public/favicon.ico automatically. Replace its tag
         // while keeping the file available to clients that request it directly.
-        ...tags.filter((tag) => tag.tag !== 'link' || tag.attrs?.rel !== 'icon'),
+        ...tags.filter(
+          (tag) => tag.tag !== 'link' || tag.attrs?.rel !== 'icon'
+        ),
         {
           tag: 'link',
           attrs: {
@@ -122,8 +133,9 @@ export default defineConfig(({ envMode }) => {
       minify: isProd,
       target: 'web',
       distPath: {
-        root: 'dist',
+        root: ssmcpEdition ? 'dist-ssmcp' : 'dist',
       },
+      ...(ssmcpEdition ? { assetPrefix: '/ssmcp-assets/' } : {}),
       // Rely on Rsbuild default legalComments ("linked" → per-chunk *.LICENSE.txt) in all modes.
       // Do not set "none" in production: that strips minifier-preserved third-party notices and
       // extracted license files, which some distributions require for open-source compliance.
@@ -135,16 +147,18 @@ export default defineConfig(({ envMode }) => {
     },
     tools: {
       rspack: {
-        plugins: [
-          tanstackRouter({
-            target: 'react',
-            // Keep colocated tests out of the generated route tree.
-            routeFileIgnorePattern: '\\.test\\.',
-            // Dev: avoid per-route async chunks (reduces white flash on navigation + faster HMR feedback).
-            // Prod: keep route-based code splitting.
-            autoCodeSplitting: isProd,
-          }),
-        ],
+        plugins: ssmcpEdition
+          ? []
+          : [
+              tanstackRouter({
+                target: 'react',
+                // Keep colocated tests out of the generated route tree.
+                routeFileIgnorePattern: '\\.test\\.',
+                // Dev: avoid per-route async chunks (reduces white flash on navigation + faster HMR feedback).
+                // Prod: keep route-based code splitting.
+                autoCodeSplitting: isProd,
+              }),
+            ],
       },
     },
   }

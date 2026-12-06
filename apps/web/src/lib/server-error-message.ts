@@ -23,6 +23,9 @@ import { isRateLimitedError } from './request-rate-limit'
 
 const serverErrorMessageKeys = {
   OAUTH_ACCESS_DENIED: 'OAuth failed',
+  IP_ACCESS_ROUTE_REJECTED: 'Region restricted',
+  WEB_EDITION_FEATURE_UNAVAILABLE:
+    'This feature is unavailable in the SSMCP edition.',
   AUTH_LEGAL_ACCEPTANCE_REQUIRED: 'Please agree to the legal terms first',
   MFA_CODE_INVALID: 'Invalid code',
   MFA_FLOW_EXPIRED:
@@ -80,7 +83,9 @@ export function getServerErrorMessage(value: unknown): string | null {
   const code = typeof payload.code === 'string' ? payload.code : nested?.code
   switch (code) {
     case 'CHANNEL_CATALOG_UPSTREAM_ERROR': {
-      const status = isRecord(payload.data) ? payload.data.upstream_status : null
+      const status = isRecord(payload.data)
+        ? payload.data.upstream_status
+        : null
       if (
         typeof status === 'number' &&
         Number.isInteger(status) &&

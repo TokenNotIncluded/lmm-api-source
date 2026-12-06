@@ -841,10 +841,14 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
             paths.push((secret_key, provider.client_secret_file));
         }
     }
-    if let Some(network) = file.network_access
-        && let Some(path) = network.geoip_database
-    {
-        paths.push(("LMM_CORE_GEOIP_DATABASE", path));
+    if let Some(network) = file.network_access {
+        if let Some(path) = network.geoip_database {
+            paths.push(("LMM_CORE_GEOIP_DATABASE", path));
+        }
+        put(
+            "LMM_CORE_SSMCP_WEB_EDITION",
+            network.ssmcp_edition.to_string(),
+        );
     }
     if let Some(edge) = file.edge_access {
         paths.push(("LMM_CORE_EDGE_PROOF_FILE", edge.proof_file));
@@ -1414,7 +1418,10 @@ pub fn network_access_config() -> io::Result<crate::network_access::TypedConfig>
     if let Some(path) = &geoip_database {
         absolute_path(path)?;
     }
-    Ok(crate::network_access::TypedConfig { geoip_database })
+    Ok(crate::network_access::TypedConfig {
+        geoip_database,
+        ssmcp_edition: bool_setting("LMM_CORE_SSMCP_WEB_EDITION")?,
+    })
 }
 
 pub fn edge_access_config() -> io::Result<Option<crate::edge_access::TypedConfig>> {

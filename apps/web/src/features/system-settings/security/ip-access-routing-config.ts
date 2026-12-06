@@ -10,8 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 import type { TFunction } from 'i18next'
 import * as z from 'zod'
 
-export const DEFAULT_IP_ACCESS_ROUTING_RULES = `# China
-dip(geoip:cn) -> reject`
+export const DEFAULT_IP_ACCESS_ROUTING_RULES = 'fallback: direct'
 
 const MAX_RULES_LENGTH = 16 * 1024
 
@@ -62,4 +61,44 @@ export function createRegionRoutingRules(
     `ip(${codes.map((code) => `geoip:${code}`).join(', ')}) -> ${action}`,
     `fallback: ${fallback}`,
   ].join('\n')
+}
+
+const chinaSsmcpRule = 'ip(geoip:CN) -> ssmcp-only'
+const chinaSsmcpMatcher = /^(?:ip|dip)\(geoip:cn\)\s*->\s*ssmcp-only$/i
+const ruleText = (line: string) => line.split('#', 1)[0].trim()
+
+export function hasChinaSsmcpEdition(value: string) {
+  return value
+    .split('\n')
+    .some((line) => chinaSsmcpMatcher.test(ruleText(line)))
+}
+
+export function setChinaSsmcpEdition(value: string, enabled: boolean) {
+  const normalized = normalizeIPAccessRoutingRules(value)
+  if (hasChinaSsmcpEdition(normalized) === enabled) return normalized
+
+  const lines = (normalized || DEFAULT_IP_ACCESS_ROUTING_RULES).split('\n')
+  if (!enabled) {
+    const remaining = lines.filter(
+      (line) => !chinaSsmcpMatcher.test(ruleText(line))
+    )
+    const hasRules = remaining.some((line) =>
+      /->|^fallback:/.test(ruleText(line))
+    )
+    if (hasRules) return remaining.join('\n')
+    const end = remaining.findIndex((line) => ruleText(line) === '}')
+    remaining.splice(
+      end < 0 ? remaining.length : end,
+      0,
+      DEFAULT_IP_ACCESS_ROUTING_RULES
+    )
+    return remaining.join('\n')
+  }
+
+  // Explicit IP rules before the first country rule keep their precedence.
+  const before = lines.findIndex((line) =>
+    /geoip:|^fallback:|^}/.test(ruleText(line))
+  )
+  lines.splice(before < 0 ? lines.length : before, 0, chinaSsmcpRule)
+  return lines.join('\n')
 }

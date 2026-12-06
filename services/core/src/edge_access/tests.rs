@@ -267,6 +267,7 @@ fn unknown_region_is_explicit_and_preview_uses_runtime_evaluation() {
             match policy.evaluate(ip, country) {
                 Ok(Action::Direct) => assert_eq!(preview["action"], "direct"),
                 Ok(Action::Reject) => assert_eq!(preview["action"], "reject"),
+                Ok(Action::SsmcpOnly) => assert_eq!(preview["action"], "ssmcp-only"),
                 Err(_) => assert_eq!(preview["action"], "unavailable"),
             }
         }

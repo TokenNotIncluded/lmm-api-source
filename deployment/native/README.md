@@ -143,6 +143,39 @@ Do not echo secret contents or place URLs/tokens in process arguments.
    Older clients use the same discovery endpoint. The LMM root OAuth issuer and
    market MCP routes remain separate.
 
+   For the mainland China SSMCP edition, deploy the Web artifact containing
+   both `dist/index.html` and `dist/ssmcp-assets/index.html`. Load
+   [the document map](templates/site-edition-http.conf) at HTTP scope and
+   [the internal probes](templates/site-edition-locations.conf) in the public
+   vhost. Configure `site-edition-core-upstream.conf` with the same Core
+   upstream and authenticated client IP metadata used by public API traffic.
+   Its `proxy_pass` must name the upstream without a URI suffix.
+
+   Include [the SPA selection](templates/site-edition-spa.conf) at the named
+   navigation fallback and at the exact `/index.html` location. The location
+   for `/` must send directories to that fallback as well. Use
+   `try_files $uri @lmm_canonical_spa;` to avoid a directory index taking
+   another path. The selected HTML is private and must never be cached.
+
+   Include [the Extensions gate](templates/site-edition-extensions.conf) in
+   the locations serving full-site Extensions, including any separate public
+   scripts or alternate API upstreams. Keep the exact public privacy and user
+   agreement reads available through their reviewed legal routes. Leave the
+   existing SSMCP Meter publisher, relay and discovery routes available.
+   Every direct route to Core must forward the same verified client identity
+   as the edition probes. Strip untrusted client-supplied location headers.
+
+   After both origins serve both documents and the Extensions gate is in
+   place, set `ssmcp_edition = true` under Core's `[network_access]`.
+   Configure a local country MMDB via `geoip_database` for native geography
+   resolution. The edition switch under **System Settings → Security →
+   IP & Region Routing** takes effect when saved. Allow your trusted
+   management IP with a specific `direct` rule above country rules if
+   you administer the site from mainland China. Unresolved locations and
+   visitors outside mainland China use the full site when the other rules allow
+   access. Verify the full and SSMCP views on both origins before enabling
+   the switch for users.
+
    Native plugin settings also use the dedicated
    [plugin locations](templates/native-plugin-settings-locations.conf).
    Include this file only in the native server block. RSS and HeroSMS

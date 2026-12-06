@@ -78,7 +78,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-export function SsmcpPage() {
+export function SsmcpPage({ relayOnly = false }: { relayOnly?: boolean }) {
   const { t } = useTranslation()
   const relay = useQuery({
     queryKey: ['ssmcp-relay-discovery'],
@@ -104,19 +104,23 @@ export function SsmcpPage() {
   })
   return (
     <SectionPageLayout>
-      <SectionPageLayout.Breadcrumb>
-        <Button
-          variant='ghost'
-          size='sm'
-          render={
-            <Link to='/dashboard/$section' params={{ section: 'overview' }} />
-          }
-        >
-          <ArrowLeft aria-hidden='true' />
-          {t('Back to console')}
-        </Button>
-      </SectionPageLayout.Breadcrumb>
-      <SectionPageLayout.Title>ssmcpd</SectionPageLayout.Title>
+      {!relayOnly && (
+        <SectionPageLayout.Breadcrumb>
+          <Button
+            variant='ghost'
+            size='sm'
+            render={
+              <Link to='/dashboard/$section' params={{ section: 'overview' }} />
+            }
+          >
+            <ArrowLeft aria-hidden='true' />
+            {t('Back to console')}
+          </Button>
+        </SectionPageLayout.Breadcrumb>
+      )}
+      <SectionPageLayout.Title>
+        {relayOnly ? 'SSMCP' : 'ssmcpd'}
+      </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='@container/ssmcp min-w-0 space-y-5'>
           <p className='text-muted-foreground text-sm'>
@@ -205,7 +209,7 @@ export function SsmcpPage() {
               </CardContent>
             </Card>
           </div>
-          <RelayTraffic />
+          <RelayTraffic purchaseEnabled={!relayOnly} />
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

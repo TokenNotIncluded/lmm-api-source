@@ -4,15 +4,17 @@ use ipnet::IpNet;
 use std::net::IpAddr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Action {
+pub(crate) enum Action {
     Direct,
     Reject,
+    SsmcpOnly,
 }
 impl Action {
     fn parse(raw: &str) -> Result<Self, SetupError> {
         match raw.trim() {
             "direct" => Ok(Self::Direct),
             "reject" => Ok(Self::Reject),
+            "ssmcp-only" => Ok(Self::SsmcpOnly),
             _ => Err(SetupError),
         }
     }
@@ -20,6 +22,7 @@ impl Action {
         match self {
             Self::Direct => "direct",
             Self::Reject => "reject",
+            Self::SsmcpOnly => "ssmcp-only",
         }
     }
 }
@@ -197,6 +200,9 @@ impl Policy {
             // Unknown never becomes true through negation. A known true list
             // member still settles the OR without requiring a country lookup.
             if !matched && unknown {
+                if rule.action == Action::SsmcpOnly {
+                    continue;
+                }
                 return (self.unknown_country, Some(rule.line), "unknown_country");
             }
             if matched != rule.negated {

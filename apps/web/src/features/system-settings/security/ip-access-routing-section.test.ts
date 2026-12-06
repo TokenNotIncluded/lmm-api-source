@@ -16,15 +16,31 @@ import {
   createIPAccessRoutingSchema,
   createRegionRoutingRules,
   DEFAULT_IP_ACCESS_ROUTING_RULES,
+  hasChinaSsmcpEdition,
+  setChinaSsmcpEdition,
 } from './ip-access-routing-config'
 
 const t = ((key: string) => key) as TFunction
 
 describe('IP access routing settings', () => {
-  test('ships with the China reject rule', () => {
+  test('the default policy keeps the full site available', () => {
+    assert.equal(DEFAULT_IP_ACCESS_ROUTING_RULES, 'fallback: direct')
+  })
+
+  test('the switch adds and removes the SSMCP edition without changing other rules', () => {
+    const original =
+      'routing {\n  ip(203.0.113.1) -> direct\n  fallback: direct\n}'
+    const enabled = setChinaSsmcpEdition(original, true)
     assert.equal(
-      DEFAULT_IP_ACCESS_ROUTING_RULES,
-      '# China\ndip(geoip:cn) -> reject'
+      enabled,
+      'routing {\n  ip(203.0.113.1) -> direct\nip(geoip:CN) -> ssmcp-only\n  fallback: direct\n}'
+    )
+    assert.equal(hasChinaSsmcpEdition(enabled), true)
+    assert.equal(setChinaSsmcpEdition(enabled, true), enabled)
+    assert.equal(setChinaSsmcpEdition(enabled, false), original)
+    assert.equal(
+      setChinaSsmcpEdition('dip(geoip:cn) -> ssmcp-only # current', false),
+      'fallback: direct'
     )
   })
 

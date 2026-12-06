@@ -47,6 +47,7 @@ export function AuthLayout({
   const signedIn = useAuthStore(({ auth }) =>
     Boolean(auth.user && auth.accessToken)
   )
+  const relayOnly = import.meta.env.VITE_LMM_WEB_EDITION === 'ssmcp'
   const [gameOpen, setGameOpen] = useState(false)
   useEffect(() => {
     const previousTitle = document.title
@@ -60,7 +61,7 @@ export function AuthLayout({
     <div className='auth-editorial flex min-h-dvh min-w-0 flex-col'>
       <header className='auth-header flex min-w-0 shrink-0 flex-wrap items-center justify-between'>
         <div className='flex min-w-0 flex-wrap items-center gap-x-4'>
-          {allowConsoleReturn && signedIn && <BackToConsole />}
+          {!relayOnly && allowConsoleReturn && signedIn && <BackToConsole />}
           <Link
             to='/'
             reloadDocument={reloadDocument}
@@ -80,15 +81,17 @@ export function AuthLayout({
       <main className='auth-main flex min-w-0 flex-1 flex-col items-center'>
         <div className='auth-form-stage w-full max-w-md'>{children}</div>
       </main>
-      <footer className='auth-footer'>
-        <details
-          className='auth-game-disclosure'
-          onToggle={(event) => setGameOpen(event.currentTarget.open)}
-        >
-          <summary>{t('Play a round')}</summary>
-          {gameOpen && <AuthArcade />}
-        </details>
-      </footer>
+      {!relayOnly && (
+        <footer className='auth-footer'>
+          <details
+            className='auth-game-disclosure'
+            onToggle={(event) => setGameOpen(event.currentTarget.open)}
+          >
+            <summary>{t('Play a round')}</summary>
+            {gameOpen && <AuthArcade />}
+          </details>
+        </footer>
+      )}
     </div>
   )
 }

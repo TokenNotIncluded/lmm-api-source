@@ -19,8 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { sanitizeAuthRedirect } from '@/features/auth/lib/auth-redirect'
 import { useStatus } from '@/hooks/use-status'
+import { getServerErrorMessageKey } from '@/lib/server-error-message'
 
 import { AuthLayout } from '../auth-layout'
 import { canOfferRegistration } from '../lib/registration'
@@ -30,7 +32,7 @@ export function SignIn() {
   const { t } = useTranslation()
   const { redirect } = useSearch({ from: '/(auth)/sign-in' })
   const requestedPath = sanitizeAuthRedirect(redirect, window.location.origin)
-  const { status, capabilitiesReady } = useStatus()
+  const { status, capabilitiesReady, error } = useStatus()
   const canRegister = canOfferRegistration(status, capabilitiesReady)
 
   return (
@@ -42,6 +44,11 @@ export function SignIn() {
           </h2>
         </div>
 
+        {getServerErrorMessageKey(error) === 'Region restricted' && (
+          <Alert variant='destructive'>
+            <AlertDescription>{t('Region restricted')}</AlertDescription>
+          </Alert>
+        )}
         <UserAuthForm redirectTo={redirect} />
 
         {!status?.self_use_mode_enabled && canRegister && (

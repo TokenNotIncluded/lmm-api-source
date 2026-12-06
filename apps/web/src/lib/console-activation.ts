@@ -133,6 +133,7 @@ export function getAuthenticatedLandingRoute(
   sidebarModulesAdmin: unknown = getCachedSidebarModulesAdmin()
 ): string {
   if (!user) return '/sign-in'
+  if (import.meta.env.VITE_LMM_WEB_EDITION === 'ssmcp') return '/ssmcp'
 
   // Keep the login redirect aligned with the rendered sidebar. Accounts that
   // cannot edit sidebar settings do not have an effective user overlay.

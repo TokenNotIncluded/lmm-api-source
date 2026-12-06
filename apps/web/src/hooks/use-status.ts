@@ -54,6 +54,7 @@ export function useStatus() {
   // response never changes the independently verified Core capabilities.
   const navigation = useQuery({
     queryKey: siteNavigationQueryKey,
+    enabled: import.meta.env.VITE_LMM_WEB_EDITION !== 'ssmcp',
     queryFn: () =>
       getSiteNavigation({ skipBusinessError: true, skipErrorHandler: true }),
     staleTime: 30_000,

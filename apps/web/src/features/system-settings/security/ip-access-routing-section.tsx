@@ -8,7 +8,7 @@ the Free Software Foundation, either version 3 of the License, or
 */
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -24,7 +24,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { api } from '@/lib/http-client'
 
 import { updateSystemOption, validateSystemOptions } from '../api'
 import { SettingsForm } from '../components/settings-form-layout'
@@ -34,6 +36,8 @@ import {
   createIPAccessRoutingSchema,
   DEFAULT_IP_ACCESS_ROUTING_RULES,
   type IPAccessRoutingFormValues,
+  hasChinaSsmcpEdition,
+  setChinaSsmcpEdition,
   normalizeIPAccessRoutingRules,
 } from './ip-access-routing-config'
 import { RegionRuleBuilder } from './region-rule-builder'
@@ -56,6 +60,19 @@ export function IPAccessRoutingSection({ defaultValues }: Props) {
     resolver: zodResolver(schema),
     mode: 'onChange',
     defaultValues: { IPAccessRoutingRules: initialRules },
+  })
+  const rules = form.watch('IPAccessRoutingRules')
+  const editionEnabled = hasChinaSsmcpEdition(rules)
+  const edition = useQuery({
+    queryKey: ['site-edition'],
+    queryFn: async () => {
+      const response = await api.get<{ data: { ssmcp_available: boolean } }>(
+        '/api/site/edition',
+        { skipErrorHandler: true, skipAuthRefresh: true }
+      )
+      return response.data.data.ssmcp_available
+    },
+    retry: false,
   })
   const saveRules = useMutation({
     mutationFn: async (rules: string) => {
@@ -112,6 +129,49 @@ export function IPAccessRoutingSection({ defaultValues }: Props) {
             isSaving={saveRules.isPending}
             saveLabel='Save changes'
           />
+
+          <div className='flex items-start justify-between gap-4'>
+            <div className='space-y-1'>
+              <label
+                htmlFor='china-ssmcp-edition'
+                className='text-sm font-medium'
+              >
+                {t('SSMCP edition for mainland China')}
+              </label>
+              <p
+                id='china-ssmcp-description'
+                className='text-muted-foreground text-sm'
+              >
+                {t(
+                  'Show the SSMCP relay site to visitors in mainland China. Other visitors see the full site.'
+                )}
+              </p>
+              {edition.data !== true && !edition.isPending && (
+                <p className='text-muted-foreground text-sm'>
+                  {t('The SSMCP edition is unavailable on this server.')}
+                </p>
+              )}
+            </div>
+            <Switch
+              id='china-ssmcp-edition'
+              aria-describedby='china-ssmcp-description'
+              checked={editionEnabled}
+              disabled={
+                saveRules.isPending ||
+                (!editionEnabled && edition.data !== true)
+              }
+              onCheckedChange={(checked) =>
+                form.setValue(
+                  'IPAccessRoutingRules',
+                  setChinaSsmcpEdition(rules, checked),
+                  {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  }
+                )
+              }
+            />
+          </div>
 
           <Alert>
             <AlertTitle>{t('First matching rule wins')}</AlertTitle>

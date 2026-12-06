@@ -21,7 +21,7 @@ export function RegionRuleBuilder({
   const errorId = useId()
   const [codes, setCodes] = useState('')
   const [mode, setMode] = useState<'allow' | 'block'>('block')
-  const [unknown, setUnknown] = useState<'direct' | 'reject'>('reject')
+  const [unknown, setUnknown] = useState<'direct' | 'reject'>('direct')
   const [error, setError] = useState('')
 
   function apply() {

@@ -272,7 +272,9 @@ async fn check(State(state): State<EdgeAccess>, request: Request) -> Response {
         return denied("POLICY_UNAVAILABLE");
     };
     let action = policy.evaluate(client, country.as_deref()).ok();
-    if action == Some(Action::Direct) || state.bypass(request.headers(), client).await {
+    if matches!(action, Some(Action::Direct | Action::SsmcpOnly))
+        || state.bypass(request.headers(), client).await
+    {
         return StatusCode::NO_CONTENT.into_response();
     }
     denied(if action == Some(Action::Reject) {
@@ -320,7 +322,8 @@ struct OptIn {
     allow_key_bypass_ip_policy: bool,
 }
 mod policy;
-use policy::{Action, Policy};
+pub(crate) use policy::Action;
+use policy::Policy;
 
 pub(crate) fn validate_policy(source: &str) -> Result<(), SetupError> {
     Policy::parse(source).map(|_| ())
@@ -330,8 +333,8 @@ pub(crate) fn evaluate_policy(
     source: &str,
     ip: IpAddr,
     country: Option<&str>,
-) -> Result<bool, SetupError> {
-    Ok(Policy::parse(source)?.evaluate(ip, country)? == Action::Direct)
+) -> Result<Action, SetupError> {
+    Policy::parse(source)?.evaluate(ip, country)
 }
 
 pub(crate) fn preview_policy(

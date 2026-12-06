@@ -19,6 +19,7 @@ fn app(pool: PgPool, database: bool) -> Router {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/geoip/GeoIP2-Country-Test.mmdb")
         }),
+        ..TypedConfig::default()
     };
     NetworkAccess::new(Some(pool), config).unwrap().protect(
         Router::new()
@@ -36,6 +37,92 @@ fn request(peer: &str) -> Request<Body> {
         .extensions_mut()
         .insert(ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
     request
+}
+
+#[sqlx::test(migrations = false)]
+async fn relay_edition_keeps_login_and_relay_but_blocks_other_features(pool: PgPool) {
+    pool_policy(&pool, "ip(geoip:CN) -> ssmcp-only\nfallback: direct").await;
+    let app = NetworkAccess::new(
+        Some(pool.clone()),
+        TypedConfig {
+            ssmcp_edition: true,
+            ..TypedConfig::default()
+        },
+    )
+    .unwrap()
+    .protect(
+        Router::new()
+            .route("/api/user/login", get(|| async { StatusCode::OK }))
+            .route("/api/ssmcp/traffic", get(|| async { StatusCode::OK }))
+            .route("/v1/models", get(|| async { StatusCode::OK }))
+            .route(
+                "/api/user/self",
+                get(|| async { StatusCode::OK }).delete(|| async { StatusCode::NO_CONTENT }),
+            ),
+    );
+    let from = |path: &str, country: Option<&str>| {
+        let mut r = request("203.0.113.9:4000");
+        *r.uri_mut() = path.parse().unwrap();
+        r.extensions_mut()
+            .insert(crate::edge_access::TrustedCountry(
+                country.map(str::to_owned),
+            ));
+        r
+    };
+    for path in ["/api/user/login", "/api/ssmcp/traffic"] {
+        let response = app.clone().oneshot(from(path, Some("CN"))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    let response = app
+        .clone()
+        .oneshot(from("/api/site/edition", Some("CN")))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["x-lmm-site-edition"], "ssmcp");
+    let response = app
+        .clone()
+        .oneshot(from("/v1/models", Some("CN")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let response = app
+        .clone()
+        .oneshot(from("/api/site/edition/full-access", Some("CN")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()["x-lmm-site-edition"], "ssmcp");
+    let mut close_account = from("/api/user/self", Some("CN"));
+    *close_account.method_mut() = axum::http::Method::DELETE;
+    assert_eq!(
+        app.clone().oneshot(close_account).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    for country in [Some("JP"), Some("HK"), Some("TW"), None] {
+        let response = app
+            .clone()
+            .oneshot(from("/v1/models", country))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    sqlx::query(
+        "UPDATE core_console.options SET value='fallback: direct' WHERE key='IPAccessRoutingRules'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let full = app
+        .clone()
+        .oneshot(from("/api/site/edition", Some("CN")))
+        .await
+        .unwrap();
+    assert_eq!(full.headers()["x-lmm-site-edition"], "full");
+    let full_access = app
+        .oneshot(from("/api/site/edition/full-access", Some("CN")))
+        .await
+        .unwrap();
+    assert_eq!(full_access.status(), StatusCode::NO_CONTENT);
 }
 
 #[sqlx::test(migrations = false)]
@@ -217,7 +304,8 @@ fn configured_geoip_database_is_required_to_be_valid() {
         NetworkAccess::new(
             None,
             TypedConfig {
-                geoip_database: Some("relative.mmdb".into())
+                geoip_database: Some("relative.mmdb".into()),
+                ..TypedConfig::default()
             }
         )
         .is_err()
@@ -226,7 +314,8 @@ fn configured_geoip_database_is_required_to_be_valid() {
         NetworkAccess::new(
             None,
             TypedConfig {
-                geoip_database: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
+                geoip_database: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")),
+                ..TypedConfig::default()
             }
         )
         .is_err()
