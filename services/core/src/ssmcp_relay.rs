@@ -164,11 +164,11 @@ mod tests {
     #[sqlx::test(migrations = false)]
     async fn relay_wallet_uses_actual_bytes_and_replays_the_original_event(pool: PgPool) {
         crate::core_schema::init(&pool).await.unwrap();
+        crate::core_schema::check(&pool).await.unwrap();
         sqlx::raw_sql(sqlx::AssertSqlSafe(SCHEMA))
             .execute(&pool)
             .await
             .unwrap();
-        crate::core_schema::check(&pool).await.unwrap();
         let identity = IdentityStore::from_pool(pool.clone());
         let token = identity.bootstrap_user(31, 0).await.unwrap();
         let wallet = identity

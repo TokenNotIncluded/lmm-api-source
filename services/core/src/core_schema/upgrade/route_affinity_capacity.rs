@@ -1,6 +1,9 @@
 //! Exact Core91 -> Core92. Apply the published capacity without losing other data.
 use super::*;
 pub(super) const PROCEDURE: &str = "core-route-affinity-capacity-v1";
+pub(super) const STORE_PREDECESSOR_CATALOG: &str = crate::ssmcp_relay::STORE_CATALOG_SHA256;
+pub(in crate::core_schema) const STORE_SUCCESSOR_CATALOG: &str =
+    "b3cb9b57f2adb549db8bb3fe1eb16284630cd7d231379ad256f275edafa4709b";
 const TARGET: &str = include_str!("route_affinity_capacity_target.json");
 const ENGINE: suffix::Suffix = suffix::Suffix {
     hooks: &registry::ROUTE_AFFINITY_CAPACITY,

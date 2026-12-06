@@ -24,6 +24,12 @@ struct Target {
     catalog_sha256: String,
 }
 impl Suffix {
+    fn uses_store_catalog(&self, request: &UpgradeRequest) -> bool {
+        self.procedure == route_affinity_capacity::PROCEDURE
+            && request.predecessor_catalog_sha256
+                == route_affinity_capacity::STORE_PREDECESSOR_CATALOG
+    }
+
     fn error(&self, error: registry::SuffixError) -> UpgradeError {
         reject((self.hooks.suffix().error)(error))
     }
@@ -93,7 +99,8 @@ impl Suffix {
                 .enumerate()
                 .any(|(i, role)| roles[..i].contains(role))
             || r.predecessor_manifest_sha256 != self.predecessor_manifest
-            || r.predecessor_catalog_sha256 != self.predecessor_catalog
+            || (r.predecessor_catalog_sha256 != self.predecessor_catalog
+                && !self.uses_store_catalog(r))
             || r.successor_manifest_sha256 != self.target_manifest()?
         {
             return Err(self.error(registry::SuffixError::UpgradeContractInvalid));
@@ -178,7 +185,10 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
         c: &mut PgConnection,
         r: &UpgradeRequest,
     ) -> Result<UpgradeReport, UpgradeError> {
-        let target = self.target()?;
+        let mut target = self.target()?;
+        if self.uses_store_catalog(r) {
+            target.catalog_sha256 = route_affinity_capacity::STORE_SUCCESSOR_CATALOG.into();
+        }
         let (mut tx, backend_pid, tables) = begin_offline_upgrade(c, r).await?;
         let exists: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT to_regclass('{}') IS NOT NULL",
@@ -206,7 +216,7 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
             tx.rollback().await?;
             return self.report(r, "already_committed", target.catalog_sha256);
         }
-        if hex(fingerprint(&definitions(&mut tx).await?)) != self.predecessor_catalog {
+        if hex(fingerprint(&definitions(&mut tx).await?)) != r.predecessor_catalog_sha256 {
             return Err(self.error(registry::SuffixError::PredecessorCatalogMismatch));
         }
         let recorded: Vec<u8> = sqlx::query_scalar(
@@ -320,7 +330,7 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
             status,
             upgrade_id: r.upgrade_id.clone(),
             request_sha256: hex(&r.digest()?),
-            predecessor_catalog_sha256: self.predecessor_catalog,
+            predecessor_catalog_sha256: r.predecessor_catalog_sha256.clone(),
             successor_catalog_sha256: catalog,
             components: self.target_count,
         })

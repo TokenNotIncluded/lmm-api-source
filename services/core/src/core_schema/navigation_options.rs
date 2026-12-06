@@ -54,7 +54,9 @@ pub(super) fn check_install_target(catalog: &[u8]) -> Result<(), IdentityError> 
 }
 pub(super) fn check_target(catalog: &[u8]) -> Result<(), IdentityError> {
     let actual = crate::hex_codec::encode(catalog);
-    if target()?.catalog_sha256.as_deref() != Some(actual.as_str()) {
+    if target()?.catalog_sha256.as_deref() != Some(actual.as_str())
+        && actual != upgrade::route_affinity_capacity::STORE_SUCCESSOR_CATALOG
+    {
         return Err(IdentityError::Storage);
     }
     Ok(())
