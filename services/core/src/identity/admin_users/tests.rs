@@ -511,7 +511,7 @@ async fn missing_profile_and_large_identity_are_explicit_and_exact(pool: PgPool)
     f.role.cleanup().await;
 }
 #[sqlx::test(migrations = false)]
-async fn native_audited_zero_is_not_unknown_legacy_missing_wallet(pool: PgPool) {
+async fn native_registration_zero_is_not_unknown_legacy_missing_wallet(pool: PgPool) {
     let f = fresh(&pool).await;
     person(&f, &pool, 10, 0, "zero-native").await;
     let mut tx = pool.begin().await.unwrap();
@@ -532,10 +532,48 @@ async fn native_audited_zero_is_not_unknown_legacy_missing_wallet(pool: PgPool) 
     .execute(&mut *tx)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO core_identity.audit(actor_user_id,action,target)
+         VALUES($1,'session.google_browser_login',jsonb_build_object('user_id',$1::bigint))",
+    )
+    .bind(user)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let oauth_user = crate::identity::auth::create_user(&mut tx).await.unwrap();
+    sqlx::query(
+        "INSERT INTO core_identity.user_profiles(user_id,username,password_login_allowed)
+         VALUES($1,'zero-oauth',FALSE)",
+    )
+    .bind(oauth_user)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO core_identity.oauth_identities(issuer,subject,user_id)
+         VALUES('https://accounts.google.com','synthetic-google-subject',$1)",
+    )
+    .bind(oauth_user)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    crate::abuse::registration::record(&mut tx, oauth_user, None)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     let native = page(&f, &f.admin, search("zero-native")).await;
     assert_eq!(native["items"][0]["wallet"]["status"], "available");
     assert_eq!(native["items"][0]["wallet"]["available_units"], "0");
+    let oauth = page(&f, &f.admin, search("zero-oauth")).await;
+    assert_eq!(oauth["items"][0]["wallet"]["status"], "available");
+    assert_eq!(oauth["items"][0]["wallet"]["wallet_units"], "0");
+    let mut runtime_connection = f.role.pool.acquire().await.unwrap();
+    let profile = crate::financial_profile::read(&mut runtime_connection, oauth_user)
+        .await
+        .unwrap();
+    assert_eq!(profile.wallet_spendable_quota, 0);
+    assert_eq!(profile.request_count, 0);
+    drop(runtime_connection);
     let unknown = page(&f, &f.admin, search("unknown-legacy")).await;
     assert_eq!(unknown["items"][0]["wallet"]["status"], "unavailable");
     assert!(
@@ -543,7 +581,15 @@ async fn native_audited_zero_is_not_unknown_legacy_missing_wallet(pool: PgPool) 
             .get("available_units")
             .is_none()
     );
-    let buckets:i64=sqlx::query_scalar("SELECT count(*) FROM core_billing.ledger_accounts WHERE owner_account_id IN ($1,(SELECT personal_account_id FROM core_identity.users WHERE id=10))").bind(account).fetch_one(&pool).await.unwrap();
+    let buckets: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core_billing.ledger_accounts
+         WHERE owner_account_id IN
+             (SELECT personal_account_id FROM core_identity.users WHERE id = ANY($1))",
+    )
+    .bind([10, user, oauth_user].as_slice())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(buckets, 0);
     f.role.cleanup().await;
 }

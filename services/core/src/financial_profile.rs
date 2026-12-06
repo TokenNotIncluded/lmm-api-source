@@ -56,6 +56,38 @@ fn exact_number(value: &str) -> Result<i64, ProfileError> {
     i64::try_from(integer).map_err(|_| ProfileError::Storage)
 }
 
+// Registration observations are written only in the native account-creation
+// transaction. A provider login or a later link is not evidence of creation.
+async fn has_registration_observation(
+    connection: &mut PgConnection,
+    user_id: i64,
+) -> Result<bool, ProfileError> {
+    // Older installations may lack this component or its read grant.
+    let readable: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+           SELECT 1 FROM pg_catalog.pg_class r
+           JOIN pg_catalog.pg_namespace n ON n.oid=r.relnamespace
+           JOIN pg_catalog.pg_attribute a ON a.attrelid=r.oid
+           WHERE n.nspname='core_abuse' AND r.relname='registration_observations'
+             AND r.relkind IN ('r','p')
+             AND a.attname='user_id' AND a.attnum>0 AND NOT a.attisdropped
+             AND pg_catalog.has_schema_privilege(n.oid,'USAGE')
+             AND pg_catalog.has_column_privilege(r.oid,a.attnum,'SELECT')
+         )",
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    if !readable {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM core_abuse.registration_observations WHERE user_id=$1)",
+    )
+    .bind(user_id)
+    .fetch_one(connection)
+    .await?)
+}
+
 /// Wallet facts do not depend on imported historical usage counters or FX.
 /// `quota` excludes reservations and includes signed debt, exactly as the native
 /// ledger's available_units. No total balance is substituted for spendable funds.
@@ -73,8 +105,8 @@ pub struct WalletProfile {
 
 /// Caller must first authenticate a native personal Web session. Reads only
 /// committed balance_state, never opening counters, receipts or request counts.
-/// An absent wallet is zero only for audited native registration, bootstrap or
-/// fresh first-owner installation.
+/// An absent wallet is zero only when committed native account-creation
+/// evidence exists.
 pub async fn read_wallet(
     connection: &mut PgConnection,
     user_id: i64,
@@ -108,12 +140,14 @@ FROM person p CROSS JOIN balances b
 "#,
     )
     .bind(user_id)
-    .fetch_optional(connection)
+    .fetch_optional(&mut *connection)
     .await?
     .ok_or(ProfileError::Unavailable)?;
     let buckets: i64 = row.try_get("buckets")?;
     if buckets == 0 {
-        if !row.try_get::<bool, _>("native_zero_basis")? {
+        if !row.try_get::<bool, _>("native_zero_basis")?
+            && !has_registration_observation(connection, user_id).await?
+        {
             return Err(ProfileError::Unavailable);
         }
     } else if buckets != 4
@@ -256,7 +290,9 @@ FROM person p CROSS JOIN balances b CROSS JOIN usage u LEFT JOIN opening o ON TR
         if !row.try_get::<bool, _>("opening_valid")? {
             return Err(ProfileError::Storage);
         }
-    } else if !row.try_get::<bool, _>("native_zero_basis")? {
+    } else if !row.try_get::<bool, _>("native_zero_basis")?
+        && !has_registration_observation(connection, user_id).await?
+    {
         return Err(ProfileError::Unavailable);
     }
     let buckets: i64 = row.try_get("bucket_count")?;
