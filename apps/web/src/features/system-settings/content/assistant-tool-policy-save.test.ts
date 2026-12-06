@@ -161,9 +161,9 @@ test('a policy preflight dispatches a fresh scoped read instead of joining an ol
     .auth.setBundle(rootBundle(901, 'local-root-a-session'))
   const scope = captureAssistantSettingsAuthScope()
   const reads = deferredOptionReads()
-  const readConfig = { skipBusinessError: true, skipErrorHandler: true }
-  const oldRead = api.get('/api/option/', readConfig)
-  const duplicateRead = api.get('/api/option/', readConfig)
+  // Only plain GETs share transport; explicit request options are independent.
+  const oldRead = api.get('/api/option/')
+  const duplicateRead = api.get('/api/option/')
   await waitForReads(reads, 1)
 
   const preflight = getLatestAssistantToolPolicy(scope)

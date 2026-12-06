@@ -49,7 +49,7 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 import { GoogleBuiltInSection } from './google-built-in-section'
 import {
   buildOAuthCallbackUrl,
@@ -244,7 +244,7 @@ type OAuthSectionProps = {
 
 export function OAuthSection(props: OAuthSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const [activeTab, setActiveTab] = useState('github')
   const siteUrl = resolveOAuthSiteUrl(props.serverAddress, t('Site URL'))
   const githubCallbackUrl = buildOAuthCallbackUrl(
@@ -340,12 +340,11 @@ export function OAuthSection(props: OAuthSectionProps) {
       return
     }
 
-    for (const key of changedKeys) {
-      await updateOption.mutateAsync({
-        key,
-        value: normalized[key],
-      })
-    }
+    await updateOptions.mutateAsync(
+      Object.fromEntries(
+        changedKeys.map((key) => [key, String(normalized[key])])
+      )
+    )
 
     baselineRef.current = normalized
     baselineSerializedRef.current = JSON.stringify(normalized)

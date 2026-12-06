@@ -75,7 +75,9 @@ export function NativeChannelOnboarding({
   const publicByUpstream = new Map<string, Set<string>>()
   for (const route of configuration.routing.routes) {
     for (const target of route.targets) {
-      if (target.upstream_id !== channelId) continue
+      if (target.upstream_id !== channelId) {
+        continue
+      }
       const id = target.upstream_model
       const names = publicByUpstream.get(id) ?? new Set<string>()
       names.add(route.model)
@@ -106,7 +108,9 @@ export function NativeChannelOnboarding({
   ]
   const observed = new Set(discovery?.models ?? [])
   const hasPrice = (model: string) =>
-    Boolean(effectiveOfficialPrice(configuration.bindings.official_prices, model))
+    Boolean(
+      effectiveOfficialPrice(configuration.bindings.official_prices, model)
+    )
   function rowInfo(id: string) {
     const names = publicModels(id)
     const override = Object.hasOwn(overrides, id) ? overrides[id] : undefined
@@ -132,9 +136,15 @@ export function NativeChannelOnboarding({
     ['removed', t('Absent from upstream catalog')],
   ]
   const filtered = models.filter((model) => {
-    if (!model.toLowerCase().includes(search.trim().toLowerCase())) return false
-    if (filter === 'new') return lastSync?.added.has(model)
-    if (filter === 'removed') return Boolean(discovery && !observed.has(model))
+    if (!model.toLowerCase().includes(search.trim().toLowerCase())) {
+      return false
+    }
+    if (filter === 'new') {
+      return lastSync?.added.has(model)
+    }
+    if (filter === 'removed') {
+      return Boolean(discovery && !observed.has(model))
+    }
     return true
   })
   const currentPage = Math.min(
@@ -156,8 +166,9 @@ export function NativeChannelOnboarding({
   const publicModelHasPrice = !!publicModel && hasPrice(publicModel)
 
   async function update(sync: boolean) {
-    if (lock.current || reviewBusy || stale || (sync ? changed : !changed))
+    if (lock.current || reviewBusy || stale || (sync ? changed : !changed)) {
       return
+    }
     lock.current = true
     setBusy(true)
     setError('')
@@ -199,7 +210,9 @@ export function NativeChannelOnboarding({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy && !reviewBusy) onClose()
+        if (!open && !busy && !reviewBusy) {
+          onClose()
+        }
       }}
       footer={
         <Button
@@ -324,20 +337,17 @@ export function NativeChannelOnboarding({
           <table className='w-full text-start text-sm'>
             <thead className='text-muted-foreground border-b text-xs'>
               <tr>
-                {[
-                  t('Review'),
-                  t('Model'),
-                  t('Pending'),
-                  t('Status'),
-                ].map((label, i) => (
-                  <th
-                    scope='col'
-                    className='px-2 py-2 text-start font-medium'
-                    key={i}
-                  >
-                    {label}
-                  </th>
-                ))}
+                {[t('Review'), t('Model'), t('Pending'), t('Status')].map(
+                  (label, i) => (
+                    <th
+                      scope='col'
+                      className='px-2 py-2 text-start font-medium'
+                      key={i}
+                    >
+                      {label}
+                    </th>
+                  )
+                )}
               </tr>
             </thead>
             <tbody>
@@ -371,8 +381,11 @@ export function NativeChannelOnboarding({
                           disabled={busy || reviewBusy}
                           onChange={(e) => {
                             const next = new Set(reviewIds)
-                            if (e.target.checked) next.add(model)
-                            else next.delete(model)
+                            if (e.target.checked) {
+                              next.add(model)
+                            } else {
+                              next.delete(model)
+                            }
                             setShowRouteReview(false)
                             setReviewIds(next)
                           }}
@@ -441,8 +454,11 @@ export function NativeChannelOnboarding({
                             }
                             onChange={(event) => {
                               const next = new Set(selected)
-                              if (event.target.checked) next.add(model)
-                              else next.delete(model)
+                              if (event.target.checked) {
+                                next.add(model)
+                              } else {
+                                next.delete(model)
+                              }
                               setShowRouteReview(false)
                               setDraft({
                                 version: configuration.version.routing,

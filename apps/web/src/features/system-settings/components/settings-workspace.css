@@ -77,13 +77,13 @@
   white-space: nowrap;
   font-size: 0.8125rem;
 }
-.settings-workspace .settings-form-actions button {
+.settings-workspace .settings-form-actions > button {
   min-height: 2.75rem;
   padding-inline: 1.25rem;
   border-radius: 0.5rem;
   box-shadow: none;
 }
-.settings-workspace .settings-form-actions button:last-child {
+.settings-workspace .settings-form-actions > button:last-child {
   min-width: 7rem;
 }
 
@@ -453,7 +453,12 @@
 }
 
 /* Pricing and ratio editors: aligned numerals, tidy tables, comfortable targets. */
-.settings-workspace :is(input[type='number'], input[inputmode='numeric'], input[inputmode='decimal']) {
+.settings-workspace
+  :is(
+    input[type='number'],
+    input[inputmode='numeric'],
+    input[inputmode='decimal']
+  ) {
   font-variant-numeric: tabular-nums;
 }
 .settings-workspace [data-slot='table-container'] {
@@ -482,7 +487,9 @@
 @media (max-width: 767px) {
   .settings-workspace [data-slot='table'] button,
   .settings-workspace [data-slot='table'] [role='combobox'],
-  .settings-workspace [data-slot='table'] input:not([type='checkbox']):not([type='radio']) {
+  .settings-workspace
+    [data-slot='table']
+    input:not([type='checkbox']):not([type='radio']) {
     min-height: 2.75rem;
   }
   .settings-workspace [data-slot='table'] button:not([role='combobox']) {

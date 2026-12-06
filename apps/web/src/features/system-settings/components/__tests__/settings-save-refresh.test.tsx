@@ -8,7 +8,7 @@ import { after, afterEach, beforeEach, test } from 'node:test'
 
 import { AxiosError, type AxiosAdapter, type AxiosResponse } from 'axios'
 import { Window } from 'happy-dom'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
 
 const domWindow = new Window({
@@ -92,6 +92,35 @@ const { useAuthStore } = await import('@/stores/auth-store')
 const { SettingsPage } = await import('../settings-page')
 const { useUpdateOptions } = await import('../../hooks/use-update-option')
 const { useSettingsForm } = await import('../../hooks/use-settings-form')
+const settingsLayout = { ...(await import('../settings-form-layout')) }
+const ActualSettingsForm = settingsLayout.SettingsForm
+let captureSubmission = false
+let submissionOutcome = 'idle'
+moduleMock.module('../settings-form-layout', () => ({
+  ...settingsLayout,
+  SettingsForm: (props: ComponentProps<typeof ActualSettingsForm>) => (
+    <ActualSettingsForm
+      {...props}
+      onSubmit={
+        captureSubmission
+          ? (event) => {
+              submissionOutcome = 'pending'
+              // React ignores event-handler promises; observe the real form's outcome.
+              void Promise.resolve(props.onSubmit?.(event)).then(
+                () => {
+                  submissionOutcome = 'saved'
+                },
+                () => {
+                  submissionOutcome = 'rejected'
+                }
+              )
+            }
+          : props.onSubmit
+      }
+    />
+  ),
+}))
+const { SystemInfoSection } = await import('../../general/system-info-section')
 notifyManager.setScheduler(queueMicrotask)
 await i18n.changeLanguage('en')
 
@@ -281,6 +310,8 @@ function postRequests() {
 
 beforeEach(() => {
   activeTestSection = 'assistant'
+  captureSubmission = false
+  submissionOutcome = 'idle'
   errors.length = 0
   warnings.length = 0
   successes.length = 0
@@ -810,10 +841,11 @@ test('native currency capability previews the dated quote and saves only on expl
           }
     )
   write = async (config) => {
-    assert.equal(config.method, 'put')
+    assert.equal(config.method, 'post')
+    assert.equal(config.url, '/api/option/bulk')
     const body = JSON.parse(String(config.data))
-    assert.deepEqual(body, { key: 'USDExchangeRate', value: '7.2' })
-    savedRate = body.value
+    assert.deepEqual(body, { values: { USDExchangeRate: '7.2' } })
+    savedRate = body.values.USDExchangeRate
     return response(config, 200, { success: true, saved: true })
   }
   await renderPage(false)
@@ -853,7 +885,7 @@ test('native currency capability previews the dated quote and saves only on expl
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   )
   await until(() => savedRate === '7.2', 'explicit save persists the rate')
-  assert.equal(requests.filter((request) => request.method === 'put').length, 1)
+  assert.equal(postRequests().length, 1)
   assert.equal(errors.length, 0)
 })
 
@@ -919,6 +951,288 @@ test('a full settings response keeps its editors after navigation is merged', as
   assert.deepEqual(postRequests()[0]?.values, {
     AssistantPersona: 'Editable full settings',
   })
+})
+
+const systemInfoDefaults = {
+  SystemName: 'Saved site',
+  ServerAddress: 'https://console.example.test',
+  Logo: 'https://console.example.test/saved.svg',
+  Footer: '',
+  HomePageContent: '',
+}
+
+function loadedSystemInfo(values: typeof systemInfoDefaults) {
+  return {
+    success: true,
+    message: '',
+    data: Object.entries(values).map(([key, value]) => ({ key, value })),
+  }
+}
+
+async function renderSystemInfo() {
+  activeTestSection = 'system-info'
+  captureSubmission = true
+  queryClient.setQueryData(queryKey, loadedSystemInfo(systemInfoDefaults))
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <SettingsPage
+            routePath='/system-settings/site/$section'
+            defaultSettings={systemInfoDefaults}
+            defaultSection='system-info'
+            getSectionMeta={() => ({ titleKey: 'System Information' })}
+            getSectionContent={(_section, settings) => (
+              <SystemInfoSection defaultValues={{ ...settings, legal: {} }} />
+            )}
+          />
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+  })
+}
+
+function systemInfoInput(name: 'SystemName' | 'Logo') {
+  const input = container.querySelector<HTMLInputElement>(
+    `input[name="${name}"]`
+  )
+  assert.ok(input, `${name} must be an actual editable field`)
+  return input
+}
+
+async function editSystemInfo(name: 'SystemName' | 'Logo', value: string) {
+  const input = systemInfoInput(name)
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      domWindow.HTMLInputElement.prototype,
+      'value'
+    )?.set
+    assert.ok(setter)
+    setter.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  assert.equal(input.value, value)
+  assert.match(container.textContent ?? '', /Unsaved changes/)
+}
+
+async function submitSystemInfo() {
+  const form = container.querySelector('form')
+  assert.ok(form)
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+}
+
+function optionWrites() {
+  return requests.filter((request) => request.method !== 'get')
+}
+
+function saveSystemInfo(server: typeof systemInfoDefaults): AxiosAdapter {
+  return async (config) => {
+    const body = JSON.parse(String(config.data))
+    if (config.method === 'post' && config.url === '/api/option/bulk') {
+      Object.assign(server, body.values)
+    } else if (config.method === 'put' && config.url === '/api/option/') {
+      Object.assign(server, { [body.key]: body.value })
+    } else {
+      assert.fail('system information must use the options API')
+    }
+    return response(config, 200, { success: true, saved: true })
+  }
+}
+
+test('system information saves both changed fields in one batch before a delayed refresh', async () => {
+  const server = { ...systemInfoDefaults }
+  let releaseRefresh!: () => void
+  const refresh = new Promise<void>((resolve) => {
+    releaseRefresh = resolve
+  })
+  read = async (config) => {
+    await refresh
+    return response(config, 200, loadedSystemInfo(server))
+  }
+  write = saveSystemInfo(server)
+  await renderSystemInfo()
+  await editSystemInfo('SystemName', 'Accepted site')
+  await editSystemInfo('Logo', 'https://console.example.test/accepted.svg')
+  try {
+    await submitSystemInfo()
+    await until(
+      () => submissionOutcome !== 'pending',
+      'the write must settle independently of its refresh'
+    )
+    assert.deepEqual(
+      optionWrites().map(({ method, url, values }) => ({
+        method,
+        url,
+        values,
+      })),
+      [
+        {
+          method: 'post',
+          url: '/api/option/bulk',
+          values: {
+            SystemName: 'Accepted site',
+            Logo: 'https://console.example.test/accepted.svg',
+          },
+        },
+      ]
+    )
+    assert.equal(submissionOutcome, 'saved')
+    assert.equal(server.SystemName, 'Accepted site')
+    assert.equal(server.Logo, 'https://console.example.test/accepted.svg')
+    assert.equal(queryClient.getQueryState(queryKey)?.fetchStatus, 'fetching')
+    assert.doesNotMatch(container.textContent ?? '', /Unsaved changes/)
+    assert.equal(errors.length, 0)
+    assert.equal(successes.length, 1)
+  } finally {
+    await act(async () => releaseRefresh())
+  }
+})
+
+test('system information acknowledges the whole batch when refresh fails and does not replay it', async () => {
+  const server = { ...systemInfoDefaults }
+  let releaseRefresh!: () => void
+  const refresh = new Promise<void>((resolve) => {
+    releaseRefresh = resolve
+  })
+  read = async (config) => {
+    await refresh
+    throw transportFailure(config)
+  }
+  write = saveSystemInfo(server)
+  await renderSystemInfo()
+  await editSystemInfo('SystemName', 'Accepted site')
+  await editSystemInfo('Logo', 'https://console.example.test/accepted.svg')
+  try {
+    await submitSystemInfo()
+    await until(() => submissionOutcome !== 'pending', 'the write must settle')
+    assert.equal(submissionOutcome, 'saved')
+    assert.equal(optionWrites().length, 1)
+    assert.deepEqual(postRequests()[0]?.values, {
+      SystemName: 'Accepted site',
+      Logo: 'https://console.example.test/accepted.svg',
+    })
+    await act(async () => releaseRefresh())
+    await until(
+      () => warnings.length === 1,
+      'refresh failure has a separate warning'
+    )
+    assert.equal(errors.length, 0)
+    assert.equal(successes.length, 1)
+    assert.equal(systemInfoInput('SystemName').value, server.SystemName)
+    assert.equal(systemInfoInput('Logo').value, server.Logo)
+    assert.doesNotMatch(container.textContent ?? '', /Unsaved changes/)
+    await submitSystemInfo()
+    assert.equal(
+      optionWrites().length,
+      1,
+      'an unchanged form must not repeat an acknowledged write'
+    )
+  } finally {
+    await act(async () => releaseRefresh())
+  }
+})
+
+for (const failure of ['HTTP 503', 'business failure'] as const) {
+  test(`system information preserves every draft after a ${failure} rejects its batch`, async () => {
+    const server = { ...systemInfoDefaults }
+    read = async (config) => response(config, 200, loadedSystemInfo(server))
+    write = async (config) => {
+      if (failure === 'HTTP 503') throw transportFailure(config)
+      return response(config, 200, { success: false, message: unavailable })
+    }
+    await renderSystemInfo()
+    await editSystemInfo('SystemName', 'Keep this site')
+    await editSystemInfo('Logo', 'https://console.example.test/keep.svg')
+    await submitSystemInfo()
+    await until(
+      () => submissionOutcome === 'rejected',
+      'the rejected batch must not acknowledge any field'
+    )
+    assert.deepEqual(
+      postRequests().map(({ values }) => values),
+      [
+        {
+          SystemName: 'Keep this site',
+          Logo: 'https://console.example.test/keep.svg',
+        },
+      ]
+    )
+    assert.equal(optionWrites().length, 1)
+    assert.deepEqual(server, systemInfoDefaults)
+    assert.equal(systemInfoInput('SystemName').value, 'Keep this site')
+    assert.equal(
+      systemInfoInput('Logo').value,
+      'https://console.example.test/keep.svg'
+    )
+    assert.match(container.textContent ?? '', /Unsaved changes/)
+    assert.equal(errors.length, 1)
+    assert.equal(errors[0]?.message, unavailable)
+    assert.equal(successes.length, 0)
+    assert.equal(warnings.length, 0)
+    assert.equal(requests.filter(({ method }) => method === 'get').length, 0)
+  })
+}
+
+test('system information retains edits made while a multi-field batch is saving', async () => {
+  const server = { ...systemInfoDefaults }
+  let accept!: () => void
+  const pending = new Promise<void>((resolve) => {
+    accept = resolve
+  })
+  read = async (config) => response(config, 200, loadedSystemInfo(server))
+  const persist = saveSystemInfo(server)
+  write = async (config) => {
+    if (optionWrites().length === 1) await pending
+    return persist(config)
+  }
+  await renderSystemInfo()
+  await editSystemInfo('SystemName', 'First site')
+  await editSystemInfo('Logo', 'https://console.example.test/accepted.svg')
+  try {
+    await submitSystemInfo()
+    await until(
+      () => optionWrites().length === 1,
+      'the first batch is in flight'
+    )
+    await editSystemInfo('SystemName', 'Later site')
+    await act(async () => accept())
+    await until(
+      () =>
+        submissionOutcome !== 'pending' &&
+        queryClient.getQueryState(queryKey)?.fetchStatus === 'idle',
+      'the first save and read-back settle'
+    )
+    assert.equal(submissionOutcome, 'saved')
+    assert.equal(systemInfoInput('SystemName').value, 'Later site')
+    assert.equal(
+      systemInfoInput('Logo').value,
+      'https://console.example.test/accepted.svg'
+    )
+    assert.match(container.textContent ?? '', /Unsaved changes/)
+    assert.equal(server.SystemName, 'First site')
+    await submitSystemInfo()
+    await until(
+      () => submissionOutcome === 'saved',
+      'the second explicit save accepts the later edit'
+    )
+    assert.deepEqual(
+      postRequests().map(({ values }) => values),
+      [
+        {
+          SystemName: 'First site',
+          Logo: 'https://console.example.test/accepted.svg',
+        },
+        { SystemName: 'Later site' },
+      ]
+    )
+    assert.equal(server.SystemName, 'Later site')
+    assert.doesNotMatch(container.textContent ?? '', /Unsaved changes/)
+    assert.equal(errors.length, 0)
+  } finally {
+    await act(async () => accept())
+  }
 })
 
 type DraftValues = { title: string; address: string }

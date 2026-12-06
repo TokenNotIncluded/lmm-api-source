@@ -43,7 +43,7 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useResetForm } from '../hooks/use-reset-form'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 
 const createEmailSchema = (t: (key: string) => string) =>
   z.object({
@@ -87,7 +87,7 @@ export function EmailSettingsSection({
   defaultValues,
 }: EmailSettingsSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const emailSchema = createEmailSchema(t)
 
   const form = useForm<EmailFormValues>({
@@ -181,8 +181,12 @@ export function EmailSettingsSection({
       })
     }
 
-    for (const update of updates) {
-      await updateOption.mutateAsync(update)
+    if (updates.length > 0) {
+      await updateOptions.mutateAsync(
+        Object.fromEntries(
+          updates.map(({ key, value }) => [key, String(value)])
+        )
+      )
     }
   }
 
@@ -192,7 +196,7 @@ export function EmailSettingsSection({
         <SettingsForm onSubmit={form.handleSubmit(onSubmit)} autoComplete='off'>
           <SettingsPageFormActions
             onSave={form.handleSubmit(onSubmit)}
-            isSaving={updateOption.isPending}
+            isSaving={updateOptions.isPending}
             saveLabel='Save SMTP settings'
           />
           <FormField

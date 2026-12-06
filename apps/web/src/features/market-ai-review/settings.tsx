@@ -46,11 +46,18 @@ export function MarketAIReviewSettingsSection({
   const reviewState = (
     mode: MarketAIReviewModes[keyof MarketAIReviewModes] | undefined
   ) => {
-    if (query.isError) return settingsReadFailure(query.error)
-    if (!query.data || (mode !== 'assist' && mode !== 'auto' && mode !== 'off'))
+    if (query.isError) {
+      return settingsReadFailure(query.error)
+    }
+    if (
+      !query.data ||
+      (mode !== 'assist' && mode !== 'auto' && mode !== 'off')
+    ) {
       return undefined
-    if (!query.data.review_group || !query.data.review_model)
+    }
+    if (!query.data.review_group || !query.data.review_model) {
       return 'noRoute' as const
+    }
     return mode === 'off' ? ('off' as const) : ('configured' as const)
   }
   const editable = query.isSuccess
@@ -68,8 +75,12 @@ export function MarketAIReviewSettingsSection({
     readAt,
     editable
   )
-  if (!scope) return null
-  if (query.isPending) return <p role='status'>{t('Loading...')}</p>
+  if (!scope) {
+    return null
+  }
+  if (query.isPending) {
+    return <p role='status'>{t('Loading...')}</p>
+  }
   if (query.isError) {
     return (
       <div role='alert' className='space-y-3'>

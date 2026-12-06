@@ -75,7 +75,15 @@ const mounted: Array<{
 }> = []
 const token = 'a'.repeat(64)
 const pendingKey = 'wallet-transfer-login'
-const flush = () => new Promise((resolve) => setTimeout(resolve, 25))
+async function until(check: () => boolean, message: string) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    })
+    if (check()) return
+  }
+  assert.ok(check(), message)
+}
 const pending = {
   quota: 125,
   status: 'pending',
@@ -159,9 +167,12 @@ async function render(hash = token) {
         </QueryClientProvider>
       </RouterContextProvider>
     )
-    await flush()
-    await flush()
   })
+  // Mount effects start after the render act commits; wait for their reads.
+  await until(
+    () => client.isFetching() === 0,
+    'Initial transfer and shell reads settle'
+  )
   return { client, router }
 }
 function claimButton() {
@@ -249,9 +260,16 @@ test('a valid bearer fragment survives unavailable recovery storage and confirme
   )
   await act(async () => {
     claimButton().click()
-    await flush()
-    await flush()
   })
+  await until(
+    () =>
+      document
+        .querySelector('main')
+        ?.textContent?.includes(
+          'Transfer claimed. Your wallet has been credited.'
+        ) === true,
+    'The acknowledged claim is displayed'
+  )
   assert.match(
     document.querySelector('main')?.textContent ?? '',
     /Transfer claimed. Your wallet has been credited./
@@ -299,7 +317,6 @@ test('unavailable login recovery prevents navigation without putting the bearer 
   })
   await act(async () => {
     signIn.dispatchEvent(click)
-    await flush()
   })
   assert.equal(click.defaultPrevented, true)
   assert.equal(router.state.location.pathname, '/transfer')
@@ -353,14 +370,22 @@ test('a late claim receipt cannot update or clear recovery for a replacement acc
   const { client } = await render()
   await act(async () => {
     claimButton().click()
-    await flush()
   })
+  await until(
+    () => finish !== undefined,
+    'The first account claim is in flight'
+  )
   assert.ok(finish)
   await act(async () => {
     login(53, 'claim-session-53')
-    await flush()
-    await flush()
   })
+  await until(
+    () =>
+      document
+        .querySelector('main')
+        ?.textContent?.includes('777 Core credits') === true,
+    'The replacement account inspection is displayed'
+  )
   assert.match(
     document.querySelector('main')?.textContent ?? '',
     /777 Core credits/
@@ -369,9 +394,11 @@ test('a late claim receipt cannot update or clear recovery for a replacement acc
   const complete = finish
   await act(async () => {
     complete()
-    await flush()
-    await flush()
   })
+  await until(
+    () => client.isMutating() === 0,
+    'The late claim has fully settled'
+  )
   assert.equal(writes, 1)
   assert.equal(storage.getItem(pendingKey), 'c'.repeat(64))
   assert.equal(toast.getHistory().length, beforeToasts)

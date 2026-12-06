@@ -92,6 +92,14 @@ test('ordinary pages and callbacks never inject tracking, including a missing bo
     ).length,
     0
   )
-  assert.ok(html.indexOf('/extore-callback.js') < html.indexOf('rel="icon"'))
+  const firstResource = html.match(
+    /<(?:script|link|img|iframe|audio|video|source)\b[^>]*\b(?:src|href)\s*=/i
+  )
+  assert.ok(firstResource, 'the callback bootstrap must be present')
+  assert.equal(
+    firstResource.index,
+    html.indexOf('<script src="/extore-callback.js">'),
+    'callback cleanup must precede every other network resource'
+  )
   assert.doesNotMatch(bootstrap, /localStorage|sessionStorage|fetch\(/)
 })

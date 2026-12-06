@@ -20,32 +20,68 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
-const config = readFileSync(
-  new URL('../../../rsbuild.config.ts', import.meta.url),
-  'utf8'
-)
+import createConfig from '../../../rsbuild.config'
+
 const productionEntry = readFileSync(
   new URL('../../../src/main.tsx', import.meta.url),
   'utf8'
 )
 
 describe('persona debug production boundary', () => {
-  test('requires an explicit non-production server entry', () => {
-    assert.match(
-      config,
-      /personaDebugEnabled\s*=\s*!isProd\s*&&\s*process\.env\.LMM_ENABLE_PERSONA_DEBUG\s*===\s*'1'/
-    )
-    assert.match(
-      config,
-      /personaDebugEnabled\s*\?\s*'\.\/src\/debug-main\.tsx'\s*:\s*'\.\/src\/main\.tsx'/
-    )
-    assert.match(config, /personaDebugEnabled\s*\?\s*\{\}\s*:/)
-    assert.match(config, /lazyCompilation:\s*personaDebugEnabled\s*\?\s*false/)
-    assert.match(
-      config,
-      /__LMM_PERSONA_DEBUG__:\s*JSON\.stringify\(personaDebugEnabled\)/
-    )
-  })
+  for (const mode of ['development', 'production']) {
+    for (const edition of ['full', 'ssmcp']) {
+      for (const flag of ['0', '1']) {
+        test(`${mode} ${edition} debug=${flag} selects the isolated entry`, () => {
+          const previousEdition = process.env.LMM_WEB_EDITION
+          const previousFlag = process.env.LMM_ENABLE_PERSONA_DEBUG
+          try {
+            process.env.LMM_WEB_EDITION = edition
+            process.env.LMM_ENABLE_PERSONA_DEBUG = flag
+            const config = createConfig({
+              env: mode,
+              envMode: mode,
+              command: mode === 'production' ? 'build' : 'dev',
+            })
+            const debug =
+              mode === 'development' && edition === 'full' && flag === '1'
+            assert.equal(
+              config.source?.define?.__LMM_PERSONA_DEBUG__,
+              JSON.stringify(debug)
+            )
+            assert.deepEqual(config.source?.entry, {
+              index:
+                edition === 'ssmcp'
+                  ? './src/ssmcp-main.tsx'
+                  : debug
+                    ? './src/debug-main.tsx'
+                    : './src/main.tsx',
+            })
+            if (debug) {
+              assert.equal(config.server?.host, '127.0.0.1')
+              assert.deepEqual(config.server?.proxy, {})
+              assert.equal(config.dev?.lazyCompilation, false)
+            } else {
+              assert.ok(
+                config.server?.proxy &&
+                  Object.keys(config.server.proxy).includes('/api')
+              )
+            }
+          } finally {
+            if (previousEdition === undefined) {
+              delete process.env.LMM_WEB_EDITION
+            } else {
+              process.env.LMM_WEB_EDITION = previousEdition
+            }
+            if (previousFlag === undefined) {
+              delete process.env.LMM_ENABLE_PERSONA_DEBUG
+            } else {
+              process.env.LMM_ENABLE_PERSONA_DEBUG = previousFlag
+            }
+          }
+        })
+      }
+    }
+  }
 
   test('keeps fixture installation out of the normal application entry', () => {
     assert.doesNotMatch(productionEntry, /persona-runtime|persona-debug/)

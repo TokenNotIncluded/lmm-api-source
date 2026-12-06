@@ -12,14 +12,15 @@ import type {
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import {
+  batchQuoteRow,
+  type BatchPriceRow as Row,
+} from './official-batch-price-quote'
+import {
   cacheWriteCoverageError,
   cacheWriteTariffTarget,
   officialPriceDestinations,
 } from './official-cache-write-coverage'
-import {
-  fetchModelsDevCatalog,
-  officialModelsDevQuote,
-} from './official-models-dev-quote'
+import { fetchModelsDevCatalog } from './official-models-dev-quote'
 import {
   previewMissingOfficialPrices,
   publishMissingOfficialPrices,
@@ -28,7 +29,6 @@ import {
 } from './official-price-api'
 import {
   completeOfficialPrice,
-  mergeQuote,
   missingOfficialRatePaths,
   readOfficialToml,
   writeOfficialToml,
@@ -42,75 +42,11 @@ type Props = {
   onPublished: () => Promise<unknown> | void
   onClose?: () => void
 }
-type Row = {
-  model: string
-  sourceModel: string
-  provider: string
-  providers: string[]
-  toml: string
-  selected: boolean
-  error?: string
-}
 function failure(error: unknown) {
   return (
     getServerErrorMessage(error) ??
     (error instanceof Error ? error.message : 'Failed to load data')
   )
-}
-function hasModel(source: unknown, model: string) {
-  if (!source || typeof source !== 'object' || !('models' in source))
-    return false
-  const models = source.models
-  return !!models && typeof models === 'object' && Object.hasOwn(models, model)
-}
-export async function batchQuoteRow(
-  catalog: unknown,
-  model: string,
-  sourceModel = model,
-  preferred = ''
-): Promise<Row> {
-  const providers = Object.entries(
-    catalog && typeof catalog === 'object' ? catalog : {}
-  )
-    .filter(([, source]) => hasModel(source, sourceModel))
-    .map(([id]) => id)
-    .sort()
-  const provider = providers.includes(preferred)
-    ? preferred
-    : providers.length === 1
-      ? providers[0]
-      : ''
-  const row: Row = {
-    model,
-    sourceModel,
-    providers,
-    provider,
-    toml: '',
-    selected: false,
-  }
-  if (!provider)
-    return {
-      ...row,
-      error: providers.length
-        ? 'Select provider'
-        : 'No matching upstream prices',
-    }
-  try {
-    const quote = officialModelsDevQuote(catalog, sourceModel, provider)
-    if (!quote) return { ...row, error: 'No matching upstream prices' }
-    const toml = await mergeQuote(model, writeOfficialToml(model), {
-      ...quote,
-      model,
-      source: {
-        kind: 'models_dev',
-        provider,
-        ...(sourceModel !== model ? { source_model: sourceModel } : {}),
-      },
-    })
-    return { ...row, toml, selected: true }
-  } catch (cause) {
-    return { ...row, error: failure(cause) }
-  }
 }
 function sourceOf(row: Row) {
   try {
@@ -124,7 +60,9 @@ function issues(
   configuration: NativeConfiguration,
   channelId?: number
 ): string[] {
-  if (!row.toml) return [row.error ?? 'No matching upstream prices']
+  if (!row.toml) {
+    return [row.error ?? 'No matching upstream prices']
+  }
   try {
     const price = readOfficialToml(row.model, row.toml)
     const targets = officialPriceDestinations(
@@ -137,14 +75,19 @@ function issues(
       cacheWriteTariffTarget(price, targets)
     )
     const coverage = cacheWriteCoverageError(price, targets)
-    if (coverage) missing.push(coverage)
-    if (price.unmapped_rates)
+    if (coverage) {
+      missing.push(coverage)
+    }
+    if (price.unmapped_rates) {
       missing.push(
         ...Object.keys(price.unmapped_rates).map(
           (key) => 'unmapped_rates.' + key
         )
       )
-    if (!missing.length) completeOfficialPrice(price)
+    }
+    if (!missing.length) {
+      completeOfficialPrice(price)
+    }
     return missing
   } catch {
     return ['Invalid model price file']
@@ -201,14 +144,18 @@ function BatchReview({
     setPreview(undefined)
   }
   const run = async (fn: () => Promise<void>) => {
-    if (inflight.current) return
+    if (inflight.current) {
+      return
+    }
     inflight.current = true
     setBusy(true)
     setError('')
     try {
       await fn()
     } catch (cause) {
-      if (!controller.current?.signal.aborted) setError(failure(cause))
+      if (!controller.current?.signal.aborted) {
+        setError(failure(cause))
+      }
     } finally {
       inflight.current = false
       setBusy(false)
@@ -219,7 +166,9 @@ function BatchReview({
     const source = await fetchModelsDevCatalog(controller.current.signal)
     const proposals: Row[] = []
     for (let offset = 0; offset < missingModels.length; offset += 32) {
-      if (controller.current.signal.aborted) return
+      if (controller.current.signal.aborted) {
+        return
+      }
       proposals.push(
         ...(await Promise.all(
           missingModels
@@ -228,7 +177,9 @@ function BatchReview({
         ))
       )
     }
-    if (controller.current.signal.aborted) return
+    if (controller.current.signal.aborted) {
+      return
+    }
     setCatalog(source)
     setRows(proposals)
     setInitialized(true)
@@ -356,7 +307,9 @@ function BatchReview({
                   } catch {
                     return null
                   }
-                  if (price.tiered && meter !== 'request') return null
+                  if (price.tiered && meter !== 'request') {
+                    return null
+                  }
                   return (
                     <label key={meter}>
                       {meter} (
@@ -390,11 +343,15 @@ function BatchReview({
                             !/^\d+$/.test(input) ||
                             !Number.isSafeInteger(Number(input))
                           ) {
-                            if (input) setError(t('Invalid decimal price'))
+                            if (input) {
+                              setError(t('Invalid decimal price'))
+                            }
                             e.target.value = String(price.rates[meter] ?? '')
                             return
                           }
-                          if (price.rates[meter] === Number(input)) return
+                          if (price.rates[meter] === Number(input)) {
+                            return
+                          }
                           change(row.model, {
                             toml: writeOfficialToml(row.model, {
                               ...price,

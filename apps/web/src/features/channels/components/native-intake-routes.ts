@@ -73,11 +73,18 @@ export function groupIntake(
   limits: IntakeLimits = emptyLimits
 ) {
   const reasons: string[] = []
-  if (!pair.model.trim()) reasons.push('Choose a public model ID.')
-  if (!index.observed.get(channel.id)?.has(pair.upstream))
+  if (!pair.model.trim()) {
+    reasons.push('Choose a public model ID.')
+  }
+  if (!index.observed.get(channel.id)?.has(pair.upstream)) {
     reasons.push('Model absent from the latest upstream catalog.')
-  if (!channel.enabled) reasons.push('Enable this channel first.')
-  if (!index.groups.has(group)) reasons.push('Enable this routing group first.')
+  }
+  if (!channel.enabled) {
+    reasons.push('Enable this channel first.')
+  }
+  if (!index.groups.has(group)) {
+    reasons.push('Enable this routing group first.')
+  }
   const catalog = config.bindings.official_prices
   const base = effectiveOfficialPrice(catalog, pair.model)
   const route = index.routes.get(key(pair.model, group))
@@ -94,16 +101,18 @@ export function groupIntake(
     index.rules.get(JSON.stringify([pair.model, group, speed]))
   )
   const priced = prices.length > 0 && prices.every(Boolean)
-  if (route && !route.enabled)
+  if (route && !route.enabled) {
     reasons.push('Enable the existing route before adding a target.')
+  }
   if (
     matches.length > 1 ||
     (target && target.upstream_model !== pair.upstream)
   ) {
     reasons.push('This channel already has a different target in this route.')
   }
-  if (target && (target.weight <= 0 || !coveredSpeeds.length))
+  if (target && (target.weight <= 0 || !coveredSpeeds.length)) {
     reasons.push('Correct the target weight or speed in the route editor.')
+  }
   const active = Boolean(
     channel.enabled &&
     index.groups.has(group) &&
@@ -116,7 +125,9 @@ export function groupIntake(
   const done = active && priced
   const context = index.contexts.get(key(channel.id, pair.upstream))
   if (!done) {
-    if (!base) reasons.push('Publish the official base price first.')
+    if (!base) {
+      reasons.push('Publish the official base price first.')
+    }
     if (base) {
       const destinations = (route?.targets ?? []).flatMap((t) => {
         const upstream = index.upstreams.get(t.upstream_id)
@@ -128,16 +139,21 @@ export function groupIntake(
         ...destinations,
         { protocol: channel.protocol, payload: target?.payload },
       ])
-      if (issue) reasons.push(issue)
+      if (issue) {
+        reasons.push(issue)
+      }
     }
     if (!context) {
       const requirements = inputRequirements(channel)
-      if (requirements.input && !positiveLimit(limits.input))
+      if (requirements.input && !positiveLimit(limits.input)) {
         reasons.push('Enter the upstream maximum input tokens.')
-      if (requirements.output && !positiveLimit(limits.output))
+      }
+      if (requirements.output && !positiveLimit(limits.output)) {
         reasons.push('Enter the upstream maximum output tokens.')
-      if (!limits.revision.trim())
+      }
+      if (!limits.revision.trim()) {
         reasons.push('Enter the upstream contract revision.')
+      }
     }
   }
   return {
@@ -161,15 +177,17 @@ export function buildIntakeRoutes(
   limits: Record<string, IntakeLimits>
 ) {
   const channel = config.routing.upstreams.find((row) => row.id === channelId)
-  if (!channel || !models.length || !groups.length)
+  if (!channel || !models.length || !groups.length) {
     throw new Error('Select models and routing groups.')
+  }
   if (
     new Set(models.map((row) => row.model)).size !== models.length ||
     new Set(models.map((row) => row.upstream)).size !== models.length
-  )
+  ) {
     throw new Error(
       'Each selected upstream model needs a unique public model ID.'
     )
+  }
   const index = intakeIndex(config)
   const routes = [...config.routing.routes]
   const metadata = { ...config.bindings.models }
@@ -189,8 +207,12 @@ export function buildIntakeRoutes(
       : emptyLimits
     for (const group of new Set(groups)) {
       const state = groupIntake(config, index, channel, pair, group, input)
-      if (state.reasons.length) throw new Error(state.reasons[0])
-      if (state.done) continue
+      if (state.reasons.length) {
+        throw new Error(state.reasons[0])
+      }
+      if (state.done) {
+        continue
+      }
       const previous = state.route
       const id = previous?.id ?? ++routeId
       const target = state.target
@@ -206,8 +228,9 @@ export function buildIntakeRoutes(
             timeout_ms: newNativeTargetTimeoutMs(config),
             payload: 'adapt',
           }
-      if (!Number.isSafeInteger(id) || !Number.isSafeInteger(target.id))
+      if (!Number.isSafeInteger(id) || !Number.isSafeInteger(target.id)) {
         throw new Error('No safe route or target ID is available.')
+      }
       const route: NativeModelRoute = previous
         ? {
             ...previous,
@@ -228,8 +251,9 @@ export function buildIntakeRoutes(
               allow_replay_after_send: false,
             },
           }
-      if (previous) routes[routes.indexOf(previous)] = route
-      else {
+      if (previous) {
+        routes[routes.indexOf(previous)] = route
+      } else {
         routes.push(route)
         metadata[id] = {
           display_name: defaultModelDisplayName(pair.model),
@@ -259,16 +283,18 @@ export function buildIntakeRoutes(
       })
     }
   }
-  if (!touched.size)
+  if (!touched.size) {
     throw new Error(
       'The selected routes and group prices are already published.'
     )
+  }
   if (
     ![config.version.routing + 1, config.version.pricing + 1].every(
       Number.isSafeInteger
     )
-  )
+  ) {
     throw new Error('The routing snapshot changed. Reload before continuing.')
+  }
   const body = {
     expected_version: config.version,
     routing: { ...config.routing, version: config.version.routing + 1, routes },
@@ -288,8 +314,9 @@ export async function reviewIntakeRoutes(
 ) {
   const path = `${NATIVE_ROOT}/configuration`
   const raw = await nativeRequest<NativeConfiguration>(scope, 'GET', path)
-  if (!samePriceRule(raw.version, displayed.version))
+  if (!samePriceRule(raw.version, displayed.version)) {
     throw new Error('The routing snapshot changed. Reload before continuing.')
+  }
   const plan = buildIntakeRoutes(raw, channelId, pairs, groups, limits)
   const result = await nativeRequest<
     Pick<NativeConfiguration, 'routing' | 'prices' | 'bindings'> & {
@@ -306,8 +333,9 @@ export async function reviewIntakeRoutes(
     !Array.isArray(result.routing.routes) ||
     !Array.isArray(result.prices.rules) ||
     !/^[a-f0-9]{64}$/.test(result.confirmation_digest)
-  )
+  ) {
     throw new Error('Invalid route publication preview')
+  }
   const selected = new Set(
     [...plan.touched.values()].map((p) => key(p.model, p.group))
   )
@@ -363,8 +391,9 @@ export async function reviewIntakeRoutes(
       )
       .map((rawRule) => {
         const parsed = nativePriceRuleSchema.safeParse(rawRule)
-        if (!parsed.success)
+        if (!parsed.success) {
           throw new Error('Invalid route publication preview')
+        }
         return parsed.data
       })
     return { ...item, rules }

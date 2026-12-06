@@ -4,7 +4,7 @@ import { test } from 'node:test'
 
 import { parse } from 'lossless-json'
 
-import { batchQuoteRow } from './official-batch-price-review'
+import { batchQuoteRow } from './official-batch-price-quote'
 import { readOfficialToml } from './official-price-toml'
 
 test('batch prices require an exact model and an unambiguous provider, and keep absent prices missing', async () => {

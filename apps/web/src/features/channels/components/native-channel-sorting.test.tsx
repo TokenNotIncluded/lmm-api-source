@@ -298,12 +298,23 @@ test('native operations summary shows full-snapshot counts instead of the visibl
   await until(() => !!container.textContent?.includes('Average duration'))
   const summary = container.querySelector('section[aria-label=Summary]')
   assert.ok(summary)
-  assert.ok(summary.textContent?.includes('Total30'))
-  assert.ok(summary.textContent?.includes('Untested13'))
-  assert.ok(summary.textContent?.includes('Slow (> 5s)1'))
-  assert.ok(summary.textContent?.includes('Zero balances2'))
-  assert.ok(summary.textContent?.includes('Unknown balances8'))
-  assert.ok(summary.textContent?.includes('Average duration2400 ms'))
+  const metrics = Object.fromEntries(
+    Array.from(summary.querySelectorAll('dl > div'), (metric) => [
+      metric.querySelector('dt')?.textContent,
+      metric.querySelector('dd')?.textContent,
+    ])
+  )
+  assert.deepEqual(metrics, {
+    Total: '30',
+    Enabled: '25',
+    Success: '15',
+    Failed: '2',
+    Untested: '13',
+    'Slow (> 5s)': '1',
+    'Zero balances': '2',
+    'Unknown balances': '8',
+    'Average duration': '2400 ms',
+  })
 })
 
 test('native pagination carries a digest and a 409 requires a visible return to page one', async () => {

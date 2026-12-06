@@ -51,7 +51,7 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useResetForm } from '../hooks/use-reset-form'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 import { safeNumberFieldProps } from '../utils/numeric-field'
 
 const numericString = z.string().refine((value) => {
@@ -126,7 +126,7 @@ export function MonitoringSettingsSection({
   defaultValues,
 }: MonitoringSettingsSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const baselineRef = useRef<FlatMonitoringDefaults>(
     normalizeDefaults(defaultValues)
   )
@@ -169,12 +169,9 @@ export function MonitoringSettingsSection({
       return
     }
 
-    for (const key of updates) {
-      await updateOption.mutateAsync({
-        key,
-        value: normalized[key],
-      })
-    }
+    await updateOptions.mutateAsync(
+      Object.fromEntries(updates.map((key) => [key, String(normalized[key])]))
+    )
 
     baselineRef.current = normalized
     baselineSerializedRef.current = JSON.stringify(normalized)
@@ -186,7 +183,7 @@ export function MonitoringSettingsSection({
         <SettingsForm onSubmit={(event) => form.handleSubmit(onSubmit)(event)}>
           <SettingsPageFormActions
             onSave={() => form.handleSubmit(onSubmit)()}
-            isSaving={updateOption.isPending}
+            isSaving={updateOptions.isPending}
           />
           <FormField
             control={form.control}

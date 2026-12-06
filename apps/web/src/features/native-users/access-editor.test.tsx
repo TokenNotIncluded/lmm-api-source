@@ -110,7 +110,9 @@ function button(label: string) {
 
 async function click(label: string) {
   const element = button(label)
-  if (!element) throw new Error(`Missing button: ${label}`)
+  if (!element) {
+    throw new Error(`Missing button: ${label}`)
+  }
   await act(async () => {
     element.click()
     await pause()
@@ -120,7 +122,9 @@ async function click(label: string) {
 async function waitFor(condition: () => boolean) {
   const deadline = Date.now() + 5000
   while (Date.now() < deadline) {
-    if (condition()) return
+    if (condition()) {
+      return
+    }
     await act(pause)
   }
   expect(condition()).toBe(true)
@@ -128,14 +132,19 @@ async function waitFor(condition: () => boolean) {
 
 async function edit(group: string, reason: string) {
   const input = document.getElementById(`access-reason-${userId}`)
-  if (!(input instanceof HTMLInputElement))
+  if (!(input instanceof HTMLInputElement)) {
     throw new Error('Missing access reason')
+  }
   await act(async () => {
     for (const checkbox of document.querySelectorAll<HTMLInputElement>(
       'input[type=checkbox]'
     )) {
-      if (checkbox.checked !== (checkbox.getAttribute('aria-label') === group))
+      if (
+        checkbox.checked !==
+        (checkbox.getAttribute('aria-label') === group)
+      ) {
         checkbox.click()
+      }
     }
     Object.getOwnPropertyDescriptor(
       dom.HTMLInputElement.prototype,
@@ -187,7 +196,9 @@ function transport(
 async function mount() {
   login()
   const scope = readNativeUsersScope()
-  if (!scope) throw new Error('Missing test scope')
+  if (!scope) {
+    throw new Error('Missing test scope')
+  }
   const host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)

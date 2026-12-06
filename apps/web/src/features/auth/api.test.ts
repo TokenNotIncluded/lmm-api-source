@@ -241,7 +241,7 @@ describe('logout coordination', () => {
 })
 
 describe('OAuth flow initialization', () => {
-  test('carries the stored invitation into the native browser-bound WeChat ceremony', async () => {
+  test('omits retired invitations from the native browser-bound WeChat ceremony', async () => {
     const originalPost = api.post
     const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
     const data = new Map<string, string>([['aff', 'inviter-code']])
@@ -297,8 +297,8 @@ describe('OAuth flow initialization', () => {
       data.delete('aff')
       await beginFederatedLogin(provider, false)
       assert.deepEqual(requests, [
-        { accepted_legal: true, affiliate: 'inviter-code' },
-        { accepted_legal: false, affiliate: '' },
+        { accepted_legal: true },
+        { accepted_legal: false },
       ])
     } finally {
       api.post = originalPost

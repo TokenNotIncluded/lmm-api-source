@@ -48,7 +48,7 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 import type { UsdExchangeRateQuote } from '../types'
 import { safeNumberFieldProps } from '../utils/numeric-field'
 import { getSettingsErrorMessage } from '../utils/settings-error-message'
@@ -67,7 +67,7 @@ type PricingSectionProps = { defaultValues: Partial<PricingFormValues> }
 
 export function PricingSection({ defaultValues }: PricingSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const [isSyncingExchangeRate, setIsSyncingExchangeRate] = useState(false)
   const [quote, setQuote] = useState<UsdExchangeRateQuote>()
   const tokenStatisticsAvailable =
@@ -82,6 +82,7 @@ export function PricingSection({ defaultValues }: PricingSectionProps) {
       defaultValues,
       agentFields: tokenStatisticsAvailable ? ['DisplayTokenStatEnabled'] : [],
       onSubmit: async (_data, changedFields) => {
+        const values: Record<string, string> = {}
         for (const [key, value] of Object.entries(changedFields)) {
           if (key !== 'USDExchangeRate' && key !== 'DisplayTokenStatEnabled') {
             continue
@@ -93,10 +94,10 @@ export function PricingSection({ defaultValues }: PricingSectionProps) {
           ) {
             continue
           }
-          await updateOption.mutateAsync({
-            key,
-            value: String(value),
-          })
+          values[key] = String(value)
+        }
+        if (Object.keys(values).length > 0) {
+          await updateOptions.mutateAsync(values)
         }
       },
     })
@@ -148,7 +149,7 @@ export function PricingSection({ defaultValues }: PricingSectionProps) {
             <SettingsPageFormActions
               onSave={handleSubmit}
               onReset={handleReset}
-              isSaving={updateOption.isPending || isSubmitting}
+              isSaving={updateOptions.isPending || isSubmitting}
               isResetDisabled={!isDirty}
             />
             <FormDirtyIndicator isDirty={isDirty} />

@@ -39,7 +39,7 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 
 const behaviorSchema = z.object({
   DefaultCollapseSidebar: z.boolean(),
@@ -57,7 +57,7 @@ export function SystemBehaviorSection({
   defaultValues,
 }: SystemBehaviorSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
 
   const { form, handleSubmit, handleReset, isDirty, isSubmitting } =
     useSettingsForm<BehaviorFormValues>({
@@ -65,9 +65,11 @@ export function SystemBehaviorSection({
       defaultValues,
       agentFields: ['DefaultCollapseSidebar'],
       onSubmit: async (_values, changed) => {
-        for (const [key, value] of Object.entries(changed)) {
-          await updateOption.mutateAsync({ key, value: value as boolean })
-        }
+        await updateOptions.mutateAsync(
+          Object.fromEntries(
+            Object.entries(changed).map(([key, value]) => [key, String(value)])
+          )
+        )
       },
     })
 
@@ -79,7 +81,7 @@ export function SystemBehaviorSection({
         <SettingsForm onSubmit={handleSubmit}>
           <SettingsPageFormActions
             onSave={handleSubmit}
-            isSaving={isSubmitting || updateOption.isPending}
+            isSaving={isSubmitting || updateOptions.isPending}
             isSaveDisabled={!isDirty}
             isResetDisabled={!isDirty}
             onReset={handleReset}

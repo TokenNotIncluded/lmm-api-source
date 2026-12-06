@@ -10,7 +10,9 @@ export function presetProtocolEndpoint(
   oldEndpoint: unknown,
   protocol: string
 ): string | undefined {
-  if (!preset?.protocol_endpoints || typeof oldEndpoint !== 'string') return
+  if (!preset?.protocol_endpoints || typeof oldEndpoint !== 'string') {
+    return
+  }
   const variants = [preset, ...preset.protocol_endpoints]
   if (
     !variants.some(
@@ -42,7 +44,9 @@ export function resolveNativeProvider(
         (item) => item.endpoint === base && item.protocol === protocol
       )
   )
-  if (knownBase) return knownBase
+  if (knownBase) {
+    return knownBase
+  }
   return presets.find((preset) => preset.id === 'custom')
 }
 
@@ -66,7 +70,9 @@ export function detectUpstreamApi(
     models: string[]
   }
 ): ProtocolSuggestion {
-  if (typeof draft.endpoint !== 'string') return { source: 'unknown' }
+  if (typeof draft.endpoint !== 'string') {
+    return { source: 'unknown' }
+  }
   for (const { protocol, operations } of configuration.generation_protocols ??
     []) {
     const preview = nativeGenerationPreview(draft.endpoint, operations)
@@ -148,7 +154,9 @@ export function detectUpstreamApi(
         .map((group) => group.name)
     )
     for (const route of configuration.routing.routes) {
-      if (!route.enabled || !groups.has(route.group)) continue
+      if (!route.enabled || !groups.has(route.group)) {
+        continue
+      }
       for (const target of route.targets) {
         const protocol = protocolsByChannel.get(target.upstream_id)
         if (
@@ -166,15 +174,20 @@ export function detectUpstreamApi(
     if (sets.every((set) => set.size === 1) && protocols.size === 1) {
       return { source: 'model', protocol: [...protocols][0], endpoint }
     }
-    if (protocols.size > 1) return { source: 'ambiguous' }
+    if (protocols.size > 1) {
+      return { source: 'ambiguous' }
+    }
   }
-  if (!matches.length) return { source: 'unknown' }
+  if (!matches.length) {
+    return { source: 'unknown' }
+  }
   const protocols = new Set(matches.map((item) => item.protocol))
   if (
     protocols.size !== 1 ||
     matches.some((item) => item.provider === 'openrouter')
-  )
+  ) {
     return { source: 'ambiguous' }
+  }
   return { source: 'preset', protocol: matches[0].protocol, endpoint }
 }
 
@@ -204,9 +217,13 @@ export function nativeModelLogo(
     const preset = configuration.provider_presets?.find(
       (item) => item.id === name || item.label.toLowerCase() === name
     )
-    if (preset?.icon) return preset.icon
+    if (preset?.icon) {
+      return preset.icon
+    }
     const icon = vendorIcons[name.replaceAll(/[^a-z0-9]/g, '')]
-    if (icon) return icon
+    if (icon) {
+      return icon
+    }
   }
   return resolveModelProvider(model)?.icon
 }

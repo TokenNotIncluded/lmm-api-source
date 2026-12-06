@@ -22,8 +22,9 @@ export const Route = createFileRoute('/_authenticated/admin/pricing')({
       !auth.session ||
       !auth.accessToken ||
       auth.user?.role !== ROLE.SUPER_ADMIN
-    )
+    ) {
       throw redirect({ to: '/403' })
+    }
     if (search.workspace === 'router') {
       throw redirect({ to: '/admin/pricing', search: {}, replace: true })
     }

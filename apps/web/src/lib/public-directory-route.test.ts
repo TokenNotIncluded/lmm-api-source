@@ -33,7 +33,7 @@ test('the public layout and guard use the same exact path boundary', () => {
   )
   assert.match(
     route,
-    /if \(isPublicDirectoryPath\(location.pathname\)\) return/
+    /if \(isPublicDirectoryPath\(location.pathname\)\)\s*\{\s*return\s*\}/
   )
   assert.match(route, /if \(isPublicDirectoryPath\(pathname\)\)/)
   assert.match(route, /<ForgePublicShell>/)

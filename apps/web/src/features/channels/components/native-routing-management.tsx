@@ -303,7 +303,9 @@ function NativeRoutingWorkspace({
   const errorAlertRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // The alert sits above a scrolling form; keep it visible after a failed save.
-    if (error) errorAlertRef.current?.scrollIntoView?.({ block: 'nearest' })
+    if (error) {
+      errorAlertRef.current?.scrollIntoView?.({ block: 'nearest' })
+    }
   }, [error])
   const [busy, setBusy] = useState(false)
   const writeDisabled = busy || !configurationWritable
@@ -385,7 +387,9 @@ function NativeRoutingWorkspace({
   function updateChannelSelection(ids: number[]) {
     setBatchRoutingEditor(null)
     setChannelSelection({ snapshot: channelSelectionSnapshot, ids })
-    if (ids.length === 0) setBatchTagEditor(null)
+    if (ids.length === 0) {
+      setBatchTagEditor(null)
+    }
   }
   const selection = JSON.stringify([
     scope,
@@ -425,7 +429,9 @@ function NativeRoutingWorkspace({
         throw new Error('Refresh from the first page')
       }
       const current = query.data
-      if (!current) throw new Error('Routing configuration is unavailable')
+      if (!current) {
+        throw new Error('Routing configuration is unavailable')
+      }
       const result = await getNativeChannelPage(
         scope,
         current.version,
@@ -464,12 +470,18 @@ function NativeRoutingWorkspace({
       discardFocus.current = false
     }
     if ('close' in destination && editor?.trigger) {
-      if (editor.channelId) discardFocus.current = false
-      else if (editorDestination) discardFocus.current = editor.trigger
-      else editor.trigger.focus({ preventScroll: true })
+      if (editor.channelId) {
+        discardFocus.current = false
+      } else if (editorDestination) {
+        discardFocus.current = editor.trigger
+      } else {
+        editor.trigger.focus({ preventScroll: true })
+      }
     }
     const next = 'editor' in destination ? destination.editor : null
-    if (next?.channelId) channelEditorTrigger.current = next.trigger ?? null
+    if (next?.channelId) {
+      channelEditorTrigger.current = next.trigger ?? null
+    }
     setModelAfterSave(null)
     setEditor(next)
     editorBaseline.current = next?.document ?? ''
@@ -493,7 +505,9 @@ function NativeRoutingWorkspace({
     }
   }
   function openEditor(value: Omit<Editor, 'version'>) {
-    if (!configuration) return
+    if (!configuration) {
+      return
+    }
     requestEditorChange({
       editor: { ...value, version: { ...configuration.version } },
     })
@@ -521,7 +535,9 @@ function NativeRoutingWorkspace({
     operation: () => Promise<unknown>,
     close = false
   ): Promise<boolean> {
-    if (!configurationWritable || busy || operationPending.current) return false
+    if (!configurationWritable || busy || operationPending.current) {
+      return false
+    }
     operationPending.current = true
     setBusy(true)
     setError(null)
@@ -594,7 +610,9 @@ function NativeRoutingWorkspace({
     trigger?: HTMLButtonElement,
     fetchCatalogOnOpen = false
   ) {
-    if (!configuration) return
+    if (!configuration) {
+      return
+    }
     const id =
       channel?.id ??
       nextId([
@@ -650,7 +668,9 @@ function NativeRoutingWorkspace({
     })
   }
   function vendorEditor(vendor?: NativeVendor) {
-    if (!configuration) return
+    if (!configuration) {
+      return
+    }
     openEditor({
       title: vendor ? t('Edit') : t('Create'),
       method: vendor ? 'PUT' : 'POST',
@@ -675,7 +695,9 @@ function NativeRoutingWorkspace({
     requestedGroup?: string,
     afterChannelSave = false
   ) {
-    if (!source) return
+    if (!source) {
+      return
+    }
     const id = route?.id ?? nextId(source.routing.routes.map((item) => item.id))
     const group =
       route?.group ?? requestedGroup ?? source.routing.groups[0]?.name ?? ''
@@ -735,7 +757,9 @@ function NativeRoutingWorkspace({
     openEditor(next)
   }
   function reloadEditor() {
-    if (!editor || !configuration) return
+    if (!editor || !configuration) {
+      return
+    }
     const id = Number(editor.path.split('/').at(-1))
     if (editor.channelId) {
       const channel = configuration.routing.upstreams.find(
@@ -758,7 +782,9 @@ function NativeRoutingWorkspace({
   }
   function editorPayload(editor: Editor) {
     const body = parseNativeDocument(editor.document)
-    if (!configuration) return body
+    if (!configuration) {
+      return body
+    }
     if (
       editor.channelId &&
       (!Array.isArray(body.groups) || body.groups.length === 0)
@@ -766,14 +792,19 @@ function NativeRoutingWorkspace({
       throw new Error(t('Group is required'))
     }
     assertNativeDraftTimeouts(body, configuration)
-    if (editor.modelEditing === undefined) return body
+    if (editor.modelEditing === undefined) {
+      return body
+    }
 
     const model = readNativeModelDraft(editor.document)
-    if (!model) throw new Error(t('Invalid JSON'))
+    if (!model) {
+      throw new Error(t('Invalid JSON'))
+    }
     const { id, group } = model.route
     const name = model.route.model
-    if (effectiveOfficialPrice(configuration.bindings.official_prices, name))
+    if (effectiveOfficialPrice(configuration.bindings.official_prices, name)) {
       return { ...body, prices: [] }
+    }
 
     const previous = configuration.routing.routes.find(
       (route) => route.id === id
@@ -819,14 +850,22 @@ function NativeRoutingWorkspace({
     }
   }
   function saveEditor() {
-    if (!editor || editorStale || (editor.previewPath && !preview)) return
+    if (!editor || editorStale || (editor.previewPath && !preview)) {
+      return
+    }
     void run(async () => {
       const body = editorPayload(editor)
-      if (editor.secret) body.secret = secret
-      if (preview) body.confirmation_digest = preview.confirmation_digest
+      if (editor.secret) {
+        body.secret = secret
+      }
+      if (preview) {
+        body.confirmation_digest = preview.confirmation_digest
+      }
       return nativeRequest(editor.method, editor.path, body)
     }, true).then((saved) => {
-      if (!saved || !editor.channelId || !modelAfterSave) return
+      if (!saved || !editor.channelId || !modelAfterSave) {
+        return
+      }
       const current = client.getQueryState<NativeConfiguration>(queryKey)
       const latest = current?.status === 'success' ? current.data : undefined
       if (
@@ -854,7 +893,9 @@ function NativeRoutingWorkspace({
     })
   }
   function remove(path: string) {
-    if (!configurationWritable || !configuration) return
+    if (!configurationWritable || !configuration) {
+      return
+    }
     if (confirmation !== path) {
       setConfirmation(path)
       return
@@ -865,7 +906,9 @@ function NativeRoutingWorkspace({
       })
     )
   }
-  if (query.isLoading) return <LoadingState />
+  if (query.isLoading) {
+    return <LoadingState />
+  }
   if (query.isError || !configuration) {
     return (
       <ErrorState
@@ -990,7 +1033,9 @@ function NativeRoutingWorkspace({
       ? batchTagEditor.value
       : null
   async function changeSelectedStatus(enabled: boolean) {
-    if (!configuration || selectedVisibleIds.length === 0) return
+    if (!configuration || selectedVisibleIds.length === 0) {
+      return
+    }
     const saved = await run(() =>
       setNativeChannelsEnabled(
         selectedVisibleIds,
@@ -999,10 +1044,14 @@ function NativeRoutingWorkspace({
         scope
       )
     )
-    if (saved) updateChannelSelection([])
+    if (saved) {
+      updateChannelSelection([])
+    }
   }
   async function saveSelectedTag(tag: string | null) {
-    if (!configuration || selectedVisibleIds.length === 0) return
+    if (!configuration || selectedVisibleIds.length === 0) {
+      return
+    }
     const saved = await run(() =>
       setNativeChannelsTag(
         selectedVisibleIds,
@@ -1011,10 +1060,14 @@ function NativeRoutingWorkspace({
         scope
       )
     )
-    if (saved) updateChannelSelection([])
+    if (saved) {
+      updateChannelSelection([])
+    }
   }
   async function saveSelectedRouting(patch: NativeChannelBatchPatch) {
-    if (!configuration || selectedVisibleIds.length === 0) return
+    if (!configuration || selectedVisibleIds.length === 0) {
+      return
+    }
     const saved = await run(() =>
       updateNativeChannels(
         scope,
@@ -1070,14 +1123,19 @@ function NativeRoutingWorkspace({
         }
         let disclosure = event.target.closest('details')
         while (disclosure && event.currentTarget.contains(disclosure)) {
-          if (!disclosure.open) disclosure.open = true
+          if (!disclosure.open) {
+            disclosure.open = true
+          }
           disclosure = disclosure.parentElement?.closest('details') ?? null
         }
       }}
       onSubmit={(event) => {
         event.preventDefault()
-        if (editor.previewPath && !preview) void previewEditor()
-        else saveEditor()
+        if (editor.previewPath && !preview) {
+          void previewEditor()
+        } else {
+          saveEditor()
+        }
       }}
     >
       <div
@@ -1245,7 +1303,9 @@ function NativeRoutingWorkspace({
                 }
                 onClick={() => {
                   const id = editor.channelId
-                  if (id === undefined) return
+                  if (id === undefined) {
+                    return
+                  }
                   changeEditor({ close: true })
                   setOverrideId(id)
                 }}
@@ -1334,7 +1394,9 @@ function NativeRoutingWorkspace({
               aria-current={section === value ? 'page' : undefined}
               className='text-muted-foreground aria-[current=page]:text-foreground aria-[current=page]:after:bg-foreground relative min-h-11 shrink-0 rounded-none bg-transparent px-1 shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 hover:bg-transparent'
               onClick={() => {
-                if (section !== value) requestEditorChange({ section: value })
+                if (section !== value) {
+                  requestEditorChange({ section: value })
+                }
               }}
             >
               {t(label)}
@@ -1378,7 +1440,9 @@ function NativeRoutingWorkspace({
         open={editorDestination !== null}
         finalFocus={() => discardFocus.current}
         onOpenChange={(open) => {
-          if (!open) setEditorDestination(null)
+          if (!open) {
+            setEditorDestination(null)
+          }
         }}
         title={t('You have unsaved changes')}
         description={t(
@@ -1399,7 +1463,9 @@ function NativeRoutingWorkspace({
               variant='destructive'
               className='min-h-11'
               onClick={() => {
-                if (editorDestination) changeEditor(editorDestination)
+                if (editorDestination) {
+                  changeEditor(editorDestination)
+                }
               }}
             >
               {t('Leave')}
@@ -1651,7 +1717,9 @@ function NativeRoutingWorkspace({
               aria-label={t('Set tag for selected channels')}
               onSubmit={(event) => {
                 event.preventDefault()
-                if (batchTagValue.trim()) void saveSelectedTag(batchTagValue)
+                if (batchTagValue.trim()) {
+                  void saveSelectedTag(batchTagValue)
+                }
               }}
             >
               <label className='col-span-3 grid min-w-0 gap-2 text-sm sm:col-span-1'>
@@ -1983,7 +2051,7 @@ function NativeRoutingWorkspace({
                         'channel_overrides'
                       ) && (
                         <Button
-                        data-action='override'
+                          data-action='override'
                           variant='ghost'
                           size='sm'
                           className='min-h-11 px-2'
@@ -2068,8 +2136,9 @@ function NativeRoutingWorkspace({
                           assignment.groups.length === 0 ||
                           assignment.version.routing !==
                             configuration.version.routing
-                        )
+                        ) {
                           return
+                        }
                         if (
                           await run(() =>
                             updateNativeChannels(
@@ -2328,7 +2397,9 @@ function NativeRoutingWorkspace({
         <ConfirmDialog
           open
           onOpenChange={(open) => {
-            if (!open && !busy) setChannelToDelete(null)
+            if (!open && !busy) {
+              setChannelToDelete(null)
+            }
           }}
           title={t('Delete Channel')}
           desc={t(
@@ -2352,7 +2423,9 @@ function NativeRoutingWorkspace({
                 }
               )
             )
-            if (deleted) setChannelToDelete(null)
+            if (deleted) {
+              setChannelToDelete(null)
+            }
           }}
         >
           {channelToDelete.routes.length > 0 && (
@@ -2542,7 +2615,9 @@ function NativeRoutingWorkspace({
           channelId={onboardingId}
           onRefresh={async () => {
             const result = await query.refetch({ throwOnError: true })
-            if (!result.data) throw new Error(t('Failed to load data'))
+            if (!result.data) {
+              throw new Error(t('Failed to load data'))
+            }
           }}
           onClose={() => setOnboardingId(null)}
         />
@@ -2632,7 +2707,9 @@ function NativeRoutingWorkspace({
       <Dialog
         open={copyChannel !== null}
         onOpenChange={(open) => {
-          if (!open && !copyPending.current) setCopyChannel(null)
+          if (!open && !copyPending.current) {
+            setCopyChannel(null)
+          }
         }}
         title={t('Copy Channel')}
         description={
@@ -2710,7 +2787,9 @@ function NativeRoutingWorkspace({
           key={`${scope.userId}:${scope.sessionId}:${keyChannel}`}
           open
           onOpenChange={(open) => {
-            if (!open) setKeyChannel(null)
+            if (!open) {
+              setKeyChannel(null)
+            }
           }}
           scope={scope}
           channelId={keyChannel}

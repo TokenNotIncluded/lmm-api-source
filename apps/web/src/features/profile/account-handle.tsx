@@ -1,8 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,39 +9,11 @@ import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
-const handlePath = '/api/user/self/handle'
-const handleResponse = z.object({
-  success: z.literal(true),
-  data: z.object({
-    handle: z.string(),
-    needs_setup: z.boolean(),
-    next_change_at: z.string().nullable(),
-  }),
-})
-
-export function useAccountHandle() {
-  const userId = useAuthStore((state) => state.auth.user?.id)
-  const sessionId = useAuthStore((state) => state.auth.session?.sid)
-  const scope = { userId, sessionId }
-  const key = ['account-handle', userId, sessionId] as const
-  const handle = useQuery({
-    queryKey: key,
-    queryFn: async ({ signal }) => {
-      const response = await api.get(handlePath, {
-        signal,
-        authScope: scope,
-        skipErrorHandler: true,
-        validateStatus: (status) => status === 200 || status === 404,
-      })
-      return response.status === 404
-        ? null
-        : handleResponse.parse(response.data).data
-    },
-    enabled: !!userId && !!sessionId,
-    retry: false,
-  })
-  return { handle, key, scope }
-}
+import {
+  useAccountHandle,
+  handlePath,
+  handleResponse,
+} from './use-account-handle'
 
 export function AccountHandleEditor({
   onProfileUpdate,
@@ -68,15 +39,20 @@ export function AccountHandleEditor({
       if (
         auth.user?.id !== scope.userId ||
         auth.session?.sid !== scope.sessionId
-      )
+      ) {
         return
-      if (auth.user) auth.setUser({ ...auth.user, username: profile.handle })
+      }
+      if (auth.user) {
+        auth.setUser({ ...auth.user, username: profile.handle })
+      }
       queryClient.setQueryData(key, profile)
       setDraft(undefined)
       void onProfileUpdate()
     },
   })
-  if (!profile) return null
+  if (!profile) {
+    return null
+  }
 
   const value = draft ?? (profile.needs_setup ? '' : profile.handle)
   const date = profile.next_change_at
@@ -86,7 +62,9 @@ export function AccountHandleEditor({
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!locked && !change.isPending) change.mutate(value.toLowerCase())
+    if (!locked && !change.isPending) {
+      change.mutate(value.toLowerCase())
+    }
   }
 
   return (

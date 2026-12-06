@@ -90,7 +90,12 @@ async function renderCard(log: UsageLog) {
   }
 }
 
-for (const state of ['reserved', 'streaming', 'reconcile', 'released']) {
+for (const [state, expectedStatus] of [
+  ['reserved', 'In progress'],
+  ['streaming', 'In progress'],
+  ['reconcile', 'Reconciling'],
+  ['released', 'Incomplete'],
+] as const) {
   test(`latest ${state} receipt has no failed-response recovery action`, async () => {
     const view = await renderCard(
       usageLogSchema.parse({
@@ -115,7 +120,7 @@ for (const state of ['reserved', 'streaming', 'reconcile', 'released']) {
       const status = [...view.container.querySelectorAll('dt')].find(
         (element) => element.textContent === 'Status'
       )?.nextElementSibling?.textContent
-      assert.equal(status, state === 'reconcile' ? 'Reconciling' : 'Incomplete')
+      assert.equal(status, expectedStatus)
       assert.doesNotMatch(
         view.container.textContent ?? '',
         /Failed|Ask AI assistant|Successful API response observed/
@@ -127,7 +132,7 @@ for (const state of ['reserved', 'streaming', 'reconcile', 'released']) {
   })
 }
 
-test('legacy failure still offers its diagnostic action', async () => {
+test('legacy failure links to details without the retired assistant action', async () => {
   const view = await renderCard(
     usageLogSchema.parse({
       id: 2,
@@ -139,7 +144,11 @@ test('legacy failure still offers its diagnostic action', async () => {
   )
   try {
     assert.match(view.container.textContent ?? '', /Failed/)
-    assert.match(view.container.textContent ?? '', /Ask AI assistant/)
+    assert.doesNotMatch(view.container.textContent ?? '', /Ask AI assistant/)
+    const details = view.container.querySelector<HTMLAnchorElement>(
+      'a[href="/usage-logs/common"]'
+    )
+    assert.equal(details?.textContent?.trim(), 'View details')
   } finally {
     await view.cleanup()
   }

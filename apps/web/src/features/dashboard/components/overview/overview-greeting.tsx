@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  nativeQuotaDisplay,
+  nativeCreditDisplay,
   walletProjection,
 } from '@/features/wallet/lib/wallet-projection'
 import { useWalletCurrency } from '@/hooks/use-wallet-currency'
@@ -113,7 +113,11 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
     $level: level,
     $site: site,
     $balance: walletProjection(user).native
-      ? nativeQuotaDisplay(walletProjection(user).available, t('Credits'))
+      ? nativeCreditDisplay(
+          walletProjection(user).available,
+          t('Credits'),
+          t('Unknown')
+        )
       : wallet.formatQuota(
           user.financial_projection_available === false ? 0 : (user.quota ?? 0)
         ),

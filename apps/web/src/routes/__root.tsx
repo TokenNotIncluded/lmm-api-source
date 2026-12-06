@@ -70,7 +70,6 @@ import {
 import { bootstrapAuthentication } from '@/lib/auth-session'
 import { createAuthSessionReconciler } from '@/lib/auth-session-reconcile'
 import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
-import {} from '@/lib/console-activation'
 import { isPublicDirectoryPath } from '@/lib/public-directory-route'
 import { bootstrapPublicEntry } from '@/lib/public-entry-bootstrap'
 import { useAuthStore } from '@/stores/auth-store'
@@ -110,7 +109,9 @@ function RootComponent() {
   useSystemConfig({ autoLoad: true })
 
   useEffect(() => {
-    if (__LMM_PERSONA_DEBUG__) return
+    if (__LMM_PERSONA_DEBUG__) {
+      return
+    }
     const reconciler = createAuthSessionReconciler({
       reload: () => window.location.reload(),
       signedOut: () => {
@@ -241,7 +242,9 @@ async function resolveWithTimeout<T>(
       }),
     ])
   } finally {
-    if (timeoutId !== undefined) clearTimeout(timeoutId)
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId)
+    }
   }
 }
 
@@ -251,7 +254,9 @@ export const Route = createRootRouteWithContext<{
   // 应用初始化与路由解析前统一校验会话
   beforeLoad: async ({ location, abortController }) => {
     const pathname = location?.pathname || ''
-    if (bootstrapPublicEntry(pathname, bootstrapAuthentication)) return
+    if (bootstrapPublicEntry(pathname, bootstrapAuthentication)) {
+      return
+    }
     const needsSetupCheck =
       !setupStatusChecked && !pathname.startsWith('/setup')
     const nonBlockingPublicPath = isNonBlockingPublicPath(pathname)

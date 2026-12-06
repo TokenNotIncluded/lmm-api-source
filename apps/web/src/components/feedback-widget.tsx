@@ -1,6 +1,7 @@
 import { useLocation } from '@tanstack/react-router'
 import { MessageSquarePlus } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -43,13 +44,26 @@ function buildFeedbackUrl(input: {
   return `${ISSUES_URL}?${params.toString()}`
 }
 
-/** Floating quick-feedback entry; sends nothing on its own. */
+/** Quick-feedback entry; joins available page actions and sends nothing on its own. */
 export function FeedbackWidget(props: { className?: string }) {
   const { t } = useTranslation()
   const pathname = useLocation({ select: (location) => location.pathname })
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<Kind>('Suggestion')
   const [message, setMessage] = useState('')
+  const [feedbackSlot, setFeedbackSlot] = useState<HTMLElement | null>(null)
+
+  useEffect(() => {
+    const observeSlot = () => {
+      setFeedbackSlot(
+        document.querySelector<HTMLElement>('[data-feedback-slot]')
+      )
+    }
+    const mutations = new MutationObserver(observeSlot)
+    mutations.observe(document.body, { childList: true, subtree: true })
+    observeSlot()
+    return () => mutations.disconnect()
+  }, [pathname])
   const kindLabels: Record<Kind, string> = {
     Bug: t('Report a problem'),
     Suggestion: t('Suggest an improvement'),
@@ -71,26 +85,32 @@ export function FeedbackWidget(props: { className?: string }) {
     }
   }
 
+  const trigger = (
+    <PopoverTrigger
+      render={
+        <Button
+          type='button'
+          variant={feedbackSlot ? 'ghost' : 'secondary'}
+          size='icon'
+          className={cn(
+            'size-11 rounded-full',
+            !feedbackSlot &&
+              'fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 shadow-md md:bottom-6',
+            props.className
+          )}
+          aria-label={t('Feedback')}
+          title={t('Feedback')}
+          data-testid='feedback-trigger'
+        />
+      }
+    >
+      <MessageSquarePlus aria-hidden='true' />
+    </PopoverTrigger>
+  )
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            type='button'
-            variant='secondary'
-            size='icon'
-            className={cn(
-              'fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 size-11 rounded-full shadow-md md:bottom-6',
-              props.className
-            )}
-            aria-label={t('Feedback')}
-            title={t('Feedback')}
-            data-testid='feedback-trigger'
-          />
-        }
-      >
-        <MessageSquarePlus aria-hidden='true' />
-      </PopoverTrigger>
+      {feedbackSlot ? createPortal(trigger, feedbackSlot) : trigger}
       <PopoverContent
         align='end'
         side='top'

@@ -60,7 +60,7 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 import { safeNumberFieldProps } from '../utils/numeric-field'
 
 /**
@@ -187,7 +187,7 @@ type PerformanceStats = {
 
 export function PerformanceSection(props: Props) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const statsQueryId = useId()
   const { data: stats, refetch: fetchStats } = useQuery({
     queryKey: ['performance-stats', statsQueryId],
@@ -249,12 +249,11 @@ export function PerformanceSection(props: Props) {
       return
     }
 
-    for (const key of changedKeys) {
-      await updateOption.mutateAsync({
-        key,
-        value: normalized[key],
-      })
-    }
+    await updateOptions.mutateAsync(
+      Object.fromEntries(
+        changedKeys.map((key) => [key, String(normalized[key])])
+      )
+    )
 
     baselineRef.current = normalized
     baselineSerializedRef.current = JSON.stringify(normalized)
@@ -326,7 +325,7 @@ export function PerformanceSection(props: Props) {
         <SettingsForm onSubmit={(event) => form.handleSubmit(onSubmit)(event)}>
           <SettingsPageFormActions
             onSave={() => form.handleSubmit(onSubmit)()}
-            isSaving={updateOption.isPending}
+            isSaving={updateOptions.isPending}
           />
           {/* Disk Cache Settings */}
           <div>

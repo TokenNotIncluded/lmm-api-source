@@ -452,7 +452,8 @@ test('EPay shows distinct Core and adapter states when only one layer is enabled
   )
   assert.equal(values.get('Core payment policy'), 'Disabled')
   assert.equal(values.get('Wallet top-ups'), 'Enabled')
-  assert.equal(values.get('Subscription checkout'), 'Disabled')
+  assert.equal(values.has('Subscription checkout'), false)
+  assert.doesNotMatch(container.textContent ?? '', /Subscription checkout/)
   assert.equal(values.get('Maximum wallet top-up'), '90000000000.00 LDC')
   assert.equal(
     (document.getElementById('epay-return_url') as HTMLInputElement).disabled,

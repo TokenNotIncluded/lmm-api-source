@@ -121,7 +121,7 @@ test('product prices and checkout labels use the selected interface language', a
     </I18nextProvider>
   )
   assert.match(markup, /立即购买/)
-  assert.match(markup, /0 额度/)
+  assert.match(markup, /0 积分/)
   assert.doesNotMatch(markup, /Buy now|credits/)
 })
 

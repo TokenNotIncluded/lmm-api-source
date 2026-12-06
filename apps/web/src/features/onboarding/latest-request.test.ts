@@ -66,7 +66,12 @@ test('usage accounting alone is not evidence of a successful response', () => {
 })
 
 test('native incomplete type-five receipts are not failed or successful responses', () => {
-  for (const state of ['reserved', 'streaming', 'reconcile', 'released']) {
+  for (const [state, expected] of [
+    ['reserved', 'in_progress'],
+    ['streaming', 'in_progress'],
+    ['reconcile', 'reconcile'],
+    ['released', 'incomplete'],
+  ] as const) {
     const log = usageLogSchema.parse({
       ...fixture(5, 100),
       quota: null,
@@ -81,10 +86,7 @@ test('native incomplete type-five receipts are not failed or successful response
         stream_status: { status: 'error' },
       }),
     })
-    assert.equal(
-      latestRequestStatus(log),
-      state === 'reconcile' ? 'reconcile' : 'incomplete'
-    )
+    assert.equal(latestRequestStatus(log), expected)
     assert.equal(log.type, 5)
     assert.equal(log.quota, null)
   }

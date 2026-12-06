@@ -10,7 +10,6 @@ import {
 
 describe('plugin configuration links', () => {
   for (const [path, hash, panel, plugin] of [
-    ['/system-settings/content/assistant', '', 'assistant', 'assistant'],
     ['/system-settings/billing/checkin', '', 'checkins', 'checkins'],
     ['/system-settings/operations/hero-sms/', '', 'hero-sms', 'hero-sms'],
     ['/system-settings/operations/scripts', '', 'operations', 'operations'],
@@ -69,8 +68,26 @@ describe('plugin configuration links', () => {
       assert.equal(canOpenConfiguration(panel, false), false)
       assert.equal(canOpenConfiguration(panel, true), true)
     }
-    for (const panel of ['operations', 'assistant', 'acquisition']) {
+    for (const panel of ['operations', 'acquisition']) {
       assert.equal(canOpenConfiguration(panel, false), true)
+    }
+  })
+  it('does not resolve retired assistant configuration for any administrator', async () => {
+    const { getSettingsBoundary, canReadSystemSettingsPath } =
+      await import('@/lib/system-settings-access')
+    assert.equal(configurationOwner('assistant'), undefined)
+    for (const root of [false, true]) {
+      assert.equal(canOpenConfiguration('assistant', root), false)
+    }
+    for (const path of [
+      '/system-settings/content/assistant',
+      '/system-settings/content/assistant/',
+    ]) {
+      assert.equal(legacyPluginPanel(path), undefined)
+      assert.equal(getSettingsBoundary(path), undefined)
+      for (const role of [10, 100]) {
+        assert.equal(canReadSystemSettingsPath(role, path), false)
+      }
     }
   })
   it('rejects unregistered configuration and prototype keys', () => {

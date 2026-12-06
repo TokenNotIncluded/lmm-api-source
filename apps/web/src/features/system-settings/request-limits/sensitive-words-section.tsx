@@ -41,7 +41,7 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 
 const sensitiveSchema = z.object({
   CheckSensitiveEnabled: z.boolean(),
@@ -59,7 +59,7 @@ export function SensitiveWordsSection({
   defaultValues,
 }: SensitiveWordsSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const form = useForm<SensitiveFormValues>({
     resolver: zodResolver(sensitiveSchema),
     defaultValues,
@@ -75,8 +75,12 @@ export function SensitiveWordsSection({
         value !== defaultValues[key as keyof SensitiveFormValues]
     )
 
-    for (const [key, value] of updates) {
-      await updateOption.mutateAsync({ key, value: value ?? '' })
+    if (updates.length > 0) {
+      await updateOptions.mutateAsync(
+        Object.fromEntries(
+          updates.map(([key, value]) => [key, String(value ?? '')])
+        )
+      )
     }
   }
 
@@ -86,7 +90,7 @@ export function SensitiveWordsSection({
         <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
           <SettingsPageFormActions
             onSave={form.handleSubmit(onSubmit)}
-            isSaving={updateOption.isPending}
+            isSaving={updateOptions.isPending}
             saveLabel='Save sensitive words'
           />
           <div className='space-y-4'>

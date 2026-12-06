@@ -45,7 +45,7 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useResetForm } from '../hooks/use-reset-form'
-import { useUpdateOption, useUpdateOptions } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 import { REGISTRATION_OPTION_KEYS } from '../types'
 
 const basicAuthSchema = z.object({
@@ -65,7 +65,10 @@ type BasicAuthFormValues = z.infer<typeof basicAuthSchema>
 type BasicAuthSectionProps =
   | { defaultValues: BasicAuthFormValues; registrationOnly?: false }
   | {
-      defaultValues: Pick<BasicAuthFormValues, (typeof REGISTRATION_OPTION_KEYS)[number]>
+      defaultValues: Pick<
+        BasicAuthFormValues,
+        (typeof REGISTRATION_OPTION_KEYS)[number]
+      >
       registrationOnly: true
     }
 
@@ -74,11 +77,13 @@ export function BasicAuthSection({
   registrationOnly,
 }: BasicAuthSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
   const updateOptions = useUpdateOptions(
     registrationOnly
       ? Object.fromEntries(
-          REGISTRATION_OPTION_KEYS.map((key) => [key, String(defaultValues[key])])
+          REGISTRATION_OPTION_KEYS.map((key) => [
+            key,
+            String(defaultValues[key]),
+          ])
         )
       : undefined
   )
@@ -97,10 +102,9 @@ export function BasicAuthSection({
           .filter(Boolean)
           .sort((left, right) => left.localeCompare(right))
           .join(','),
-      EmailDomainWhitelist: (
-        'EmailDomainWhitelist' in defaultValues
-          ? defaultValues.EmailDomainWhitelist
-          : ''
+      EmailDomainWhitelist: ('EmailDomainWhitelist' in defaultValues
+        ? defaultValues.EmailDomainWhitelist
+        : ''
       )
         .split(',')
         .map((domain) => domain.trim())
@@ -133,7 +137,9 @@ export function BasicAuthSection({
           (key) => data[key] !== formDefaults[key]
         ).map((key) => [key, String(data[key])])
       )
-      if (Object.keys(values).length > 0) await updateOptions.mutateAsync(values)
+      if (Object.keys(values).length > 0) {
+        await updateOptions.mutateAsync(values)
+      }
       return
     }
 
@@ -164,8 +170,12 @@ export function BasicAuthSection({
       }
     })
 
-    for (const update of updates) {
-      await updateOption.mutateAsync(update)
+    if (updates.length > 0) {
+      await updateOptions.mutateAsync(
+        Object.fromEntries(
+          updates.map(({ key, value }) => [key, String(value)])
+        )
+      )
     }
   }
 
@@ -175,9 +185,7 @@ export function BasicAuthSection({
         <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
           <SettingsPageFormActions
             onSave={form.handleSubmit(onSubmit)}
-            isSaving={
-              registrationOnly ? updateOptions.isPending : updateOption.isPending
-            }
+            isSaving={updateOptions.isPending}
           />
           {!registrationOnly && (
             <FormField

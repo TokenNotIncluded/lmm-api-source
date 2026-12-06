@@ -44,7 +44,7 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 import {
   formatJsonForTextarea,
   normalizeJsonString,
@@ -114,7 +114,7 @@ type GeminiSettingsCardProps = {
 
 export function GeminiSettingsCard({ defaultValues }: GeminiSettingsCardProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const normalizedDefaultsRef = useRef<FlatGeminiSettings>({
     'gemini.safety_settings': normalizeJsonString(
       defaultValues.gemini.safety_settings
@@ -222,12 +222,9 @@ export function GeminiSettingsCard({ defaultValues }: GeminiSettingsCardProps) {
       return
     }
 
-    for (const key of updates) {
-      await updateOption.mutateAsync({
-        key,
-        value: normalized[key],
-      })
-    }
+    await updateOptions.mutateAsync(
+      Object.fromEntries(updates.map((key) => [key, String(normalized[key])]))
+    )
   }
 
   const imaginePlaceholder = useMemo(
@@ -241,7 +238,7 @@ export function GeminiSettingsCard({ defaultValues }: GeminiSettingsCardProps) {
         <SettingsForm onSubmit={(event) => form.handleSubmit(onSubmit)(event)}>
           <SettingsPageFormActions
             onSave={() => form.handleSubmit(onSubmit)()}
-            isSaving={updateOption.isPending}
+            isSaving={updateOptions.isPending}
           />
           <FormField
             control={form.control}

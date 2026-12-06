@@ -5,9 +5,8 @@ import { StatusBadge } from '@/components/status-badge'
 
 import type { UsageLog } from '../data/schema'
 import { routeProtocolDirection } from '../lib/failure-facts'
-
 import {
-  nativeRequestStates,
+  type nativeRequestStates,
   requestResultLabels,
   settlementStatusLabels,
 } from '../lib/receipt-state'

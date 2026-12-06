@@ -10,7 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -61,7 +61,10 @@ export function IPAccessRoutingSection({ defaultValues }: Props) {
     mode: 'onChange',
     defaultValues: { IPAccessRoutingRules: initialRules },
   })
-  const rules = form.watch('IPAccessRoutingRules')
+  const rules = useWatch({
+    control: form.control,
+    name: 'IPAccessRoutingRules',
+  })
   const editionEnabled = hasChinaSsmcpEdition(rules)
   const edition = useQuery({
     queryKey: ['site-edition'],
@@ -123,9 +126,9 @@ export function IPAccessRoutingSection({ defaultValues }: Props) {
   return (
     <SettingsSection title={t('IP & Region Routing')}>
       <Form {...form}>
-        <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
+        <SettingsForm onSubmit={(event) => form.handleSubmit(onSubmit)(event)}>
           <SettingsPageFormActions
-            onSave={form.handleSubmit(onSubmit)}
+            onSave={() => form.handleSubmit(onSubmit)()}
             isSaving={saveRules.isPending}
             saveLabel='Save changes'
           />

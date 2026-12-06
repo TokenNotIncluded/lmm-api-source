@@ -23,6 +23,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
+import { settleSettingsEvent } from '../utils/settings-save-errors'
+
 type SettingsFormGridProps = {
   children: ReactNode
   className?: string
@@ -175,7 +177,11 @@ export function SettingsControlChildren({
   )
 }
 
-export function SettingsForm({ className, ...props }: ComponentProps<'form'>) {
+export function SettingsForm({
+  className,
+  onSubmit,
+  ...props
+}: ComponentProps<'form'>) {
   return (
     <form
       className={cn(
@@ -189,6 +195,13 @@ export function SettingsForm({ className, ...props }: ComponentProps<'form'>) {
         className
       )}
       {...props}
+      onSubmit={
+        onSubmit
+          ? (event) => {
+              void settleSettingsEvent(onSubmit(event))
+            }
+          : undefined
+      }
     />
   )
 }

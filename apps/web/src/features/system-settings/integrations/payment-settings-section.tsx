@@ -57,7 +57,7 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 import { AmountDiscountVisualEditor } from './amount-discount-visual-editor'
 import { AmountOptionsVisualEditor } from './amount-options-visual-editor'
 import { CreemProductsVisualEditor } from './creem-products-visual-editor'
@@ -222,7 +222,7 @@ export function PaymentSettingsSection({
     [amountUnit]
   )
   const queryClient = useQueryClient()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const initialFormValues = React.useMemo<PaymentFormValues>(
     () => ({
       ...defaultValues,
@@ -748,8 +748,12 @@ export function PaymentSettingsSection({
       return
     }
 
-    for (const update of updates) {
-      await updateOption.mutateAsync(update)
+    if (updates.length > 0) {
+      await updateOptions.mutateAsync(
+        Object.fromEntries(
+          updates.map(({ key, value }) => [key, String(value)])
+        )
+      )
     }
 
     if (!hasWaffoPancakeChanges) {
@@ -938,7 +942,7 @@ export function PaymentSettingsSection({
         >
           <SettingsPageFormActions
             onSave={() => form.handleSubmit(onSubmit)()}
-            isSaving={updateOption.isPending || isSubmitting}
+            isSaving={updateOptions.isPending || isSubmitting}
             saveLabel='Save all settings'
           />
           <Tabs defaultValue='general' className='min-w-0'>

@@ -94,6 +94,8 @@ const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
 const { validPresetConfiguration } =
   await import('./assistant-preset-settings-api')
+const { ConversationStarterSettings } =
+  await import('./conversation-starter-settings')
 notifyManager.setScheduler(queueMicrotask)
 const i18n = createInstance()
 await i18n
@@ -227,7 +229,7 @@ beforeEach(() => {
     assert.equal(
       config.url,
       '/api/assistant/settings/pre-conversation-presets',
-      'the actual route must not depend on legacy option capabilities'
+      'the retained preset editor must use its dedicated endpoint'
     )
     assert.equal(config.skipAuthRefresh, true)
     assert.equal(
@@ -385,6 +387,12 @@ async function renderRoute(
         path: '/dashboard/overview',
         component: () => <p>Dashboard</p>,
       }),
+      // Keep component coverage without registering a retired production entry.
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/__test/preset-editor',
+        component: ConversationStarterSettings,
+      }),
     ]),
     history: createMemoryHistory({
       initialEntries: [path],
@@ -410,6 +418,10 @@ async function renderRoute(
       queryClient.clear()
     },
   }
+}
+
+function renderPresetEditor() {
+  return renderRoute('/__test/preset-editor')
 }
 
 async function until(check: () => boolean, label: string) {
@@ -453,37 +465,84 @@ async function click(container: HTMLElement, label: string) {
   })
 }
 
-test('real assistant settings route saves presets independently of partial legacy options', async () => {
-  const page = await renderRoute()
+for (const role of [10, 100]) {
+  test(`retired assistant settings URLs reject role ${role} before any settings read`, async () => {
+    useAuthStore.getState().auth.setBundle(bundle(role))
+    for (const path of [
+      '/system-settings/content/assistant',
+      '/system-settings/content/assistant/',
+    ]) {
+      requests.length = 0
+      const page = await renderRoute(path)
+      try {
+        await until(
+          () =>
+            page.container.textContent?.includes('Access Forbidden') === true,
+          'retired assistant route denied'
+        )
+        assert.equal(page.router.state.location.pathname, '/403')
+        assert.equal(
+          page.container.querySelector(
+            '[data-testid="assistant-preset-settings"]'
+          ),
+          null
+        )
+        assert.deepEqual(requests, [])
+      } finally {
+        await page.cleanup()
+      }
+    }
+  })
+
+  test(`retired assistant plugin deep links cannot mount an editor for role ${role}`, async () => {
+    useAuthStore.getState().auth.setBundle(bundle(role))
+    const page = await renderRoute('/extensions/plugins?configure=assistant')
+    try {
+      await until(
+        () => !!page.container.querySelector('[data-plugin="assistant"]'),
+        'legacy host inventory remains readable'
+      )
+      assert.equal(
+        page.container.querySelector('[data-configure-plugin]'),
+        null
+      )
+      assert.equal(
+        page.container.querySelector('#plugin-config-assistant'),
+        null
+      )
+      assert.equal(
+        page.container.querySelector(
+          '[data-testid="assistant-preset-settings"]'
+        ),
+        null
+      )
+      assert.deepEqual(
+        requests.map(({ method, url }) => ({ method, url })),
+        [{ method: 'get', url: '/api/extensions/plugins' }]
+      )
+    } finally {
+      await page.cleanup()
+    }
+  })
+}
+
+test('the retained preset editor saves independently of partial legacy options', async () => {
+  const page = await renderPresetEditor()
   try {
     await until(
       () => !!page.container.querySelector('input[aria-label="Button label"]'),
-      'published editor'
+      'retained preset editor'
     )
-    assert.equal(
-      page.router.state.location.pathname.replace(/\/$/, ''),
-      '/extensions/plugins'
-    )
-    assert.equal(
-      new URLSearchParams(page.router.state.location.searchStr).get(
-        'configure'
-      ),
-      'assistant'
-    )
-    const card = page.container.querySelector('[data-plugin="assistant"]')
-    assert.ok(card?.contains(field(page.container)))
     assert.equal(field(page.container).value, 'Published label')
     assert.equal(
       requests.filter(({ url }) => url.endsWith('/pre-conversation-presets'))
         .length,
       1
     )
-    await until(
-      () =>
-        page.container.textContent?.includes(
-          'Assistant model access is disabled on this host.'
-        ) ?? false,
-      'live assistant status'
+    assert.ok(
+      requests.every(
+        ({ url }) => url === '/api/assistant/settings/pre-conversation-presets'
+      )
     )
     await edit(page.container, 'Saved custom label')
     await click(page.container, 'Save Settings')
@@ -505,7 +564,7 @@ test('real assistant settings route saves presets independently of partial legac
 })
 
 test('conflicts keep the complete draft and require an explicit reload and save', async () => {
-  const page = await renderRoute()
+  const page = await renderPresetEditor()
   try {
     await until(
       () => !!page.container.querySelector('input[aria-label="Button label"]'),
@@ -549,7 +608,7 @@ test('conflicts keep the complete draft and require an explicit reload and save'
 })
 
 test('failed preset saves retain the draft and only acknowledged writes invalidate published starters', async () => {
-  const page = await renderRoute()
+  const page = await renderPresetEditor()
   const key = ['assistant-pre-conversation-presets', 'access-v3', 'en']
   page.queryClient.setQueryData(key, { presets: [] })
   try {
@@ -583,9 +642,9 @@ test('failed preset saves retain the draft and only acknowledged writes invalida
   }
 })
 
-test('L5 can read the published editor and cannot submit a change', async () => {
+test('L5 can read the retained preset component and cannot submit a change', async () => {
   useAuthStore.getState().auth.setBundle(bundle(10))
-  const page = await renderRoute()
+  const page = await renderPresetEditor()
   try {
     await until(
       () => !!page.container.querySelector('input[aria-label="Button label"]'),
@@ -607,7 +666,7 @@ test('L5 can read the published editor and cannot submit a change', async () => 
   }
 })
 
-test('actual parent guard rejects other L5 settings and revoked sessions', async () => {
+test('actual parent guard rejects L5 Core settings and revoked plugin-manager sessions', async () => {
   useAuthStore.getState().auth.setBundle(bundle(10))
   let page = await renderRoute('/system-settings/content/announcements')
   try {
@@ -620,11 +679,11 @@ test('actual parent guard rejects other L5 settings and revoked sessions', async
   } finally {
     await page.cleanup()
   }
-  page = await renderRoute('/system-settings/content/assistant/')
+  page = await renderRoute('/extensions/plugins')
   try {
     await until(
-      () => !!page.container.querySelector('input[aria-label="Button label"]'),
-      'L5 canonical assistant route'
+      () => !!page.container.querySelector('[data-plugin="assistant"]'),
+      'L5 plugin inventory'
     )
     await act(async () => {
       const auth = useAuthStore.getState().auth
@@ -870,7 +929,7 @@ test('the former extension settings home opens the authenticated plugin manager'
 
 test('failed reads do not invent default editor content and low levels do not fetch settings', async () => {
   failRead = true
-  let page = await renderRoute()
+  let page = await renderPresetEditor()
   try {
     await until(
       () =>
@@ -887,7 +946,7 @@ test('failed reads do not invent default editor content and low levels do not fe
   }
   requests.length = 0
   useAuthStore.getState().auth.setBundle(bundle(1))
-  page = await renderRoute()
+  page = await renderPresetEditor()
   try {
     await until(
       () => page.container.textContent?.includes('Access Forbidden') === true,

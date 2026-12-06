@@ -95,12 +95,16 @@ function resolvePrice(
   model: string,
   excluded?: string
 ) {
-  if (!catalog) return
+  if (!catalog) {
+    return
+  }
   const seen = new Set<string>()
   let current: string | undefined = model
   while (current !== undefined && current !== excluded && !seen.has(current)) {
     const price = own(catalog.models, current)
-    if (price) return price
+    if (price) {
+      return price
+    }
     seen.add(current)
     current = officialPriceReference(catalog, current)
   }
@@ -211,7 +215,9 @@ function withOfficialPrices(
   follows: NonNullable<OfficialCatalog['follows']>
 ): Publication {
   const official_prices: OfficialCatalog = { ...catalog, models, follows }
-  if (Object.keys(follows).length === 0) delete official_prices.follows
+  if (Object.keys(follows).length === 0) {
+    delete official_prices.follows
+  }
   return {
     expected_version: config.version,
     routing: { ...config.routing, version: config.version.routing + 1 },
@@ -311,7 +317,9 @@ export async function previewOfficialPriceToml(
         sourceChannel
       )
     )
-    if (issue) throw new Error(issue)
+    if (issue) {
+      throw new Error(issue)
+    }
   }
   return validatePublication(scope, raw, body, false)
 }
@@ -328,13 +336,16 @@ export async function previewOfficialPriceFollow(
   }
   const catalog = catalogOf(raw)
   const price = resolvePrice(catalog, target, model)
-  if (!catalog || !price)
+  if (!catalog || !price) {
     throw new Error('Choose a model with an official price.')
+  }
   const issue = cacheWriteCoverageError(
     price,
     officialPriceDestinations(raw.routing, model)
   )
-  if (issue) throw new Error(issue)
+  if (issue) {
+    throw new Error(issue)
+  }
   const models = { ...catalog.models }
   delete models[model]
   const body = withOfficialPrices(raw, catalog, models, {
@@ -354,8 +365,11 @@ export async function previewOfficialPricingRequirement(
     throw new Error('The routing snapshot changed. Reload before continuing.')
   }
   const catalog = { ...(catalogOf(raw) ?? initializeCatalog(raw)) }
-  if (required) catalog.require_verified = true
-  else delete catalog.require_verified
+  if (required) {
+    catalog.require_verified = true
+  } else {
+    delete catalog.require_verified
+  }
   const body = withOfficialPrices(
     raw,
     catalog,
@@ -385,15 +399,18 @@ export type BatchPricePreview = OfficialPricePreview & {
 export function existingPriceModels(configuration: NativeConfiguration) {
   const models = new Set(officialPriceIds(catalogOf(configuration)))
   for (const rule of configuration.prices.rules) {
-    if (typeof rule.model === 'string') models.add(rule.model)
+    if (typeof rule.model === 'string') {
+      models.add(rule.model)
+    }
   }
   return models
 }
 
 // Serde writes the default token mode and omits optional false lifetime flags.
 function comparableBase(price: OfficialPrice) {
-  if (!price.tiered)
+  if (!price.tiered) {
     return { ...price, billing_mode: price.billing_mode ?? 'tokens' }
+  }
   return {
     ...price,
     tiered: {
@@ -411,7 +428,9 @@ export async function previewMissingOfficialPrices(
   drafts: ReadonlyMap<string, string>,
   channelId?: number
 ): Promise<BatchPricePreview> {
-  if (!drafts.size) throw new Error('Select at least one model')
+  if (!drafts.size) {
+    throw new Error('Select at least one model')
+  }
   const raw = await nativeRequest<NativeConfiguration>(scope, 'GET', configPath)
   if (!samePriceRule(raw.version, configuration.version)) {
     throw new Error('The routing snapshot changed. Reload before continuing.')
@@ -425,8 +444,9 @@ export async function previewMissingOfficialPrices(
   const catalog = catalogOf(raw) ?? initializeCatalog(raw)
   const models = { ...catalog.models }
   for (const [model, toml] of drafts) {
-    if (Object.hasOwn(models, model))
+    if (Object.hasOwn(models, model)) {
       throw new Error('Existing official prices are preserved')
+    }
     const draft = readOfficialToml(model, toml)
     const destinations = officialPriceDestinations(
       raw.routing,
@@ -437,11 +457,14 @@ export async function previewMissingOfficialPrices(
       draft,
       cacheWriteTariffTarget(draft, destinations)
     )
-    if (missing.length)
+    if (missing.length) {
       throw new Error('Missing price fields: ' + missing.join(', '))
+    }
     const price = completeOfficialPrice(draft)
     const issue = cacheWriteCoverageError(price, destinations)
-    if (issue) throw new Error(issue)
+    if (issue) {
+      throw new Error(issue)
+    }
     Object.defineProperty(models, model, {
       value: price,
       enumerable: true,
@@ -523,13 +546,18 @@ export async function previewMissingOfficialPrices(
   const restored = { ...prepared.bindings.discoveries }
   for (const [channel, discovery] of Object.entries(raw.bindings.discoveries)) {
     const reviewed = restored[channel]
-    if (!reviewed) throw new Error('Invalid price publication preview')
+    if (!reviewed) {
+      throw new Error('Invalid price publication preview')
+    }
     const pending = new Set(reviewed.pending_models ?? [])
     const previous = new Set(discovery.pending_models ?? [])
-    if ([...pending].some((model) => !previous.has(model)))
+    if ([...pending].some((model) => !previous.has(model))) {
       throw new Error('Invalid price publication preview')
+    }
     for (const model of previous) {
-      if (pending.has(model)) continue
+      if (pending.has(model)) {
+        continue
+      }
       if (
         !raw.routing.routes.some(
           (route) =>
@@ -548,9 +576,11 @@ export async function previewMissingOfficialPrices(
       promoted.push({ channel, model })
     }
     restored[channel] = { ...reviewed }
-    if (discovery.pending_models === undefined)
+    if (discovery.pending_models === undefined) {
       delete restored[channel].pending_models
-    else restored[channel].pending_models = discovery.pending_models
+    } else {
+      restored[channel].pending_models = discovery.pending_models
+    }
   }
   if (
     !samePriceRule(
@@ -596,11 +626,13 @@ async function validatePublication(
     throw new Error('Invalid price publication preview')
   }
   if (preserveRules) {
-    if (!Array.isArray(preview.prices?.rules))
+    if (!Array.isArray(preview.prices?.rules)) {
       throw new Error('Invalid price publication preview')
+    }
     const byId = new Map(preview.prices.rules.map((rule) => [rule.id, rule]))
-    if (byId.size !== preview.prices.rules.length)
+    if (byId.size !== preview.prices.rules.length) {
       throw new Error('Invalid price publication preview')
+    }
     for (const previous of raw.prices.rules) {
       if (!samePriceRule(previous, byId.get(previous.id))) {
         throw new Error(
@@ -633,8 +665,12 @@ export async function previewOfficialGroupMultiplier(
   multiplier: number
 ) {
   const raw = await nativeRequest<NativeConfiguration>(scope, 'GET', configPath)
-  if (!samePriceRule(raw.version, configuration.version)) return null
-  if (!raw.routing.groups.some(({ name }) => name === group)) return null
+  if (!samePriceRule(raw.version, configuration.version)) {
+    return null
+  }
+  if (!raw.routing.groups.some(({ name }) => name === group)) {
+    return null
+  }
   const catalog = catalogOf(raw) ?? initializeCatalog(raw)
   const body: Publication = {
     expected_version: raw.version,
@@ -692,7 +728,9 @@ export async function publishMissingOfficialPrices(
         confirmation_digest: preview.digest,
       }
     )
-    if (samePriceRule(receipt.version, version)) return
+    if (samePriceRule(receipt.version, version)) {
+      return
+    }
   } catch {
     // Admission CAS or a lost response are reconciled from the current version.
   }
@@ -707,8 +745,9 @@ export async function publishMissingOfficialPrices(
       samePriceRule(current.routing, prepared.routing) &&
       samePriceRule(current.prices, prepared.prices) &&
       samePriceRule(current.bindings, prepared.bindings)
-    )
+    ) {
       return
+    }
   } catch {
     // The caller must obtain a new authoritative preview before another write.
   }

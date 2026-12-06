@@ -295,17 +295,20 @@ test('loads CNY 6.8, exposes loading state, and marks the form dirty', async () 
 
 test('saves only FX, preserving the immutable anchor and legacy settings', async () => {
   const originalGet = api.get
-  const originalPut = api.put
-  const updates: Array<{ key: string; value: string }> = []
+  const originalPost = api.post
+  const updates: Record<string, string>[] = []
   api.get = (async (url: string) => {
     assert.equal(url, '/api/option/exchange-rate?currency=CNY')
     return exchangeRatePayload('CNY', 7.2)
   }) as typeof api.get
-  api.put = (async (url: string, request: { key: string; value: string }) => {
-    assert.equal(url, '/api/option/')
-    updates.push(request)
+  api.post = (async (
+    url: string,
+    request: { values: Record<string, string> }
+  ) => {
+    assert.equal(url, '/api/option/bulk')
+    updates.push(request.values)
     return { data: { success: true, message: '' } }
-  }) as typeof api.put
+  }) as typeof api.post
 
   const rendered = await renderPricing(
     pricingDefaults('USD', {
@@ -350,23 +353,27 @@ test('saves only FX, preserving the immutable anchor and legacy settings', async
       await new Promise((resolve) => setTimeout(resolve, 40))
     })
 
-    assert.deepEqual(updates, [{ key: 'USDExchangeRate', value: '7.2' }])
+    assert.deepEqual(updates, [{ USDExchangeRate: '7.2' }])
   } finally {
     api.get = originalGet
-    api.put = originalPut
+    api.post = originalPost
     await rendered.cleanup()
   }
 })
 
 test('obsolete CUSTOM settings do not block saving FX or expose a virtual currency', async () => {
   const originalGet = api.get
-  const originalPut = api.put
-  const updates: Array<{ key: string; value: string }> = []
+  const originalPost = api.post
+  const updates: Record<string, string>[] = []
   api.get = (async () => exchangeRatePayload('CNY', 8)) as typeof api.get
-  api.put = (async (_url: string, request: { key: string; value: string }) => {
-    updates.push(request)
+  api.post = (async (
+    url: string,
+    request: { values: Record<string, string> }
+  ) => {
+    assert.equal(url, '/api/option/bulk')
+    updates.push(request.values)
     return { data: { success: true, message: '' } }
-  }) as typeof api.put
+  }) as typeof api.post
   const rendered = await renderPricing(pricingDefaults('CUSTOM'))
   try {
     assert.equal(
@@ -397,14 +404,14 @@ test('obsolete CUSTOM settings do not block saving FX or expose a virtual curren
       )
       await new Promise((resolve) => setTimeout(resolve, 40))
     })
-    assert.deepEqual(updates, [{ key: 'USDExchangeRate', value: '8' }])
+    assert.deepEqual(updates, [{ USDExchangeRate: '8' }])
     assert.equal(
       useSystemConfigStore.getState().config.currency.creditsPerUsd,
       500000
     )
   } finally {
     api.get = originalGet
-    api.put = originalPut
+    api.post = originalPost
     await rendered.cleanup()
   }
 })
@@ -460,6 +467,7 @@ async function submitPricing(container: HTMLElement) {
 
 test('pricing form keeps the 500000 credit anchor read-only without saving a denomination', async () => {
   const originalPut = api.put
+  const originalPost = api.post
   const originalConfig = useSystemConfigStore.getState().config
   const preference = useWalletCurrencyPreferenceStore.getState().preference
   useSystemConfigStore
@@ -471,6 +479,7 @@ test('pricing form keeps the 500000 credit anchor read-only without saving a den
     writes += 1
     return { data: { success: true } }
   }) as typeof api.put
+  api.post = api.put as typeof api.post
   const rendered = await renderPricing(pricingDefaults('USD'), true)
   try {
     const input =
@@ -513,6 +522,7 @@ test('pricing form keeps the 500000 credit anchor read-only without saving a den
   } finally {
     await rendered.cleanup()
     api.put = originalPut
+    api.post = originalPost
     useSystemConfigStore.setState({ config: originalConfig })
     useWalletCurrencyPreferenceStore.getState().setPreference(preference)
   }
@@ -545,13 +555,14 @@ test('the fixed credit rule has one read-only field even without public metadata
 
 test('stale public denomination defaults cannot block or join an FX save', async () => {
   const originalGet = api.get,
-    originalPut = api.put
-  const writes: Array<{ key: string; value: string }> = []
+    originalPost = api.post
+  const writes: Record<string, string>[] = []
   api.get = (async () => exchangeRatePayload('CNY', 7.2)) as typeof api.get
-  api.put = (async (_url: string, body: { key: string; value: string }) => {
-    writes.push(body)
+  api.post = (async (url: string, body: { values: Record<string, string> }) => {
+    assert.equal(url, '/api/option/bulk')
+    writes.push(body.values)
     return { data: { success: true } }
-  }) as typeof api.put
+  }) as typeof api.post
   const legacyDefaults = {
     ...pricingDefaults('USD'),
     PublicCreditsPerUSD: 100000.5,
@@ -562,7 +573,7 @@ test('stale public denomination defaults cannot block or join an FX save', async
     await clickSync(rendered.container)
     await flushAsyncWork()
     await submitPricing(rendered.container)
-    assert.deepEqual(writes, [{ key: 'USDExchangeRate', value: '7.2' }])
+    assert.deepEqual(writes, [{ USDExchangeRate: '7.2' }])
     assert.equal(
       rendered.container.querySelector('[name=PublicCreditsPerUSD]'),
       null
@@ -571,6 +582,6 @@ test('stale public denomination defaults cannot block or join an FX save', async
   } finally {
     await rendered.cleanup()
     api.get = originalGet
-    api.put = originalPut
+    api.post = originalPost
   }
 })

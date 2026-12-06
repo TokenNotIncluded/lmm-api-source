@@ -130,6 +130,7 @@ afterEach(async () => {
   if (currentRoot) await act(async () => currentRoot.unmount())
   root = undefined
   document.body.replaceChildren()
+  dom.localStorage.removeItem('aff')
   calls.length = navigations.length = errors.length = forbiddenCalls = 0
 })
 after(() => dom.close())
@@ -249,7 +250,8 @@ describe('built-in Google hook contract', () => {
 })
 
 for (const kind of ['oidc', 'custom_oauth'] as const) {
-  test(`native ${kind} caller posts catalog ID and actual legal consent without legacy state/logout`, async () => {
+  test(`native ${kind} caller posts catalog ID and actual legal consent without retired invitations or legacy state/logout`, async () => {
+    dom.localStorage.setItem('aff', 'retired-inviter-code')
     const selected = {
       id: '79',
       kind,
@@ -287,7 +289,7 @@ for (const kind of ['oidc', 'custom_oauth'] as const) {
     await act(async () => login())
     assert.equal(calls.length, 1)
     assert.equal(calls[0].path, '/api/oauth/federated/79/begin')
-    assert.deepEqual(calls[0].payload, { accepted_legal: true, affiliate: '' })
+    assert.deepEqual(calls[0].payload, { accepted_legal: true })
     assert.deepEqual(navigations, [url])
     assert.equal(forbiddenCalls, 0)
     assert.deepEqual(errors, [])

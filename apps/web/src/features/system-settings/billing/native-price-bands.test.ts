@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { LosslessNumber } from 'lossless-json'
 
 import { publishedPriceBands } from './native-price-bands'
-import { type NativePriceRule } from './native-price-rules'
+import type { NativePriceRule } from './native-price-rules'
 
 const scalar: NativePriceRule = {
   id: 1,

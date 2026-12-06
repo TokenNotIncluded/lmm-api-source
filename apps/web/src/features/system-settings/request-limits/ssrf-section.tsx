@@ -51,7 +51,7 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 
 const ssrfSchema = z.object({
   fetch_setting: z.object({
@@ -159,7 +159,7 @@ const isEqual = (a: unknown, b: unknown) => {
 
 export function SSRFSection({ defaultValues }: SSRFSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
   const baselineRef = useRef<NormalizedSSRFValues>(
     normalizeDefaults(defaultValues)
   )
@@ -198,13 +198,17 @@ export function SSRFSection({ defaultValues }: SSRFSectionProps) {
       return
     }
 
-    for (const key of updates) {
-      const value = normalized[key]
-      await updateOption.mutateAsync({
-        key,
-        value: Array.isArray(value) ? JSON.stringify(value) : value,
-      })
-    }
+    await updateOptions.mutateAsync(
+      Object.fromEntries(
+        updates.map((key) => {
+          const value = normalized[key]
+          return [
+            key,
+            Array.isArray(value) ? JSON.stringify(value) : String(value),
+          ]
+        })
+      )
+    )
 
     baselineRef.current = normalized
   }
@@ -215,7 +219,7 @@ export function SSRFSection({ defaultValues }: SSRFSectionProps) {
         <SettingsForm onSubmit={(event) => form.handleSubmit(onSubmit)(event)}>
           <SettingsPageFormActions
             onSave={() => form.handleSubmit(onSubmit)()}
-            isSaving={updateOption.isPending}
+            isSaving={updateOptions.isPending}
             saveLabel='Save SSRF settings'
           />
           <FormField

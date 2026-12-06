@@ -37,11 +37,11 @@ import { getServerErrorMessage } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
-  GroupPricingDialog,
   routingGroupDisplayName,
   saveRoutingGroup,
   type GroupEditor,
-} from './group-pricing-dialog'
+} from './group-pricing-api'
+import { GroupPricingDialog } from './group-pricing-dialog'
 import {
   fractionText,
   priceRateText,
@@ -66,7 +66,9 @@ type MissingPrices = { models: string[]; groups: string[] }
 
 function readMissingOfficialPrices(error: unknown): MissingPrices | null {
   const response = isAxiosError(error) ? error.response?.data : null
-  if (response?.code !== 'OFFICIAL_PRICING_INCOMPLETE') return null
+  if (response?.code !== 'OFFICIAL_PRICING_INCOMPLETE') {
+    return null
+  }
   const ids = (values: unknown) =>
     Array.isArray(values)
       ? values.filter((value): value is string => typeof value === 'string')
@@ -134,7 +136,9 @@ function PricingWorkspace({
       scope.role,
     ],
     queryFn: ({ signal }) => {
-      if (!snapshotScope) throw new Error('Administrator session required')
+      if (!snapshotScope) {
+        throw new Error('Administrator session required')
+      }
       return readPricingSourceSnapshot(snapshotScope, signal)
     },
     enabled: groupWorkspace && !!snapshotScope,
@@ -162,7 +166,9 @@ function PricingWorkspace({
     await query.refetch()
     await client.invalidateQueries({ queryKey: ['pricing'] })
   }
-  if (query.isPending) return <LoadingState />
+  if (query.isPending) {
+    return <LoadingState />
+  }
   if (query.isError && !configuration) {
     return (
       <ErrorState
@@ -173,7 +179,9 @@ function PricingWorkspace({
       />
     )
   }
-  if (!configuration) return null
+  if (!configuration) {
+    return null
+  }
 
   const catalog = configuration.bindings.official_prices
   const needle = search.trim().toLowerCase()
@@ -224,7 +232,9 @@ function PricingWorkspace({
   )
   const routingPrices = new Map<string, (typeof rules)[number][]>()
   for (const rule of rules) {
-    if (rule.speed !== 'standard') continue
+    if (rule.speed !== 'standard') {
+      continue
+    }
     const values = groupedMultipliers.get(rule.group) ?? new Set<number>()
     values.add(rule.group_multiplier_ppm)
     groupedMultipliers.set(rule.group, values)
@@ -236,7 +246,9 @@ function PricingWorkspace({
   }
 
   async function changeRequirement(publish: boolean) {
-    if (!configuration || pending.current) return
+    if (!configuration || pending.current) {
+      return
+    }
     pending.current = true
     setBusy(true)
     setError(null)
@@ -277,7 +289,9 @@ function PricingWorkspace({
     multiplier: number | null,
     writeCatalog: boolean
   ) {
-    if (!configuration || pending.current) return
+    if (!configuration || pending.current) {
+      return
+    }
     if (
       multiplier === null ||
       multiplier > 1_000_000_000 ||
@@ -502,7 +516,9 @@ function PricingWorkspace({
           busy={busy}
           onClose={() => setGroupEditor(null)}
           onSave={async (change) => {
-            if (pending.current) return
+            if (pending.current) {
+              return
+            }
             pending.current = true
             setBusy(true)
             try {
@@ -777,7 +793,9 @@ function PricingWorkspace({
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open) setOfficialModel(null)
+            if (!open) {
+              setOfficialModel(null)
+            }
           }}
           title={t('Official base price')}
         >
@@ -794,7 +812,9 @@ function PricingWorkspace({
               className='space-y-3'
               onSubmit={(event) => {
                 event.preventDefault()
-                if (modelInput.trim()) setOfficialModel(modelInput.trim())
+                if (modelInput.trim()) {
+                  setOfficialModel(modelInput.trim())
+                }
               }}
             >
               <label className='block space-y-1 text-sm'>

@@ -524,22 +524,72 @@ test('plugin search matches its purpose and unavailable filter keeps lifecycle g
 
 test('configuration expands inside the matching plugin card', async () => {
   login(100)
-  api.defaults.adapter = async (config) =>
-    response(config, [{ ...plugin, name: 'assistant' }])
+  const reads: string[] = []
+  api.defaults.adapter = async (config) => {
+    assert.equal(config.method, 'get')
+    reads.push(config.url ?? '')
+    if (config.url === '/api/extensions/plugins') {
+      return response(config, [
+        { ...plugin, name: 'checkins' },
+        { ...plugin, name: 'assistant' },
+      ])
+    }
+    assert.equal(config.url, '/api/option/checkin')
+    return response(config, {
+      revision: 1,
+      enabled: true,
+      min_quota: '1',
+      max_quota: '2',
+      writable: true,
+      module_enabled: true,
+      funding_available: false,
+      funding_limit: null,
+    })
+  }
   const container = await mount()
   await until(() =>
-    Boolean(container.querySelector('[data-plugin="assistant"]'))
+    Boolean(container.querySelector('[data-plugin="checkins"]'))
   )
-  const card = container.querySelector('[data-plugin="assistant"]')
+  const card = container.querySelector('[data-plugin="checkins"]')
   assert.ok(card)
   const configure = button('Configure', card)
   assert.equal(configure.tagName, 'BUTTON')
   await act(async () => configure.click())
   assert.equal(configure.getAttribute('aria-expanded'), 'true')
-  assert.ok(card.querySelector('#plugin-config-assistant'))
+  assert.ok(card.querySelector('#plugin-config-checkins'))
+  await until(
+    () => card.textContent?.includes('Reward funding unavailable') === true
+  )
+  const retired = container.querySelector('[data-plugin="assistant"]')
+  assert.ok(retired)
+  assert.equal(retired.querySelector('[data-configure-plugin]'), null)
+  assert.equal(retired.querySelector('#plugin-config-checkins'), null)
   await act(async () => configure.click())
   assert.equal(configure.getAttribute('aria-expanded'), 'false')
-  assert.equal(card.querySelector('#plugin-config-assistant'), null)
+  assert.equal(card.querySelector('#plugin-config-checkins'), null)
+  assert.deepEqual(reads, ['/api/extensions/plugins', '/api/option/checkin'])
+})
+
+test('a retired assistant panel never mounts even when an old host advertises its plugin', async () => {
+  login(100)
+  const reads: string[] = []
+  api.defaults.adapter = async (config) => {
+    assert.equal(config.method, 'get')
+    assert.equal(config.url, '/api/extensions/plugins')
+    reads.push(config.url)
+    return response(config, [{ ...plugin, name: 'assistant' }])
+  }
+  const container = await mount('assistant')
+  await until(() =>
+    Boolean(container.querySelector('[data-plugin="assistant"]'))
+  )
+  assert.equal(container.querySelector('[data-configure-plugin]'), null)
+  assert.equal(container.querySelector('#plugin-config-assistant'), null)
+  assert.equal(
+    container.querySelector('[data-testid="assistant-preset-settings"]'),
+    null
+  )
+  assert.deepEqual(reads, ['/api/extensions/plugins'])
 })
 
 test('manual order submits a complete dependency-safe order and auto sort reads it back', async () => {

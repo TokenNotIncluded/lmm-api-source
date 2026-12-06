@@ -6,13 +6,13 @@ import { useTranslation } from 'react-i18next'
 import { ZodError } from 'zod'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { DataTableRowActionMenu } from '@/components/data-table/core/row-action-menu'
 import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { DataTableRowActionMenu } from '@/components/data-table/core/row-action-menu'
 import { Input } from '@/components/ui/input'
 import { useRuntimeCapabilities } from '@/context/runtime-capabilities-context'
 import {
@@ -47,9 +47,9 @@ import {
 import { pluginPresentation } from './presentation'
 import {
   PluginObservationContext,
-  PluginSettingsObservations,
   usePluginObservations,
 } from './settings-observations'
+import { PluginSettingsObservations } from './settings-observations-view'
 import { usePlugins } from './use-plugins'
 
 type Selection =
@@ -93,7 +93,9 @@ function PluginInventory({
   const openingTrigger = useRef<HTMLButtonElement | null>(null)
   const returnTrigger = useRef<HTMLButtonElement | null>(null)
   const focusPanel = useCallback((element: HTMLElement | null) => {
-    if (!element) return
+    if (!element) {
+      return
+    }
     const trigger =
       element
         .closest('article')
@@ -221,7 +223,9 @@ function PluginInventory({
     }
   }
 
-  if (query.isPending) return <p>{t('Loading...')}</p>
+  if (query.isPending) {
+    return <p>{t('Loading...')}</p>
+  }
   if (!query.data) {
     return (
       <ErrorState
@@ -249,7 +253,9 @@ function PluginInventory({
   function movedOrder(position: number, offset: number) {
     const selected = orderedExtensions[position]
     const adjacent = orderedExtensions[position + offset]
-    if (!selected || !adjacent) return null
+    if (!selected || !adjacent) {
+      return null
+    }
     const names = enabled.map((plugin) => plugin.name)
     const from = names.indexOf(selected.name)
     const to = names.indexOf(adjacent.name)
@@ -794,7 +800,9 @@ function PluginInventory({
       <ConfirmDialog
         open={selection !== null}
         onOpenChange={(open) => {
-          if (!open && !pending) setSelection(null)
+          if (!open && !pending) {
+            setSelection(null)
+          }
         }}
         title={title}
         desc={description}

@@ -1249,7 +1249,8 @@ test('owner gateway tabs load their actual provider bindings separately from wal
   await click('Stripe')
   await until(() => container.textContent?.includes('acct_test') === true)
   assert.match(container.textContent ?? '', /Wallet checkoutDisabled/)
-  assert.match(container.textContent ?? '', /Subscription checkoutEnabled/)
+  // Retired subscription flags in historical bindings must not restore checkout.
+  assert.doesNotMatch(container.textContent ?? '', /Subscription checkout/)
   assert.match(container.textContent ?? '', /API keyConfigured/)
   await click('Creem')
   await until(

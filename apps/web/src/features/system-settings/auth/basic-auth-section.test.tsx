@@ -156,8 +156,9 @@ test('Google and native providers reflect editable policy and preserve unrelated
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await new Promise((resolve) => setTimeout(resolve, 10))
   })
-  assert.deepEqual(writes, [
-    { key: 'RegistrationDisabledMethods', value: 'custom:other,google' },
+  assert.deepEqual(writes, [])
+  assert.deepEqual(batches, [
+    { RegistrationDisabledMethods: 'custom:other,google' },
   ])
 })
 
@@ -186,7 +187,10 @@ test('native read-only policy shows the server capability rather than editable d
 
 test('restricted Core editor saves email and one OAuth channel in one batch', async () => {
   const host = await render({}, false, true)
-  assert.doesNotMatch(host.textContent ?? '', /Password Login|Email Domain Restriction/)
+  assert.doesNotMatch(
+    host.textContent ?? '',
+    /Password Login|Email Domain Restriction/
+  )
   const emailLabel = [...host.querySelectorAll('label')].find(
     (label) => label.textContent === 'Email registration'
   )

@@ -44,6 +44,10 @@ import type {
 } from '../types'
 import { showOptionUpdateToast } from '../utils/option-update-toast'
 import { getSettingsErrorMessage } from '../utils/settings-error-message'
+import {
+  reportSettingsSaveError,
+  runSettingsSave,
+} from '../utils/settings-save-errors'
 import { writableOptionKey } from './option-writability'
 import { systemOptionsQueryKey } from './use-system-options'
 
@@ -194,12 +198,14 @@ function refreshAcknowledgedOptions(
 }
 
 function reportSaveFailure(error: unknown) {
-  toast.error(
-    getSettingsErrorMessage(error, i18next.t('Failed to update setting')),
-    {
-      id: getServerErrorToastId(error) ?? undefined,
-    }
-  )
+  reportSettingsSaveError(error, (reported) => {
+    toast.error(
+      getSettingsErrorMessage(reported, i18next.t('Failed to update setting')),
+      {
+        id: getServerErrorToastId(reported) ?? undefined,
+      }
+    )
+  })
 }
 
 function requireCurrentOptions(
@@ -227,20 +233,23 @@ export function useUpdateOption() {
   const queryClient = useQueryClient()
   return useMutation({
     retry: false,
-    mutationFn: async (request: UpdateOptionRequest) => {
-      const options = requireCurrentOptions(
-        queryClient,
-        request.key === 'HeaderNavModules'
-      )
-      const key = writableOptionKey(options?.capabilities, request.key)
-      if (!key) throw new Error(i18next.t('Read only'))
-      const allowedRequest = { ...request, key }
-      return acceptSettingsSave(
-        request.key === 'PublicCreditsPerUSD'
-          ? await updatePublicCreditUnitOption(allowedRequest)
-          : await updateSystemOption(allowedRequest, { silent: true })
-      )
-    },
+    mutationFn: (request: UpdateOptionRequest) =>
+      runSettingsSave(async () => {
+        const options = requireCurrentOptions(
+          queryClient,
+          request.key === 'HeaderNavModules'
+        )
+        const key = writableOptionKey(options?.capabilities, request.key)
+        if (!key) {
+          throw new Error(i18next.t('Read only'))
+        }
+        const allowedRequest = { ...request, key }
+        return acceptSettingsSave(
+          request.key === 'PublicCreditsPerUSD'
+            ? await updatePublicCreditUnitOption(allowedRequest)
+            : await updateSystemOption(allowedRequest, { silent: true })
+        )
+      }),
     onSuccess: (data, variables) =>
       refreshAcknowledgedOptions(queryClient, data, [variables.key]),
     onError: reportSaveFailure,
@@ -251,28 +260,35 @@ export function useUpdateOptions(expectedValues?: Record<string, string>) {
   const queryClient = useQueryClient()
   return useMutation({
     retry: false,
-    mutationFn: async (values: Record<string, string>) => {
-      const options = requireCurrentOptions(queryClient)
-      const allowedValues: Record<string, string> = {}
-      const expected: Record<string, string> | undefined = expectedValues && {}
-      for (const [key, value] of Object.entries(values)) {
-        const allowedKey = writableOptionKey(options?.capabilities, key)
-        if (!allowedKey) throw new Error(i18next.t('Read only'))
-        if (
-          allowedValues[allowedKey] !== undefined &&
-          allowedValues[allowedKey] !== value
-        ) {
-          throw new Error(i18next.t('Read only'))
+    mutationFn: (values: Record<string, string>) =>
+      runSettingsSave(async () => {
+        const options = requireCurrentOptions(queryClient)
+        const allowedValues: Record<string, string> = {}
+        const expected: Record<string, string> = {}
+        for (const [key, value] of Object.entries(values)) {
+          const allowedKey = writableOptionKey(options?.capabilities, key)
+          if (!allowedKey) {
+            throw new Error(i18next.t('Read only'))
+          }
+          if (
+            allowedValues[allowedKey] !== undefined &&
+            allowedValues[allowedKey] !== value
+          ) {
+            throw new Error(i18next.t('Read only'))
+          }
+          allowedValues[allowedKey] = value
+          if (expectedValues && Object.hasOwn(expectedValues, key)) {
+            expected[allowedKey] = expectedValues[key]
+          }
         }
-        allowedValues[allowedKey] = value
-        if (expected && expectedValues && Object.hasOwn(expectedValues, key)) {
-          expected[allowedKey] = expectedValues[key]
-        }
-      }
-      return acceptSettingsSave(
-        await updateSystemOptions(allowedValues, { silent: true }, expected)
-      )
-    },
+        return acceptSettingsSave(
+          await updateSystemOptions(
+            allowedValues,
+            { silent: true },
+            expectedValues ? expected : undefined
+          )
+        )
+      }),
     onSuccess: (data, variables) =>
       refreshAcknowledgedOptions(queryClient, data, Object.keys(variables)),
     onError: reportSaveFailure,
@@ -283,19 +299,20 @@ export function useUpdateAssistantOptions() {
   const queryClient = useQueryClient()
   return useMutation({
     retry: false,
-    mutationFn: async (request: UpdateAssistantOptionsRequest) => {
-      const options = requireCurrentOptions(queryClient)
-      if (
-        Object.keys(request.values).some(
-          (key) => !writableOptionKey(options?.capabilities, key)
+    mutationFn: (request: UpdateAssistantOptionsRequest) =>
+      runSettingsSave(async () => {
+        const options = requireCurrentOptions(queryClient)
+        if (
+          Object.keys(request.values).some(
+            (key) => !writableOptionKey(options?.capabilities, key)
+          )
+        ) {
+          throw new Error(i18next.t('Read only'))
+        }
+        return acceptSettingsSave(
+          await updateAssistantSystemOptions(request, { silent: true })
         )
-      ) {
-        throw new Error(i18next.t('Read only'))
-      }
-      return acceptSettingsSave(
-        await updateAssistantSystemOptions(request, { silent: true })
-      )
-    },
+      }),
     onSuccess: (data, request) =>
       refreshAcknowledgedOptions(
         queryClient,
@@ -304,7 +321,9 @@ export function useUpdateAssistantOptions() {
       ),
     onError: (error: unknown) => {
       if (isAssistantToolPolicyConflict(error)) {
-        toast.error(i18next.t(ASSISTANT_TOOL_POLICY_CONFLICT_MESSAGE))
+        reportSettingsSaveError(error, () => {
+          toast.error(i18next.t(ASSISTANT_TOOL_POLICY_CONFLICT_MESSAGE))
+        })
       } else {
         reportSaveFailure(error)
       }

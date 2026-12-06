@@ -104,8 +104,9 @@ test('one full-document PUT with the reviewed digest, including a lost-receipt r
     api.defaults.adapter = async (config) => {
       calls.push(config.method!)
       let data: unknown
-      if (config.method === 'get') data = current
-      else if (config.method === 'post') {
+      if (config.method === 'get') {
+        data = current
+      } else if (config.method === 'post') {
         assert.equal(config.url, '/core/v1/admin/routing/configuration/preview')
         const proposal = JSON.parse(config.data)
         assert.deepEqual(proposal.expected_version, raw.version)
@@ -139,8 +140,12 @@ test('one full-document PUT with the reviewed digest, including a lost-receipt r
         assert.deepEqual(body.expected_version, { routing: 2, pricing: 4 })
         assert.deepEqual([body.routing.version, body.prices.version], [3, 5])
         assert.ok(prepared)
-        if (outcome !== 'wrong-version') current = prepared
-        if (outcome === 'lost') throw new Error('synthetic lost reply')
+        if (outcome !== 'wrong-version') {
+          current = prepared
+        }
+        if (outcome === 'lost') {
+          throw new Error('synthetic lost reply')
+        }
         data = {
           version:
             outcome === 'wrong-version'
@@ -221,7 +226,7 @@ test('the compiled preview cannot change another rule, route, or binding', async
     const calls: string[] = []
     api.defaults.adapter = async (config) => {
       calls.push(config.method!)
-      if (config.method === 'get')
+      if (config.method === 'get') {
         return {
           config,
           status: 200,
@@ -229,13 +234,21 @@ test('the compiled preview cannot change another rule, route, or binding', async
           headers: {},
           data: { success: true, data: raw },
         }
+      }
       assert.equal(config.method, 'post')
       const proposed = JSON.parse(config.data)
-      if (corruption === 'old-price') proposed.prices.rules[0].rates.output++
-      if (corruption === 'route') proposed.routing.routes[0].enabled = false
-      if (corruption === 'binding') proposed.bindings.names['3'] = 'unexpected'
-      if (corruption === 'added-base')
+      if (corruption === 'old-price') {
+        proposed.prices.rules[0].rates.output++
+      }
+      if (corruption === 'route') {
+        proposed.routing.routes[0].enabled = false
+      }
+      if (corruption === 'binding') {
+        proposed.bindings.names['3'] = 'unexpected'
+      }
+      if (corruption === 'added-base') {
         proposed.bindings.official_prices.models.new.rates.output++
+      }
       const data = { ...proposed, saved: false, confirmation_digest: digest }
       return {
         config,

@@ -2,7 +2,7 @@
 import { useTranslation } from 'react-i18next'
 
 import { microsToUsd } from '@/features/channels/components/native-model-draft'
-import { type NativeConfiguration } from '@/features/channels/native-api'
+import type { NativeConfiguration } from '@/features/channels/native-api'
 
 import { publishedPriceBands } from './native-price-bands'
 import { samePriceRule, type NativePriceRule } from './native-price-rules'
@@ -29,14 +29,17 @@ function Amounts({
   const { t } = useTranslation()
   const { bands, hasCalendar, calendarExpression, revision } =
     publishedPriceBands(rule)
-  if (rule.billing_mode === 'upstream_cost')
+  if (rule.billing_mode === 'upstream_cost') {
     return (
       <p>
         {t('Upstream receipt cost')} × {microsToUsd(rule.group_multiplier_ppm)}{' '}
         · {t('Amount pending receipt')}
       </p>
     )
-  if (!bands.length) return <p>{t('Rate unavailable')}</p>
+  }
+  if (!bands.length) {
+    return <p>{t('Rate unavailable')}</p>
+  }
   const [first] = bands
   const primary = first.prices.filter(
     (price) => price.meter === 'input' || price.meter === 'output'

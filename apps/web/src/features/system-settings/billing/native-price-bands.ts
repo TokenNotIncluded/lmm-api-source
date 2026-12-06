@@ -4,7 +4,7 @@ import {
   priceRatePair,
 } from '@/features/channels/lib/native-price-display'
 
-import { type NativePriceRule } from './native-price-rules'
+import type { NativePriceRule } from './native-price-rules'
 
 const meters = [
   'input',
@@ -42,7 +42,9 @@ export function publishedPriceBands(rule: NativePriceRule) {
   const decimal = hasDecimalPriceRates(rule.billing_mode)
   function add(rows: unknown, branch: PriceBand['branch']) {
     let lower: string | null = null
-    if (!Array.isArray(rows)) return
+    if (!Array.isArray(rows)) {
+      return
+    }
     for (const value of rows) {
       const band = record(value)
       const rates = record(band.rates)

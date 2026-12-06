@@ -9,95 +9,19 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { usdToMicros } from '@/features/channels/components/native-model-draft'
-import {
-  getNativeConfiguration,
-  nativeRequest,
-  NATIVE_ROOT,
-  type NativeConfiguration,
-  type NativeRoutingScope,
-  type NativeVersion,
-} from '@/features/channels/native-api'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
-export type GroupEditor =
-  | { operation: 'create' }
-  | { operation: 'rename' | 'delete'; group: string; displayName: string }
+import {
+  GroupPreviewError,
+  GroupReadbackError,
+  type GroupEditor,
+  type GroupChange,
+} from './group-pricing-api'
 
-type GroupChange =
-  | { operation: 'create'; group: string; multiplier_ppm: number }
-  | { operation: 'rename'; group: string; display_name: string }
-  | { operation: 'delete'; group: string }
-
-const path = `${NATIVE_ROOT}/groups`
-const previewSchema = z.object({
-  saved: z.literal(false),
-  expected_version: z.object({ routing: z.number(), pricing: z.number() }),
-  confirmation_digest: z.string().regex(/^[a-f0-9]{64}$/),
-})
 const failureSchema = z.object({
   code: z.string(),
   data: z.object({ reference: z.string() }).optional(),
 })
-
-export function routingGroupDisplayName(
-  config: NativeConfiguration,
-  group: string
-) {
-  const labels = config.bindings.group_labels
-  return labels && Object.hasOwn(labels, group) ? labels[group] : group
-}
-
-export async function saveRoutingGroup(
-  scope: NativeRoutingScope,
-  version: NativeVersion,
-  change: GroupChange
-) {
-  const input = { expected_version: version, change }
-  const preview = previewSchema.parse(
-    await nativeRequest<unknown>(scope, 'POST', `${path}/preview`, input)
-  )
-  if (
-    preview.expected_version.routing !== version.routing ||
-    preview.expected_version.pricing !== version.pricing
-  ) {
-    throw new GroupPreviewError()
-  }
-  const result = await nativeRequest<{ version: NativeVersion }>(
-    scope,
-    'PUT',
-    path,
-    { ...input, confirmation_digest: preview.confirmation_digest }
-  )
-  try {
-    const latest = await getNativeConfiguration(scope)
-    const exists = latest.routing.groups.some(
-      ({ name }) => name === change.group
-    )
-    const label = routingGroupDisplayName(latest, change.group)
-    const reflected =
-      change.operation === 'create'
-        ? exists &&
-          latest.bindings.official_prices?.group_multipliers_ppm[
-            change.group
-          ] === change.multiplier_ppm
-        : change.operation === 'rename'
-          ? exists && label === change.display_name
-          : !exists
-    if (
-      reflected &&
-      latest.version.routing >= result.version.routing &&
-      latest.version.pricing >= result.version.pricing
-    ) {
-      return latest
-    }
-  } catch {
-    // The write already committed. The caller can reload without replaying it.
-  }
-  throw new GroupReadbackError()
-}
-
-class GroupPreviewError extends Error {}
-class GroupReadbackError extends Error {}
 
 const referenceMessages = {
   routes: 'Remove the group from model routes and aliases first.',
@@ -148,19 +72,27 @@ export function GroupPricingDialog({
     const result = failureSchema.safeParse(
       isAxiosError(cause) ? cause.response?.data : cause
     )
-    if (!result.success)
+    if (!result.success) {
       return getServerErrorMessage(cause) ?? t('Failed to save')
+    }
     const { code, data } = result.data
-    if (code === 'ROUTING_GROUP_EXISTS') return t('Group ID already exists.')
-    if (code === 'ROUTING_GROUP_MISSING') return t('Group no longer exists.')
-    if (code === 'CHANNEL_VERSION_CONFLICT')
+    if (code === 'ROUTING_GROUP_EXISTS') {
+      return t('Group ID already exists.')
+    }
+    if (code === 'ROUTING_GROUP_MISSING') {
+      return t('Group no longer exists.')
+    }
+    if (code === 'CHANNEL_VERSION_CONFLICT') {
       return t('Configuration changed. Reload before saving.')
-    if (code === 'CHANNEL_CONTROL_INVALID' && editor.operation === 'create')
+    }
+    if (code === 'CHANNEL_CONTROL_INVALID' && editor.operation === 'create') {
       return t('Enter a valid group ID and multiplier.')
+    }
     if (code === 'ROUTING_GROUP_IN_USE' && data?.reference) {
       const key = data.reference as keyof typeof referenceMessages
-      if (Object.hasOwn(referenceMessages, key))
+      if (Object.hasOwn(referenceMessages, key)) {
         return t(referenceMessages[key])
+      }
     }
     return getServerErrorMessage(cause) ?? t('Failed to save')
   }
@@ -177,7 +109,9 @@ export function GroupPricingDialog({
         (!value || value === editor.displayName || displayNameTooLong)
 
   async function submit() {
-    if (invalid || busy || readbackFailed) return
+    if (invalid || busy || readbackFailed) {
+      return
+    }
     setError(null)
     try {
       if (editor.operation === 'create' && multiplier !== null) {
@@ -204,7 +138,9 @@ export function GroupPricingDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose()
+        if (!open && !busy) {
+          onClose()
+        }
       }}
       title={title}
       showCloseButton={!busy}

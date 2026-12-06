@@ -45,7 +45,7 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
-import { useUpdateOption } from '../hooks/use-update-option'
+import { useUpdateOptions } from '../hooks/use-update-option'
 
 const _systemInfoSchema = z.object({
   SystemName: z.string().min(1),
@@ -76,7 +76,7 @@ function normalizeValue(value: unknown): string {
 
 export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
   const { t } = useTranslation()
-  const updateOption = useUpdateOption()
+  const updateOptions = useUpdateOptions()
 
   const normalizedDefaults: SystemInfoFormValues = {
     SystemName: normalizeValue(defaultValues.SystemName),
@@ -124,16 +124,15 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
       defaultValues: normalizedDefaults,
       agentFields: ['SystemName'],
       onSubmit: async (_data, changedFields) => {
-        for (const [key, value] of Object.entries(changedFields)) {
-          let v = normalizeValue(value)
-          if (key === 'ServerAddress') {
-            v = normalizeServerAddress(v)
-          }
-          await updateOption.mutateAsync({
+        const values = Object.fromEntries(
+          Object.entries(changedFields).map(([key, value]) => [
             key,
-            value: v,
-          })
-        }
+            key === 'ServerAddress'
+              ? normalizeServerAddress(normalizeValue(value))
+              : normalizeValue(value),
+          ])
+        )
+        await updateOptions.mutateAsync(values)
       },
     })
 
@@ -147,7 +146,7 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
             <SettingsPageFormActions
               onSave={handleSubmit}
               onReset={handleReset}
-              isSaving={isSubmitting || updateOption.isPending}
+              isSaving={isSubmitting || updateOptions.isPending}
               isResetDisabled={!isDirty}
               isSaveDisabled={!isDirty}
             />

@@ -36,7 +36,9 @@ const publicPaths = new Set([
 ])
 
 export function safeRequestPath(value: unknown): string | undefined {
-  if (typeof value !== 'string') return
+  if (typeof value !== 'string') {
+    return
+  }
   const path = value.split(/[?#]/, 1)[0]
   return publicPaths.has(path) ? path : undefined
 }
@@ -71,8 +73,9 @@ export function safeConversionChain(value: unknown): string[] {
       (entry) =>
         typeof entry === 'string' && formatNames.has(entry.toLowerCase())
     )
-  )
+  ) {
     return []
+  }
   return value
 }
 
@@ -94,7 +97,12 @@ export function routeProtocolDirection(
 ): string | undefined {
   const source = protocolLabels[attempt.inbound_protocol ?? '']
   const target = protocolLabels[attempt.protocol ?? '']
-  if (attempt.protocol_path === 'converted' && source && target && source !== target) {
+  if (
+    attempt.protocol_path === 'converted' &&
+    source &&
+    target &&
+    source !== target
+  ) {
     return `${source} → ${target}`
   }
 }
@@ -103,8 +111,9 @@ function safeCode(value: unknown): string | undefined {
   if (
     typeof value !== 'string' ||
     !/^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$/.test(value)
-  )
+  ) {
     return
+  }
   const safe = JSON.parse(
     safeLogDiagnostic(JSON.stringify({ code: value }))
   ) as { code?: string }
@@ -127,9 +136,11 @@ export function failureFacts(
       code ??= safeCode(error?.code ?? error?.type)
       if (typeof error?.message === 'string' && error.message.trim()) {
         const text = error.message.trim()
-        if (publicMessages.has(text.replace(/\.$/, '').toLowerCase()))
+        if (publicMessages.has(text.replace(/\.$/, '').toLowerCase())) {
           message = text
-        else messageWithheld = true
+        } else {
+          messageWithheld = true
+        }
       }
     } catch {
       // Free-form bodies do not supply structured diagnostic fields.

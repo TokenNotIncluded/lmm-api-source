@@ -26,7 +26,7 @@ import {
 
 import { AuthenticatedLayout } from '@/components/layout'
 import { ForgePublicShell } from '@/features/forge/forge-public-shell'
-import { useAccountHandle } from '@/features/profile/account-handle'
+import { useAccountHandle } from '@/features/profile/use-account-handle'
 import { isPublicDirectoryPath } from '@/lib/public-directory-route'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -60,7 +60,9 @@ export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ location }) => {
     // Keep the existing route ID, but expose only the directory itself.
     // All other routes and directory descendants retain the original guards.
-    if (isPublicDirectoryPath(location.pathname)) return
+    if (isPublicDirectoryPath(location.pathname)) {
+      return
+    }
 
     const { auth } = useAuthStore.getState()
 

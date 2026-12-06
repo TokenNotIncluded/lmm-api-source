@@ -28,6 +28,8 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 
+import { settleSettingsEvent } from '../utils/settings-save-errors'
+
 type SettingsPageContextValue = {
   actionsContainer: HTMLDivElement | null
   formActionsContainer: HTMLDivElement | null
@@ -103,7 +105,7 @@ export function SettingsPageActionsPortal(
 }
 
 type SettingsPageFormActionsProps = {
-  onSave: () => void
+  onSave: () => void | Promise<unknown>
   onReset?: () => void
   isSaving?: boolean
   isSaveDisabled?: boolean
@@ -128,6 +130,7 @@ export function SettingsPageFormActions(props: SettingsPageFormActionsProps) {
 
   return createPortal(
     <div className='settings-form-actions flex flex-wrap items-center justify-end gap-2'>
+      <div data-feedback-slot='' className='mr-auto shrink-0' />
       {props.onReset && (
         <Button
           type='button'
@@ -143,7 +146,9 @@ export function SettingsPageFormActions(props: SettingsPageFormActionsProps) {
         ref={props.saveButtonRef}
         type='button'
         size='sm'
-        onClick={props.onSave}
+        onClick={() => {
+          void settleSettingsEvent(props.onSave())
+        }}
         disabled={props.isSaving || props.isSaveDisabled}
       >
         <span>{t(saveLabel)}</span>
