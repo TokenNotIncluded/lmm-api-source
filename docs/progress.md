@@ -12,6 +12,8 @@
 
 云端 Web 类型检查通过；两个定向回归批次中的用户管理旧定位与减弱动效遗漏均已修正并复测通过。本轮定向批次覆盖 217 项用例，首页 mobile 最终 4 项通过；新增 Go 定向回归 12 项通过，Store 与 webcompat 整包测试通过。真实 Nginx fixture 的大陆、全球、网络拒绝及路由边界 4 项测试通过。完整 Go app 的既有 Unix socket 用例在原始快照也受沙箱权限阻断。构建、生产切换和服务器清理仍在进行，不能由这些开发检查推定真实付款成功。
 
+真实 PostgreSQL 18.7 的隔离回归进一步验证本人、他人、卖方、不同规格与店铺、个人／团队账号隔离，以及过滤后的总数、分页、越界空页和下架规格的冻结订单；1 个顶层与 4 个子测试通过。首次 Extensions CI 检出新 SQL 文件未登记为存储适配器，查询已并回既有 `postgres_web.go`，边界检查保持原样并复测通过。[Web 构建](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47712373705) 已通过；浏览器验收与 Extensions 重建继续进行。
+
 <a id="settings-affinity-2026-12-07"></a>
 
 ### 设置保存与亲和容量修复（2026-12-07，台北时间）
