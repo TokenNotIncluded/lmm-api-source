@@ -1,0 +1,378 @@
+{
+  "schema_version": 1,
+  "recorded_date": "2026-12-07",
+  "timezone": "Asia/Taipei",
+  "scope": "Settings saving, capability and draft handling, console feedback layout, unknown-money presentation, and published affinity-cache capacity.",
+  "source_repository": "TokenNotIncluded/lmm-api-source",
+  "source_baseline": "40a5b1baff98923a4e4503ca6807d6746683a95d",
+  "commits": {
+    "ordinary_web_fixes": "c3d8e3b66f4969f510da0a555520b8acfcb651f8",
+    "core92_capacity": "18bf3148a13af22b77265409b04952e786b1ca5f",
+    "ordered_web_save": "a51f55f3d4eb8c62dccf24fed27b3b29d6dcb901"
+  },
+  "environment": {
+    "web_runtime": "Bun 1.3.14",
+    "rust": "1.100.0",
+    "database": "isolated PostgreSQL 18.7",
+    "browser": "isolated Chromium 156.0.8078.79 with synthetic API"
+  },
+  "core": {
+    "source_patch_sha256": "9b1a00ebf1da8c4c96b9ca97fe2ac43757cb8fc6f31c32a14e32a19b3d3f4f12",
+    "schema": {
+      "predecessor": 91,
+      "successor": 92,
+      "procedure": "core-route-affinity-capacity-v1",
+      "catalog_sha256": "e81f7782d46c47ea759d53fbc9aa9035ed4bbcd059451a1916b04adfe98c4162",
+      "component_count": 92,
+      "manifest_sha256": "9c810c638b6a43cd03b439d5e93b2f4406723c7c41c5b0d734a3b8b410ea774c"
+    },
+    "production_library_compiled": true,
+    "existing_library_warnings": 18,
+    "targeted_test_executions_passed": 28,
+    "targets": [
+      {
+        "target": "cloud_affinity_validation.rs",
+        "passed": 6,
+        "failed": 0,
+        "ignored": 1,
+        "filtered_out": 1,
+        "cases": [
+          {
+            "name": "affinity::store::tests::bootstrap_disabled_and_removed_affinity_have_distinct_capacity",
+            "result": "ok"
+          },
+          {
+            "name": "affinity::store::tests::publication_and_old_request_completion_serialize_in_both_orders",
+            "result": "ok"
+          },
+          {
+            "name": "affinity::store::tests::publication_paths_trim_immediately_and_rollback_cache_with_release",
+            "result": "ok"
+          },
+          {
+            "name": "affinity::store::tests::snapshot_publication_retries_atomically_after_a_cache_writer",
+            "result": "ok"
+          },
+          {
+            "name": "existing_capture::capture_fresh_install_catalog",
+            "result": "ignored, explicit isolated owner database and new private capture path required"
+          },
+          {
+            "name": "hex_codec::tests::preserves_hex_representation_and_input_errors",
+            "result": "ok"
+          },
+          {
+            "name": "route_runtime::tests::exact_route_grants_pass_startup_and_excess_authority_is_rejected",
+            "result": "ok"
+          }
+        ],
+        "execution_note": "Temporary cloud-only integration entry compiling the unchanged store and runtime ACL source/test modules. This temporary entry was not added to Git; its named source tests remain in the repository. The full lib-test target did not run.",
+        "source_tests": [
+          "services/core/src/routing/affinity/store_tests.rs",
+          "services/core/src/runtime_database/route_runtime/tests.rs"
+        ]
+      },
+      {
+        "target": "channel_counter_copy.rs",
+        "passed": 10,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0,
+        "cases": [
+          {
+            "name": "copy_audit_failure_rolls_back_display_identity_key_and_publication",
+            "result": "ok"
+          },
+          {
+            "name": "definitely_retired_identity_cannot_be_reactivated_as_current_bootstrap",
+            "result": "ok"
+          },
+          {
+            "name": "deleted_maximum_is_permanent_and_all_create_paths_reject_reuse",
+            "result": "ok"
+          },
+          {
+            "name": "hex_codec::tests::preserves_hex_representation_and_input_errors",
+            "result": "ok"
+          },
+          {
+            "name": "native_and_legacy_copies_snapshot_counters_without_replaying_money",
+            "result": "ok"
+          },
+          {
+            "name": "negative_legacy_counter_keeps_int64_precision_and_recorded_meaning",
+            "result": "ok"
+          },
+          {
+            "name": "nonretired_migrated_bootstrap_remains_usable_with_unknown_history",
+            "result": "ok"
+          },
+          {
+            "name": "rational_legacy_opening_survives_copy_chains_without_rounding_or_money",
+            "result": "ok"
+          },
+          {
+            "name": "separate_managers_same_cas_publish_one_copy_and_no_orphans",
+            "result": "ok"
+          },
+          {
+            "name": "unpublished_bootstrap_counters_are_read_only_and_unknown",
+            "result": "ok"
+          }
+        ]
+      },
+      {
+        "target": "fresh_schema.rs",
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0,
+        "cases": [
+          {
+            "name": "browser_session_defaults_share_statement_time_and_enforce_maximum_lifetime",
+            "result": "ok"
+          },
+          {
+            "name": "concurrent_initialization_has_one_winner_and_startup_does_not_repair",
+            "result": "ok"
+          },
+          {
+            "name": "duplicate_user_creation_does_not_leave_orphan_accounts_or_policies",
+            "result": "ok"
+          },
+          {
+            "name": "full_core_contract_includes_new_components_and_does_not_repair_missing_ones",
+            "result": "ok"
+          },
+          {
+            "name": "funding_uses_native_account_references_and_cannot_fall_back_implicitly",
+            "result": "ok"
+          },
+          {
+            "name": "nonempty_database_is_rejected_without_touching_its_data",
+            "result": "ok"
+          }
+        ]
+      },
+      {
+        "target": "route_affinity_capacity_upgrade.rs",
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0,
+        "cases": [
+          {
+            "name": "bootstrap_affinity_upgrade_preserves_predecessor_mappings",
+            "result": "ok"
+          },
+          {
+            "name": "disabled_affinity_upgrade_discards_predecessor_mappings",
+            "result": "ok"
+          },
+          {
+            "name": "hex_codec::tests::preserves_hex_representation_and_input_errors",
+            "result": "ok"
+          },
+          {
+            "name": "omitted_affinity_upgrade_discards_predecessor_mappings",
+            "result": "ok"
+          },
+          {
+            "name": "route_affinity_capacity_upgrade_from_core91",
+            "result": "ok"
+          }
+        ]
+      },
+      {
+        "target": "channel_control.rs",
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 18,
+        "cases": [
+          {
+            "name": "channel_copy_legacy_names_and_failures_are_atomic",
+            "result": "ok"
+          }
+        ]
+      }
+    ],
+    "targeted_scope": "Counts include auxiliary hex tests; four distinct upgrade states are enabled, disabled, omitted affinity, and no durable release. Each state checks after-DDL rejection, rollback, upgrade and original-request replay.",
+    "catalog_capture": {
+      "passed": 1,
+      "failed": 0
+    },
+    "manifest_cli": {
+      "passed": 1,
+      "failed": 0
+    },
+    "format": {
+      "command": "cargo fmt --all --check",
+      "exit_code": 0
+    },
+    "limits": {
+      "full_lib_test_compile": "Two attempts stopped by SIGKILL before tests ran.",
+      "updated_lib_only_upgrade_tests": "Not executed.",
+      "clippy": "Not run.",
+      "production_upgrade": "Not performed."
+    }
+  },
+  "web": {
+    "final_complete_suite": {
+      "command": "LMM_WEB_TEST_JOBS=4 bun run test:web",
+      "exit_code": 0,
+      "source_files": 674,
+      "script_files": 6,
+      "bun": {
+        "pass": 4840,
+        "fail": 0,
+        "skip": 0,
+        "todo": 0
+      },
+      "node": {
+        "tests": 41,
+        "pass": 41,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "passed": 4881,
+      "failed": 0,
+      "reported_skipped": 0,
+      "input_files_unchanged_before_after": 2468,
+      "input_manifest_sha256": "c037a3a82717c134f191f44992603c25ce2258303d5e513dc4e940d3aeb33927",
+      "source_commit": "a51f55f3d4eb8c62dccf24fed27b3b29d6dcb901",
+      "log_sha256": "6834e9baa7ab0e6e06ed3ff4ece16a4111e99d74c73cc117174d118e78fca0fd"
+    },
+    "final_static_and_build": {
+      "source_commit": "a51f55f3d4eb8c62dccf24fed27b3b29d6dcb901",
+      "typecheck": {
+        "command": "bun run typecheck:web",
+        "exit_code": 0
+      },
+      "lint": {
+        "command": "bun run lint:web",
+        "exit_code": 0,
+        "errors": 0,
+        "warnings": 392
+      },
+      "build": {
+        "exit_code": 0,
+        "command": "bun run build:web",
+        "editions": [
+          "full",
+          "ssmcp"
+        ]
+      },
+      "source_input_hashes_unchanged_after_build": true
+    },
+    "lint_baseline": {
+      "errors": 63,
+      "warnings": 392
+    },
+    "diagnostic_runs": [
+      {
+        "command": "LMM_WEB_TEST_JOBS=2 bun run test:web",
+        "source_files": 672,
+        "script_files": 6,
+        "passed": 4816,
+        "failed": 41,
+        "failed_files": 20,
+        "status": "failed; findings fixed in subsequent commits"
+      },
+      {
+        "command": "LMM_WEB_TEST_JOBS=2 bun run test:web",
+        "status": "stopped_for_confirmed_review_fix",
+        "exit_code": 130,
+        "complete_suite": false,
+        "completed_source_file_summaries": 368,
+        "observed_distinct_failures": [
+          "authenticated header responsive navigation > keeps the selected balance unit visible with accessible credit-ledger help",
+          "provider balance is separate from confirmed consumption and preserves unknown, copied and reset observations",
+          "an unavailable provider quota displays zero and explains a failed explicit refresh"
+        ],
+        "reason": "Independent review confirmed all-write-acknowledged plus failed refresh was incorrectly displayed as save failure; fix and new coverage required before final complete run. Three obsolete unknown-balance expectations also require update.",
+        "input_manifest_sha256": "8b39626f1ccd14739918609ca84ebe05e7c1fedcd4548e3dce23210471a4f244"
+      }
+    ],
+    "targeted_prior_regressions": {
+      "passed": 250,
+      "failed": 0,
+      "note": "Related targeted runs; overlapping cases are not added to final full-suite counts."
+    },
+    "ordered_save_regressions": {
+      "real_component_passed": 8,
+      "draft_lifecycle_passed": 18,
+      "shared_save_refresh_passed": 27,
+      "note": "Targeted counts overlap the complete suite and are not added to its total."
+    },
+    "balance_contract_followups": {
+      "header_passed": 4,
+      "native_routing_passed": 79,
+      "known_zero_contract_retained": true
+    },
+    "review_followup": {
+      "reported": "Sole or final acknowledged PUT followed by failed GET falsely showed save failure; RHF source refresh also cleared isSubmitting during the sequence.",
+      "fixed": "Independent request-identity busy state and final-ACK completion preserve accepted writes and subsequent edits.",
+      "new_regressions": 2,
+      "independent_read_only_review": "No remaining blocker found on final file hashes."
+    },
+    "final_input_manifest_sha256": "c037a3a82717c134f191f44992603c25ce2258303d5e513dc4e940d3aeb33927",
+    "final_input_file_count": 2468,
+    "final_source_commit": "a51f55f3d4eb8c62dccf24fed27b3b29d6dcb901"
+  },
+  "browser": {
+    "scope": "Actual application pages with synthetic isolated API fixtures, not production business acceptance.",
+    "viewports": [
+      1440,
+      390
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "scenarios_passed": 6,
+    "page_errors": 0,
+    "feedback_input_and_action_overlaps": 0,
+    "keyboard_focus_restore": "passed",
+    "feedback_sent": 0,
+    "run_before_final_sequence_change": true,
+    "scope_note": "Validated shared settings form event handling, batch writes, failed write/read behavior and feedback action-slot layout. AntiRelay ordering is covered separately by component tests.",
+    "screenshots_captured": 15
+  },
+  "ci": {
+    "ordinary_web_quick_checks": {
+      "status": "success",
+      "url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47686539629"
+    },
+    "core_quick_checks": {
+      "status": "success",
+      "url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47688072164"
+    }
+  },
+  "deployment": {
+    "production_deployed": false,
+    "production_database_changed": false,
+    "existing_core91_requires": "Explicit owner-authorized offline core-route-affinity-capacity-v1 upgrade before Core92 startup."
+  },
+  "evidence_hashes": {
+    "core92-pg-regressions.log": "973a72ebd333229070bf63064959d4fe96d1248acb6df3f2e3a936c916ca5eec",
+    "core92-capture.log": "d526e139668e34ffb81a7d538a45004baa64c99d941c577dda1d6b7b56cbf1b1",
+    "core-manifest-cli.log": "df7a2c3b49999400b1ff3b581b3673ced727e8a464006746216cc77d04ae0bc8",
+    "core-fmt-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "core-build-lowmem.log": "2eb238877a6a984a269c7d32344ef3c7efdc592b0d71683466721f3173400b7a",
+    "web-full-tests.log": "bd0bd66e3b5f509e141f9bbee444b9e57be11ed9161f9881952012f12c92a80f",
+    "web-full-delivery.log": "67dbf4450b6dba39a6de586ef1ae4e5646ca373ee712e74f50da5c85754a0190",
+    "test-tools/settings-ui-slot-final/report.json": "feb0195b85e75e6cb7e0b57aa5c1f24f2e9a59760dbcf3732829e3102aa332f7",
+    "anti-relay-final-ack-confirmed-red.log": "aff64b846010efa867b3480d01f157cfdc4d9c6217df08bb62ab1392204c2a80",
+    "anti-relay-final-ack-pending-red.log": "dcfe06b3ce733fca8ab8ac62151d4a115b553eddd2809421dbb4adda1e49eba5",
+    "anti-relay-final-ack-green.log": "99a9392e6fd756c9e38f4e904c9814e850832e69632a2541d82469b27c63ceaf",
+    "header-balance-contract-green.log": "696efe2873934f6a4f5a8f8d275dc77df409d234f44aac14f6a5ee5412c2baa5",
+    "native-routing-balance-contract-green.log": "033fb860aa7d3cec332422040fa5adfa7587ddb5d5f6465f48a4da85daf2c8d9",
+    "web-complete-final.log": "6834e9baa7ab0e6e06ed3ff4ece16a4111e99d74c73cc117174d118e78fca0fd",
+    "web-typecheck-final.log": "dd68f3f0e7409d0f24e33480296822e9e7455445b59845680b0468b50fa2d549",
+    "web-lint-final.log": "e5de645210804b11f71b82aed6acffa1856d10d6ac2268ea800de832ad83943a",
+    "web-build-final.log": "8043a8220b81abbc4eacb77ff13107a566bf18f9c8568e9d2d8ba03295013184"
+  }
+}

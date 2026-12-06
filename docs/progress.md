@@ -2,6 +2,26 @@
 
 ## 当前状态
 
+<a id="settings-affinity-2026-12-07"></a>
+
+### 设置保存与亲和容量修复（2026-12-07，台北时间）
+
+18 个普通多字段设置表单现通过已有批量接口保存，保留草稿、敏感字段语义和版本冲突检查。直接调用仍会收到保存失败；页面事件处理已显示的拒绝，同一错误只通知一次。反馈按钮进入保存栏的实际布局槽，手机窄屏下不再覆盖输入或操作按钮。钱包与渠道的未知金额保留未知，真实零值仍显示零。[Web 修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/c3d8e3b66f4969f510da0a555520b8acfcb651f8)
+
+反中继保留有序 PUT：关闭时先停用，开启时最后启用。有后续写入时，确认后等待自身回读并复核权限；全部写入已确认后，回读失败仅报告刷新问题。刷新失败、权限撤回、外部配置替换或会话销毁会停止余下写入；已确认字段不因重试再次提交，未保存草稿和保存期间的新编辑继续保留。[顺序保存修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/a51f55f3d4eb8c62dccf24fed27b3b29d6dcb901)
+
+Core 91→92 在同一发布事务中应用亲和缓存容量。降低上限立即裁剪，旧 Binding 完成时读取当前已发布容量；禁用或移除已发布策略后清空缓存并停止新写入。没有持久发布记录时保留 bootstrap 行为。发布与缓存写入共用事务协调，复制事务的旧快照冲突会完整回滚。升级保持其他旧数据和权限，由 owner 授权的显式离线过程执行；普通启动不执行 DDL。[Core 修复](https://github.com/TokenNotIncluded/lmm-api-source/commit/18bf3148a13af22b77265409b04952e786b1ca5f) · [升级说明](channel-affinity-capacity-upgrade.md)
+
+| 固定源码的开发验证 | 实际结果 |
+| --- | --- |
+| 完整 Web 测试 | `a51f55f3` 上执行 `LMM_WEB_TEST_JOBS=4 bun run test:web`：674 个源码测试文件、6 个脚本测试文件，共 4,881 项通过、0 项失败、0 项报告跳过。运行前后 2,468 个输入文件摘要一致。 |
+| Web 类型、lint 与构建 | `bun run typecheck:web`、`bun run lint:web`、`bun run build:web` 全部退出 0；lint 为 0 errors、392 warnings；full 与 ssmcp 两个版本构建通过。 |
+| 反中继及共享保存定向回归 | 新真实组件 8 项、既有草稿生命周期 18 项、共享保存／刷新 27 项通过。 |
+| PostgreSQL 18.7 | 28 次定向测试执行通过，包含 4 种升级状态、发布／旧请求并发、回滚、ACL、复制及新装合同，也包含辅助测试。catalog capture 与 manifest CLI 另各 1 项通过。 |
+| 隔离 Chromium：普通设置页 | 实际页面接合成 API；反中继流程另由组件回归覆盖。桌面／手机、亮／暗主题及失败交互共 6 个场景通过，留存 15 张截图；页面异常和反馈入口遮挡为零，键盘焦点恢复通过。 |
+
+命令、输入摘要、测试计数、失败摘要及原日志哈希见[本次验证回执](reports/settings-quality-2026-12-07.json)。Web 原有 392 项 lint 警告仍保留。Core 非测试 Rust 库已编译，所列定向测试目标已执行，`cargo fmt --all --check` 通过；完整 Rust lib-test 两次在编译阶段收到 `SIGKILL`，未执行完整库测试和旧 lib-only 升级链，本轮未运行 Clippy。以上属于云端开发验证，生产部署、数据库升级与最终生产组合的独立业务验收未执行。
+
 ### 产品能力退役
 
 控制台侧栏的「使用 AI」改为「数据分析」，包含总览、模型仪表盘、用量日志和排行榜。内置 AI 助手、AI 客服、绘图工作台、对话记录及待办下线。首页移除「前沿 AI 技术观察」和「接入时需要帮忙？」，底部 Logo 统一由公共页脚显示。独立 About 页面与导航、配置和 WebMCP 引用已移除。人工工单、接入指南和程序化模型 API 保留。
@@ -37,7 +57,7 @@ Web HTTP 客户端现读取 Core 响应内的 `error.message`，用于 HTTP 错�
 
 此前 Web 门禁未列入 `http-client.test.ts`，本轮已将其加入现有测试清单。已核对 `b537bf9b` 与 `a5e3a4d0` 的 `services/core`、`services/extensions`、`apps/web` 目录 Git tree SHA 一致，后一个提交仅增加这一门禁项。Core/Go 验证证据绑定 `b537bf9b`，Web 验证证据绑定 `a5e3a4d0`。[门禁补齐](https://github.com/TokenNotIncluded/lmm-api-source/commit/a5e3a4d0048580b58e7a0799611f81f61b19a3a1)
 
-另确认一项待修复问题：下调亲和缓存 `max_entries` 后，持续命中已有映射的路径仍可能保留超出新上限的条目。该问题单独跟进；修复前需核对配置发布入口与缓存写入的并发协调，并验证旧 Binding、bootstrap、关闭亲和及回滚路径。本批未修复此问题。以上为本批云端开发自测；生产部署和独立业务验收继续按下文记录的各自版本与状态列示。
+2026-12-02 时确认：下调亲和缓存 `max_entries` 后，持续命中已有映射的路径仍可能保留超出新上限的条目；当批未修复。后续修复及配置发布、旧 Binding、bootstrap、禁用与回滚验证见 [2026-12-07 记录](#settings-affinity-2026-12-07)。本段保留当时结论，原批次测试及生产状态不追溯变更。
 
 ### 本轮维护与回归验证（2026-12-02，台北时间）
 
