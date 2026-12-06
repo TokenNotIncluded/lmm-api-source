@@ -123,6 +123,8 @@ export default defineConfig(({ envMode }) => {
         : { imports: true, entries: false },
     },
     server: {
+      // Both editions use the same root public assets and discovery files.
+      ...(ssmcpEdition ? { publicDir: false as const } : {}),
       // The synthetic identity harness is deliberately loopback-only.
       host: personaDebugEnabled ? '127.0.0.1' : '0.0.0.0',
       strictPort: false,
