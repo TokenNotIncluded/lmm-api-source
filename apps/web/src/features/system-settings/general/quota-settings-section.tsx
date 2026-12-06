@@ -24,6 +24,10 @@ import { readNativeUsersScope } from '@/features/native-users/access'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
+import {
+  BILLING_SECTION_IDS,
+  getBillingSectionMeta,
+} from '../billing/section-registry'
 import { SettingsSection } from '../components/settings-section'
 
 export function QuotaSettingsSection() {
@@ -47,21 +51,30 @@ export function QuotaSettingsSection() {
           </Button>
         )}
         <div className='divide-y'>
-          <div className='flex flex-col gap-4 py-6 sm:flex-row sm:items-center sm:justify-between'>
-            <h3 className='font-medium'>{t('Check-in Rewards')}</h3>
-            <Button
-              render={
-                <Link
-                  to='/system-settings/billing/$section'
-                  params={{ section: 'checkin' }}
-                />
-              }
-              variant='outline'
-              className='shrink-0 self-start sm:self-auto'
-            >
-              {t('Open')}
-            </Button>
-          </div>
+          {BILLING_SECTION_IDS.filter((section) => section !== 'quota').map(
+            (section) => (
+              <div
+                key={section}
+                className='flex items-center justify-between gap-4 py-4'
+              >
+                <h3 className='font-medium'>
+                  {t(getBillingSectionMeta(section).titleKey)}
+                </h3>
+                <Button
+                  render={
+                    <Link
+                      to='/system-settings/billing/$section'
+                      params={{ section }}
+                    />
+                  }
+                  variant='outline'
+                  className='shrink-0'
+                >
+                  {t('Open')}
+                </Button>
+              </div>
+            )
+          )}
         </div>
       </div>
     </SettingsSection>
