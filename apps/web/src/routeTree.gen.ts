@@ -16,6 +16,7 @@ import { Route as ApiKeysRouteImport } from './routes/api-keys'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SsmcpPreviewRouteImport } from './routes/ssmcp-preview'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
@@ -144,6 +145,11 @@ const RefundPolicyRoute = RefundPolicyRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SsmcpPreviewRoute = SsmcpPreviewRouteImport.update({
+  id: '/ssmcp-preview',
+  path: '/ssmcp-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StoreRoute = StoreRouteImport.update({
@@ -677,6 +683,7 @@ export interface FileRoutesByFullPath {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/refund-policy': typeof RefundPolicyRoute
   '/settings': typeof SettingsRoute
+  '/ssmcp-preview': typeof SsmcpPreviewRoute
   '/store': typeof StoreRouteWithChildren
   '/terms': typeof TermsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
@@ -780,6 +787,7 @@ export interface FileRoutesByTo {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/refund-policy': typeof RefundPolicyRoute
   '/settings': typeof SettingsRoute
+  '/ssmcp-preview': typeof SsmcpPreviewRoute
   '/terms': typeof TermsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/test-key': typeof TestKeyRoute
@@ -884,6 +892,7 @@ export interface FileRoutesById {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/refund-policy': typeof RefundPolicyRoute
   '/settings': typeof SettingsRoute
+  '/ssmcp-preview': typeof SsmcpPreviewRoute
   '/store': typeof StoreRouteWithChildren
   '/terms': typeof TermsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
@@ -989,6 +998,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/refund-policy'
     | '/settings'
+    | '/ssmcp-preview'
     | '/store'
     | '/terms'
     | '/terms-of-service'
@@ -1092,6 +1102,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/refund-policy'
     | '/settings'
+    | '/ssmcp-preview'
     | '/terms'
     | '/terms-of-service'
     | '/test-key'
@@ -1195,6 +1206,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/refund-policy'
     | '/settings'
+    | '/ssmcp-preview'
     | '/store'
     | '/terms'
     | '/terms-of-service'
@@ -1301,6 +1313,7 @@ export interface RootRouteChildren {
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   RefundPolicyRoute: typeof RefundPolicyRoute
   SettingsRoute: typeof SettingsRoute
+  SsmcpPreviewRoute: typeof SsmcpPreviewRoute
   StoreRoute: typeof StoreRouteWithChildren
   TermsRoute: typeof TermsRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
@@ -1379,6 +1392,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ssmcp-preview': {
+      id: '/ssmcp-preview'
+      path: '/ssmcp-preview'
+      fullPath: '/ssmcp-preview'
+      preLoaderRoute: typeof SsmcpPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/store': {
@@ -2262,6 +2282,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   RefundPolicyRoute: RefundPolicyRoute,
   SettingsRoute: SettingsRoute,
+  SsmcpPreviewRoute: SsmcpPreviewRoute,
   StoreRoute: StoreRouteWithChildren,
   TermsRoute: TermsRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,

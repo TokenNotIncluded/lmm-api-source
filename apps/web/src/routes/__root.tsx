@@ -89,6 +89,10 @@ function RootComponent() {
     select: (state) => state.location.pathname,
   })
   const isHomeIntroSurface = isHomeIntroPath(pathname)
+  const isRelayPreview = useRouterState({
+    select: (state) =>
+      state.matches.some((match) => match.routeId === '/ssmcp-preview'),
+  })
   const signedIn = useAuthStore(
     (state) => !!state.auth.user && !!state.auth.accessToken
   )
@@ -136,9 +140,9 @@ function RootComponent() {
       <AuthCookieRecovery />
       <NavigationProgress />
       <Outlet />
-      {!hasConsoleLayout && <SourceConsent />}
+      {!hasConsoleLayout && !isRelayPreview && <SourceConsent />}
       {isHomeIntroSurface && <Footer />}
-      <FeedbackWidget />
+      {!isRelayPreview && <FeedbackWidget />}
       <Toaster closeButton duration={5000} position='top-center' richColors />
       {PersonaDebugPanel &&
       document.documentElement.dataset.personaDebug === 'true' ? (
@@ -198,6 +202,7 @@ const NON_BLOCKING_PUBLIC_PATHS = [
   '/ai-directory',
   '/challenges',
   '/store',
+  '/ssmcp-preview',
   '/pricing',
   '/developers',
   '/status',

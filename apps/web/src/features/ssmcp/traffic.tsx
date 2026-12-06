@@ -22,8 +22,10 @@ const trafficResponse = z.object({
 
 export function RelayTraffic({
   purchaseEnabled = true,
+  signInRedirect = '/ssmcp',
 }: {
   purchaseEnabled?: boolean
+  signInRedirect?: string
 }) {
   const userId = useAuthStore((state) => state.auth.user?.id)
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
@@ -70,7 +72,11 @@ export function RelayTraffic({
         {!userId && (
           <Button
             variant='outline'
-            render={<a href='/sign-in?redirect=%2Fssmcp' />}
+            render={
+              <a
+                href={`/sign-in?redirect=${encodeURIComponent(signInRedirect)}`}
+              />
+            }
           >
             {t('Sign in')}
           </Button>

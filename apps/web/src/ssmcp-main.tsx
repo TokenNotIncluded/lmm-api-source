@@ -1,7 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
-  Link,
   Outlet,
   RouterProvider,
   createRootRoute,
@@ -9,81 +8,28 @@ import {
   createRouter,
   redirect,
 } from '@tanstack/react-router'
-import { StrictMode, useState } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nextProvider, useTranslation } from 'react-i18next'
+import { I18nextProvider } from 'react-i18next'
 import { z } from 'zod'
 
-import { LmmBrandMark } from '@/components/lmm-brand-mark'
-import { SignOutDialog } from '@/components/sign-out-dialog'
-import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { DirectionProvider } from '@/context/direction-provider'
 import { ThemeProvider } from '@/context/theme-provider'
 import { ForgotPassword } from '@/features/auth/forgot-password'
-import { canOfferRegistration } from '@/features/auth/lib/registration'
 import { signInSearchSchema } from '@/features/auth/lib/sign-in-search'
 import { Otp } from '@/features/auth/otp'
 import { ResetPasswordConfirm } from '@/features/auth/reset-password-confirm'
 import { SignIn } from '@/features/auth/sign-in'
 import { SignUp } from '@/features/auth/sign-up'
 import { PrivacyPolicy, UserAgreement } from '@/features/legal'
-import { SsmcpPage } from '@/features/ssmcp'
-import { useStatus } from '@/hooks/use-status'
+import { RelayHome } from '@/features/ssmcp/relay-home'
 import { bindAuthCache, bootstrapAuthentication } from '@/lib/auth-session'
 import { Route as OAuthCallbackRoute } from '@/routes/oauth/$provider'
-import { useAuthStore } from '@/stores/auth-store'
 
 import appI18n from './i18n/config'
 
 import './styles/index.css'
-
-function RelayHome() {
-  const { t } = useTranslation()
-  const [signOutOpen, setSignOutOpen] = useState(false)
-  const signedIn = useAuthStore((state) => !!state.auth.user)
-  const { status, capabilitiesReady } = useStatus()
-  return (
-    <div className='bg-background text-foreground min-h-dvh'>
-      <header className='border-border flex flex-wrap items-center justify-between gap-4 border-b px-6 py-4'>
-        <Link
-          to='/ssmcp'
-          className='flex items-center gap-2.5 text-sm font-semibold'
-        >
-          <LmmBrandMark className='size-7 shrink-0' title='LMM SSMCP' />
-          LMM SSMCP
-        </Link>
-        {signedIn ? (
-          <>
-            <Button variant='outline' onClick={() => setSignOutOpen(true)}>
-              {t('Sign out')}
-            </Button>
-            <SignOutDialog open={signOutOpen} onOpenChange={setSignOutOpen} />
-          </>
-        ) : (
-          <nav className='flex flex-wrap items-center gap-2'>
-            <Button
-              render={<Link to='/sign-in' search={{ redirect: '/ssmcp' }} />}
-            >
-              {t('Sign in')}
-            </Button>
-            {canOfferRegistration(status, capabilitiesReady) && (
-              <Button
-                variant='outline'
-                render={<Link to='/sign-up' search={{ redirect: '/ssmcp' }} />}
-              >
-                {t('Sign up')}
-              </Button>
-            )}
-          </nav>
-        )}
-      </header>
-      <main className='mx-auto w-full max-w-6xl px-4 py-8 sm:px-8'>
-        <SsmcpPage relayOnly />
-      </main>
-    </div>
-  )
-}
 
 const root = createRootRoute({
   component: () => (
@@ -92,7 +38,7 @@ const root = createRootRoute({
       <Toaster />
     </>
   ),
-  notFoundComponent: RelayHome,
+  notFoundComponent: () => <RelayHome />,
 })
 const auth = createRoute({
   getParentRoute: () => root,
@@ -140,12 +86,12 @@ const router = createRouter({
     createRoute({
       getParentRoute: () => root,
       path: '/',
-      component: RelayHome,
+      component: () => <RelayHome />,
     }),
     createRoute({
       getParentRoute: () => root,
       path: '/ssmcp',
-      component: RelayHome,
+      component: () => <RelayHome />,
     }),
     createRoute({
       getParentRoute: () => root,

@@ -384,6 +384,15 @@ export function Footer(props: FooterProps) {
               &copy; {currentYear} {displayName}.{' '}
               {props.copyright ?? t('footer.defaultCopyright')}
             </span>
+            {isHomeSurface && (
+              <Link
+                to='/ssmcp-preview'
+                reloadDocument
+                className='text-muted-foreground hover:text-primary transition-colors'
+              >
+                {t('Preview mainland China edition')}
+              </Link>
+            )}
           </div>
         </div>
       </footer>

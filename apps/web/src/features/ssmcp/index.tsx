@@ -78,7 +78,13 @@ function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-export function SsmcpPage({ relayOnly = false }: { relayOnly?: boolean }) {
+export function SsmcpPage({
+  relayOnly = false,
+  signInRedirect,
+}: {
+  relayOnly?: boolean
+  signInRedirect?: string
+}) {
   const { t } = useTranslation()
   const relay = useQuery({
     queryKey: ['ssmcp-relay-discovery'],
@@ -209,7 +215,10 @@ export function SsmcpPage({ relayOnly = false }: { relayOnly?: boolean }) {
               </CardContent>
             </Card>
           </div>
-          <RelayTraffic purchaseEnabled={!relayOnly} />
+          <RelayTraffic
+            purchaseEnabled={!relayOnly}
+            signInRedirect={signInRedirect}
+          />
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

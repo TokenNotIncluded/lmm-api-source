@@ -131,7 +131,7 @@ class NativeSiteEdition(unittest.TestCase):
             return response.status, response.getheader('Cache-Control'), response.read()
 
     def test_home_and_deep_links_use_the_same_edition(self):
-        for path in ('/', '/index.html', '/sign-in', '/sign-up', '/wallet'):
+        for path in ('/', '/index.html', '/sign-in', '/sign-up', '/wallet', '/ssmcp-preview'):
             with self.subTest(path=path):
                 self.assertEqual(self.request(path), (200, 'private, no-store', b'SSMCP site'))
                 self.assertEqual(
