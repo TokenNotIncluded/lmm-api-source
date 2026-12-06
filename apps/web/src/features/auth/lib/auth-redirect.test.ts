@@ -207,3 +207,57 @@ describe('final authentication destination compatibility', () => {
     }
   })
 })
+
+describe('mainland authentication destinations', () => {
+  test('preserves the traffic purchase and OAuth return flows', () => {
+    for (const target of [
+      '/ssmcp',
+      '/store',
+      '/store/orders?order_id=fixture#payment',
+      '/store/payment?order_id=fixture',
+      '/wallet?checkout_id=fixture',
+      '/store/products/product-fixture?variant_id=variant-fixture&quantity=3#purchase',
+      '/api/oauth2/authorize?client_id=fixture&state=one%2Btwo',
+      '/api/user/auth/oauth2/continue?flow=fixture',
+      '/api/user/auth/oauth2/consent?flow=fixture',
+    ]) {
+      assert.equal(sanitizeAuthRedirect(target, origin, 'ssmcp'), target)
+      assert.equal(
+        sanitizeAuthRedirect(origin + target, origin, 'ssmcp'),
+        target
+      )
+    }
+  })
+
+  test('rejects unrelated or hidden destinations in the mainland edition', () => {
+    for (const target of [
+      '/',
+      '/dashboard',
+      '/store/admin',
+      '/store/sell',
+      '/store/cart',
+      '/store/claim/' + 'x'.repeat(43),
+      '/pricing',
+      '/settings',
+      '/api/store/products',
+      '/api/ssmcp/store/products',
+      '/sign-in',
+      '/store/products/fixture/extra',
+      '//attacker.example/ssmcp',
+      'https://attacker.example/ssmcp',
+    ]) {
+      assert.equal(sanitizeAuthRedirect(target, origin, 'ssmcp'), null)
+    }
+  })
+
+  test('keeps global destinations available in the full edition', () => {
+    for (const target of [
+      '/dashboard',
+      '/store/admin',
+      '/pricing',
+      '/settings',
+    ]) {
+      assert.equal(sanitizeAuthRedirect(target, origin, 'full'), target)
+    }
+  })
+})

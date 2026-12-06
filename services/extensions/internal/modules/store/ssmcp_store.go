@@ -1,0 +1,324 @@
+// Copyright (C) 2026 LIghtJUNction. AGPL-3.0-or-later.
+package store
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"strings"
+)
+
+// SSMCPStoreSKU mirrors an installation-owner-reviewed Core relay binding.
+// SellerID is the Store personal/team identity, not a Core storage account ID.
+// This allowlist never grants traffic; the existing Core settlement does that.
+type SSMCPStoreSKU struct {
+	ProductID  string `toml:"product_id" json:"product_id"`
+	ShopID     string `toml:"shop_id" json:"shop_id"`
+	VariantID  string `toml:"variant_id" json:"variant_id"`
+	SellerKind string `toml:"seller_kind" json:"seller_kind"`
+	SellerID   int64  `toml:"seller_id" json:"seller_id"`
+}
+
+func (b SSMCPStoreSKU) seller() Account { return Account{Kind: b.SellerKind, ID: b.SellerID} }
+func (b SSMCPStoreSKU) product(row LocatedProduct) bool {
+	return row.ShopID == b.ShopID && row.Product.ID == b.ProductID && row.Owner == b.seller()
+}
+func (b SSMCPStoreSKU) order(shop string, o Order) bool {
+	return shop == b.ShopID && o.VariantID == b.VariantID && o.Seller == b.seller()
+}
+
+func ValidateSSMCPStoreSKUs(bindings []SSMCPStoreSKU) error {
+	if len(bindings) > 64 {
+		return ErrInvalid
+	}
+	seen := map[[2]string]bool{}
+	products := map[string]SSMCPStoreSKU{}
+	for _, b := range bindings {
+		decoded, err := hex.DecodeString(b.ShopID)
+		if err != nil || len(decoded) != 32 || b.ShopID != strings.ToLower(b.ShopID) || !Key(b.ProductID) || !Key(b.VariantID) || !b.seller().Valid() {
+			return ErrInvalid
+		}
+		key := [2]string{b.ShopID, b.VariantID}
+		if seen[key] {
+			return ErrInvalid
+		}
+		seen[key] = true
+		if prior, ok := products[b.ProductID]; ok && (prior.ShopID != b.ShopID || prior.seller() != b.seller()) {
+			return ErrInvalid
+		}
+		products[b.ProductID] = b
+	}
+	return nil
+}
+
+type SSMCPStore struct {
+	service  *Service
+	bindings []SSMCPStoreSKU
+}
+
+func NewSSMCPStore(service *Service, bindings []SSMCPStoreSKU) (*SSMCPStore, error) {
+	if err := ValidateSSMCPStoreSKUs(bindings); err != nil {
+		return nil, err
+	}
+	if len(bindings) > 0 && service == nil {
+		return nil, ErrUnavailable
+	}
+	return &SSMCPStore{service: service, bindings: append([]SSMCPStoreSKU(nil), bindings...)}, nil
+}
+
+func (s *SSMCPStore) binding(product, variant string) (SSMCPStoreSKU, bool) {
+	for _, b := range s.bindings {
+		if b.ProductID == product && b.VariantID == variant {
+			return b, true
+		}
+	}
+	return SSMCPStoreSKU{}, false
+}
+
+func (s *SSMCPStore) permitsOrder(shop string, o Order) bool {
+	for _, b := range s.bindings {
+		if b.order(shop, o) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *SSMCPStore) buyerOrder(ctx context.Context, token string, actor Account, id string) (LocatedOrder, error) {
+	row, err := s.service.LocateOrder(ctx, id)
+	if err != nil {
+		return LocatedOrder{}, err
+	}
+	o, err := s.service.GetOrder(ctx, token, row.ShopID, row.Order.ID)
+	if err != nil {
+		return LocatedOrder{}, err
+	}
+	// Generic Store reads also permit sellers. This surface permits only the
+	// current personal buyer, using the order's frozen seller and variant.
+	if o.ID != id || o.Buyer != actor || !s.permitsOrder(row.ShopID, o) {
+		return LocatedOrder{}, ErrForbidden
+	}
+	row.Order = o
+	return row, nil
+}
+
+func (s *SSMCPStore) product(ctx context.Context, token string, user int64, id string) (map[string]any, error) {
+	configured := false
+	for _, b := range s.bindings {
+		configured = configured || b.ProductID == id
+	}
+	if !configured {
+		return nil, ErrNotFound
+	}
+	row, err := s.service.LocateProduct(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if row.Product.Legacy == nil {
+		return nil, ErrUnavailable
+	}
+	allowed := map[string]bool{}
+	for _, b := range s.bindings {
+		if b.ProductID == id {
+			if !b.product(row) {
+				return nil, ErrForbidden
+			}
+			allowed[b.VariantID] = true
+		}
+	}
+	// Compute visibility, buyer limits and product-wide sales limits before
+	// narrowing variants. Filtering raw variants first miscounts sale limits.
+	view, err := s.service.ProductForBuyer(ctx, token, user, id)
+	if err != nil {
+		return nil, err
+	}
+	variants, ok := view["variants"].([]map[string]any)
+	if !ok {
+		return nil, ErrUnavailable
+	}
+	filtered := []map[string]any{}
+	var minPrice, maxPrice, stock, inventory, available int64
+	minPrice = -1
+	unlimited, tradable := false, false
+	defaultID, _ := view["default_variant_id"].(string)
+	for _, v := range variants {
+		id, _ := v["id"].(string)
+		if !allowed[id] {
+			continue
+		}
+		filtered = append(filtered, v)
+		price := v["price_quota"].(int64)
+		if minPrice < 0 || price < minPrice {
+			minPrice = price
+		}
+		if price > maxPrice {
+			maxPrice = price
+		}
+		tradable = tradable || v["trading_paused"] == false
+		unlimited = unlimited || v["unlimited_supply"] == true
+		inventory += v["inventory_total"].(int64)
+		if n := v["inventory_available"].(int64); n > 0 {
+			stock += n
+		}
+		if n := v["sale_available"].(int64); n < 0 {
+			available = -1
+		} else if available >= 0 {
+			available += n
+		}
+	}
+	if len(filtered) == 0 {
+		return nil, ErrNotFound
+	}
+	defaultPresent := false
+	for _, v := range filtered {
+		defaultPresent = defaultPresent || v["id"] == defaultID
+	}
+	if !defaultPresent {
+		defaultID = filtered[0]["id"].(string)
+	}
+	for _, v := range filtered {
+		v["is_default"] = v["id"] == defaultID
+		if v["is_default"] == true {
+			view["price_quota"] = v["price_quota"]
+		}
+	}
+	if bound := view["sale_available"].(int64); bound >= 0 && (available < 0 || available > bound) {
+		available = bound
+	}
+	view["variants"], view["default_variant_id"] = filtered, defaultID
+	view["price_min_quota"], view["price_max_quota"] = minPrice, maxPrice
+	view["inventory_total"], view["inventory_available"], view["available_stock"] = inventory, stock, stock
+	view["unlimited_supply"], view["sale_available"] = unlimited, available
+	view["trading_paused"] = view["trading_paused"] == true || !tradable
+	if view["trading_paused"] == true {
+		view["payment_methods"] = []string{}
+	}
+	return view, nil
+}
+
+type ssmcpStoreOrderIndex interface {
+	ListSSMCPStoreOrdersPage(context.Context, Account, []SSMCPStoreSKU, int, int) ([]LocatedOrder, int64, error)
+}
+
+// Execute receives an action selected by the HTTP route, never by the client.
+// All spending, replay, settlement and refund transitions remain in Store/Core.
+func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r LegacyRequest) (any, error) {
+	if s == nil || s.service == nil || len(s.bindings) == 0 {
+		return nil, ErrUnavailable
+	}
+	if actor.Kind != "personal" || !actor.Valid() {
+		return nil, ErrForbidden
+	}
+	if _, err := s.service.check(ctx, token, actor, Read); err != nil {
+		return nil, err
+	}
+	switch r.Action {
+	case "config":
+		full, err := s.service.PublicConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		view := map[string]any{"store_catalogue_supported": true, "store_access_supported": false, "store_checkout_recovery_supported": true, "store_collections_supported": false, "store_likes_supported": false}
+		for _, key := range []string{"credits_per_usd", "minimum_unit_price_quota", "disclaimer_version", "disclaimer_text", "store_terms_supported", "product_purchase_limits_supported"} {
+			view[key] = full[key]
+		}
+		return view, nil
+	case "disclaimer":
+		return s.service.PublicDisclaimer(ctx, actor.ID)
+	case "product":
+		return s.product(ctx, token, actor.ID, r.ID)
+	case "product_terms":
+		if _, err := s.product(ctx, token, actor.ID, r.ID); err != nil {
+			return nil, err
+		}
+		return s.service.PublicProductTerms(ctx, actor.ID, r.ID)
+	case "catalogue":
+		if r.Offset < 0 || r.Offset > 100000 || !Page(r.Limit) {
+			return nil, ErrInvalid
+		}
+		seen := map[string]bool{}
+		items := []map[string]any{}
+		for _, b := range s.bindings {
+			if seen[b.ProductID] {
+				continue
+			}
+			seen[b.ProductID] = true
+			view, err := s.product(ctx, token, actor.ID, b.ProductID)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, view)
+		}
+		total := len(items)
+		start := min(r.Offset, total)
+		end := min(start+r.Limit, total)
+		return map[string]any{"items": items[start:end], "offset": r.Offset, "limit": r.Limit, "total": total, "has_more": end < total, "seller": nil}, nil
+	case "my_orders":
+		if r.Role != "" && r.Role != "buyer" || r.Offset < 0 || r.Offset > 100000 || !Page(r.Limit) {
+			return nil, ErrInvalid
+		}
+		index, ok := s.service.repo.(ssmcpStoreOrderIndex)
+		if !ok {
+			return nil, ErrUnavailable
+		}
+		rows, total, err := index.ListSSMCPStoreOrdersPage(ctx, actor, s.bindings, r.Offset, r.Limit)
+		if err != nil {
+			return nil, err
+		}
+		items := []map[string]any{}
+		for _, row := range rows {
+			if row.Order.Buyer != actor || !s.permitsOrder(row.ShopID, row.Order) {
+				return nil, ErrForbidden
+			}
+			view, err := legacyOrderView(row)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, view)
+		}
+		return map[string]any{"items": items, "total": total, "offset": r.Offset, "limit": r.Limit, "has_more": int64(r.Offset)+int64(len(items)) < total}, nil
+	case "by_request_key":
+		if !Key(r.ID) {
+			return nil, ErrInvalid
+		}
+		row, err := s.buyerOrder(ctx, token, actor, ID("order", actor, actor.ID, r.ID))
+		if err != nil {
+			return nil, err
+		}
+		return legacyOrderView(row)
+	case "create_order":
+		var in legacyCheckout
+		if legacyDecode(r.Body, &in) != nil || !Key(in.RequestKey) || !Key(in.VariantID) || in.Quantity < 1 {
+			return nil, ErrInvalid
+		}
+		binding, ok := s.binding(in.ProductID, in.VariantID)
+		if !ok {
+			return nil, ErrForbidden
+		}
+		// Recover the original order before checking mutable listing state.
+		_, err := s.buyerOrder(ctx, token, actor, ID("order", actor, actor.ID, in.RequestKey))
+		if errors.Is(err, ErrNotFound) {
+			row, locateErr := s.service.LocateProduct(ctx, in.ProductID)
+			if locateErr != nil {
+				return nil, locateErr
+			}
+			if !binding.product(row) {
+				return nil, ErrForbidden
+			}
+		} else if err != nil {
+			return nil, err
+		}
+		r.ssmcpSKU = &binding
+	case "get_order", "pay_order", "cancel_order", "reconcile_order", "refunds", "request_refund", "cancel_refund":
+		if _, err := s.buyerOrder(ctx, token, actor, r.ID); err != nil {
+			return nil, err
+		}
+	case "payment_settings", "accept_disclaimer":
+	default:
+		return nil, ErrForbidden
+	}
+	return s.service.Legacy(ctx, token, actor, r)
+}

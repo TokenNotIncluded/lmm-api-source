@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatTimestampToDate } from '@/lib/format'
+import { getServerErrorMessage } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { getNativeSystemResources, listSystemInstances } from '../api'
@@ -271,7 +272,9 @@ export function SystemInstancesPanel() {
       ) : query.isError ? (
         <ErrorState
           title={t('We could not load instances.')}
+          description={getServerErrorMessage(query.error) ?? undefined}
           onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
           className='min-h-40'
         />
       ) : (
@@ -306,7 +309,9 @@ export function SystemInstancesPanel() {
           {resourceOwner !== undefined && resources.isError && (
             <ErrorState
               title={t('Failed to load data')}
+              description={getServerErrorMessage(resources.error) ?? undefined}
               onRetry={() => void resources.refetch()}
+              retrying={resources.isFetching}
               className='min-h-24'
             />
           )}

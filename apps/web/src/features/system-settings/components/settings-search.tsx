@@ -156,10 +156,7 @@ export function SettingsSearch() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const hasQuery = query.trim().length > 0
-  const results = useMemo(
-    () => (hasQuery ? searchSettings(index, query) : []),
-    [hasQuery, index, query]
-  )
+  const results = useMemo(() => searchSettings(index, query), [index, query])
   const activeUrl = `${pathname}${search}`
 
   return (
@@ -195,7 +192,7 @@ export function SettingsSearch() {
             placeholder={t('Search settings')}
           />
           <CommandList className='max-h-[min(65dvh,28rem)]'>
-            {hasQuery && <CommandEmpty>{t('No settings found')}</CommandEmpty>}
+            <CommandEmpty>{t('No settings found')}</CommandEmpty>
             {results.map((group) => (
               <CommandGroup key={group.section} heading={group.group}>
                 {group.entries.map((entry) => (

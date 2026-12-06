@@ -18,6 +18,18 @@ export function storeAccessSupported(
 ) {
   return config?.store_access_supported === true
 }
+export function storeCheckoutRecoverySupported(
+  config?: {
+    store_checkout_recovery_supported?: unknown
+    store_access_supported?: unknown
+  } | null
+) {
+  // Member-only stores can recover request keys without enabling guest access.
+  // Older servers retain the original access capability contract.
+  return config && Object.hasOwn(config, 'store_checkout_recovery_supported')
+    ? config.store_checkout_recovery_supported === true
+    : storeAccessSupported(config)
+}
 export function storeVisibilitySupported(
   config?: {
     store_visibility_supported?: unknown

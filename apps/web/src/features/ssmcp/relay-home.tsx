@@ -15,9 +15,11 @@ import { SsmcpPage } from './index'
 export function RelayHome({
   homePath = '/ssmcp',
   headerAction,
+  children,
 }: {
   homePath?: '/ssmcp' | '/ssmcp-preview'
   headerAction?: ReactNode
+  children?: ReactNode
 }) {
   const { t } = useTranslation()
   const [signOutOpen, setSignOutOpen] = useState(false)
@@ -64,7 +66,7 @@ export function RelayHome({
         </nav>
       </header>
       <main className='mx-auto w-full max-w-6xl px-4 py-8 sm:px-8'>
-        <SsmcpPage relayOnly signInRedirect={homePath} />
+        {children ?? <SsmcpPage relayOnly signInRedirect={homePath} />}
       </main>
     </div>
   )

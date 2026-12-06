@@ -228,6 +228,7 @@ export interface StoreConfig {
   paid_promotions_supported?: boolean
   product_test_mode_supported?: boolean
   store_access_supported?: boolean
+  store_checkout_recovery_supported?: boolean
   store_visibility_supported?: boolean
   store_self_purchase_supported?: boolean
   store_terms_supported?: boolean

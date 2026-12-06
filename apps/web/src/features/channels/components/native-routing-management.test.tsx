@@ -3716,6 +3716,11 @@ test('channel search explains an empty result and clearing restores the compact 
   assert.equal(button(row, 'Edit').closest('details'), null)
   assert.equal(button(row, 'Test Connection').closest('details'), null)
   assert.equal(button(row, 'API Keys').closest('details'), null)
+  const actionOrder = [...row.querySelectorAll('[data-action]')].map((action) =>
+    action.getAttribute('data-action')
+  )
+  assert.deepEqual(actionOrder.slice(0, 3), ['edit', 'toggle', 'test'])
+  assert.equal(actionOrder.at(-1), 'delete')
   assert.ok(row.textContent?.includes(i18n.t('{{count}} models', { count: 1 })))
   const layout = required(row.parentElement)
   assert.equal(layout.dataset.layout, 'list')

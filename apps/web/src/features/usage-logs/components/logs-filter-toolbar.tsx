@@ -89,10 +89,7 @@ export function LogsFilterInput(props: ComponentProps<typeof Input>) {
     <Input
       {...props}
       aria-label={props['aria-label'] ?? props.placeholder}
-      className={cn(
-        'h-11 min-w-0 text-sm leading-5 sm:h-9',
-        props.className
-      )}
+      className={cn('h-11 min-w-0 text-sm leading-5 sm:h-9', props.className)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.nativeEvent.isComposing) return
         props.onKeyDown?.(event)
@@ -112,6 +109,7 @@ export function LogsFilterToolbar<TData extends RowData>(
 
   const advancedPanelId = useId()
   const mobilePanelId = useId()
+  const validationId = useId()
   const hasAdvancedFilters = props.advancedFilters != null
   const activeAdvancedCount =
     props.advancedFilterCount ?? (props.hasAdvancedActiveFilters ? 1 : 0)
@@ -165,6 +163,15 @@ export function LogsFilterToolbar<TData extends RowData>(
             props.className
           )}
         >
+          {!mobileFiltersOpen && props.validationMessage && (
+            <p
+              id={validationId}
+              role='alert'
+              className='text-destructive text-xs'
+            >
+              {props.validationMessage}
+            </p>
+          )}
           <div
             id={mobilePanelId}
             hidden={mobilePanelCollapsed}
@@ -225,6 +232,9 @@ export function LogsFilterToolbar<TData extends RowData>(
               <Button
                 type='button'
                 onClick={props.onSearch}
+                aria-describedby={
+                  props.validationMessage ? validationId : undefined
+                }
                 disabled={props.searchLoading || props.searchDisabled}
               >
                 {props.searchLoading && <Loader2 className='animate-spin' />}
@@ -265,8 +275,12 @@ export function LogsFilterToolbar<TData extends RowData>(
                   {props.advancedFilters}
                 </>
               )}
-              {props.validationMessage && (
-                <p role='alert' className='text-destructive text-xs'>
+              {mobileFiltersOpen && props.validationMessage && (
+                <p
+                  id={validationId}
+                  role='alert'
+                  className='text-destructive text-xs'
+                >
                   {props.validationMessage}
                 </p>
               )}
@@ -283,6 +297,9 @@ export function LogsFilterToolbar<TData extends RowData>(
               <Button
                 type='button'
                 onClick={handleMobileSearch}
+                aria-describedby={
+                  props.validationMessage ? validationId : undefined
+                }
                 disabled={props.searchLoading || props.searchDisabled}
               >
                 {props.searchLoading && <Loader2 className='animate-spin' />}

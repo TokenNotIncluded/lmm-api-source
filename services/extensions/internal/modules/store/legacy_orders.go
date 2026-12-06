@@ -270,7 +270,7 @@ func (s *Service) legacyOrder(ctx context.Context, token string, actor Account, 
 			return nil, ErrNotFound
 		}
 		created := false
-		o, err := s.Purchase(ctx, token, Purchase{ShopID: row.ShopID, VariantID: in.VariantID, Buyer: actor, Quantity: in.Quantity, Key: in.RequestKey, PromotionCode: in.PromotionCode, RequireFree: in.PaymentMethod == "free", PickupCode: in.PickupCode, PickupEmail: in.PickupEmail, Policy: &LegacyCheckoutPolicy{Version: in.SellerTermsVersion, Accepted: in.AcceptSellerTerms}, Created: &created})
+		o, err := s.Purchase(ctx, token, Purchase{ssmcpSKU: r.ssmcpSKU, ShopID: row.ShopID, VariantID: in.VariantID, Buyer: actor, Quantity: in.Quantity, Key: in.RequestKey, PromotionCode: in.PromotionCode, RequireFree: in.PaymentMethod == "free", PickupCode: in.PickupCode, PickupEmail: in.PickupEmail, Policy: &LegacyCheckoutPolicy{Version: in.SellerTermsVersion, Accepted: in.AcceptSellerTerms}, Created: &created})
 		if err != nil {
 			return nil, err
 		}

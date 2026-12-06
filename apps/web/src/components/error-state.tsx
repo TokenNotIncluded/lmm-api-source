@@ -37,6 +37,7 @@ interface ErrorStateProps {
   title?: string
   description?: string
   onRetry?: () => void
+  retrying?: boolean
   action?: ReactNode
   className?: string
 }
@@ -61,8 +62,14 @@ export function ErrorState(props: ErrorStateProps) {
         </EmptyHeader>
         <EmptyContent>
           {props.onRetry != null && (
-            <Button variant='outline' size='sm' onClick={props.onRetry}>
-              {t('Retry')}
+            <Button
+              variant='outline'
+              size='sm'
+              disabled={props.retrying}
+              aria-busy={props.retrying}
+              onClick={props.onRetry}
+            >
+              {props.retrying ? t('Loading...') : t('Retry')}
             </Button>
           )}
           {props.action}

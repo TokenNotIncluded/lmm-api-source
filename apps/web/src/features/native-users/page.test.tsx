@@ -653,7 +653,7 @@ test('groups page independently, selecting a choice keeps exact membership and e
     const advanced = container.querySelector<HTMLDetailsElement>('form details')
     expect(advanced?.open).toBe(true)
     if (!advanced) throw new Error('Missing advanced user filters')
-    button(advanced, 'Apply filters').click()
+    button(container, 'Apply filters').click()
     await pause()
   })
   expect(seen.at(-1)?.params.group).toBe(' exact ')

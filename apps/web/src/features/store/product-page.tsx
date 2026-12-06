@@ -22,6 +22,7 @@ import { storeGuestApi } from './access-api'
 import { STORE_ACCESS_COPY as accessCopy } from './access-copy'
 import {
   storeAccessSupported,
+  storeCheckoutRecoverySupported,
   storeTermsSupported,
   storeVisibility,
   storePurchaseLoginRequired,
@@ -352,7 +353,7 @@ function ResolvedStoreCheckout({
   )
   const recovery = useStoreCheckoutRecovery({
     productId: product.id,
-    supported: accessSupported,
+    supported: storeCheckoutRecoverySupported(config.data),
     termsSupported,
     userId: user?.id,
     guest: guest.session,

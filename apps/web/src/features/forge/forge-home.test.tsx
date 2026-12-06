@@ -127,7 +127,7 @@ async function flushEffects() {
   await new Promise((resolve) => setTimeout(resolve, 20))
 }
 
-function makeRouter(component = ForgeHome, includeSharedFooter = false) {
+function makeRouter(includeSharedFooter = false) {
   const rootRoute = createRootRoute({
     component: () => (
       <>
@@ -139,17 +139,18 @@ function makeRouter(component = ForgeHome, includeSharedFooter = false) {
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component,
+    component: ForgeHome,
   })
   const routes = [
-    '/challenges',
     '/dashboard',
     '/developers',
-    '/open-source-bounties',
     '/pricing',
+    '/profile',
     '/security',
     '/sign-in',
     '/sign-up',
+    '/ssmcp',
+    '/store',
     '/wallet',
   ].map((path) =>
     createRoute({
@@ -158,36 +159,21 @@ function makeRouter(component = ForgeHome, includeSharedFooter = false) {
       component: () => null,
     })
   )
-  const challengeDetailRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/challenges/$challengeId',
-    component: () => null,
-  })
 
   return createRouter({
-    routeTree: rootRoute.addChildren([
-      homeRoute,
-      ...routes,
-      challengeDetailRoute,
-    ]),
+    routeTree: rootRoute.addChildren([homeRoute, ...routes]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
 }
 
 async function renderHome(
   user: AuthUser | null,
-  assistantEnabled = true,
-  statusPending = false,
   options: {
     registrationEnabled?: boolean
-    accountAssistantStatus?: () => Promise<{
-      enabled: boolean
-      route_available?: boolean
-    }>
-    component?: typeof ForgeHome
+    statusPending?: boolean
     headerNavModules?: string
-    serverAddress?: string
     footerHtml?: string
+    systemName?: string
     includeSharedFooter?: boolean
   } = {}
 ) {
@@ -201,7 +187,7 @@ async function renderHome(
       },
     },
   })
-  const router = makeRouter(options.component, options.includeSharedFooter)
+  const router = makeRouter(options.includeSharedFooter)
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -220,47 +206,16 @@ async function renderHome(
       return { data: { success: true, data: '' } }
     }
     if (url === '/api/status') {
-      if (statusPending) return await new Promise(() => undefined)
+      if (options.statusPending) return await new Promise(() => undefined)
       return {
         data: {
           success: true,
           data: {
             backend_capabilities: { bounty_public_read: false },
-            assistant: { enabled: assistantEnabled },
             register_enabled: options.registrationEnabled ?? true,
             HeaderNavModules: options.headerNavModules,
-            server_address: options.serverAddress,
+            system_name: options.systemName,
             footer_html: options.footerHtml,
-            data: { server_address: 'https://nested.example.test' },
-          },
-        },
-      }
-    }
-    if (url === '/api/assistant/status') {
-      const data = options.accountAssistantStatus
-        ? await options.accountAssistantStatus()
-        : { enabled: true, route_available: true }
-      return { data: { success: true, data } }
-    }
-    if (url === '/api/assistant/pre-conversation-presets') {
-      return {
-        data: {
-          success: true,
-          data: {
-            generation: 1_786_500_000,
-            version: 'generated-v1',
-            presets: [
-              {
-                id: 'generated_model_setup',
-                label: 'Model setup',
-                prompt: 'Configure a current model for my coding client.',
-              },
-              {
-                id: 'generated_cost_review',
-                label: 'Estimate cost',
-                prompt: 'Estimate the cost of my expected model usage.',
-              },
-            ],
           },
         },
       }
@@ -283,17 +238,6 @@ async function renderHome(
   return { container, queryClient, root, router }
 }
 
-async function selectApiExamples(container: HTMLElement) {
-  const toggle = Array.from(container.querySelectorAll('button')).find(
-    (button) => button.textContent === 'Other clients / API key'
-  )
-  assert.ok(toggle)
-  await act(async () => {
-    toggle.click()
-    await flushEffects()
-  })
-}
-
 async function unmountHome(rendered: Awaited<ReturnType<typeof renderHome>>) {
   await act(async () => rendered.root.unmount())
   rendered.queryClient.clear()
@@ -310,12 +254,20 @@ afterEach(() => {
 
 after(() => domWindow.close())
 
-test('publishes the configured site footer through the inline HTML renderer', async () => {
-  const rendered = await renderHome(null, false, false, {
+test('preserves the configured site identity and footer', async () => {
+  const rendered = await renderHome(null, {
+    systemName: 'Community API',
     footerHtml: '<strong>Operator footer</strong>',
     includeSharedFooter: true,
   })
   try {
+    assert.equal(document.title, 'Community API')
+    assert.equal(
+      rendered.container
+        .querySelector('.lmm-core-steps')
+        ?.getAttribute('aria-label'),
+      'Explore Community API'
+    )
     const footer = rendered.container.querySelector(
       '.lmm-home-footer .custom-footer'
     )
@@ -330,43 +282,43 @@ test('publishes the configured site footer through the inline HTML renderer', as
   }
 })
 
-describe('ForgeHome code preview accessibility', () => {
-  test('switches complete request examples with arrow keys and exposes the active panel', async () => {
-    const rendered = await renderHome(null)
-    await act(async () => {
-      const selector = Array.from(
-        rendered.container.querySelectorAll('button')
-      ).find((button) => button.textContent === 'Other clients / API key')
-      assert.ok(selector)
-      selector.click()
-    })
-    const tabs = Array.from(
-      rendered.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-    )
-    assert.equal(tabs.length, 4)
-    assert.equal(tabs.filter((tab) => tab.tabIndex === 0).length, 1)
-    await act(async () => {
-      tabs[0].focus()
-      tabs[0].dispatchEvent(
-        new window.KeyboardEvent('keydown', {
-          key: 'ArrowRight',
-          bubbles: true,
-        })
-      )
-      await flushEffects()
-    })
-    assert.equal(tabs[1].getAttribute('aria-selected'), 'true')
-    assert.equal(document.activeElement, tabs[1])
-    const panel = rendered.container.querySelector('[role="tabpanel"]')
-    assert.equal(panel?.getAttribute('aria-labelledby'), tabs[1].id)
-    assert.ok(panel?.textContent?.includes('process.env.LMM_API_KEY'))
+test('keeps the five cinema chapters without the retired onboarding and promotional blocks', async () => {
+  const rendered = await renderHome(null)
+  try {
+    const home = rendered.container.querySelector('.lmm-home')
+    assert.ok(home)
+    assert.equal(home.querySelectorAll('[data-cinema-panel]').length, 5)
+    assert.equal(home.querySelectorAll('[data-cinema-jump]').length, 5)
+    assert.ok(home.querySelector('[data-motion-toggle]'))
+    assert.ok(home.querySelector('.lmm-home-footer'))
+    for (const selector of [
+      '#lmm-connect-title',
+      '#lmm-explore-title',
+      '.lmm-resources',
+      '.lmm-provider-list',
+      '.lmm-webmcp-note',
+      '.forge-home-code-card',
+      '[data-story]',
+      'a[href="#lmm-connect-title"]',
+    ]) {
+      assert.equal(home.querySelector(selector), null, selector)
+    }
+    for (const text of [
+      'Connect in three steps',
+      'Install a client',
+      'WebMCP tools for compatible browsers',
+      'Pay for requests with your account balance.',
+    ]) {
+      assert.equal(home.textContent?.includes(text), false, text)
+    }
+  } finally {
     await unmountHome(rendered)
-  })
+  }
 })
 
 describe('ForgeHome configured destinations', () => {
-  test('closed navigation stays closed across the shell and duplicate homepage entries', async () => {
-    const rendered = await renderHome(null, false, false, {
+  test('respects disabled public navigation across the shell and remaining homepage links', async () => {
+    const rendered = await renderHome(null, {
       headerNavModules: JSON.stringify({
         home: false,
         console: false,
@@ -409,274 +361,140 @@ describe('ForgeHome configured destinations', () => {
           path
         )
       }
-      assert.equal(
-        rendered.container.querySelectorAll(
-          '.lmm-resource-body .public-scripts-panel'
-        ).length,
-        0
-      )
-      assert.ok(
-        rendered.container.querySelector('a[href="/ssmcp"]'),
-        'independent tool market stays available'
-      )
+      assert.ok(rendered.container.querySelector('a[href="/ssmcp"]'))
     } finally {
       await unmountHome(rendered)
     }
   })
 
-  test('hides the security destination when disabled and sends gated visitors to login', async () => {
-    const hidden = await renderHome(null, true, false, {
-      headerNavModules: JSON.stringify({
-        security: { enabled: false, requireAuth: false },
-      }),
-    })
-    assert.equal(
-      hidden.container.querySelector('.lmm-destinations a[href="/security"]'),
-      null
-    )
-    const marketLink = hidden.container.querySelector(
-      '.lmm-destinations a[href="/ssmcp"]'
-    )
-    assert.ok(marketLink)
-    assert.match(
-      marketLink.textContent ?? '',
-      /Use community tools, or publish your own\./
-    )
-    assert.equal(marketLink.hasAttribute('aria-current'), false)
-    await unmountHome(hidden)
-    const gated = await renderHome(null, true, false, {
-      headerNavModules: JSON.stringify({
-        security: { enabled: true, requireAuth: true },
-      }),
-    })
-    assert.ok(
-      gated.container.querySelector(
-        '.lmm-destinations a[href="/sign-in?redirect=%2Fsecurity"]'
-      )
-    )
-    await unmountHome(gated)
-  })
-})
-
-describe('ForgeHome API examples', () => {
-  test('shows and copies the exact configured endpoint for every example', async () => {
-    const rendered = await renderHome(null, false, false, {
-      serverAddress: 'https://tenant.example.test:8443/gateway/v1/',
-    })
-    const previousClipboard = Object.getOwnPropertyDescriptor(
-      navigator,
-      'clipboard'
-    )
-    const copied: string[] = []
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: {
-        writeText: async (value: string) => {
-          copied.push(value)
-        },
-      },
-    })
-    try {
-      await selectApiExamples(rendered.container)
-      assert.equal(
-        rendered.container.querySelector('.lmm-endpoint-panel > code')
-          ?.textContent,
-        'https://tenant.example.test:8443/gateway/v1'
-      )
-      for (const tab of rendered.container.querySelectorAll<HTMLButtonElement>(
-        '[role="tab"]'
-      )) {
-        await act(async () => {
-          tab.click()
-          await flushEffects()
-        })
-        const text = rendered.container.querySelector(
-          '.forge-home-code-block code'
-        )?.textContent
-        assert.ok(text)
-        assert.ok(text.includes('https://tenant.example.test:8443/gateway/'))
-        assert.equal(text.includes('api.lmm.best'), false)
-        const button = rendered.container.querySelector<HTMLButtonElement>(
-          '.forge-home-code-card button[aria-label="Copy"]'
-        )
-        assert.ok(button)
-        await act(async () => {
-          button.click()
-          await flushEffects()
-        })
-        assert.equal(copied.at(-1), text)
-      }
-      assert.equal(copied.length, 4)
-    } finally {
-      if (previousClipboard) {
-        Object.defineProperty(navigator, 'clipboard', previousClipboard)
-      } else {
-        Reflect.deleteProperty(navigator, 'clipboard')
-      }
-      await unmountHome(rendered)
-    }
-  })
-
-  test('an invalid configured endpoint cannot produce a copyable request to a fallback service', async () => {
-    const rendered = await renderHome(null, false, false, {
-      serverAddress: 'https://key:secret@tenant.example.test',
-    })
-    try {
-      await selectApiExamples(rendered.container)
-      const button = rendered.container.querySelector<HTMLButtonElement>(
-        '.forge-home-code-card button[aria-label="Copy"]'
-      )
-      assert.ok(button)
-      assert.equal(button.disabled, true)
-      assert.equal(
-        rendered.container.querySelector('.forge-home-code-block code')
-          ?.textContent,
-        'API address unavailable'
-      )
-    } finally {
-      await unmountHome(rendered)
-    }
-  })
-
-  test('provides complete Claude and Gemini request bodies with JSON headers', async () => {
-    const rendered = await renderHome(null)
-    await act(async () => {
-      const selector = Array.from(
-        rendered.container.querySelectorAll('button')
-      ).find((button) => button.textContent === 'Other clients / API key')
-      assert.ok(selector)
-      selector.click()
-    })
-    for (const tabName of ['Claude', 'Gemini']) {
-      const tab = Array.from(
-        rendered.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-      ).find((button) => button.textContent === tabName)
-      assert.ok(tab)
-      await act(async () => {
-        tab.click()
-        await flushEffects()
+  for (const requireAuth of [false, true]) {
+    test(`the pricing action ${requireAuth ? 'requires sign-in' : 'opens public pricing'}`, async () => {
+      const rendered = await renderHome(null, {
+        headerNavModules: JSON.stringify({
+          pricing: { enabled: true, requireAuth },
+        }),
       })
-      const code =
-        rendered.container.querySelector('.forge-home-code-block')
-          ?.textContent ?? ''
-      assert.match(code, /Content-Type: application\/json/)
-      assert.match(code, /\$LMM_API_KEY/)
-      const body = code.match(/-d '([\s\S]+)'$/)?.[1]
-      assert.ok(body)
-      const request = JSON.parse(body)
-      if (tabName === 'Claude') {
-        assert.match(code, /\/v1\/messages/)
-        assert.ok(request.max_tokens > 0)
-        assert.deepEqual(request.messages, [{ role: 'user', content: 'Hello' }])
-      } else {
-        assert.match(code, /\/v1beta\/models\/model-name:generateContent/)
-        assert.deepEqual(request.contents, [
-          { role: 'user', parts: [{ text: 'Hello' }] },
-        ])
+      try {
+        const pricing = Array.from(
+          rendered.container.querySelectorAll<HTMLAnchorElement>(
+            '.lmm-intro-actions a'
+          )
+        ).find((link) => link.textContent?.includes('View pricing'))
+        assert.ok(pricing)
+        assert.equal(
+          pricing.getAttribute('href'),
+          requireAuth ? '/sign-in?redirect=%2Fpricing' : '/pricing'
+        )
+      } finally {
+        await unmountHome(rendered)
       }
-    }
-    await unmountHome(rendered)
-  })
+    })
+  }
 })
 
-describe('Primary next step follows account access', () => {
-  test('leads with the tool market and retains the account-aware action', async () => {
+describe('Primary account action', () => {
+  test('leads with SSMCP and keeps a separate sign-in action', async () => {
     const rendered = await renderHome(null)
-    assert.equal(rendered.container.querySelector('#lmm-mesh-title'), null)
-    assert.equal(rendered.container.querySelector('#lmm-assistant-title'), null)
-    assert.ok(rendered.container.querySelector('#lmm-connect-title'))
-    const actions = rendered.container.querySelectorAll('.lmm-intro-actions a')
-    assert.equal(actions[0]?.getAttribute('href'), '/ssmcp')
-    assert.ok(actions[0]?.textContent?.includes('Open ssmcpd'))
-    assert.equal(
-      actions[1]?.getAttribute('href'),
-      '/sign-in?redirect=%2Fdashboard'
-    )
-    await unmountHome(rendered)
-  })
-
-  test('starts guests at sign-in without sending them to payment', async () => {
-    const pending = await renderHome(null, true, true)
-    assert.equal(
-      pending.container
-        .querySelector('[data-account-action]')
-        ?.getAttribute('href'),
-      '/sign-in?redirect=%2Fdashboard'
-    )
-    await unmountHome(pending)
-
-    const ready = await renderHome(null)
-    assert.equal(
-      ready.container
-        .querySelector('[data-account-action]')
-        ?.getAttribute('href'),
-      '/sign-in?redirect=%2Fdashboard'
-    )
-    assert.ok(
-      ready.container.textContent?.includes(
-        'Pay for requests with your account balance.'
+    try {
+      const actions = rendered.container.querySelectorAll(
+        '.lmm-intro-actions a'
       )
-    )
-    await unmountHome(ready)
+      assert.equal(actions[0]?.getAttribute('href'), '/ssmcp')
+      assert.ok(actions[0]?.textContent?.includes('Open ssmcpd'))
+      assert.equal(
+        actions[1]?.getAttribute('href'),
+        '/sign-in?redirect=%2Fdashboard'
+      )
+    } finally {
+      await unmountHome(rendered)
+    }
   })
+
+  for (const statusPending of [true, false]) {
+    test(`starts guests at sign-in while status is ${statusPending ? 'pending' : 'ready'}`, async () => {
+      const rendered = await renderHome(null, { statusPending })
+      try {
+        const action = rendered.container.querySelector('[data-account-action]')
+        assert.equal(
+          action?.getAttribute('href'),
+          '/sign-in?redirect=%2Fdashboard'
+        )
+        assert.equal(action?.textContent?.trim(), 'Sign in')
+      } finally {
+        await unmountHome(rendered)
+      }
+    })
+  }
 
   test('does not advertise disabled registration', async () => {
-    const rendered = await renderHome(null, true, false, {
-      registrationEnabled: false,
-    })
-    assert.equal(
-      rendered.container
-        .querySelector('[data-account-action]')
-        ?.textContent?.trim(),
-      'Sign in'
-    )
-    await unmountHome(rendered)
+    const rendered = await renderHome(null, { registrationEnabled: false })
+    try {
+      assert.equal(
+        rendered.container
+          .querySelector('[data-account-action]')
+          ?.textContent?.trim(),
+        'Sign in'
+      )
+      assert.equal(rendered.container.querySelector('a[href="/sign-up"]'), null)
+    } finally {
+      await unmountHome(rendered)
+    }
   })
 
-  test('takes a signed-in customer to client setup', async () => {
-    const rendered = await renderHome(
-      JSON.parse(
-        JSON.stringify({
-          id: 11,
-          username: 'approved',
-          role: 1,
-          developer_access_granted: true,
+  for (const complete of [false, true]) {
+    test(`opens the console for a customer with ${complete ? 'completed' : 'unfinished'} setup`, async () => {
+      const rendered = await renderHome({
+        id: 11,
+        username: 'customer',
+        role: 1,
+        onboarding: {
+          activation_complete: complete,
+          credential_complete: complete,
+          first_request_complete: complete,
+          stage: complete ? 'complete' : 'activate',
+        },
+      })
+      try {
+        const action = rendered.container.querySelector<HTMLAnchorElement>(
+          '[data-account-action]'
+        )
+        assert.ok(action)
+        assert.equal(action.textContent?.trim(), 'Open console')
+        await act(async () => {
+          action.click()
+          await flushEffects()
         })
-      )
-    )
-    const purchase = rendered.container.querySelector<HTMLAnchorElement>(
-      '[data-account-action]'
-    )
-    assert.ok(purchase)
-    await act(async () => {
-      purchase.click()
-      await flushEffects()
+        assert.equal(rendered.router.state.location.pathname, '/dashboard')
+      } finally {
+        await unmountHome(rendered)
+      }
     })
-    assert.equal(rendered.router.state.location.pathname, '/developers')
-    await unmountHome(rendered)
-  })
+  }
 
-  test('takes every ordinary customer directly to client setup', async () => {
-    const rendered = await renderHome(
-      JSON.parse(
-        JSON.stringify({
-          id: 12,
-          username: 'pending',
-          role: 1,
-          developer_access_granted: false,
-        })
-      )
-    )
-    const purchase = rendered.container.querySelector<HTMLAnchorElement>(
-      '[data-account-action]'
-    )
-    assert.ok(purchase)
-    assert.equal(purchase.textContent?.trim(), 'Continue setup')
-    await act(async () => {
-      purchase.click()
-      await flushEffects()
+  for (const [preferred, expected] of [
+    ['/profile', '/profile'],
+    ['/channels', '/dashboard'],
+  ]) {
+    test(`applies the account landing preference ${preferred} within its permissions`, async () => {
+      const rendered = await renderHome({
+        id: 12,
+        username: 'customer',
+        role: 1,
+        sidebar_modules: JSON.stringify({
+          modules: {},
+          preferences: { default_route: preferred },
+        }),
+      })
+      try {
+        assert.equal(
+          rendered.container
+            .querySelector('[data-account-action]')
+            ?.getAttribute('href'),
+          expected
+        )
+      } finally {
+        await unmountHome(rendered)
+      }
     })
-    assert.equal(rendered.router.state.location.pathname, '/developers')
-    await unmountHome(rendered)
-  })
+  }
 })

@@ -20,6 +20,7 @@ import (
 // API while sharing its admission/drain lifecycle. It never upgrades the host
 // credential into user authority.
 type AdditionalServices struct {
+	SSMCPStore            SSMCPStoreService
 	SSMCPRelay            *ssmcprelay.Service
 	Checkins              *checkins.Service
 	HeroSMS               *herosms.Service
@@ -53,6 +54,7 @@ func Mount(host *modules.Host, auth *Authenticator, catalogue StoreService, supp
 	}
 	routes := routeRegistry{mux: mux, host: host, plugins: additional.Plugins}
 	RegisterStore(routes.forPlugins("store"), auth, catalogue)
+	RegisterSSMCPStore(routes.forPlugins("store"), auth, additional.SSMCPStore)
 	RegisterSupport(routes.forPlugins("support"), auth, support)
 	var operationsService *operations.Service
 	var paymentReader PaymentStatusReader

@@ -29,6 +29,8 @@ import {
   storeDate,
 } from './utils'
 
+const relayOnly = import.meta.env.VITE_LMM_WEB_EDITION === 'ssmcp'
+
 export function StoreOrdersPage() {
   const user = useAuthStore((state) => state.auth.user)
   const config = useQuery({
@@ -82,28 +84,30 @@ function StoreOrders({ user }: { user: AuthUser }) {
           {t('Refresh')}
         </Button>
       </div>
-      <div className='flex gap-2'>
-        <Button
-          size='sm'
-          variant={role === 'buyer' ? 'secondary' : 'ghost'}
-          onClick={() => {
-            setRole('buyer')
-            setPage(1)
-          }}
-        >
-          {t('My purchases')}
-        </Button>
-        <Button
-          size='sm'
-          variant={role === 'seller' ? 'secondary' : 'ghost'}
-          onClick={() => {
-            setRole('seller')
-            setPage(1)
-          }}
-        >
-          {t('My sales')}
-        </Button>
-      </div>
+      {!relayOnly && (
+        <div className='flex gap-2'>
+          <Button
+            size='sm'
+            variant={role === 'buyer' ? 'secondary' : 'ghost'}
+            onClick={() => {
+              setRole('buyer')
+              setPage(1)
+            }}
+          >
+            {t('My purchases')}
+          </Button>
+          <Button
+            size='sm'
+            variant={role === 'seller' ? 'secondary' : 'ghost'}
+            onClick={() => {
+              setRole('seller')
+              setPage(1)
+            }}
+          >
+            {t('My sales')}
+          </Button>
+        </div>
+      )}
       {selectedId && (
         <section className='rounded-lg border'>
           <StoreError
@@ -123,7 +127,8 @@ function StoreOrders({ user }: { user: AuthUser }) {
         </section>
       )}
       <StoreError error={query.error} retry={() => void query.refetch()} />
-      {role === 'buyer' &&
+      {!relayOnly &&
+        role === 'buyer' &&
         ((selected.data?.buyer_id === user.id &&
           selected.data.email_delivery_status === 'awaiting_verification') ||
           query.data?.items.some(
@@ -350,12 +355,12 @@ function AuthenticatedStoreOrderRow({
         </>
       )}
       <StoreError error={error} />
-      {!native && order.buyer_id > 0 && (
+      {!relayOnly && !native && order.buyer_id > 0 && (
         <StoreContactButton orderId={order.id} buyer={buyer} />
       )}
       {!native && buyer && (
         <div className='flex flex-wrap items-center gap-2'>
-          {['paid', 'refund_pending'].includes(order.status) && (
+          {!relayOnly && ['paid', 'refund_pending'].includes(order.status) && (
             <Button
               size='sm'
               disabled={busy}
@@ -456,7 +461,7 @@ function AuthenticatedStoreOrderRow({
             </Button>
           </div>
         )}
-      {!native && buyer && link && (
+      {!relayOnly && !native && buyer && link && (
         <div className='bg-muted flex flex-wrap items-center justify-between gap-3 rounded-md p-3'>
           <a href={link} className='min-w-0 text-sm break-all underline'>
             {t('Open pickup page')}
@@ -464,7 +469,7 @@ function AuthenticatedStoreOrderRow({
           <CopyStoreValue value={link} label='Copy pickup link' />
         </div>
       )}
-      {!native && buyer && order.email_pickup_link && (
+      {!relayOnly && !native && buyer && order.email_pickup_link && (
         <p className='text-muted-foreground text-xs'>
           {t(
             'The pickup link will be sent to the email provided at checkout. You can always retrieve the link here.'

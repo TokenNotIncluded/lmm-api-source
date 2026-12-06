@@ -29,14 +29,6 @@ export function mountHomeMotion(root: HTMLElement) {
     ...root.querySelectorAll<HTMLButtonElement>('[data-cinema-jump]'),
   ]
   const toggle = root.querySelector<HTMLButtonElement>('[data-motion-toggle]')
-  const story = root.querySelector<HTMLElement>('[data-story]')
-  const storySteps = [
-    ...root.querySelectorAll<HTMLElement>('[data-story-step]'),
-  ]
-  const storyPanels = [
-    ...root.querySelectorAll<HTMLElement>('[data-story-panel]'),
-  ]
-  const storyLinks = [...root.querySelectorAll<HTMLElement>('[data-step-link]')]
   const copies = new Map<
     HTMLCanvasElement,
     ReturnType<typeof createHomePoster>
@@ -140,38 +132,6 @@ export function mountHomeMotion(root: HTMLElement) {
             : current,
         0
       )
-    }
-    if (story) {
-      const box = story.getBoundingClientRect()
-      const positions = storySteps.map((step) =>
-        Math.abs(
-          step.getBoundingClientRect().top +
-            step.offsetHeight / 2 -
-            window.innerHeight / 2
-        )
-      )
-      const current =
-        window.innerWidth > 900 && window.innerHeight > 600 && layout && !paused
-          ? positions.indexOf(Math.min(...positions))
-          : 2
-      story.dataset.chapter = String(current)
-      story.style.setProperty(
-        '--story-progress',
-        String(
-          clamp((window.innerHeight * 0.5 - box.top) / Math.max(1, box.height))
-        )
-      )
-      storySteps.forEach((step, index) =>
-        step.toggleAttribute('data-active', index === current)
-      )
-      storyPanels.forEach((panel, index) => {
-        panel.inert = index !== current
-        panel.setAttribute('aria-hidden', String(index !== current))
-      })
-      storyLinks.forEach((link, index) => {
-        if (index === current) link.setAttribute('aria-current', 'step')
-        else link.removeAttribute('aria-current')
-      })
     }
     const art = canvas.getBoundingClientRect()
     filmVisible = layout || (art.bottom > 0 && art.top < window.innerHeight)
@@ -445,13 +405,8 @@ export function mountHomeMotion(root: HTMLElement) {
       panel.inert = false
       panel.removeAttribute('aria-hidden')
     })
-    storyPanels.forEach((panel) => {
-      panel.inert = false
-      panel.removeAttribute('aria-hidden')
-    })
     delete root.dataset.motion
     delete root.dataset.cinemaLayout
     delete inner.dataset.chapter
-    if (story) delete story.dataset.chapter
   }
 }

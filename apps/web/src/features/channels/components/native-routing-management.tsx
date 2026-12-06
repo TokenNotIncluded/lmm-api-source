@@ -1975,63 +1975,6 @@ function NativeRoutingWorkspace({
                     </dl>
                     <div className='native-channel-actions'>
                       <Button
-                        data-action='routing'
-                        type='button'
-                        variant='outline'
-                        className='min-h-11 px-2'
-                        disabled={writeDisabled || targets.length === 0}
-                        onClick={() =>
-                          setRoutingChannelId(
-                            routingChannelId === channel.id ? null : channel.id
-                          )
-                        }
-                      >
-                        {t('Edit routing')}
-                      </Button>
-                      <Button
-                        data-action='delete'
-                        type='button'
-                        variant='ghost'
-                        className='text-destructive min-h-11 px-2'
-                        disabled={writeDisabled}
-                        onClick={() =>
-                          setChannelToDelete({
-                            id: channel.id,
-                            name,
-                            version: configuration.version,
-                            routes: routes.map(
-                              (route) => `${route.group} / ${route.model}`
-                            ),
-                          })
-                        }
-                      >
-                        {t('Delete Channel')}
-                      </Button>
-                      <Button
-                        data-action='onboarding'
-                        type='button'
-                        variant='outline'
-                        className='min-h-11 px-2'
-                        disabled={writeDisabled}
-                        onClick={() => setOnboardingId(channel.id)}
-                      >
-                        {t('Model onboarding')}
-                      </Button>
-                      <Button
-                        data-action='fetch'
-                        type='button'
-                        variant='ghost'
-                        className='min-h-11 px-2'
-                        title={t('Fetch Models')}
-                        disabled={writeDisabled || !accounting.observations}
-                        onClick={(event) =>
-                          channelEditor(channel, event.currentTarget, true)
-                        }
-                      >
-                        <RefreshCw className='size-4' />
-                        <span>{t('Fetch Models')}</span>
-                      </Button>
-                      <Button
                         data-action='edit'
                         type='button'
                         variant='secondary'
@@ -2047,20 +1990,25 @@ function NativeRoutingWorkspace({
                           {t('Edit')}
                         </span>
                       </Button>
-                      {configuration.policy_sections?.includes(
-                        'channel_overrides'
-                      ) && (
-                        <Button
-                          data-action='override'
-                          variant='ghost'
-                          size='sm'
-                          className='min-h-11 px-2'
-                          disabled={writeDisabled}
-                          onClick={() => setOverrideId(channel.id)}
-                        >
-                          {t('Override Rules')}
-                        </Button>
-                      )}
+                      <Button
+                        data-action='toggle'
+                        type='button'
+                        variant='ghost'
+                        className='min-h-11 px-2'
+                        disabled={writeDisabled}
+                        onClick={() =>
+                          void run(() =>
+                            setNativeChannelEnabled(
+                              channel.id,
+                              !channel.enabled,
+                              configuration.version,
+                              scope
+                            )
+                          )
+                        }
+                      >
+                        {channel.enabled ? t('Disable') : t('Enable')}
+                      </Button>
                       <Button
                         data-action='test'
                         type='button'
@@ -2082,6 +2030,58 @@ function NativeRoutingWorkspace({
                           {t('Test Connection')}
                         </span>
                       </Button>
+                      <Button
+                        data-action='fetch'
+                        type='button'
+                        variant='ghost'
+                        className='min-h-11 px-2'
+                        title={t('Fetch Models')}
+                        disabled={writeDisabled || !accounting.observations}
+                        onClick={(event) =>
+                          channelEditor(channel, event.currentTarget, true)
+                        }
+                      >
+                        <RefreshCw className='size-4' />
+                        <span>{t('Fetch Models')}</span>
+                      </Button>
+                      <Button
+                        data-action='routing'
+                        type='button'
+                        variant='outline'
+                        className='min-h-11 px-2'
+                        disabled={writeDisabled || targets.length === 0}
+                        onClick={() =>
+                          setRoutingChannelId(
+                            routingChannelId === channel.id ? null : channel.id
+                          )
+                        }
+                      >
+                        {t('Edit routing')}
+                      </Button>
+                      <Button
+                        data-action='onboarding'
+                        type='button'
+                        variant='outline'
+                        className='min-h-11 px-2'
+                        disabled={writeDisabled}
+                        onClick={() => setOnboardingId(channel.id)}
+                      >
+                        {t('Model onboarding')}
+                      </Button>
+                      {configuration.policy_sections?.includes(
+                        'channel_overrides'
+                      ) && (
+                        <Button
+                          data-action='override'
+                          variant='ghost'
+                          size='sm'
+                          className='min-h-11 px-2'
+                          disabled={writeDisabled}
+                          onClick={() => setOverrideId(channel.id)}
+                        >
+                          {t('Override Rules')}
+                        </Button>
+                      )}
                       <Button
                         data-action='keys'
                         type='button'
@@ -2106,23 +2106,23 @@ function NativeRoutingWorkspace({
                         </span>
                       </Button>
                       <Button
-                        data-action='toggle'
+                        data-action='delete'
                         type='button'
                         variant='ghost'
-                        className='min-h-11 px-2'
+                        className='text-destructive min-h-11 px-2'
                         disabled={writeDisabled}
                         onClick={() =>
-                          void run(() =>
-                            setNativeChannelEnabled(
-                              channel.id,
-                              !channel.enabled,
-                              configuration.version,
-                              scope
-                            )
-                          )
+                          setChannelToDelete({
+                            id: channel.id,
+                            name,
+                            version: configuration.version,
+                            routes: routes.map(
+                              (route) => `${route.group} / ${route.model}`
+                            ),
+                          })
                         }
                       >
-                        {channel.enabled ? t('Disable') : t('Enable')}
+                        {t('Delete Channel')}
                       </Button>
                     </div>
                   </div>

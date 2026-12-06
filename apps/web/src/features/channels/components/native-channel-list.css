@@ -78,16 +78,7 @@
     min-height: 2.25rem;
     font-size: 0.8125rem;
   }
-  .native-channel-actions [data-action='edit'] { order: 1; }
-  .native-channel-actions [data-action='toggle'] { order: 2; }
-  .native-channel-actions [data-action='test'] { order: 3; }
-  .native-channel-actions [data-action='fetch'] { order: 4; }
-  .native-channel-actions [data-action='routing'] { order: 5; }
-  .native-channel-actions [data-action='onboarding'] { order: 6; }
-  .native-channel-actions [data-action='override'] { order: 7; }
-  .native-channel-actions [data-action='keys'] { order: 8; }
   .native-channel-actions [data-action='delete'] {
-    order: 9;
     margin-inline-start: auto;
   }
 }

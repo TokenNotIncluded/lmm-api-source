@@ -283,10 +283,7 @@ export function SsmcpPage({
               </div>
             </CardContent>
           </Card>
-          <RelayTraffic
-            purchaseEnabled={!relayOnly}
-            signInRedirect={signInRedirect}
-          />
+          <RelayTraffic signInRedirect={signInRedirect} />
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

@@ -852,6 +852,16 @@ test('the real settings home keeps personal keys, seller settings and capability
     )
     assert.deepEqual(paths(admin.container), [])
     assert.ok(!requests.some((r) => r.url === '/api/option/'))
+    await click(admin.container, 'Search settings')
+    await until(
+      () =>
+        document
+          .querySelector('[cmdk-empty]')
+          ?.textContent?.includes('No settings found') === true,
+      'empty search does not expose unauthorized settings'
+    )
+    assert.equal(document.querySelector('[cmdk-item]'), null)
+    assert.ok(!requests.some((r) => r.url === '/api/option/'))
   } finally {
     await admin.cleanup()
   }
@@ -867,7 +877,7 @@ test('the real settings home keeps personal keys, seller settings and capability
   }
 })
 
-test('the core settings search finds core editors and excludes plugin editors', async () => {
+test('the core settings search browses permitted editors and restores them after clearing', async () => {
   const page = await renderRoute('/system-settings')
   try {
     await click(page.container, 'Search settings')
@@ -883,6 +893,37 @@ test('the core settings search finds core editors and excludes plugin editors', 
         )?.set?.call(input, query)
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
+    }
+    const destinations = () =>
+      [...document.querySelectorAll('[cmdk-item]')].map(
+        (item) => item.getAttribute('data-value') ?? ''
+      )
+    await until(
+      () =>
+        destinations().some((value) =>
+          value.endsWith('/system-settings/site/notice')
+        ),
+      'empty search lists available settings'
+    )
+    const initialDestinations = destinations().sort()
+    assert.ok(
+      initialDestinations.some((value) =>
+        value.endsWith('/system-settings/billing/quota')
+      )
+    )
+    for (const path of [
+      '/extensions/plugins',
+      '/system-settings/billing/checkin',
+      '/system-settings/operations/email',
+      '/system-settings/site/rss',
+      '/keys',
+      '/profile',
+      '/store/settings',
+    ]) {
+      assert.ok(
+        !initialDestinations.some((value) => value.endsWith(path)),
+        path
+      )
     }
     await search('quota')
     await until(
@@ -909,6 +950,12 @@ test('the core settings search finds core editors and excludes plugin editors', 
       'check-in is configured in its plugin'
     )
     assert.equal(document.querySelector('[cmdk-item]'), null)
+    await search('')
+    await until(
+      () => destinations().length === initialDestinations.length,
+      'clearing search restores the permitted settings'
+    )
+    assert.deepEqual(destinations().sort(), initialDestinations)
   } finally {
     await page.cleanup()
   }

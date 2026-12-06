@@ -114,12 +114,7 @@ function fixture({ graphics = true, observers = true } = {}) {
       <ol>${Array.from({ length: 5 }, (_, index) => `<li><button data-cinema-jump="${index}">Chapter ${index}</button></li>`).join('')}</ol>
     </div></section>
     <button data-motion-toggle><span data-play-label>Resume</span><span data-pause-label>Pause</span></button>
-    <section data-story>
-      <div data-story-step></div><div data-story-step></div><div data-story-step></div>
-      <div data-story-panel><button>One</button></div>
-      <div data-story-panel><button>Two</button></div>
-      <div data-story-panel><button>Three</button></div>
-    </section></main>`
+    </main>`
   const fixtureRoot = view.document.querySelector('main')
   assert.ok(fixtureRoot)
   // Cross happy-dom's structural DOM types once at the browser fixture boundary.
@@ -356,7 +351,7 @@ test('pause draws a static frame and resume restores a single animation loop', (
   }
 })
 
-test('reduced motion stops animation and exposes all chapters and the useful connection panel', () => {
+test('reduced motion stops animation and exposes all five chapters', () => {
   const page = fixture()
   try {
     page.mount()
@@ -373,13 +368,6 @@ test('reduced motion stops animation and exposes all chapters and the useful con
       panels(page.root).every(
         (panel) => !panel.inert && panel.getAttribute('aria-hidden') === 'false'
       )
-    )
-    const story = [
-      ...page.root.querySelectorAll<HTMLElement>('[data-story-panel]'),
-    ]
-    assert.deepEqual(
-      story.map((panel) => panel.inert),
-      [true, true, false]
     )
     assert.ok(
       page.canvases

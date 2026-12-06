@@ -54,6 +54,7 @@ const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { StoreProductAccessSettings } = await import('./access-settings')
 const {
   storeAccessSupported,
+  storeCheckoutRecoverySupported,
   storeVisibilitySupported,
   storeTermsSupported,
   storeVisibility,
@@ -152,6 +153,34 @@ test('terms require literal true when advertised and inherit old access only whe
       storeTermsSupported({
         store_access_supported: true,
         store_terms_supported: value,
+      }),
+      false
+    )
+  }
+})
+test('checkout recovery is independent of guest access and preserves the legacy fallback', () => {
+  const config = {
+    store_access_supported: false,
+    store_checkout_recovery_supported: true,
+  }
+  assert.equal(storeCheckoutRecoverySupported(config), true)
+  assert.equal(storeAccessSupported(config), false)
+  assert.equal(
+    storeCheckoutRecoverySupported({ store_access_supported: true }),
+    true
+  )
+  assert.equal(
+    storeCheckoutRecoverySupported({ store_access_supported: false }),
+    false
+  )
+  assert.equal(storeCheckoutRecoverySupported({}), false)
+  assert.equal(storeCheckoutRecoverySupported(null), false)
+  assert.equal(storeCheckoutRecoverySupported(), false)
+  for (const value of [false, null, undefined, 'true', 'false', 1, 0, {}, []]) {
+    assert.equal(
+      storeCheckoutRecoverySupported({
+        store_access_supported: true,
+        store_checkout_recovery_supported: value,
       }),
       false
     )

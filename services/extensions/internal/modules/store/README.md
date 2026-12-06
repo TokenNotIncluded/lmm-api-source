@@ -186,6 +186,34 @@ service. Existing paid orders, delivery and refund obligations retain their froz
 original evidence; unknown payment results do not justify releasing holds or
 sending a new money-moving request.
 
+## SSMCP traffic store
+
+The member-only `/api/ssmcp/store` surface wraps the existing Store service.
+Installations select a reviewed list of traffic products through
+`[[store.ssmcp_skus]]` in the Extensions TOML. Every binding requires
+`product_id`, `shop_id`, `variant_id`, `seller_kind` and `seller_id`.
+The seller is the Store personal/team identity, not the Core storage account ID.
+The list must match the installation's reviewed Core relay SKU bindings. An empty
+list leaves this surface unavailable; it never exposes the complete catalogue.
+
+Reads and changes require the current personal buyer. The product, shop, variant
+and seller are checked again when creating an order inside the shop transaction.
+Order pages count and filter only that buyer's bound purchases. Existing
+purchase, stock, payment, reconciliation and refund rules remain authoritative.
+No Core database access, migration or new payment state machine is introduced.
+
+Member request-key recovery uses `store_checkout_recovery_supported`, independently
+of `store_access_supported`. Guest checkout, collections and likes stay disabled
+on this surface. Retain historical bindings while their orders may need recovery
+or refunds; removing a binding hides those orders from the restricted surface.
+
+The matching Nginx templates route only these buyer operations and the existing
+wallet checkout/status paths through the general edition probe. Other Extensions
+operations keep the full-edition probe, and network rejection still applies.
+Install `native-ssmcp-store-locations.conf` beside the current Extensions locations
+and update the three `site-edition` templates together. Verify the real site's
+Nginx configuration before reloading it.
+
 ## Storage choices
 
 Each entity has its own table in `lmm_store`: shops, products, variants, orders,

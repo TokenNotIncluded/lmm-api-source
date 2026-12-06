@@ -214,6 +214,81 @@ test('distribution builds use the checked source and shipped TOML resources', ()
   }
 });
 
+test('preview component selection preserves default scope and rejects unsupported requests before building', () => {
+  const source = workflow('microservice-distribution');
+  const [dispatch, called] = source.split('  workflow_call:');
+  assert.match(dispatch, /      component:\n        description:[^\n]*\n        default: all\n        type: choice\n        options: \[all, web, extensions\]/);
+  assert.match(called, /      component:\n        description:[^\n]*\n        required: false\n        default: all\n        type: string/);
+  const [contracts, build] = source.split('  build:\n');
+  assert.ok(contracts.includes("SELECTED_COMPONENT: ${{ inputs.component || 'all' }}"));
+  assert.match(build, /needs: contracts/);
+  assert.match(build, /component: \$\{\{ fromJSON\(needs\.contracts\.outputs\.components\) \}\}/);
+  assert.doesNotMatch(build, /inputs\.component|SELECTED_COMPONENT|continue-on-error/);
+  const step = contracts.split('      - name: Freeze the source used by all build jobs\n')[1].split('\n      - ')[0];
+  const script = step.split('        run: |\n')[1].replace(/^          /gm, '');
+  const directory = mkdtempSync(join(tmpdir(), 'lmm-distribution-component-'));
+  const output = join(directory, 'output');
+  const scope = join(directory, 'scope');
+  const revision = 'a'.repeat(40);
+  const prelude = `
+    git() {
+      case "$*" in
+        'rev-parse HEAD') printf '%s\\n' "$FIXTURE_REVISION" ;;
+        "merge-base --is-ancestor $FIXTURE_REVISION $GITHUB_SHA") return "$ANCESTOR_STATUS" ;;
+        *) return 99 ;;
+      esac
+    }
+    python3() {
+      printf '%s\\n' "$*" >> "$SCOPE_PROBE"
+      return "$SCOPE_STATUS"
+    }
+  `;
+  const execute = (component, scopeStatus = 1, extra = {}) => {
+    rmSync(output, { force: true });
+    rmSync(scope, { force: true });
+    execFileSync('bash', ['-euo', 'pipefail', '-c', prelude + script], {
+      cwd: directory,
+      env: { ...gitFixtureEnvironment, SELECTED_COMPONENT: component,
+        FIXTURE_REVISION: revision, MANUAL_SOURCE: revision, GITHUB_SHA: 'b'.repeat(40),
+        INSTALLED_BASE: 'c'.repeat(40), GITHUB_OUTPUT: output, SCOPE_PROBE: scope,
+        SCOPE_STATUS: String(scopeStatus), ANCESTOR_STATUS: '0', ...extra },
+      encoding: 'utf8', stdio: 'pipe',
+    });
+    return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => {
+      const separator = line.indexOf('=');
+      return [line.slice(0, separator), line.slice(separator + 1)];
+    }));
+  };
+  try {
+    for (const [component, proof, expected] of [
+      ['all', 1, ['core', 'extensions', 'cli', 'web']],
+      ['all', 0, ['web']],
+      ['web', 1, ['web']],
+      ['extensions', 0, ['extensions']],
+    ]) {
+      const result = execute(component, proof);
+      assert.equal(result.revision, revision);
+      assert.deepEqual(JSON.parse(result.components), expected);
+      if (component === 'all') {
+        assert.equal(readFileSync(scope, 'utf8').trim(),
+          `scripts/is-web-only-update.py --base ${'c'.repeat(40)} --revision ${revision}`);
+      } else {
+        assert.throws(() => readFileSync(scope), /ENOENT/);
+      }
+    }
+    for (const component of ['core', 'cli', 'unknown', 'web,extensions', 'web\ncomponents=["core"]']) {
+      assert.throws(() => execute(component), (error) =>
+        error.status === 1 && error.stderr.includes('component must be all, web or extensions'));
+      assert.doesNotMatch(readFileSync(output, 'utf8'), /^components=/m);
+    }
+    assert.throws(() => execute('web', 1, { MANUAL_SOURCE: 'not-a-sha' }));
+    assert.throws(() => execute('extensions', 1, { MANUAL_SOURCE: 'd'.repeat(40) }));
+    assert.throws(() => execute('extensions', 1, { ANCESTOR_STATUS: '1' }));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('Core archives require exact OpenRouter streaming and wallet tests from the frozen checkout', () => {
   const build = workflow('microservice-distribution').split('  build:\n')[1];
   const title = '      - name: Require OpenRouter streaming and wallet receipts for the Core archive';

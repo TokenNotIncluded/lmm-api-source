@@ -1,9 +1,10 @@
-/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
 import type { StoreSellerTerms } from './access-types'
 import { StoreAPIError } from './api'
+/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
+import { storeApiRoot } from './api-base'
 import type { StoreCatalogueProduct } from './catalogue-types'
 import type {
   StoreCheckoutInput,
@@ -64,7 +65,7 @@ function capturedAuthScope() {
 export const storeAccessApi = {
   myTerms: () =>
     unwrap<StoreSellerTerms>(
-      api.get('/api/store/my/terms', {
+      api.get(`${storeApiRoot}/my/terms`, {
         ...options,
         authScope: capturedAuthScope(),
       })
@@ -72,14 +73,14 @@ export const storeAccessApi = {
   saveTerms: (content: string, expectedVersion: string) =>
     unwrap<StoreSellerTerms>(
       api.put(
-        '/api/store/my/terms',
+        `${storeApiRoot}/my/terms`,
         { content, expected_version: expectedVersion },
         { ...options, authScope: capturedAuthScope() }
       )
     ),
   productTerms: (id: string, guestToken?: string) =>
     unwrap<StoreSellerTerms>(
-      api.get(`/api/store/products/${encodeURIComponent(id)}/terms`, {
+      api.get(`${storeApiRoot}/products/${encodeURIComponent(id)}/terms`, {
         ...options,
         skipAuthRefresh: true,
         authScope: guestToken
@@ -111,11 +112,11 @@ export const storeGuestRequestOptions = (
   headers: { 'X-Store-Guest': token },
 })
 const guestOrderPath = (id: string) =>
-  `/api/store/guest/orders/${encodeURIComponent(id)}`
+  `${storeApiRoot}/guest/orders/${encodeURIComponent(id)}`
 export const storeGuestApi = {
   product: (token: string, id: string, signal?: AbortSignal) =>
     unwrap<StoreCatalogueProduct>(
-      api.get(`/api/store/products/${encodeURIComponent(id)}`, {
+      api.get(`${storeApiRoot}/products/${encodeURIComponent(id)}`, {
         ...storeGuestRequestOptions(token),
         signal,
       })
@@ -123,7 +124,7 @@ export const storeGuestApi = {
   session: () =>
     unwrap<StoreGuestSession>(
       api.post(
-        '/api/store/guest/session',
+        `${storeApiRoot}/guest/session`,
         {},
         {
           ...options,
@@ -142,7 +143,7 @@ export const storeGuestApi = {
   ) =>
     unwrap<StoreCheckoutResult>(
       api.post(
-        '/api/store/guest/orders',
+        `${storeApiRoot}/guest/orders`,
         body,
         storeGuestRequestOptions(token, scope)
       )
@@ -159,7 +160,7 @@ export const storeGuestApi = {
     try {
       return await unwrap<StoreOrder>(
         api.post(
-          '/api/store/guest/orders/lookup',
+          `${storeApiRoot}/guest/orders/lookup`,
           { request_key: requestKey },
           storeGuestRequestOptions(token, scope)
         )
@@ -176,12 +177,12 @@ export const storeGuestApi = {
   },
   disclaimer: (token: string) =>
     unwrap<StoreDisclaimer>(
-      api.get('/api/store/disclaimer', storeGuestRequestOptions(token))
+      api.get(`${storeApiRoot}/disclaimer`, storeGuestRequestOptions(token))
     ),
   acceptDisclaimer: (token: string, version: string) =>
     unwrap<unknown>(
       api.post(
-        '/api/store/guest/disclaimer/accept',
+        `${storeApiRoot}/guest/disclaimer/accept`,
         { version, accepted: true },
         storeGuestRequestOptions(token)
       )
@@ -190,7 +191,7 @@ export const storeGuestApi = {
     try {
       return await unwrap<StoreOrder>(
         api.get(
-          `/api/store/orders/by-request-key/${encodeURIComponent(requestKey)}`,
+          `${storeApiRoot}/orders/by-request-key/${encodeURIComponent(requestKey)}`,
           { ...options, authScope: scope ?? capturedAuthScope() }
         )
       )
@@ -246,7 +247,7 @@ export const storeGuestEmailApi = {
   status: (token: string, email: string) =>
     unwrap<{ verified: boolean }>(
       api.post(
-        '/api/store/guest/email/status',
+        `${storeApiRoot}/guest/email/status`,
         { email },
         storeGuestRequestOptions(token)
       )
@@ -254,7 +255,7 @@ export const storeGuestEmailApi = {
   send: (token: string, email: string) =>
     unwrap<{ sent: boolean; challenge_id: string; expires_at: number }>(
       api.post(
-        '/api/store/guest/email/verification/send',
+        `${storeApiRoot}/guest/email/verification/send`,
         { email },
         storeGuestRequestOptions(token)
       )
@@ -262,7 +263,7 @@ export const storeGuestEmailApi = {
   confirm: (token: string, email: string, challenge_id: string, code: string) =>
     unwrap<{ verified: boolean }>(
       api.post(
-        '/api/store/guest/email/verification/confirm',
+        `${storeApiRoot}/guest/email/verification/confirm`,
         { email, challenge_id, code },
         storeGuestRequestOptions(token)
       )

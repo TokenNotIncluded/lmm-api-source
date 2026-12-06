@@ -2,6 +2,11 @@ name: Microservice preview distributions
 on:
   workflow_dispatch:
     inputs:
+      component:
+        description: Component to build; all keeps automatic Web-only scope detection
+        default: all
+        type: choice
+        options: [all, web, extensions]
       installed_base:
         description: Verified installed source SHA for Web-only scope detection
         default: ''
@@ -17,6 +22,11 @@ on:
         type: string
   workflow_call:
     inputs:
+      component:
+        description: Component to build; all keeps automatic Web-only scope detection
+        required: false
+        default: all
+        type: string
       installed_base:
         description: Verified installed source SHA for Web-only scope detection
         default: ''
@@ -49,6 +59,7 @@ jobs:
       - name: Freeze the source used by all build jobs
         id: source
         env:
+          SELECTED_COMPONENT: ${{ inputs.component || 'all' }}
           INSTALLED_BASE: ${{ inputs.installed_base }}
           MANUAL_SOURCE: ${{ github.event_name == 'workflow_dispatch' && inputs.source_ref || '' }}
         run: |
@@ -58,10 +69,20 @@ jobs:
             git merge-base --is-ancestor "$revision" "$GITHUB_SHA"
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
-          components='["core","extensions","cli","web"]'
-          if python3 scripts/is-web-only-update.py --base "$INSTALLED_BASE" --revision "$(git rev-parse HEAD)"; then
-            components='["web"]'
-          fi
+          case "$SELECTED_COMPONENT" in
+            all)
+              components='["core","extensions","cli","web"]'
+              if python3 scripts/is-web-only-update.py --base "$INSTALLED_BASE" --revision "$(git rev-parse HEAD)"; then
+                components='["web"]'
+              fi
+              ;;
+            web) components='["web"]' ;;
+            extensions) components='["extensions"]' ;;
+            *)
+              echo '::error::component must be all, web or extensions' >&2
+              exit 1
+              ;;
+          esac
           echo "components=$components" >> "$GITHUB_OUTPUT"
       - name: Initialize the pinned CLI only
         if: steps.source.outputs.components != '["web"]'

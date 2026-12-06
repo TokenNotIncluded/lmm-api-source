@@ -1,7 +1,8 @@
-/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { api } from '@/lib/api'
 
 import { STORE_ACCESS_COPY } from './access-copy'
+/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
+import { storeApiRoot } from './api-base'
 import type { StoreCatalogueProduct } from './catalogue-types'
 import type {
   ExtoreAuthorization,
@@ -141,7 +142,7 @@ type StoreAuthScope = {
   sessionId: string | undefined
 }
 const options = { skipErrorHandler: true, skipBusinessError: true }
-const root = '/api/store'
+const root = storeApiRoot
 // Cold-open collection authenticates only this order using the existing
 // HttpOnly cookie. Never refresh a broader session or redirect from this page.
 // An existing bearer remains attached and takes precedence on the server.

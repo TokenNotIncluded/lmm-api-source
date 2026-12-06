@@ -71,6 +71,7 @@ type DatabaseConfig struct {
 // stock_key_file and extore_key_file are private raw 32-byte files, never shared
 // with Core tokens or each other.
 type StoreConfig struct {
+	SSMCPSKUs         []store.SSMCPStoreSKU  `toml:"ssmcp_skus"`
 	PickupMail        store.PickupSMTPConfig `toml:"pickup_mail"`
 	DatabaseName      string                 `toml:"database_name"`
 	DatabaseURLFile   string                 `toml:"database_url_file"`
@@ -150,7 +151,7 @@ func LoadConfig(path string) (GoConfig, error) {
 	}
 	// The decoder's struct matching also accepts case variants. Only canonical
 	// names belong to this versioned operator contract.
-	allowed := map[string]bool{"store.pickup_mail": true, "store.pickup_mail.smtp_host": true, "store.pickup_mail.smtp_port": true, "store.pickup_mail.tls_mode": true, "store.pickup_mail.from": true, "store.pickup_mail.username": true, "store.pickup_mail.password_file": true, "store.pickup_mail.ca_file": true, "store.pickup_mail.origin": true, "store.pickup_mail.key_file": true, "version": true, "host": true, "host.listen": true, "host.local_http": true, "host.public_origin": true, "host.token_file": true, "host.plugin_state_file": true, "host.modules": true, "host.web_compat": true, "host.max_in_flight": true, "core": true, "core.socket": true, "core.identity_token_file": true, "core.commerce_token_file": true, "store": true, "store.database_name": true, "store.database_url_file": true, "store.stock_key_file": true, "store.extore_key_file": true, "store.extore_redirect_uri": true, "store.extore_plugin": true, "store.extore_plugin.host_library": true, "store.extore_plugin.plugin_library": true, "store.extore_plugin.ca_file": true, "store.extore_plugin.host_sha256": true, "store.extore_plugin.plugin_sha256": true, "support": true, "support.database_name": true, "support.database_url_file": true, "legal": true, "legal.config_file": true}
+	allowed := map[string]bool{"store.ssmcp_skus": true, "store.ssmcp_skus.product_id": true, "store.ssmcp_skus.shop_id": true, "store.ssmcp_skus.variant_id": true, "store.ssmcp_skus.seller_kind": true, "store.ssmcp_skus.seller_id": true, "store.pickup_mail": true, "store.pickup_mail.smtp_host": true, "store.pickup_mail.smtp_port": true, "store.pickup_mail.tls_mode": true, "store.pickup_mail.from": true, "store.pickup_mail.username": true, "store.pickup_mail.password_file": true, "store.pickup_mail.ca_file": true, "store.pickup_mail.origin": true, "store.pickup_mail.key_file": true, "version": true, "host": true, "host.listen": true, "host.local_http": true, "host.public_origin": true, "host.token_file": true, "host.plugin_state_file": true, "host.modules": true, "host.web_compat": true, "host.max_in_flight": true, "core": true, "core.socket": true, "core.identity_token_file": true, "core.commerce_token_file": true, "store": true, "store.database_name": true, "store.database_url_file": true, "store.stock_key_file": true, "store.extore_key_file": true, "store.extore_redirect_uri": true, "store.extore_plugin": true, "store.extore_plugin.host_library": true, "store.extore_plugin.plugin_library": true, "store.extore_plugin.ca_file": true, "store.extore_plugin.host_sha256": true, "store.extore_plugin.plugin_sha256": true, "support": true, "support.database_name": true, "support.database_url_file": true, "legal": true, "legal.config_file": true}
 	for _, key := range meta.Keys() {
 		if relayConfigurationKey(key.String()) || paymentConfigurationKey(key.String()) || toolMarketConfigurationKey(key.String()) || supportCustomersConfigurationKey(key.String()) {
 			continue
@@ -195,6 +196,12 @@ func LoadConfig(path string) (GoConfig, error) {
 	}
 	if (cfg.Core.UserReadSocket == "") != (cfg.Core.UserReadTokenFile == "") {
 		return cfg, errors.New("configure both core user_read_socket and user_read_token_file")
+	}
+	if err := store.ValidateSSMCPStoreSKUs(cfg.Store.SSMCPSKUs); err != nil {
+		return cfg, errors.New("invalid SSMCP store SKU bindings")
+	}
+	if len(cfg.Store.SSMCPSKUs) > 0 && (!cfg.Host.WebCompat || cfg.Store.DatabaseName == "" || cfg.Store.DatabaseURLFile == "") {
+		return cfg, errors.New("SSMCP store SKU bindings require the configured Web store")
 	}
 	if err := validateStorePickupMail(cfg); err != nil {
 		return cfg, err

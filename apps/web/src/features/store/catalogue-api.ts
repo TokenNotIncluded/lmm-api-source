@@ -1,7 +1,8 @@
-/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { api, type ApiRequestConfig } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
+/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
+import { storeApiRoot } from './api-base'
 import type {
   GuestStoreCartRef,
   StoreCartItem,
@@ -26,7 +27,7 @@ type Envelope<T> = {
   data: T
 }
 
-const root = '/api/store'
+const root = storeApiRoot
 type AuthScope = NonNullable<ApiRequestConfig['authScope']>
 
 function capturedAuthScope(): AuthScope {

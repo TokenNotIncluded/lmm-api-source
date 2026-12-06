@@ -8,6 +8,7 @@ import (
 )
 
 type Purchase struct {
+	ssmcpSKU      *SSMCPStoreSKU
 	PickupEmail   string                `json:"-"`
 	ShopID        string                `json:"shop_id"`
 	VariantID     string                `json:"variant_id"`
@@ -38,6 +39,9 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 	var out Order
 	err = s.repo.Within(ctx, p.ShopID, func(tx Tx) error {
 		if err := tx.Get("orders", id, &out); err == nil {
+			if p.ssmcpSKU != nil && !p.ssmcpSKU.order(p.ShopID, out) {
+				return ErrForbidden
+			}
 			if p.Created != nil {
 				*p.Created = false
 			}
@@ -68,6 +72,9 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 		var product Product
 		if err := tx.Get("products", v.ProductID, &product); err != nil {
 			return err
+		}
+		if p.ssmcpSKU != nil && (p.ssmcpSKU.ShopID != p.ShopID || p.ssmcpSKU.VariantID != v.ID || p.ssmcpSKU.ProductID != product.ID || p.ssmcpSKU.seller() != shop.Owner) {
+			return ErrForbidden
 		}
 		visible, err := productVisibleTo(LocatedProduct{Owner: shop.Owner, Product: product}, actor)
 		if err != nil {

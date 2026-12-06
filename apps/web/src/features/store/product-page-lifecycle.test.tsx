@@ -506,6 +506,66 @@ const recoveredOrder: import('./types').StoreOrder = {
   paid_at: 0,
   expires_at: 2000000000,
 }
+test('member-only checkout recovers a lost creation response without guest access or another purchase', async () => {
+  const journal = createStoreCheckoutIntentJournal({
+    isActorCurrent: isStoreCheckoutActorCurrent,
+  })
+  const prepared = await journal.prepare(
+    { kind: 'account', accountId: 41 },
+    { productId: product.id, variantId: 'fixture-default', quantity: 1 },
+    {
+      product_id: product.id,
+      variant_id: 'fixture-default',
+      quantity: 1,
+      payment_method: 'balance',
+    }
+  )
+  const order = {
+    ...recoveredOrder,
+    buyer_id: 41,
+    variant_id: 'fixture-default',
+    payment_method: 'balance',
+  }
+  const lookup = `/api/store/orders/by-request-key/${prepared.record.requestKey}`
+  const previousTransport = transport
+  transport = async (request) => {
+    if (request.method === 'get' && request.path === '/api/store/config') {
+      return {
+        success: true,
+        data: {
+          store_access_supported: false,
+          store_checkout_recovery_supported: true,
+          store_terms_supported: false,
+          store_collections_supported: false,
+        },
+      }
+    }
+    if (request.method === 'get' && request.path === lookup) {
+      return { success: true, data: order }
+    }
+    return previousTransport(request)
+  }
+  const ui = await mount(<StoreCheckout product={product} />)
+  await until(
+    () => ui.host.textContent?.includes(order.trade_no) === true,
+    'member request-key recovery'
+  )
+  assert.equal(recoveryRecord()?.requestKey, prepared.record.requestKey)
+  assert.equal(recoveryRecord()?.state, 'pending')
+  assert.equal(recoveryRecord()?.orderId, order.id)
+  assert.equal(requests.filter((request) => request.path === lookup).length, 1)
+  assert.equal(
+    requests.some((request) => request.path.includes('/guest/')),
+    false
+  )
+  assert.equal(
+    requests.some((request) => request.path.includes('/cart')),
+    false
+  )
+  assert.equal(writes().length, 0)
+  assert.equal(button('Pay with balance').disabled, false)
+})
+
 async function prepareGuestRecovery() {
   useAuthStore.getState().auth.setUser(null)
   sessionStorage.setItem(

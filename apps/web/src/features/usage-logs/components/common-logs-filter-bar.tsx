@@ -385,8 +385,9 @@ export function CommonLogsFilterBar<TData extends RowData>(
       },
     })
     if (
+      (searchParams.page ?? 1) === 1 &&
       buildSearchSourceKey({ ...filterParams, type: [logType] }) ===
-      searchState.sourceKey
+        searchState.sourceKey
     ) {
       void queryClient.invalidateQueries({ queryKey: ['logs'] })
       void queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
@@ -401,6 +402,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
     navigate,
     queryClient,
     searchState.sourceKey,
+    searchParams.page,
     searchParams.pageSize,
     usageSource,
   ])

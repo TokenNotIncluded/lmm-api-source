@@ -24,6 +24,7 @@ type CatalogueQuery struct {
 	viewerID                                  int64
 }
 type LegacyRequest struct {
+	ssmcpSKU            *SSMCPStoreSKU
 	Action, ID, ChildID string
 	StockID, Days       string
 	Body                json.RawMessage

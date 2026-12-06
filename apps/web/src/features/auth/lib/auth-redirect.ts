@@ -45,7 +45,8 @@ export function getSavedLanguage(user: AuthUser): string | undefined {
 
 export function sanitizeAuthRedirect(
   value: unknown,
-  origin: string
+  origin: string,
+  edition = import.meta.env.VITE_LMM_WEB_EDITION
 ): string | null {
   if (typeof value !== 'string' || value.includes('\\')) return null
 
@@ -80,6 +81,26 @@ export function sanitizeAuthRedirect(
     redirectURL.origin !== trustedOrigin.origin
   ) {
     return null
+  }
+
+  if (edition === 'ssmcp') {
+    const pathname = redirectURL.pathname.replace(/\/$/, '') || '/'
+    const allowed = new Set([
+      '/ssmcp',
+      '/store',
+      '/store/orders',
+      '/store/payment',
+      '/wallet',
+      '/api/oauth2/authorize',
+      '/api/user/auth/oauth2/continue',
+      '/api/user/auth/oauth2/consent',
+    ])
+    if (
+      !allowed.has(pathname) &&
+      !/^\/store\/products\/[a-zA-Z0-9-]{1,64}$/.test(pathname)
+    ) {
+      return null
+    }
   }
 
   const path = `${redirectURL.pathname}${redirectURL.search}${redirectURL.hash}`

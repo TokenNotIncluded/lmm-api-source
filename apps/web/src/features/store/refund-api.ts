@@ -1,6 +1,7 @@
-/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { api } from '@/lib/api'
 
+/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
+import { storeApiRoot } from './api-base'
 import type {
   StorePickupRefundProof,
   StoreRefund,
@@ -56,7 +57,7 @@ const pickupOptions = {
   skipAuthRefresh: true,
   withCredentials: true,
 }
-const root = '/api/store'
+const root = storeApiRoot
 const orderRoot = (id: string) =>
   `${root}/orders/${encodeURIComponent(id)}/refunds`
 

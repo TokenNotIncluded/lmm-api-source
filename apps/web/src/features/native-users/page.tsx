@@ -698,9 +698,6 @@ function UsersWorkspace({
                 />
               </div>
               <div className='flex flex-wrap gap-2'>
-                <Button type='submit' className='min-h-11'>
-                  {t('Apply filters')}
-                </Button>
                 <Button
                   type='button'
                   variant='outline'

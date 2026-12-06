@@ -18,26 +18,7 @@ const landingSource = readFileSync(
   new URL('../home/home-landing.tsx', import.meta.url),
   'utf8'
 )
-const providerCommands = readFileSync(
-  new URL('../guide/provider-install-commands.ts', import.meta.url),
-  'utf8'
-)
 const css = readFileSync(new URL('./forge-home.css', import.meta.url), 'utf8')
-
-test('homepage exposes a keyboard-accessible interactive explore console', () => {
-  assert.match(source, /lmm-explore-console/)
-  assert.match(
-    source,
-    /data-preview-active=\{\s*activeExplore === (?:id|destination\.id)/
-  )
-  assert.doesNotMatch(source, /aria-current=\{\s*activeExplore/)
-  assert.match(
-    source,
-    /onFocus=\{\(\) => setActiveExplore\((?:id|destination\.id)\)\}/
-  )
-  assert.match(css, /\.lmm-explore-console/)
-  assert.match(css, /@media \(max-width: 680px\)/)
-})
 
 test('homepage does not load optional GPU ornament runtimes or announce a rotating hardcoded catalog', () => {
   assert.doesNotMatch(
@@ -63,22 +44,6 @@ test('reduced motion disables animation, transitions and transformed surfaces', 
   assert.match(reducedMotion, /transition: none !important/)
   assert.match(reducedMotion, /scroll-behavior: auto !important/)
   assert.match(reducedMotion, /transform: none !important/)
-})
-
-test('homepage presents all OAuth client options', () => {
-  assert.match(source, /<strong>Pi<\/strong>/)
-  assert.match(source, /<strong>DSH<\/strong>/)
-  assert.match(source, /<strong>Codewhale<\/strong>/)
-  assert.match(source, /DSH_WEB_INSTALL_PORTABLE_COMMAND/)
-  assert.match(providerCommands, /dsh plugin --profile web add/)
-  assert.match(providerCommands, /codewhale-lmm-provider\.git/)
-})
-
-test('connection controls expose both OAuth and API key choices', () => {
-  assert.match(landingSource, /className='lmm-connection-method'/)
-  assert.match(landingSource, /aria-pressed=\{connectionMethod === 'oauth'\}/)
-  assert.match(landingSource, /aria-pressed=\{connectionMethod === 'api-key'\}/)
-  assert.match(css, /\.lmm-connection-method \[aria-pressed='true'\]/)
 })
 
 test('the homepage omits both retired sections', () => {

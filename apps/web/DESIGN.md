@@ -214,30 +214,67 @@ This section consolidates the useful browser constraints from sixteen former gui
 - [observed] `--font-sans` names the bundled family `'Public Sans Variable'` first, followed by a deterministic CJK sans stack. The user's font axis selects the body face through `--font-body`.
 - [observed] Console cards and the sidebar shell use flat tonal surfaces without decorative borders or shadows. Passive cards stay still on hover; selection and focus remain attached to the relevant controls.
 
-### Public homepage pointillist poster exception
+### Global homepage
 
-- [confirmed] The public homepage uses the user's [Oriku video reference](https://x.com/Oriku175/status/2065701075202806030/video/1) as a code-led poster direction. Its runtime marker is `data-poster-direction="oriku-pointillist-sculpture"`; no approved composition or randomly selected concept is claimed.
-- [observed] The homepage leads with the tool market inside an AI community hub, not with API relay terminology. Its primary action opens the tool market; the account-aware next step and pricing remain secondary actions. The cinema uses a deep-charcoal ground (`--forge-night`) in both color modes, warm-coral particles, restrained branding and a large left-aligned display heading. The public header and directory entry overlay the scene; the bottom chapter controls use text labels and tonal selection, putting the tool market before the store. The following connection, assistant and exploration sections use the active public theme, broad gaps and open layouts. The cinema palette remains a homepage exception.
-- [observed] Intro → store → tool market → Pi/dsh/directory ecosystem → future makes four native-scroll transitions. Pointer strokes advect nearby points with vertical scatter; time-based critical damping restores their grid after release. Image samples morph into shop, socket and planet sculptures.
-- [observed] The renderer budgets 60fps desktop/30fps mobile and uses cached typed buffers. Mobile, short viewports and reduced motion retain five readable chapters; static imagery, passive pointer/scroll listeners, offscreen/hidden pausing and owned cleanup support fallback behavior. Lotus provenance and the font's SIL OFL remain beside their assets.
+The global homepage keeps its five existing cinema chapters, chapter navigation,
+motion controls and account-aware destinations. SSMCP is the primary action;
+sign-in or the configured console destination and model pricing remain nearby.
+The page ends with the repository and footer. Connection tutorials, client
+installation commands, code previews and repeated discovery links live in their
+feature pages instead of repeating below the homepage.
 
-### HTML-in-Canvas and the quiet interface
+The poster keeps its existing static fallback, offscreen cleanup and reduced
+motion behavior. Small or short screens display readable chapters in document
+flow. Reduced motion disables animation, transitions and transforms. The cinema
+retains its charcoal palette; the surrounding public interface follows the
+selected theme.
 
-The interface uses spacing, typography and semantic accents to make the next action clear. Default light surfaces are cool white; dark surfaces are charcoal with lighter accents. Named themes, user-selected radius, density and typography continue to override defaults. Operational state still uses the existing success, warning and destructive roles.
+### Mainland edition
 
-The shared primitives use restrained corners and consistent spacing. Dialogs have room for their title, explanation and actions; empty states keep their named recovery action. Tables and passive cards stay still during reading. Button and row feedback belongs to the interacted control, so changing a filter no longer starts a staggered entrance for every result.
+The mainland entry resolves authentication before showing SSMCP. Anonymous
+visitors see the sign-in form; signed-in visitors enter SSMCP. The only product
+navigation is SSMCP, the configured traffic products, the buyer's orders and
+payment. Registration, account recovery, OAuth callbacks and legal consent remain
+available as authentication requirements. Unknown and retired page paths return
+to SSMCP. Login redirects preserve only these destinations and the existing OAuth
+continuation routes.
 
-The public homepage adds an interactive connection diagram between the existing cinema and connection instructions. Its six labelled links and central brand remain HTML. In supporting browsers, `content="drawable"`, `drawable` and `drawElementImage()` render the scene through the native 2D canvas pipeline. Capability detection selects the renderer during component initialization. Unsupported browsers and a failed snapshot keep the same readable links. Tenant logos remain ordinary images outside the snapshot, preserving cross-origin branding. The diagram omits decorative coordinates, orbit rings, numbering and pointer glow.
+The traffic store reuses Store checkout, buyer order recovery and wallet payment.
+It preserves the selected SKU and quantity across login. Its server-owned SKU
+bindings filter products and orders; hiding a link is not its authorization
+boundary. Cross-tab sign-out and account changes use the shared session reconciler.
 
-The scene redraws in the canvas `paint` event; resize uses physical pixel dimensions and avoids resetting an unchanged backing store. Pointer feedback pauses when hidden, outside the viewport, explicitly paused or under reduced motion. The established five homepage chapters and account-aware calls to action retain their existing behavior. Financial forms and authentication continue to use their native controls.
+### Console interactions
 
-Homepage connection instructions and assistant content use open sections, simple connection-method tabs and a level code panel. The original particle chapters and account-aware destinations remain available.
+Log filters keep validation feedback visible when the mobile drawer closes.
+Applying the same filters from a later page returns to the first page without
+refreshing the old page. User management keeps one visible apply action per
+layout. Channel actions follow the same visual and keyboard order: edit, toggle,
+test, then secondary actions, with delete last.
 
-The login page centers a single form column with a maximum width of 25rem and generous vertical spacing. Branding, language and theme controls remain in the header; tonal inputs and the contrasting main action have a `3.25rem` minimum height (52px at the default root font size). The page scrolls naturally on short screens, and optional games mount only when the footer disclosure opens on either desktop or mobile. Password recovery sits beside its field, registration below the form, and account help uses subdued text. Configured legal consent retains its translated links and explicit checkbox; the duplicate sign-in footer is omitted. Authentication, consent and recovery actions retain their existing paths.
+Settings search shows permitted, supported settings before a query is entered.
+Clearing a query restores that list. Operations errors use the shared safe error
+description and disable the retry control while its request is pending.
 
-Public pricing gives the title, model count and funding action room above a sticky search and filter toolbar. Model tables use tabular numerals, taller rows and quiet separators; filter selection uses semantic tonal fills. The public access explanation uses open columns, a muted journey section and a readable question-and-answer area. The card view uses at most three model columns, with quiet resting filters and clear selected states. Model data, price units, cache quotes, visibility rules, comparison actions and payment links retain their existing sources and behavior. The console greeting is unboxed and keeps account information close to the page title.
+### Quiet shared interface
 
-Implementation: `src/features/home/html-canvas-mesh.tsx`, `homepage-canvas.css`, the shared primitives and semantic theme files. The API choice follows [Chrome's stable HTML-in-Canvas announcement](https://developer.chrome.com/blog/html-in-canvas), published 2026-10-26. Native rendering and ordinary DOM fallback are separate verification targets; source support alone is not a browser result.
+The interface uses spacing, typography and semantic accents to make the next
+action clear. Default light surfaces are cool white; dark surfaces are charcoal.
+Named themes, radius, density and typography remain user choices. Tables and
+passive cards stay still while reading; feedback belongs to the interacted
+control. Financial forms and authentication retain native controls and explicit
+state.
+
+The login form stays within a 25rem column, scrolls on short screens and keeps
+branding, language and theme controls in the header. Password recovery sits beside
+its field and registration below the form. Mainland authentication omits the
+optional global game disclosure and unrelated navigation. Configured legal
+consent retains translated links and its explicit checkbox.
+
+Public pricing retains its sticky search/filter toolbar, tabular model data,
+visible selected filters and existing price, cache, comparison and payment
+sources. Shared controls and semantic theme files apply these conventions;
+homepage styles live in `forge-home.css` and `homepage-canvas.css`.
 
 ### Material accent roles
 

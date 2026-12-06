@@ -1,13 +1,6 @@
 package app
 
-import (
-	"context"
-	"errors"
-	"time"
-
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/coreclient"
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/assistant_services"
-)
+import "errors"
 
 func validateAssistantSearchConfiguration(cfg GoConfig) error {
 	search := cfg.Assistant.Search
@@ -31,30 +24,4 @@ func validateAssistantSearchConfiguration(cfg GoConfig) error {
 		return errors.New("assistant search timeout is out of bounds")
 	}
 	return nil
-}
-
-// A missing provider stays nil so AvailableBindings does not advertise search.
-// Only this host-selected dependency carries the private provider credential;
-// model arguments still pass through the existing scoped durable search tool.
-func assistantServiceDependencies(cfg GoConfig) (func(context.Context, *coreclient.AssistantClient) (assistant_services.Dependencies, error), error) {
-	if cfg.Assistant.Search.Provider == "" || cfg.Assistant.Search.Provider == "none" {
-		return nil, nil
-	}
-	raw, err := coreclient.ReadPrivateFile(cfg.Assistant.Search.APIKeyFile, 4096)
-	if err != nil {
-		return nil, err
-	}
-	provider, err := assistant_services.NewSearchProvider(assistant_services.SearchConfig{
-		Provider:  cfg.Assistant.Search.Provider,
-		Endpoint:  cfg.Assistant.Search.Endpoint,
-		APIKey:    string(raw),
-		LocalHTTP: cfg.Host.LocalHTTP,
-		Timeout:   time.Duration(cfg.Assistant.Search.TimeoutMS) * time.Millisecond,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return func(context.Context, *coreclient.AssistantClient) (assistant_services.Dependencies, error) {
-		return assistant_services.Dependencies{Search: provider}, nil
-	}, nil
 }
