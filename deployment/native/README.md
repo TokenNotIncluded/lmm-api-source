@@ -167,8 +167,10 @@ Do not echo secret contents or place URLs/tokens in process arguments.
 
    After both origins serve both documents and the Extensions gate is in
    place, set `ssmcp_edition = true` under Core's `[network_access]`.
-   Configure a local country MMDB via `geoip_database` for native geography
-   resolution. The edition switch under **System Settings → Security →
+   Core can resolve geography from a local country MMDB via `geoip_database`
+   or use the country resolved by the local ingress from its MMDB. For the
+   ingress configuration, forward that country only with the authenticated
+   edge metadata. The edition switch under **System Settings → Security →
    IP & Region Routing** takes effect when saved. Allow your trusted
    management IP with a specific `direct` rule above country rules if
    you administer the site from mainland China. Unresolved locations and
