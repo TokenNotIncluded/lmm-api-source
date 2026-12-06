@@ -53,6 +53,7 @@ import { useCheckinVerification } from '../hooks/use-checkin-verification'
 
 interface CheckinCalendarCardProps {
   checkinEnabled: boolean
+  onUpdated?: () => void
 }
 
 export function CheckinCalendarCard(props: CheckinCalendarCardProps) {
@@ -63,7 +64,10 @@ export function CheckinCalendarCard(props: CheckinCalendarCardProps) {
   )
 }
 
-function CheckinCalendar({ checkinEnabled }: CheckinCalendarCardProps) {
+function CheckinCalendar({
+  checkinEnabled,
+  onUpdated,
+}: CheckinCalendarCardProps) {
   const { t, i18n } = useTranslation()
   const { formatExactQuota: formatQuota } = useWalletCurrency()
   const userId = useAuthStore((state) => state.auth.user?.id)
@@ -189,8 +193,9 @@ function CheckinCalendar({ checkinEnabled }: CheckinCalendarCardProps) {
           : `${t('Check-in successful! Received')} ${formatQuota(result.record.quota_awarded)}`
       )
       void refetch()
+      onUpdated?.()
     },
-    [formatQuota, refetch, t]
+    [formatQuota, onUpdated, refetch, t]
   )
   const verification = useCheckinVerification({
     today: todayString,

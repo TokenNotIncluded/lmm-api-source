@@ -161,6 +161,19 @@ function Rewards({
       if (current()) setBusy(false)
     }
   }
+  const dailyCampaigns = campaigns.filter(
+    (campaign) => campaign.spec.kind === 'checkin'
+  )
+  if (
+    !dailyCampaigns.length &&
+    !history.length &&
+    !pending &&
+    !notice &&
+    !blocked
+  ) {
+    return null
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -208,34 +221,32 @@ function Rewards({
           </Button>
         )}
         <ul className='divide-y'>
-          {campaigns
-            .filter((campaign) => campaign.spec.kind === 'checkin')
-            .map((campaign) => (
-              <li
-                key={campaign.id}
-                className='flex flex-wrap items-center justify-between gap-3 py-3'
+          {dailyCampaigns.map((campaign) => (
+            <li
+              key={campaign.id}
+              className='flex flex-wrap items-center justify-between gap-3 py-3'
+            >
+              <div>
+                <p className='font-medium'>{campaign.spec.title}</p>
+                <p className='text-muted-foreground text-sm'>
+                  {formatCredits(campaign.spec.award_units, i18n.language)}{' '}
+                  {t('Core credits')}
+                </p>
+              </div>
+              <Button
+                disabled={busy || blocked || !!pending}
+                onClick={() =>
+                  void execute({
+                    kind: 'campaign',
+                    campaign,
+                    operation_key: requestKey(),
+                  })
+                }
               >
-                <div>
-                  <p className='font-medium'>{campaign.spec.title}</p>
-                  <p className='text-muted-foreground text-sm'>
-                    {formatCredits(campaign.spec.award_units, i18n.language)}{' '}
-                    {t('Core credits')}
-                  </p>
-                </div>
-                <Button
-                  disabled={busy || blocked || !!pending}
-                  onClick={() =>
-                    void execute({
-                      kind: 'campaign',
-                      campaign,
-                      operation_key: requestKey(),
-                    })
-                  }
-                >
-                  {t('Check In')}
-                </Button>
-              </li>
-            ))}
+                {t('Check In')}
+              </Button>
+            </li>
+          ))}
         </ul>
         <div className='flex items-center justify-between gap-2'>
           <h3 className='font-medium'>{t('Reward history')}</h3>

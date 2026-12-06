@@ -25,6 +25,7 @@ import { ConsoleDisclosure } from '@/components/layout/components/console-disclo
 import { Button } from '@/components/ui/button'
 import { commerceScope, hasPending } from '@/features/commerce/native-client'
 import { useAuthUserRefresh } from '@/features/onboarding'
+import { ProfileCheckinCapability } from '@/features/profile/components/profile-feature-capabilities'
 import { NativeWalletPromotions } from '@/features/promotions/native-wallet'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { useAuthStore } from '@/stores/auth-store'
@@ -153,14 +154,23 @@ function NativeWallet({
               </div>
             </div>
             <div className='space-y-3'>
-              {nativeCreditsAvailable ? (
+              {user ? (
                 <ConsoleDisclosure
                   id='wallet-rewards'
                   deferMount
                   defaultOpen={resumeCheckIn}
                   title={t('Check In')}
                 >
-                  <NativeWalletPromotions onUpdated={() => void refresh()} />
+                  <div className='space-y-3'>
+                    <ProfileCheckinCapability
+                      onUpdated={() => void refresh()}
+                    />
+                    {nativeCreditsAvailable ? (
+                      <NativeWalletPromotions
+                        onUpdated={() => void refresh()}
+                      />
+                    ) : null}
+                  </div>
                 </ConsoleDisclosure>
               ) : null}
               {user &&

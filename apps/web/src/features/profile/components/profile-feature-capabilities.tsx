@@ -58,8 +58,12 @@ export function ProfileTwoFactorCapability(props: CapabilityProps) {
   return <TwoFACard loading={false} />
 }
 
-/** Extensions owns live check-in availability. */
-export function ProfileCheckinCapability() {
+/** Read live check-in availability from the check-in capability endpoint. */
+export function ProfileCheckinCapability({
+  onUpdated,
+}: {
+  onUpdated?: () => void
+}) {
   const { t } = useTranslation()
   const query = useQuery({
     queryKey: ['checkin', 'capabilities'],
@@ -86,5 +90,5 @@ export function ProfileCheckinCapability() {
     )
   }
   if (!query.data) return <p role='status'>{t('Loading...')}</p>
-  return <CheckinCalendarCard checkinEnabled />
+  return <CheckinCalendarCard checkinEnabled onUpdated={onUpdated} />
 }

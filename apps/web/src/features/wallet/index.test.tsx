@@ -174,6 +174,7 @@ async function renderWallet(
     paymentReturn?: 'return' | 'cancel'
     nativeChannels?: unknown
     resetVouchers?: unknown[] | Promise<unknown[]>
+    checkinStatus?: Record<string, unknown>
     unavailableTransferReads?: boolean
     nativeResponse?: (
       url: string,
@@ -257,6 +258,14 @@ async function renderWallet(
       return {
         data: { success: true, data: (await options.publicStatus?.()) ?? {} },
       }
+    }
+    if (url === '/api/checkin/capabilities') {
+      return {
+        data: { success: true, data: { enabled: !!options.checkinStatus } },
+      }
+    }
+    if (url === '/api/user/checkin' && options.checkinStatus) {
+      return { data: { success: true, data: options.checkinStatus } }
     }
     if (url === '/api/site/navigation') {
       return {
@@ -657,6 +666,44 @@ test('native wallet uses declared current rates without legacy display flags and
         url.includes('/subscriptions') || url.startsWith('/api/subscription')
     )
   )
+  queryClient.clear()
+})
+
+test('Wallet disclosure offers daily check-in when the campaign list is empty', async () => {
+  const { container, queryClient, reads } = await renderWallet(true, {
+    openSections: false,
+    user: {
+      wallet_unit: 'core_credit',
+      financial_projection_available: true,
+      wallet_spendable_quota: 0,
+    },
+    checkinStatus: {
+      enabled: true,
+      today: '2026-12-06',
+      month: '2026-12',
+      calendar_offset_seconds: 0,
+      policy_revision: 1,
+      checked_in_today: false,
+      reward_range: null,
+      today_record: null,
+      records: [],
+      total_checkins: 0,
+      total_quota_awarded: '0',
+    },
+  })
+  assert.ok(!reads.includes('/api/checkin/capabilities'))
+  const section = container.querySelector<HTMLDetailsElement>('#wallet-rewards')
+  assert.ok(section)
+  await setSectionOpen(section, true)
+  await waitForText(section, /Check in now/)
+  assert.ok(reads.includes('/api/checkin/capabilities'))
+  assert.ok(reads.includes('/api/user/checkin'))
+  assert.ok(reads.includes('/core/v1/promotions/campaigns'))
+  const action = [...section.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Check in now'
+  )
+  assert.ok(action && !action.disabled)
+  assert.doesNotMatch(section.textContent ?? '', /Reward history/)
   queryClient.clear()
 })
 
