@@ -701,31 +701,6 @@ For commercial licensing, please contact support@quantumnous.com
   transition-property: background-color, border-color, box-shadow, max-width;
 }
 
-body:has(.lmm-home) :is(.forge-public-header, .forge-public-mobile-overlay) {
-  --forge-header-ink: var(--forge-paper-light);
-  --forge-header-paper: var(--forge-night);
-  --forge-header-border: color-mix(
-    in oklch,
-    var(--forge-paper-light) 18%,
-    transparent
-  );
-  --forge-header-muted: var(--forge-night-muted);
-}
-
-body:has(.lmm-home) .forge-public-header {
-  position: absolute;
-  background: transparent;
-}
-
-body:has(.lmm-home) .forge-public-nav {
-  border-color: transparent;
-}
-
-body:has(.lmm-home) .forge-public-sign-in {
-  background: var(--forge-paper-light);
-  color: var(--forge-night);
-}
-
 body:not(:has(.lmm-home)) .forge-public-header {
   background: color-mix(in oklch, var(--forge-header-paper) 94%, transparent);
 }
