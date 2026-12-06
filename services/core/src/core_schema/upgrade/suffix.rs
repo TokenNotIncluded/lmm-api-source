@@ -330,7 +330,11 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
             status,
             upgrade_id: r.upgrade_id.clone(),
             request_sha256: hex(&r.digest()?),
-            predecessor_catalog_sha256: r.predecessor_catalog_sha256.clone(),
+            predecessor_catalog_sha256: if self.uses_store_catalog(r) {
+                route_affinity_capacity::STORE_PREDECESSOR_CATALOG
+            } else {
+                self.predecessor_catalog
+            },
             successor_catalog_sha256: catalog,
             components: self.target_count,
         })
