@@ -20,13 +20,14 @@ import { Input } from '@/components/ui/input'
 import { RelayTraffic } from './traffic'
 
 const endpoint = 'https://api.lmm.best/mcp'
+const projectUrl = 'https://github.com/LIghtJUNction/ssmcp'
+const mountBrowserUrl = 'https://ssmcp.lmm.best/account/mounts'
 const discoveryPath = '/.well-known/oauth-protected-resource/mcp'
 const relayMetadata = z.object({
   resource: z.literal(endpoint),
   authorization_servers: z.array(z.string()).nonempty(),
 })
-const installers =
-  'https://github.com/LIghtJUNction/ssmcp/releases/latest/download'
+const installers = `${projectUrl}/releases/latest/download`
 const installUnix = `curl -fsSL ${installers}/install.sh | sh -s -- --version latest --dir "$HOME/.local/opt/ssmcp/bin" && export PATH="$HOME/.local/opt/ssmcp/bin:$PATH"`
 const installWindows = String.raw`$bin = Join-Path $HOME 'ssmcp\bin'; & ([scriptblock]::Create((irm '${installers}/install.ps1'))) -Version latest -InstallDir $bin -NoModifyPath; $env:Path = "$bin;$env:Path"`
 
@@ -129,9 +130,39 @@ export function SsmcpPage({
       </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='@container/ssmcp min-w-0 space-y-5'>
-          <p className='text-muted-foreground text-sm'>
-            {t('Mount your MCP resources')}
-          </p>
+          <div className='flex flex-wrap items-center justify-between gap-3'>
+            <p className='text-muted-foreground text-sm'>
+              {t('Mount your MCP resources')}
+            </p>
+            <div className='flex flex-wrap items-center gap-2'>
+              <Button
+                variant='outline'
+                render={
+                  <a
+                    href={projectUrl}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                  />
+                }
+              >
+                {t('View SSMCP on GitHub')}
+                <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
+              </Button>
+              <Button
+                variant='outline'
+                render={
+                  <a
+                    href={mountBrowserUrl}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                  />
+                }
+              >
+                {t('Browse mounts')}
+                <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
+              </Button>
+            </div>
+          </div>
           <div className='grid min-w-0 gap-5 @min-[54rem]/ssmcp:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[54rem]/ssmcp:items-start'>
             <Card className='min-w-0'>
               <CardHeader>
@@ -204,9 +235,7 @@ export function SsmcpPage({
                   <Button
                     variant='ghost'
                     size='sm'
-                    render={
-                      <a href='https://github.com/LIghtJUNction/ssmcp#readme' />
-                    }
+                    render={<a href={`${projectUrl}#readme`} />}
                   >
                     {t('Installation guide')}
                     <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
@@ -215,6 +244,45 @@ export function SsmcpPage({
               </CardContent>
             </Card>
           </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2>{t('Use cases')}</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className='grid gap-5 @min-[54rem]/ssmcp:grid-cols-3'>
+              <div className='space-y-1.5'>
+                <h3 className='text-sm font-medium'>
+                  {t('Remote development')}
+                </h3>
+                <p className='text-muted-foreground text-sm leading-relaxed'>
+                  {t(
+                    'Use p2mcp to connect an MCP client on another device to Codex or Claude Code on your development computer.'
+                  )}
+                </p>
+              </div>
+              <div className='space-y-1.5'>
+                <h3 className='text-sm font-medium'>
+                  {t('Use tools across devices')}
+                </h3>
+                <p className='text-muted-foreground text-sm leading-relaxed'>
+                  {t(
+                    'Publish tools from your computer and servers under one account, then browse the mounts by device.'
+                  )}
+                </p>
+              </div>
+              <div className='space-y-1.5'>
+                <h3 className='text-sm font-medium'>
+                  {t('Reuse existing MCP servers')}
+                </h3>
+                <p className='text-muted-foreground text-sm leading-relaxed'>
+                  {t(
+                    'Import the MCP servers you already configured and make them available to another client through the relay.'
+                  )}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
           <RelayTraffic
             purchaseEnabled={!relayOnly}
             signInRedirect={signInRedirect}
