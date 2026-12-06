@@ -99,26 +99,8 @@ async fn data_projected_columns(
         } else {
             "to_jsonb(t)"
         };
-        sqlx::query(sqlx::AssertSqlSafe(format!("DECLARE request_operations_rows NO SCROLL CURSOR FOR SELECT json_build_array(encode(h,'hex'),count(*)::text)::text FROM (SELECT sha256(convert_to({row}::text,'UTF8')) h FROM {table} t) q GROUP BY h ORDER BY h")))
-            .execute(&mut *c).await?;
-        let mut hash = Sha256::new();
-        loop {
-            let rows: Vec<String> =
-                sqlx::query_scalar("FETCH FORWARD 256 FROM request_operations_rows")
-                    .fetch_all(&mut *c)
-                    .await?;
-            if rows.is_empty() {
-                break;
-            }
-            for row in rows {
-                hash.update((row.len() as u64).to_be_bytes());
-                hash.update(row.as_bytes());
-            }
-        }
-        sqlx::query("CLOSE request_operations_rows")
-            .execute(&mut *c)
-            .await?;
-        result.insert(table.clone(), hash.finalize().to_vec());
+        let source = format!("SELECT {row} AS row_value FROM {table} t");
+        result.insert(table.clone(), row_hash(c, &source).await?);
     }
     // Only the original 22 sequences are compared. New component sequences are
     // independently covered by the compiled DDL and successor catalog receipt.
@@ -131,4 +113,37 @@ async fn data_projected_columns(
         );
     }
     Ok(result)
+}
+
+// The caller supplies only catalog-quoted identifiers and validated projections.
+pub(in crate::core_schema::upgrade) async fn row_hash(
+    c: &mut PgConnection,
+    source: &str,
+) -> Result<Vec<u8>, UpgradeError> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DECLARE request_operations_rows NO SCROLL CURSOR FOR
+         SELECT json_build_array(encode(h,'hex'),count(*)::text)::text
+         FROM (SELECT sha256(convert_to(row_value::text,'UTF8')) h FROM ({source}) rows) q
+         GROUP BY h ORDER BY h"
+    )))
+    .execute(&mut *c)
+    .await?;
+    let mut hash = Sha256::new();
+    loop {
+        let rows: Vec<String> =
+            sqlx::query_scalar("FETCH FORWARD 256 FROM request_operations_rows")
+                .fetch_all(&mut *c)
+                .await?;
+        if rows.is_empty() {
+            break;
+        }
+        for row in rows {
+            hash.update((row.len() as u64).to_be_bytes());
+            hash.update(row.as_bytes());
+        }
+    }
+    sqlx::query("CLOSE request_operations_rows")
+        .execute(&mut *c)
+        .await?;
+    Ok(hash.finalize().to_vec())
 }

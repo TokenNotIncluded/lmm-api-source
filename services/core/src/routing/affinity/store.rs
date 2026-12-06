@@ -32,7 +32,7 @@ pub(crate) async fn invalidate(
     Ok(())
 }
 async fn lock(c: &mut PgConnection) -> sqlx::Result<()> {
-    sqlx::query("SELECT pg_advisory_xact_lock(730814197,193617101)")
+    sqlx::query("SELECT public.routing_affinity_lock()")
         .execute(c)
         .await?;
     Ok(())
@@ -47,7 +47,19 @@ pub(crate) async fn success(
         return Ok(());
     }
     let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        .execute(&mut *tx)
+        .await?;
     lock(&mut tx).await?;
+    // The statement after the lock observes any publisher that committed while
+    // we waited. A retained request binding cannot restore an older capacity.
+    let published: Option<i32> = sqlx::query_scalar("SELECT public.routing_affinity_capacity()")
+        .fetch_one(&mut *tx)
+        .await?;
+    let capacity = published.map_or(binding.max_entries as i64, i64::from);
+    if capacity == 0 {
+        return tx.commit().await;
+    }
     sqlx::query("DELETE FROM core_channels.affinity_cache WHERE expires_at<=clock_timestamp()")
         .execute(&mut *tx)
         .await?;
@@ -67,7 +79,7 @@ pub(crate) async fn success(
             .bind(f64::from(binding.ttl)).bind(binding.switch_on_success).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM core_channels.affinity_cache WHERE key_sha256 IN
             (SELECT key_sha256 FROM core_channels.affinity_cache ORDER BY touched_at DESC,key_sha256 OFFSET $1)")
-            .bind(binding.max_entries as i64).execute(&mut *tx).await?;
+            .bind(capacity).execute(&mut *tx).await?;
     }
     tx.commit().await
 }
@@ -103,3 +115,7 @@ pub(crate) async fn clear(c: &mut PgConnection, rule: Option<&str>) -> sqlx::Res
     .await?
     .rows_affected())
 }
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod tests;

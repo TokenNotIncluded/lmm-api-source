@@ -245,6 +245,10 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
             self.hooks.suffix().policy.projection == registry::DataProjection::SubscriptionEpay;
         let old_data = self.preserved_data(&mut tx, &tables, &sequences).await?;
         let mut expected_data = old_data.clone();
+        if self.hooks.suffix().policy.projection == registry::DataProjection::RouteAffinityCapacity
+        {
+            route_affinity_capacity::expected_cache(&mut tx, &mut expected_data).await?;
+        }
         for (name, ddl) in &COMPONENTS[self.predecessor_count..self.target_count] {
             sqlx::raw_sql(*ddl).execute(&mut *tx).await?;
             sqlx::query("INSERT INTO core_meta.component_contract(name,fingerprint) VALUES($1,$2)")

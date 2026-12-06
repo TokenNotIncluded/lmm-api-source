@@ -33,6 +33,7 @@ pub(super) enum DataProjection {
     ProviderClients,
     OAuthClientRegistry,
     AssistantConfirmedActions,
+    RouteAffinityCapacity,
 }
 #[derive(Clone, Copy)]
 pub(super) struct SuffixPolicy {
@@ -258,6 +259,7 @@ registrations! {
         ASSISTANT_WEEKLY_DISCOUNTS => assistant_weekly_discounts, "ASSISTANT_WEEKLY_DISCOUNTS_", |c,r| Box::pin(assistant_weekly_discounts::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         ROUTE_RUNTIME => route_runtime, "ROUTE_RUNTIME_", |c,r| Box::pin(route_runtime::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         REGISTRATION_OPTIONS => registration_options, "REGISTRATION_OPTIONS_", |c,r| Box::pin(registration_options::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
+        ROUTE_AFFINITY_CAPACITY => route_affinity_capacity, "ROUTE_AFFINITY_CAPACITY_", |c,r| Box::pin(route_affinity_capacity::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy { projection: DataProjection::RouteAffinityCapacity, ..SuffixPolicy::DEFAULT };
         OAUTH_CLIENT_REGISTRY => oauth_client_registry, "OAUTH_CLIENT_REGISTRY_", |c,r| Box::pin(oauth_client_registry::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy { target: TargetSource::Captured(oauth_client_registry::captured_target), projection: DataProjection::OAuthClientRegistry, #[cfg(test)] after_ddl: SuffixPolicy::DEFAULT.after_ddl };
         CHECKIN_CHALLENGES => checkin_challenges, "CHECKIN_CHALLENGES_", |c,r| Box::pin(checkin_challenges::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         NETWORK_ACCESS => network_access, "NETWORK_ACCESS_", |c,r| Box::pin(network_access::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
@@ -324,6 +326,7 @@ mod tests {
             "core-route-runtime-v1",
             "core-oauth-client-registry-v1",
             "core-registration-options-v1",
+            "core-route-affinity-capacity-v1",
         ]
         .into_iter()
         .collect();
@@ -399,6 +402,10 @@ mod tests {
                 assistant_weekly_discounts::validate,
             ),
             (route_runtime::PROCEDURE, route_runtime::validate),
+            (
+                route_affinity_capacity::PROCEDURE,
+                route_affinity_capacity::validate,
+            ),
             (
                 registration_options::PROCEDURE,
                 registration_options::validate,
@@ -496,6 +503,10 @@ mod tests {
             ("core-route-runtime-v1", "ROUTE_RUNTIME_"),
             ("core-oauth-client-registry-v1", "OAUTH_CLIENT_REGISTRY_"),
             ("core-registration-options-v1", "REGISTRATION_OPTIONS_"),
+            (
+                "core-route-affinity-capacity-v1",
+                "ROUTE_AFFINITY_CAPACITY_",
+            ),
             ("core-checkin-challenges-v1", "CHECKIN_CHALLENGES_"),
             ("core-network-access-v1", "NETWORK_ACCESS_"),
             (
@@ -582,6 +593,8 @@ mod tests {
                     DataProjection::OAuthClientRegistry
                 } else if name == "core-assistant-confirmed-actions-v1" {
                     DataProjection::AssistantConfirmedActions
+                } else if name == "core-route-affinity-capacity-v1" {
+                    DataProjection::RouteAffinityCapacity
                 } else {
                     DataProjection::Exact
                 }
@@ -638,6 +651,9 @@ mod tests {
                         oauth_client_registry::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-registration-options-v1" =>
                         registration_options::authorize_target as fn() -> Result<(), UpgradeError>,
+                    "core-route-affinity-capacity-v1" =>
+                        route_affinity_capacity::authorize_target
+                            as fn() -> Result<(), UpgradeError>,
                     "core-assistant-weekly-discounts-v1" =>
                         assistant_weekly_discounts::authorize_target
                             as fn() -> Result<(), UpgradeError>,
@@ -738,6 +754,7 @@ mod tests {
             "core-route-runtime-v1",
             "core-oauth-client-registry-v1",
             "core-registration-options-v1",
+            "core-route-affinity-capacity-v1",
         ];
         for entry in ENTRIES
             .iter()

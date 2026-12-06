@@ -45,6 +45,7 @@ mod registration_options;
 mod registry;
 mod request_operations;
 mod responses_continuity;
+mod route_affinity_capacity;
 mod route_runtime;
 mod subscription_creem;
 mod subscription_epay;

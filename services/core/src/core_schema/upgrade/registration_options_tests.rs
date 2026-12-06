@@ -130,7 +130,17 @@ async fn registration_policy_upgrade_from_core90(pool: PgPool) {
         .connect_with(installed.options([("role", request.roles.owner.as_str())]))
         .await
         .unwrap();
-    core_schema::check(&owner_pool).await.unwrap();
+    let mut connection = owner_pool.acquire().await.unwrap();
+    core_schema::check_component_set(&mut connection, &COMPONENTS[..91], false)
+        .await
+        .unwrap();
+    assert_eq!(
+        hex(&fingerprint(&definitions(&mut connection).await.unwrap())),
+        serde_json::from_str::<serde_json::Value>(TARGET).unwrap()["catalog_sha256"]
+            .as_str()
+            .unwrap()
+    );
+    drop(connection);
     let notice: (String, i64) =
         sqlx::query_as("SELECT value,revision FROM core_console.options WHERE key='Notice'")
             .fetch_one(&owner_pool)

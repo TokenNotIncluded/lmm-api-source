@@ -441,6 +441,10 @@ GRANT UPDATE(disabled_scope,reason,status_code,last_probe_at,latency_ms,next_pro
     ON core_channels.route_health TO :"runtime_role";
 -- END route-runtime grants
 \endif
+SELECT to_regprocedure('public.routing_affinity_capacity()') IS NOT NULL AS has_route_affinity_capacity \gset
+\if :has_route_affinity_capacity
+GRANT EXECUTE ON FUNCTION public.routing_affinity_capacity(),public.routing_affinity_lock() TO :"runtime_role";
+\endif
 GRANT EXECUTE ON FUNCTION public.routing_control_read(),
     public.routing_control_publish(jsonb,jsonb,bigint,bigint),
     public.routing_control_publish(jsonb,jsonb,jsonb,bigint,bigint),

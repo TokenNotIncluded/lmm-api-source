@@ -147,6 +147,20 @@ impl RuntimeRole {
                 .await
                 .unwrap();
         }
+        let affinity_capacity: bool = sqlx::query_scalar(
+            "SELECT to_regprocedure('public.routing_affinity_capacity()') IS NOT NULL",
+        )
+        .fetch_one(owner)
+        .await
+        .unwrap();
+        if affinity_capacity {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                "GRANT EXECUTE ON FUNCTION public.routing_affinity_capacity(),public.routing_affinity_lock() TO {name}"
+            )))
+            .execute(owner)
+            .await
+            .unwrap();
+        }
         let observations_installed: bool = sqlx::query_scalar(
             "SELECT to_regclass('core_channels.catalog_observations') IS NOT NULL",
         )

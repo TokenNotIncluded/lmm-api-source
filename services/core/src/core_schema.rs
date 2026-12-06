@@ -282,6 +282,10 @@ const COMPONENTS: &[(&str, &str)] = &[
         "registration-options",
         include_str!("../schema/registration_options.sql"),
     ),
+    (
+        "route-affinity-capacity",
+        include_str!("../schema/route_affinity_capacity.sql"),
+    ),
 ];
 
 /// Verify the installed managed contract without installing or repairing it.
