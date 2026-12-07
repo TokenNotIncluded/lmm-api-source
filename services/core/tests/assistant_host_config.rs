@@ -134,6 +134,15 @@ async fn configured_host_child() {
     .unwrap();
     let url = std::env::var("LMM_TEST_AGENT_RUNTIME_URL").unwrap();
     let runtime = PgPool::connect(&url).await.unwrap();
+    if case == "missing_invitation_authority" {
+        let invitation_authority: bool = sqlx::query_scalar(
+            "SELECT has_any_column_privilege('core_identity.legacy_affiliate_aliases','SELECT') OR has_table_privilege('core_identity.affiliate_codes','SELECT') OR has_table_privilege('core_identity.affiliate_registrations','SELECT')",
+        )
+        .fetch_one(&runtime)
+        .await
+        .unwrap();
+        assert!(!invitation_authority);
+    }
     let gateway = gateway_endpoint(&runtime, &std::env::var("LMM_TEST_AGENT_ENDPOINT").unwrap());
     let result = lmm_core::config::assistant_rpc(
         &url,
@@ -141,20 +150,24 @@ async fn configured_host_child() {
         b"synthetic-independent-control-token-00001",
     )
     .await;
-    if case == "matching" || case == "no_agent" {
+    if matches!(
+        case.as_str(),
+        "matching" | "no_agent" | "missing_invitation_authority"
+    ) {
         let rpc = result.unwrap().unwrap();
         let features = rpc.features();
         assert_eq!(
             features
                 .iter()
                 .any(|v| v == "assistant.agent_turn.execute.v1"),
-            case == "matching",
+            case != "no_agent",
         );
         assert!(features.iter().any(|v| v == "assistant.business_facts.v1"));
         assert!(
-            features
+            !features
                 .iter()
-                .any(|v| v == "assistant.invitation_facts.v1")
+                .any(|v| v == "assistant.invitation_facts.v1"),
+            "retired invitation facts must not be advertised",
         );
         assert!(
             features
@@ -168,8 +181,6 @@ async fn configured_host_child() {
         };
         let expected = if case == "disabled_tools" {
             "assistant agent requires enabled tools and Web identity"
-        } else if case == "missing_invitation_authority" {
-            "assistant invitation facts read authority unavailable"
         } else if case == "missing_authority" {
             "assistant agent schema or runtime authority unavailable"
         } else {

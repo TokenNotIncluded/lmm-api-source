@@ -14,6 +14,9 @@ use lmm_core::{
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
+#[path = "common/optional_catalog.rs"]
+mod optional_catalog;
+
 fn hash(value: &serde_json::Value) -> String {
     Sha256::digest(serde_json::to_vec(value).unwrap())
         .iter()
@@ -1884,6 +1887,21 @@ async fn standard_store_sku_credits_relay_at_settlement_and_refunds_unused_units
             .await
             .unwrap();
     }
+    optional_catalog::assert_ready(
+        &pool,
+        "core92-relay-store",
+        &[
+            (
+                "ssmcp_relay_billing.sql",
+                lmm_core::ssmcp_relay::SCHEMA.as_bytes(),
+            ),
+            (
+                "ssmcp_relay_store.sql",
+                include_bytes!("../schema/ssmcp_relay_store.sql"),
+            ),
+        ],
+    )
+    .await;
     let mut pack = command(801, credit_price(200));
     pack.order_snapshot.quantity = 2;
     pack.order_snapshot.unit_price = credit_price(100);

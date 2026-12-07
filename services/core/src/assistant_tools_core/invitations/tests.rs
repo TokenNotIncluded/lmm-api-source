@@ -2,6 +2,30 @@ use super::*;
 use crate::{identity::IdentityStore, test_runtime::RuntimeRole};
 use serde_json::{Value, json};
 
+// Retained history-read privilege checks have no production activation hook.
+async fn check_ready(pool: &PgPool) -> Result<(), Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    for query in [
+        "SELECT code,user_id FROM core_identity.legacy_affiliate_aliases WHERE FALSE",
+        "SELECT code,user_id FROM core_identity.affiliate_codes WHERE FALSE",
+        "SELECT user_id,inviter_id FROM core_identity.affiliate_registrations WHERE FALSE",
+        "SELECT user_id,email FROM core_identity.user_profiles WHERE FALSE",
+        "SELECT owner_account_id,bucket FROM core_billing.ledger_accounts WHERE FALSE",
+        "SELECT ledger_account_id,balance_units FROM core_billing.balance_state WHERE FALSE",
+        "SELECT user_id,account_id,aff_history FROM core_billing.account_opening_counters WHERE FALSE",
+        "SELECT migration_id,source_entity_key,account_id,source_row_sha256 FROM core_billing.opening_imports WHERE FALSE",
+        "SELECT migration_id,source_archive_sha256,mapping_sha256,observed_at FROM core_billing.opening_import_runs WHERE FALSE",
+        "SELECT actor_user_id,state,settled,refunded FROM core_charging.requests WHERE FALSE",
+    ] {
+        sqlx::query(query).fetch_all(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn runtime(pool: &PgPool) -> RuntimeRole {
     let runtime = RuntimeRole::create(pool).await;
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(

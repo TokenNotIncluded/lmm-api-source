@@ -22,6 +22,9 @@ pub(crate) const GITHUB_CATALOG_SHA256: &str =
 
 pub(crate) const PROFILE_CATALOG_SHA256: &str =
     "98b1fc90aef3c1549a2f5bd83127964e40bf278563649b7c4d2fe18955ad34da";
+// Core92 plus the exact billing/profile SQL, captured in isolated PostgreSQL 18.6.
+pub(crate) const CORE92_PROFILE_CATALOG_SHA256: &str =
+    "2dbc57089d030ea464301d49867c02b19f174b0c87540fc180284da9c4d25c69";
 pub(crate) const STORE_CATALOG_SHA256: &str =
     "e2ee60631ac211de53b4c8cedc0529e061a3b9c73382f980ba39b8cb7581c317";
 pub(crate) const PROFILE_OAUTH_CATALOG_SHA256: &str =
@@ -158,8 +161,16 @@ mod tests {
         Credits,
         ledger::{Action, Ledger, Request},
     };
+    use crate::core_schema;
     use axum::{body::Body, http::Request as HttpRequest};
     use tower::ServiceExt;
+
+    mod optional_catalog {
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/common/optional_catalog.rs"
+        ));
+    }
 
     #[sqlx::test(migrations = false)]
     async fn relay_wallet_uses_actual_bytes_and_replays_the_original_event(pool: PgPool) {
@@ -169,6 +180,12 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+        optional_catalog::assert_ready(
+            &pool,
+            "core92-relay-billing",
+            &[("ssmcp_relay_billing.sql", SCHEMA.as_bytes())],
+        )
+        .await;
         let identity = IdentityStore::from_pool(pool.clone());
         let token = identity.bootstrap_user(31, 0).await.unwrap();
         let wallet = identity

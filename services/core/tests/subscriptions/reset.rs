@@ -53,6 +53,32 @@ async fn money(pool: &PgPool) -> String {
         'entries',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY journal_id,ledger_account_id),'[]') FROM core_billing.ledger_entries t),
         'balances',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY ledger_account_id),'[]') FROM core_billing.balance_state t))::text,'UTF8')),'hex')"#).fetch_one(pool).await.unwrap()
 }
+async fn retired_http_state(pool: &PgPool) -> Value {
+    let authority: Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object(\
+         'codes',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY digest),'[]') FROM core_subscriptions.reset_codes c),\
+         'vouchers',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM core_subscriptions.reset_vouchers v),\
+         'previews',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY to_jsonb(p)),'[]') FROM core_subscriptions.reset_previews p),\
+         'operations',(SELECT coalesce(jsonb_agg(to_jsonb(o) ORDER BY to_jsonb(o)),'[]') FROM core_subscriptions.reset_operations o),\
+         'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM core_subscriptions.reset_events e),\
+         'redemptions',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY voucher_id),'[]') FROM core_subscriptions.reset_voucher_redemptions r),\
+         'commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY actor_user_id,operation_key),'[]') FROM core_subscriptions.commands c),\
+         'grants',(SELECT coalesce(jsonb_agg(to_jsonb(g) ORDER BY id),'[]') FROM core_charging.subscriptions g),\
+         'requests',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY id),'[]') FROM core_charging.requests r),\
+         'reset_bindings',(SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY request_id),'[]') FROM core_charging.subscription_request_resets b),\
+         'imported_plans',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY to_jsonb(p)),'[]') FROM core_subscriptions.reset_imported_grant_plans p),\
+         'charge_commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY operation_id),'[]') FROM core_charging.ledger_commands c),\
+         'holds',(SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY request_id,position),'[]') FROM core_charging.ledger_holds h),\
+         'ledger_operations',(SELECT coalesce(jsonb_agg(to_jsonb(o) ORDER BY scope,operation_key),'[]') FROM core_billing.ledger_operations o),\
+         'ledger_accounts',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY to_jsonb(a)),'[]') FROM core_billing.ledger_accounts a),\
+         'audit',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY to_jsonb(a)),'[]') FROM core_identity.audit a))",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    json!({"money": money(pool).await, "authority": authority})
+}
+
 async fn consumed(pool: &PgPool, id: i64) -> (i64, i64, Option<i64>) {
     sqlx::query_as("SELECT c.used_credits::bigint,c.reserved_credits::bigint,c.reset_event_id FROM core_charging.subscription_window($1,floor(extract(epoch FROM clock_timestamp()))::bigint) w CROSS JOIN LATERAL core_charging.subscription_consumption($1,w.start_at,NULL) c")
         .bind(id).fetch_one(pool).await.unwrap()
@@ -496,6 +522,7 @@ async fn retired_reset_http_is_closed_and_historical_code_replay_keeps_one_owner
     role.optional("core_charging").await;
     role.optional("core_subscriptions").await;
     role.optional("core_promotions").await;
+    role.optional("core_console").await;
     let store = SubscriptionStore::new(role.pool.clone());
     let plan = store
         .save_plan(&f.admin, None, create("reset_http_plan_original"))
@@ -503,8 +530,25 @@ async fn retired_reset_http_is_closed_and_historical_code_replay_keeps_one_owner
         .unwrap();
     let code = "44444444444444444444444444444444";
     seed_code(&pool, plan.id, code, 0, time(&pool).await + 3600).await;
-    let app = subscriptions::router(role.pool.clone())
-        .merge(lmm_core::promotions::router(role.pool.clone()));
+    // Exercise the production router factories that own these URL families.
+    // This is the relevant public assembly subset, not a full main process or
+    // model-readiness proof. Main does not mount the retained subscription router.
+    let app = lmm_core::http::configured_router(
+        role.pool.clone(),
+        lmm_core::http::Capabilities {
+            identity: true,
+            models: true,
+            console: true,
+            ..Default::default()
+        },
+    )
+    .merge(lmm_core::console_compat::router(
+        lmm_core::console_compat::ConsoleCompat::new(
+            role.pool.clone(),
+            IdentityStore::from_pool(role.pool.clone()),
+        ),
+    ))
+    .merge(lmm_core::promotions::router(role.pool.clone()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let (stop, done) = tokio::sync::oneshot::channel();
@@ -517,17 +561,28 @@ async fn retired_reset_http_is_closed_and_historical_code_replay_keeps_one_owner
             .unwrap()
     });
     let client = reqwest::Client::new();
+    // Positive controls prove both mounted public URL families are functional
+    // against the restricted runtime, rather than merely an empty 404 router.
+    let campaigns = client
+        .get(format!("{origin}/core/v1/promotions/campaigns"))
+        .bearer_auth(&f.user)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(campaigns.status(), reqwest::StatusCode::OK);
+    let campaigns: Value = campaigns.json().await.unwrap();
+    assert!(campaigns["campaigns"].is_array());
+    let notice = client
+        .get(format!("{origin}/api/notice"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(notice.status(), reqwest::StatusCode::OK);
+    assert_eq!(notice.json::<Value>().await.unwrap()["success"], true);
     // Every former entry point stays closed, including to an administrator.
     // Only the isolated retained store below exercises historical rights.
     let before_money = money(&pool).await;
-    let before_authority: Value = sqlx::query_scalar(
-        "SELECT jsonb_build_object(\
-         'codes',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY digest),'[]') FROM core_subscriptions.reset_codes c),\
-         'vouchers',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM core_subscriptions.reset_vouchers v),\
-         'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM core_subscriptions.reset_events e),\
-         'redemptions',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY voucher_id),'[]') FROM core_subscriptions.reset_voucher_redemptions r),\
-         'commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY actor_user_id,operation_key),'[]') FROM core_subscriptions.commands c))",
-    ).fetch_one(&pool).await.unwrap();
+    let before_authority = retired_http_state(&pool).await;
     for secret in [
         None,
         Some(f.user.as_str()),
@@ -555,27 +610,40 @@ async fn retired_reset_http_is_closed_and_historical_code_replay_keeps_one_owner
                 "/api/subscription/self/reset-vouchers/1/redeem",
                 json!({}),
             ),
+            (
+                reqwest::Method::GET,
+                "/api/subscription/root/reset-targets",
+                json!({}),
+            ),
+            (
+                reqwest::Method::POST,
+                "/api/subscription/root/reset",
+                json!({"operation_id":"retired-root-reset","preview_token":"retired-preview"}),
+            ),
+            (
+                reqwest::Method::POST,
+                "/core/v1/subscriptions/reset-codes/redeem",
+                json!({"operation_key":"reset_http_claim_request","code":code}),
+            ),
         ] {
+            let before_request = retired_http_state(&pool).await;
             let mut request = client
                 .request(method, format!("{origin}{path}"))
                 .json(&body);
             if let Some(secret) = secret {
                 request = request.bearer_auth(secret);
             }
+            let response = request.send().await.unwrap();
+            assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND, "{path}");
             assert_eq!(
-                request.send().await.unwrap().status(),
-                reqwest::StatusCode::NOT_FOUND
+                response.json::<Value>().await.unwrap()["error"]["code"],
+                "route_not_found",
+                "{path}"
             );
+            assert_eq!(retired_http_state(&pool).await, before_request, "{path}");
         }
     }
-    let after_authority: Value = sqlx::query_scalar(
-        "SELECT jsonb_build_object(\
-         'codes',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY digest),'[]') FROM core_subscriptions.reset_codes c),\
-         'vouchers',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM core_subscriptions.reset_vouchers v),\
-         'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM core_subscriptions.reset_events e),\
-         'redemptions',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY voucher_id),'[]') FROM core_subscriptions.reset_voucher_redemptions r),\
-         'commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY actor_user_id,operation_key),'[]') FROM core_subscriptions.commands c))",
-    ).fetch_one(&pool).await.unwrap();
+    let after_authority = retired_http_state(&pool).await;
     assert_eq!(before_authority, after_authority);
     assert_eq!(before_money, money(&pool).await);
 
