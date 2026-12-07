@@ -43,15 +43,6 @@ type storeLikesService interface {
 	ProductLikes(context.Context, string, int64) (map[string]any, error)
 	SetProductLike(context.Context, string, int64, string, bool) (map[string]any, error)
 }
-type storeExtoreService interface {
-	ExtoreAuthorize(context.Context, string, int64, string, string) (map[string]any, error)
-	ExtoreCatalog(context.Context, string, int64, string) (any, error)
-	ExtoreConnections(context.Context, string, int64) (map[string]any, error)
-	ExtoreConnectionCatalog(context.Context, string, int64, string) (any, error)
-	ExtoreSyncProduct(context.Context, string, int64, string, string) (any, error)
-	ExtoreSyncConnection(context.Context, string, int64, string) (any, error)
-	ExtoreDisconnect(context.Context, string, int64, string) (any, error)
-}
 type storePickupService interface {
 	Pickup(context.Context, string, int64, string, string, bool) (map[string]any, error)
 }
@@ -203,116 +194,26 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		Respond(w, value, err)
 	}))
 
-	withExtore := func(fn func(http.ResponseWriter, *http.Request, int64, storeExtoreService)) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			self, err := auth.Verify(r.Context(), r)
-			if err != nil {
-				Respond(w, nil, err)
-				return
-			}
-			if store.Missing(service) {
-				Respond(w, nil, store.ErrUnavailable)
-				return
-			}
-			port, ok := service.(storeExtoreService)
-			if !ok {
-				Respond(w, nil, store.ErrUnavailable)
-				return
-			}
-			fn(w, r, self.GetUserId(), port)
+	// Keep stale clients on the API envelope without running any old OAuth,
+	// catalog, sync or revocation operation. Historical records remain untouched.
+	extoreArchived := func(w http.ResponseWriter, r *http.Request) {
+		if _, err := auth.Verify(r.Context(), r); err != nil {
+			Respond(w, nil, err)
+			return
 		}
+		Respond(w, nil, store.ErrExtoreArchived)
 	}
-	mux.HandleFunc("POST /api/store/extore/authorize", withExtore(func(w http.ResponseWriter, r *http.Request, actor int64, port storeExtoreService) {
-		body, err := storeBody(w, r, 4<<10, true)
-		if err != nil {
-			Respond(w, nil, err)
-			return
-		}
-		var in struct {
-			BaseURL  string `json:"base_url"`
-			ClientID string `json:"client_id"`
-		}
-		decoder := json.NewDecoder(bytes.NewReader(body))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		value, err := port.ExtoreAuthorize(r.Context(), bearer(r), actor, in.BaseURL, in.ClientID)
-		Respond(w, value, err)
-	}))
-	mux.HandleFunc("POST /api/store/extore/catalog", withExtore(func(w http.ResponseWriter, r *http.Request, actor int64, port storeExtoreService) {
-		body, err := storeBody(w, r, 16<<10, true)
-		if err != nil {
-			Respond(w, nil, err)
-			return
-		}
-		var in struct {
-			CallbackURL string `json:"callback_url"`
-		}
-		decoder := json.NewDecoder(bytes.NewReader(body))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		value, err := port.ExtoreCatalog(r.Context(), bearer(r), actor, in.CallbackURL)
-		Respond(w, value, err)
-	}))
-	mux.HandleFunc("GET /api/store/extore/connections", withExtore(func(w http.ResponseWriter, r *http.Request, actor int64, port storeExtoreService) {
-		if _, err := supportQuery(r); err != nil {
-			Respond(w, nil, err)
-			return
-		}
-		value, err := port.ExtoreConnections(r.Context(), bearer(r), actor)
-		Respond(w, value, err)
-	}))
-	mux.HandleFunc("GET /api/store/extore/connections/{id}/catalog", withExtore(func(w http.ResponseWriter, r *http.Request, actor int64, port storeExtoreService) {
-		if _, err := supportQuery(r); err != nil || !supportID(r.PathValue("id")) {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		value, err := port.ExtoreConnectionCatalog(r.Context(), bearer(r), actor, r.PathValue("id"))
-		Respond(w, value, err)
-	}))
-	mux.HandleFunc("POST /api/store/extore/connections/{id}/sync", withExtore(func(w http.ResponseWriter, r *http.Request, actor int64, port storeExtoreService) {
-		if !supportID(r.PathValue("id")) {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		body, err := storeBody(w, r, 4<<10, true)
-		if err != nil {
-			Respond(w, nil, err)
-			return
-		}
-		var in struct {
-			SourceID string `json:"source_id"`
-		}
-		decoder := json.NewDecoder(bytes.NewReader(body))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF || in.SourceID == "" || len(in.SourceID) > 100 {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		value, err := port.ExtoreSyncProduct(r.Context(), bearer(r), actor, r.PathValue("id"), in.SourceID)
-		Respond(w, value, err)
-	}))
-	mux.HandleFunc("POST /api/store/extore/connections/{id}/sync-all", withExtore(func(w http.ResponseWriter, r *http.Request, actor int64, port storeExtoreService) {
-		if _, err := supportQuery(r); err != nil || !supportID(r.PathValue("id")) {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		value, err := port.ExtoreSyncConnection(r.Context(), bearer(r), actor, r.PathValue("id"))
-		Respond(w, value, err)
-	}))
-	mux.HandleFunc("POST /api/store/extore/connections/{id}/disconnect", withExtore(func(w http.ResponseWriter, r *http.Request, actor int64, port storeExtoreService) {
-		if _, err := supportQuery(r); err != nil || !supportID(r.PathValue("id")) {
-			Respond(w, nil, store.ErrInvalid)
-			return
-		}
-		value, err := port.ExtoreDisconnect(r.Context(), bearer(r), actor, r.PathValue("id"))
-		Respond(w, value, err)
-	}))
+	for _, pattern := range []string{
+		"POST /api/store/extore/authorize",
+		"POST /api/store/extore/catalog",
+		"GET /api/store/extore/connections",
+		"GET /api/store/extore/connections/{id}/catalog",
+		"POST /api/store/extore/connections/{id}/sync",
+		"POST /api/store/extore/connections/{id}/sync-all",
+		"POST /api/store/extore/connections/{id}/disconnect",
+	} {
+		mux.HandleFunc(pattern, extoreArchived)
+	}
 
 	mux.HandleFunc("GET /api/store/products/{id}/likes", public(func(w http.ResponseWriter, r *http.Request, actor int64) {
 		if _, err := supportQuery(r); err != nil || !supportID(r.PathValue("id")) {

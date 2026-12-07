@@ -169,14 +169,7 @@ self-transfer. The reproducible
 [PostgreSQL check](../../../../../scripts/test-commerce-self-purchase.py) covers
 the SQL upgrade, original funds and debt, exact replay and concurrent calls.
 
-[Extore integration](../../../../../docs/extore.md) stores
-encrypted long-lived connections under a seller-scoped Extore shop, synchronizes
-approved listings into the legacy merchant shop, and rejects local edits of
-upstream-managed products. Configure `store.extore_key_file` and
-`store.extore_redirect_uri` together. Sync never issues Extore cards or invents
-stock; inventory remains a separate sealed-stock path. Browser callback cleanup
-does not prove server or proxy logs are protected, and this README does not
-claim production acceptance.
+[Extore is archived](../../../../../docs/extore.md). Authorization, import, synchronization and native plugin loading are retired. Existing imported products are managed locally. Historical connection ciphertext, source mappings, secret files, stock, orders, pickup and refund records remain available under their existing ownership rules. Remove retired Extore fields from active configuration before upgrading.
 
 Legacy `merchant_store_*` schemas, writer floors, native startup baselines and
 provider procedures are [fixed historical sources](https://github.com/TokenNotIncluded/lmm-api/tree/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs),

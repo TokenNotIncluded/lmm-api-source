@@ -69,8 +69,8 @@ type DatabaseConfig struct {
 }
 
 // StoreConfig is the shop storage pool plus optional dedicated seal keys.
-// stock_key_file and extore_key_file are private raw 32-byte files, never shared
-// with Core tokens or each other.
+// stock_key_file is a private raw 32-byte file, never shared with Core tokens.
+// Extore fields remain decodable solely to reject archived configuration clearly.
 type StoreConfig struct {
 	SSMCPSKUs         []store.SSMCPStoreSKU  `toml:"ssmcp_skus"`
 	PickupMail        store.PickupSMTPConfig `toml:"pickup_mail"`
@@ -154,6 +154,9 @@ func LoadConfig(path string) (GoConfig, error) {
 	// names belong to this versioned operator contract.
 	allowed := map[string]bool{"store.ssmcp_skus": true, "store.ssmcp_skus.product_id": true, "store.ssmcp_skus.shop_id": true, "store.ssmcp_skus.variant_id": true, "store.ssmcp_skus.seller_kind": true, "store.ssmcp_skus.seller_id": true, "store.pickup_mail": true, "store.pickup_mail.smtp_host": true, "store.pickup_mail.smtp_port": true, "store.pickup_mail.tls_mode": true, "store.pickup_mail.from": true, "store.pickup_mail.username": true, "store.pickup_mail.password_file": true, "store.pickup_mail.ca_file": true, "store.pickup_mail.origin": true, "store.pickup_mail.key_file": true, "version": true, "host": true, "host.listen": true, "host.local_http": true, "host.public_origin": true, "host.token_file": true, "host.plugin_state_file": true, "host.modules": true, "host.web_compat": true, "host.max_in_flight": true, "core": true, "core.socket": true, "core.identity_token_file": true, "core.commerce_token_file": true, "store": true, "store.database_name": true, "store.database_url_file": true, "store.stock_key_file": true, "store.extore_key_file": true, "store.extore_redirect_uri": true, "store.extore_plugin": true, "store.extore_plugin.host_library": true, "store.extore_plugin.plugin_library": true, "store.extore_plugin.ca_file": true, "store.extore_plugin.host_sha256": true, "store.extore_plugin.plugin_sha256": true, "support": true, "support.database_name": true, "support.database_url_file": true, "legal": true, "legal.config_file": true}
 	for _, key := range meta.Keys() {
+		if strings.HasPrefix(key.String(), "store.extore_") {
+			return cfg, extore.ErrArchived
+		}
 		if gitForumConfigurationKey(key.String()) || relayConfigurationKey(key.String()) || paymentConfigurationKey(key.String()) || toolMarketConfigurationKey(key.String()) || supportCustomersConfigurationKey(key.String()) {
 			continue
 		}
@@ -213,30 +216,10 @@ func LoadConfig(path string) (GoConfig, error) {
 	if cfg.Store.StockKeyFile != "" && (cfg.Store.DatabaseName == "" || cfg.Store.DatabaseURLFile == "") {
 		return cfg, errors.New("store stock_key_file requires configured store database_name and database_url_file")
 	}
-	if err := cfg.Store.ExtorePlugin.Validate(); err != nil {
-		return cfg, err
-	}
-	if cfg.Store.ExtorePlugin.Enabled() && cfg.Store.ExtoreKeyFile == "" {
-		return cfg, errors.New("store extore_plugin requires Extore authorization configuration")
-	}
-	if (cfg.Store.ExtoreKeyFile == "") != (cfg.Store.ExtoreRedirectURI == "") {
-		return cfg, errors.New("configure both store extore_key_file and extore_redirect_uri")
-	}
-	if cfg.Store.ExtoreKeyFile != "" && (cfg.Store.DatabaseName == "" || cfg.Store.DatabaseURLFile == "") {
-		return cfg, errors.New("store Extore import requires configured store database_name and database_url_file")
-	}
-	if cfg.Store.ExtoreRedirectURI != "" {
-		if !strings.HasPrefix(cfg.Store.ExtoreRedirectURI, "https://") || strings.ContainsAny(cfg.Store.ExtoreRedirectURI, " \t\r\n") {
-			return cfg, errors.New("store extore_redirect_uri must be an https callback")
-		}
-	}
-	if cfg.Store.StockKeyFile != "" && cfg.Store.ExtoreKeyFile != "" && cfg.Store.StockKeyFile == cfg.Store.ExtoreKeyFile {
-		return cfg, errors.New("store seal keys must be independent private paths")
-	}
 	for _, secret := range []struct {
 		path string
 		name string
-	}{{cfg.Store.StockKeyFile, "store stock_key_file"}, {cfg.Store.ExtoreKeyFile, "store extore_key_file"}} {
+	}{{cfg.Store.StockKeyFile, "store stock_key_file"}} {
 		if secret.path == "" {
 			continue
 		}

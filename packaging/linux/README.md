@@ -9,7 +9,7 @@ model, payment or database migration paths are ready for production.
 | Selector | Installed program or data | Runtime dependency on another LMM package |
 | --- | --- | --- |
 | `core` | `/usr/bin/lmm-core` and optional service definition | None; PostgreSQL is configured separately |
-| `extensions` | `/usr/bin/lmm-extensions`, external policy templates and two Extore native libraries | None; remote core configured only when needed |
+| `extensions` | `/usr/bin/lmm-extensions` and external policy templates | None; remote core configured only when needed |
 | `cli` | `/usr/bin/lmm` | None |
 | `web` | `/usr/share/lmm/web/` | None; no reverse proxy configuration is installed |
 
@@ -43,23 +43,15 @@ that minimum; changing its filename cannot make it work on glibc 2.34. Unknown
 libraries, wrong interpreters, or shared libraries with the wrong ELF type are
 errors. Static Rust core and CLI builds retain their existing portable route.
 
-The Go host keeps `CGO_ENABLED=0`; purego still imports a dynamic loader, so this
-setting does not make the host static. Extensions uses `linux-amd64` or
-`linux-arm64` archives for GNU packages and separate `linux-musl-amd64` or
-`linux-musl-arm64` archives for APK. The musl host embeds
-`/lib/ld-musl-x86_64.so.1` or `/lib/ld-musl-aarch64.so.1`. Its two Rust libraries
-are compiled for the same target with dynamic musl, and the APK declares musl
-and libgcc dependencies. The converter refuses a GNU extensions archive for APK
-and a musl archive for the other package families.
+The Go host keeps `CGO_ENABLED=0` and no longer imports the Extore native
+loader. Current Extensions archives contain no Extore shared libraries or
+purego bridge. Packaging still inspects the actual ELF linkage; a build flag
+alone is not accepted as proof that an artifact is static.
 
-The two libraries install under `/usr/lib/lmm/extensions/extore/`. Their
-licenses and the locked native dependency notices install under
-`/usr/share/licenses/lmm-extensions/`; the source pin installs under
-`/usr/share/lmm-extensions/packaging/`. Set both configured library SHA-256
-values from trusted archive metadata or the installed `BUILDINFO.json`.
-Installing these files does not enable Extore authorization. See the
-[Extore configuration contract](../../docs/extore.md) for the dedicated existing
-sealing key, registered callback and optional native configuration.
+Extore-specific configuration is rejected by the archived runtime. Retain
+operator-created credentials, historical Store records and the notices belonging
+to older distributions; package updates do not erase those records. See the
+[Extore retirement contract](../../docs/extore.md).
 
 These are upstream preview packages, not packages accepted into any distribution's
 official repository. Signed publication, vulnerability review, distro lifecycle
@@ -187,14 +179,11 @@ mise exec -- python3 -B packaging/linux/test_native.py -v   # requires reviewed 
 not product runtime behavior. `test_native.py` builds all formats, inspects DEB
 contents and checks repeatability. The read-only `linux-packages.yml` workflow
 builds actual `lmm`, `lmm-core` and `lmm-extensions` binaries for two architectures and tests package
-installation in disposable distro containers. Its Alpine check also installs
-the actual extensions APK, verifies the installed payload, starts the installed
-host under its service account without native configuration, and invokes the
-installed libraries against real Rust Extore HTTPS/SQLite through the compiled
-Go Store consumer. This consumer uses the Store memory repository and Core test
-double; independent CoreSession, Store PostgreSQL and browser acceptance remain
-separate. Record the exact run and CPU architecture before claiming a matrix
-passed. No release or production deployment is part of that workflow.
+installation in disposable distro containers. Extore-specific native fixture
+checks are retired with the removed libraries; ordinary package payload,
+installation and service checks remain. Record the exact run and CPU
+architecture before claiming a matrix passed. No release or production
+deployment is part of that workflow.
 
 Primary references: nFPM's pinned `nfpm.go`/`files` schema, Debian Policy chapter
 10 (configuration preservation and `/usr` paths), systemd.exec (directory and

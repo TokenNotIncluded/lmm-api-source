@@ -129,10 +129,6 @@ jobs:
           test "$(cat "$RUNNER_TEMP/core-postgres-offline-settings.txt")" = 'off|f'
       - name: Initialize the pinned CLI only for archive contract checks
         run: git submodule update --init --depth 1 -- apps/cli
-      - name: Initialize the pinned Extore plugin for the formal RPC image
-        run: |
-          git submodule update --init --depth 1 -- packages/extore
-          python3 -B scripts/check-extore-plugin-pin.py
       - name: Record exact integration source
         run: |
           git rev-parse HEAD > "$RUNNER_TEMP/core-source-sha.txt"
@@ -492,10 +488,6 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
-      - name: Initialize the pinned Extore plugin for the formal RPC image
-        run: |
-          git submodule update --init --depth 1 -- packages/extore
-          python3 -B scripts/check-extore-plugin-pin.py
       - name: Use the Google cache for Docker Hub pulls on this runner
         run: |
           umask 077
@@ -541,12 +533,6 @@ jobs:
                   test -s /usr/share/licenses/lmm/LICENSE
                   test -s /usr/share/licenses/lmm/NOTICE
                   test -s /usr/share/licenses/lmm/THIRD-PARTY-LICENSES.md'
-              fi
-              if [[ "$component" == extensions ]]; then
-                mkdir "$output/lib" "$output/licenses"
-                docker cp "$container:/usr/lib/lmm/extensions/extore" "$output/lib/"
-                docker cp "$container:/usr/share/licenses/lmm-extensions/extore" "$output/licenses/"
-                docker cp "$container:/usr/share/licenses/lmm-extensions/purego" "$output/licenses/"
               fi
               files=$(jq -er --arg component "$component" \
                 '.components[$component] | .binaries[], .libraries[]?, .build_resources[]?' packaging/distribution.json)

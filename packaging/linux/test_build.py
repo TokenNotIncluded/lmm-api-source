@@ -229,26 +229,38 @@ class PackageTests(unittest.TestCase):
                     self.assertNotIn("/usr/bin/lmm-core-admin", info["files"])
                     self.assertTrue(info["preview"])
 
-    def test_extension_installs_shared_libraries_and_rejects_apk(self):
+    def test_static_extension_packages_do_not_install_retired_plugins(self):
         archive = self.archive("extensions", arch=self.host_arch)
-        config, info = self.prepare(archive, component="extensions")
-        self.assertIn("/usr/lib/lmm/extensions/extore/libextore_plugin_host.so", info["files"])
-        self.assertIn("/usr/lib/lmm/extensions/extore/libextore_commerce_plugin.so", info["files"])
-        self.assertIn("/usr/share/licenses/lmm-extensions/extore/THIRD-PARTY-NATIVE.txt", info["files"])
-        self.assertEqual([report["linkage"] for report in info["elf"]], ["static", "glibc", "glibc"])
-        self.assertTrue(any("libc6" in value for value in config["depends"]))
-        with self.assertRaisesRegex(ValueError, "Alpine APK"):
-            self.prepare(archive, component="extensions", fmt="apk")
+        for fmt in PKG.FORMATS:
+            with self.subTest(fmt=fmt):
+                config, info = self.prepare(archive, component="extensions", fmt=fmt)
+                self.assertEqual([report["linkage"] for report in info["elf"]], ["static"])
+                self.assertEqual({path for path in info["files"] if path.startswith("/usr/bin/")},
+                                 {"/usr/bin/lmm-extensions"})
+                self.assertFalse(any("extore" in path or "purego" in path for path in info["files"]))
+                self.assertFalse(any("libc6" in value or "glibc" in value or value == "musl"
+                                     for value in config["depends"]))
 
-    def test_musl_extension_package_keeps_both_libraries_on_alpine(self):
+    def test_static_extension_musl_archive_keeps_the_compatibility_selector(self):
+        archive = self.archive("extensions", libc="musl", binary=self.static[self.host_arch])
+        config, info = self.prepare(archive, component="extensions", fmt="apk")
+        self.assertEqual(info["source_platform"], "linux-musl-" + self.host_arch)
+        self.assertEqual([report["linkage"] for report in info["elf"]], ["static"])
+        self.assertNotIn("musl", config["depends"])
+        self.assertFalse(any(path.startswith("/usr/lib/") for path in info["files"]))
+
+    def test_dynamic_musl_executable_remains_alpine_only(self):
         archive = self.archive("extensions", libc="musl")
         config, info = self.prepare(archive, component="extensions", fmt="apk")
-        self.assertEqual([report["linkage"] for report in info["elf"]], ["musl", "musl", "musl"])
+        self.assertEqual([report["linkage"] for report in info["elf"]], ["musl"])
         self.assertIn("musl", config["depends"])
-        self.assertIn("/usr/lib/lmm/extensions/extore/libextore_plugin_host.so", info["files"])
-        self.assertIn("/usr/lib/lmm/extensions/extore/libextore_commerce_plugin.so", info["files"])
         with self.assertRaisesRegex(ValueError, "musl archives"):
             self.prepare(archive, component="extensions", fmt="deb")
+
+    def test_dynamic_glibc_executable_remains_rejected_on_alpine(self):
+        archive = self.archive("extensions", binary=self.dynamic)
+        with self.assertRaisesRegex(ValueError, "Alpine APK"):
+            self.prepare(archive, component="extensions", fmt="apk")
 
     def test_cli_package_does_not_install_or_require_a_daemon(self):
         config, info = self.prepare(self.archive("cli"), component="cli")

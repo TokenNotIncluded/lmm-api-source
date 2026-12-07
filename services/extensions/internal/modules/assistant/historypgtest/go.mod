@@ -9,7 +9,6 @@ require (
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/expr-lang/expr v1.18.1 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/modelcontextprotocol/go-sdk v1.9.0 // indirect

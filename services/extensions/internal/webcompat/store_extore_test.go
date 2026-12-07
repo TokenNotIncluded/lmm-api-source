@@ -6,7 +6,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -44,8 +43,8 @@ func (s *extoreTransportFake) ExtoreDisconnect(_ context.Context, token string, 
 	return s.capture(token, actor, "disconnect", id)
 }
 
-// Covers HTTP admission and forwarding; not actual Core RPC or Extore business acceptance.
-func TestStoreExtoreTransportGuardsAndForwarding(t *testing.T) {
+// Retirement preserves authentication and never calls the old business port.
+func TestStoreExtoreRetirementPreservesAuthentication(t *testing.T) {
 	for _, route := range []struct {
 		method, path, body string
 		args               []string
@@ -59,13 +58,13 @@ func TestStoreExtoreTransportGuardsAndForwarding(t *testing.T) {
 		{"POST", "/api/store/extore/connections/connection-1/disconnect", "", []string{"disconnect", "connection-1"}},
 	} {
 		t.Run(route.args[0], func(t *testing.T) {
-			for _, mode := range []string{"missing-credential", "core-rejected", "missing-module", "missing-port", "forwarded"} {
+			for _, mode := range []string{"missing-credential", "core-rejected", "missing-module", "missing-port", "archived"} {
 				t.Run(mode, func(t *testing.T) {
 					core := &authCore{}
 					port := &extoreTransportFake{storeTransportFake: newStoreTransportFake()}
 					var service StoreService = port
 					body := route.body
-					expectedStatus, expectedCoreCalls := 200, 1
+					expectedStatus, expectedCoreCalls := 410, 1
 					switch mode {
 					case "missing-credential":
 						service, body, expectedStatus, expectedCoreCalls = nil, "{", 401, 0
@@ -75,9 +74,9 @@ func TestStoreExtoreTransportGuardsAndForwarding(t *testing.T) {
 							return nil, status.Error(codes.Unauthenticated, "synthetic private core error")
 						}
 					case "missing-module":
-						service, body, expectedStatus = nil, "{", 503
+						service, body, expectedStatus = nil, "{", 410
 					case "missing-port":
-						service, body, expectedStatus = newStoreTransportFake(), "{", 503
+						service, body, expectedStatus = newStoreTransportFake(), "{", 410
 					}
 					r := httptest.NewRequest(route.method, route.path, strings.NewReader(body))
 					r.Header.Set("Content-Type", "application/json")
@@ -89,12 +88,11 @@ func TestStoreExtoreTransportGuardsAndForwarding(t *testing.T) {
 					if rec.Code != expectedStatus || core.calls != expectedCoreCalls || strings.Contains(rec.Body.String(), "synthetic private") {
 						t.Fatalf("status=%d core=%d body=%s", rec.Code, core.calls, rec.Body.String())
 					}
-					if mode == "forwarded" {
-						if port.token != webToken || port.actor != 17 || !reflect.DeepEqual(port.args, route.args) {
-							t.Fatalf("actor=%d args=%v", port.actor, port.args)
-						}
-					} else if port.args != nil {
-						t.Fatal("called business port before admission")
+					if port.args != nil {
+						t.Fatal("called archived business port")
+					}
+					if expectedStatus == 410 && !strings.Contains(rec.Body.String(), "STORE_EXTORE_ARCHIVED") {
+						t.Fatal("retired API did not explain the archival", rec.Body.String())
 					}
 				})
 			}

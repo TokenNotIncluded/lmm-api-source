@@ -204,3 +204,7 @@
 ## 过期状态快照（2026-11-13）
 
 - [Core cutover preflight 的 49 组件 WIP 合同与 2026-10-24 ArchDmit 记录](https://github.com/TokenNotIncluded/lmm-api-source/blob/5696aafe8bba500265e3fd1f3617dfffc25bbe44/docs/core-cutover-preflight.md#local-wip-fresh-install-contract-2026-11-04)：只证明对应日期的组件合同和主机观察，不描述当前 66 组件演练，也不构成切流批准。当前状态与阻塞只看[新架构进度](progress.md)，稳定预检规则见[当前预检文档](core-cutover-preflight.md)。
+
+## Extore（2026-12-08）
+
+Extore 的活动授权、商品同步和原生插件已按用户决定归档，保留既有商品、来源和交易记录。当前边界见 [Extore 归档](extore.md)；[归档前完整合同](https://github.com/TokenNotIncluded/lmm-api-source/blob/568573e0be2104cf708657a13d1c543c2832305c/docs/extore.md)与[固定源码](https://github.com/TokenNotIncluded/lmm-api-source/tree/568573e0be2104cf708657a13d1c543c2832305c/services/extensions/internal/extore)保留原有证据及限制。新的 Git 兑换发货后端独立开发和验收，不把历史 Extore 测试计作替代系统验收。

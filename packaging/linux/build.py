@@ -41,8 +41,7 @@ LIBRARIES = {
 # Inspect, rather than execute, ELF files. Unknown dependencies fail closed.
 INTERPRETERS = {"amd64": "/lib64/ld-linux-x86-64.so.2", "arm64": "/lib/ld-linux-aarch64.so.1"}
 MUSL_INTERPRETERS = {"amd64": "/lib/ld-musl-x86_64.so.1", "arm64": "/lib/ld-musl-aarch64.so.1"}
-# musl resolves these libc family names internally, including the unversioned
-# imports emitted by purego with CGO_ENABLED=0 and an explicit musl interpreter.
+# musl resolves these libc family names internally.
 MUSL_LIBRARIES = {
     "libc.so", "libc.so.6", "libdl.so.2", "libpthread.so.0", "libm.so.6", "librt.so.1",
     "libc.musl-x86_64.so.1", "libc.musl-aarch64.so.1", "libgcc_s.so.1",
@@ -248,7 +247,7 @@ def prepare(root: Path, archive: Path, expected_hash: str, revision: str,
     if package["binaries"] != spec["binaries"]:
         raise ValueError("native package binary inventory differs from the component archive")
     if package.get("libraries", {}) != {
-            library: "/usr/lib/lmm/extensions/extore/" + Path(library).name
+            library: f"/usr/lib/lmm/{component}/" + Path(library).name
             for library in spec.get("libraries", [])}:
         raise ValueError("native package library inventory differs from the component archive")
     allowed = set(distribution["common"] + spec["resources"] + spec.get("build_resources", []) + spec.get("libraries", []) + ["README.md"])
@@ -289,10 +288,7 @@ def prepare(root: Path, archive: Path, expected_hash: str, revision: str,
             return tar.extractfile(path).read()
         for binary in package["binaries"]:
             path = add("/usr/bin/" + binary, get("bin/" + binary), 0o755)
-            # purego imports libc symbols without version suffixes. Its bundled
-            # Rust libraries below supply the detected glibc minimum.
-            reports.append(inspect_elf(path, arch, libc=libc,
-                                       allow_unversioned=bool(spec.get("libraries"))))
+            reports.append(inspect_elf(path, arch, libc=libc))
         for library, destination in package.get("libraries", {}).items():
             path = add(destination, get(library))
             reports.append(inspect_elf(path, arch, shared=True, libc=libc))

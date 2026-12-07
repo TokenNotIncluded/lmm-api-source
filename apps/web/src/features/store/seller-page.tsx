@@ -52,14 +52,6 @@ import {
   validateComposedItems,
   STORE_FIXED_CONTENT_COPY as fixedCopy,
 } from './delivery-template'
-import { extoreCallbackURL, clearExtoreCallbackURL } from './extore-callback'
-import { StoreExtoreImport } from './extore-import'
-import { EXTORE_COPY as extoreCopy } from './extore-import-copy'
-import {
-  StoreExtoreConnections,
-  StoreExtoreProductSync,
-  StoreExtoreSourceNotice,
-} from './extore-sync'
 import { StoreFixedContentEditor } from './fixed-content-editor'
 import { StoreInventoryComposer } from './inventory-composer'
 import { StoreInventoryImportPreview } from './inventory-import-preview'
@@ -162,13 +154,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
     !!config.data && config.data.paid_promotions_supported !== false
   const promotionKeys = useRef(new Map<string, string>())
   const [editing, setEditing] = useState<StoreProduct | 'new' | null>(null)
-  const [extoreCallback, setExtoreCallback] = useState(extoreCallbackURL)
-  const [importing, setImporting] = useState(!!extoreCallback)
-  useEffect(() => {
-    if (extoreCallback) {
-      clearExtoreCallbackURL()
-    }
-  }, [extoreCallback])
   const [catalogueProduct, setCatalogueProduct] = useState<StoreProduct | null>(
     null
   )
@@ -307,15 +292,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
             </Button>
           )}
           <Button
-            variant='ghost'
-            onClick={() => {
-              setExtoreCallback(null)
-              setImporting(true)
-            }}
-          >
-            {t(extoreCopy.title)}
-          </Button>
-          <Button
             onClick={() => {
               setEditing('new')
             }}
@@ -324,13 +300,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
           </Button>
         </div>
       </div>
-      <StoreExtoreConnections
-        enabled={config.data?.extore_import_supported === true}
-        onConnect={() => {
-          setExtoreCallback(null)
-          setImporting(true)
-        }}
-      />
       <StoreError
         error={error || query.error}
         retry={() => void query.refetch()}
@@ -385,7 +354,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
                       )}
                     </div>
                     <div className='flex flex-wrap gap-2 [&_button]:min-h-10 [&_button]:rounded-full'>
-                      <StoreExtoreProductSync productId={product.id} />
                       <Button
                         size='sm'
                         variant='outline'
@@ -685,41 +653,6 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
           )}
         </DialogContent>
       </Dialog>
-      {importing &&
-        (config.isPending ? (
-          <StoreLoading />
-        ) : config.data?.extore_import_supported &&
-          config.data.extore_redirect_uri ? (
-          <StoreExtoreImport
-            callbackUrl={extoreCallback}
-            onClose={() => {
-              setImporting(false)
-              setExtoreCallback(null)
-            }}
-            onImported={() => {
-              void client.invalidateQueries({
-                queryKey: ['store', 'my-products', user.id],
-              })
-              void client.invalidateQueries({ queryKey: ['store', 'extore'] })
-            }}
-          />
-        ) : (
-          <Dialog
-            open
-            onOpenChange={(open) => {
-              if (!open) {
-                setImporting(false)
-                setExtoreCallback(null)
-              }
-            }}
-          >
-            <DialogContent>
-              <DialogTitle>{t(extoreCopy.title)}</DialogTitle>
-              <DialogDescription>{t(extoreCopy.unsupported)}</DialogDescription>
-              <StoreError error={config.error} />
-            </DialogContent>
-          </Dialog>
-        ))}
       {termsSetup && (
         <StoreSellerTermsDialog
           sellerId={user.id}
@@ -1117,7 +1050,6 @@ export function StoreProductEditor({
               : 'Save a draft first. Submit it after adding stock and configuring payment methods.'
           )}
         </DialogDescription>
-        {product ? <StoreExtoreSourceNotice productId={product.id} /> : null}
         <form onSubmit={(event) => void save(event)} className='space-y-5'>
           <StoreError error={error} />
           <div className='grid gap-4 sm:grid-cols-2'>

@@ -44,20 +44,7 @@
         "config/legal/templates/en/refund-policy.md",
         "config/legal/templates/zh-TW/user-agreement.md",
         "config/legal/templates/zh-TW/privacy-policy.md",
-        "config/legal/templates/zh-TW/refund-policy.md",
-        "packaging/extore-plugin.json",
-        "docs/extore.md"
-      ],
-      "libraries": [
-        "lib/extore/libextore_plugin_host.so",
-        "lib/extore/libextore_commerce_plugin.so"
-      ],
-      "build_resources": [
-        "licenses/extore/LICENSE",
-        "licenses/extore/THIRD-PARTY-NATIVE.txt",
-        "licenses/extore/THIRD-PARTY-NATIVE.json",
-        "licenses/purego/LICENSE",
-        "licenses/purego/GO-LICENSE"
+        "config/legal/templates/zh-TW/refund-policy.md"
       ]
     },
     "cli": {

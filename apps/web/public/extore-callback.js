@@ -10,10 +10,9 @@
     return
   }
   window.__lmmExtoreCallbackPage = true
-  Object.defineProperty(window, '__lmmExtoreCallback', {
-    value: window.location.href,
-    configurable: true,
-  })
+  // Extore is retired: clear old authorization material without retaining or
+  // exchanging it. Keep this bootstrap before all other network resources.
+  delete window.__lmmExtoreCallback
   const referrer = document.createElement('meta')
   referrer.name = 'referrer'
   referrer.content = 'no-referrer'

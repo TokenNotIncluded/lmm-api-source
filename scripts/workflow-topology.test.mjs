@@ -114,9 +114,9 @@ test('source publication requires the exact qualified main revision and immutabl
 test('workflows initialize only their required pinned submodules', () => {
   const dependencies = {
     lmm: ['apps/cli'],
-    'microservice-distribution': ['apps/cli', 'apps/cli', 'packages/extore'],
-    'linux-packages': ['apps/cli', 'packages/extore'],
-    'core-protocol': ['apps/cli', 'packages/extore', 'packages/extore'],
+    'microservice-distribution': ['apps/cli', 'apps/cli'],
+    'linux-packages': ['apps/cli'],
+    'core-protocol': ['apps/cli'],
   };
   for (const [name, paths] of Object.entries(dependencies)) {
     const source = workflow(name);
@@ -125,7 +125,9 @@ test('workflows initialize only their required pinned submodules', () => {
     assert.doesNotMatch(source, /submodules:\s*(?:true|recursive)/);
   }
   assert.match(workflow('lmm'), /name: Initialize the pinned CLI only\n        working-directory: \.\n/);
-  assert.match(workflow('core-protocol'), /python3 -B scripts\/check-extore-plugin-pin\.py/);
+  for (const name of Object.keys(dependencies)) {
+    assert.doesNotMatch(workflow(name), /git submodule update[^\n]*packages\/extore|check-extore-plugin-pin/);
+  }
 });
 
 test('retired single-server deployment tools cannot bypass the preview boundary', () => {
@@ -425,7 +427,7 @@ test('Core CI uses the same pinned PostgreSQL catalog as the RPC fixture', () =>
   assert.equal(ciImage, rpcImage, 'reviewed catalog checks require the same PostgreSQL image');
 });
 
-test('native package uploads keep raw Alpine fixture output private', () => {
+test('native package uploads keep the explicit package evidence inventory', () => {
   const source = workflow('linux-packages');
   const upload = source.split('      - name: Preserve preview packages and scoped evidence, never publish\n')[1];
   const paths = upload?.match(/          path: \|\n((?:            .+\n)+)/)?.[1];
@@ -436,11 +438,11 @@ test('native package uploads keep raw Alpine fixture output private', () => {
     'out/evidence/nfpm-version.txt',
     'out/evidence/install-matrix.txt',
     'out/evidence/image-digests.txt',
-    'out/evidence/extore-fixture-image.txt',
-    'out/evidence/extore-native-alpine.json',
-    'out/evidence/extore-native-alpine.json.package.json',
+    'out/evidence/extensions-elf.txt',
   ]);
-  assert.ok(source.includes('--report "/receipts/$report" > "$staging/fixture.log" 2>&1'));
+  assert.match(source, /readelf --wide --program-headers --dynamic out\/extensions\/lmm-extensions/);
+  assert.match(source, /cmp out\/extensions\/lmm-extensions out\/extensions-musl\/lmm-extensions/);
+  assert.doesNotMatch(source, /extore-plugin-smoke|lmm-extore-alpine-fixture/);
 });
 
 test('automatic Core checks partition every Rust target across independent runners', () => {
@@ -605,6 +607,6 @@ test('financial and RPC acceptance run independently and remain required in Core
   assert.match(financial, /bash scripts\/install-ci-postgresql18\.sh/);
   assert.match(financial, /docker pull postgres:18-alpine@sha256:[0-9a-f]{64}/);
   assert.match(financial, /LMM_FINANCIAL_PG_TEST: "1"\n        run: python3 -B scripts\/run-reviewed-financial-tests\.py/);
-  assert.match(rpc, /packages\/extore[\s\S]*python3 -B scripts\/check-extore-plugin-pin\.py/);
+  assert.doesNotMatch(rpc, /packages\/extore|check-extore-plugin-pin/);
   assert.match(rpc, /run: \|[\s\S]*python3 -B scripts\/test-core-rpc-docker\.py/);
 });

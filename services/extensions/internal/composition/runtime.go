@@ -209,6 +209,10 @@ func (r *Runtime) StartWorkers(parent context.Context, host *modules.Host) {
 }
 
 func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
+	// Reject historical assembly inputs before reading credentials or opening storage.
+	if cfg.StoreExtoreKeyFile != "" || cfg.StoreExtoreRedirectURI != "" || cfg.StoreExtorePlugin.Enabled() {
+		return nil, extore.ErrArchived
+	}
 	// Merchant adapters are assembled from trusted host configuration. The
 	// historical module name remains accepted by existing installations.
 	if paymentConfigured(cfg) && !slices.Contains(cfg.Selected, "payments") {
@@ -221,12 +225,6 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 	cfg.Selected = selection
 	if err := validateGitForumSelection(cfg); err != nil {
 		return nil, err
-	}
-	if err := cfg.StoreExtorePlugin.Validate(); err != nil {
-		return nil, err
-	}
-	if cfg.StoreExtorePlugin.Enabled() && (!slices.Contains(cfg.Selected, "store") || cfg.StoreExtoreKeyFile == "" || cfg.StoreExtoreRedirectURI == "") {
-		return nil, errors.New("Extore native catalog requires store selection and Extore authorization configuration")
 	}
 	if err := validateHeroSMSSelection(cfg); err != nil {
 		return nil, err
@@ -417,28 +415,7 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 				return nil, err
 			}
 		}
-		if cfg.StoreExtoreKeyFile != "" {
-			key, keyErr := coreclient.ReadPrivateFile(cfg.StoreExtoreKeyFile, 32)
-			if keyErr != nil || len(key) != 32 {
-				return nil, errors.New("store Extore key must contain exactly 32 bytes")
-			}
-			if err := independentRuntimeCredentials(key, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
-				return nil, err
-			}
-			if err := r.Store.WithExtore(cfg.StoreExtoreRedirectURI, key); err != nil {
-				return nil, err
-			}
-		}
-		if cfg.StoreExtorePlugin.Enabled() {
-			reader, err := extore.NewNativeCatalogReader(cfg.StoreExtorePlugin)
-			if err != nil {
-				return nil, err
-			}
-			r.close = append(r.close, reader.Close)
-			if err := r.Store.WithExtoreCatalogReader(reader); err != nil {
-				return nil, err
-			}
-		}
+		// Extore is archived. Existing imported products use the local Store path.
 		if cfg.StorePickupMail.Enabled() {
 			if err := configureStorePickupMail(r.Store, cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
 				return nil, err

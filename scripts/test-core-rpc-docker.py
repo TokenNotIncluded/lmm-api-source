@@ -310,11 +310,9 @@ def source_inputs():
         "services/core/schema",
         "contracts/proto",
         "services/extensions",
-        "packages/extore/plugins/commerce",
         "deployment/docker",
         "deployment/postgres",
         "config/legal/templates",
-        "packages/extore/plugins/commerce",
     ]
     selected = {
         ROOT / name
@@ -323,19 +321,11 @@ def source_inputs():
             "LICENSE",
             "NOTICE",
             "THIRD-PARTY-LICENSES.md",
-            "packaging/extore-plugin.json",
-            "packages/extore/LICENSE",
-            "packages/extore/plugins/commerce/THIRD_PARTY.md",
             "services/core/Cargo.toml",
             "services/core/Cargo.lock",
             "services/core/build.rs",
             "config/legal/site.example.toml",
             "scripts/test-core-rpc-docker.py",
-            "scripts/check-extore-plugin-pin.py",
-            "packaging/extore-plugin.json",
-            "packages/extore/LICENSE",
-            "packages/extore/plugins/commerce/Cargo.toml",
-            "packages/extore/plugins/commerce/Cargo.lock",
         ]
     }
     excluded = {
@@ -362,7 +352,6 @@ def source_inputs():
                     or (
                         path.suffix == ".md"
                         and not path.is_relative_to(ROOT / "config/legal/templates")
-                        and not path.is_relative_to(ROOT / "packages/extore/plugins/commerce")
                     )
                 ):
                     continue

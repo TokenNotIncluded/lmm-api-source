@@ -37,11 +37,11 @@ class DistributionTests(unittest.TestCase):
             (self.inputs / name).write_bytes(elf())
         (self.inputs / "index.html").write_text("<!doctype html><title>Test fixture</title>")
         component = json.loads((ROOT / "packaging/distribution.json").read_text())["components"]["extensions"]
-        for name in component["libraries"]:
+        for name in component.get("libraries", []):
             path = self.inputs / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(elf(kind=3))
-        for name in component["build_resources"]:
+        for name in component.get("build_resources", []):
             path = self.inputs / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("Synthetic native license fixture.\n")
@@ -69,22 +69,19 @@ class DistributionTests(unittest.TestCase):
                 checksum = archive.with_name(archive.name + ".sha256").read_text()
                 self.assertEqual(checksum.split()[0], hashlib.sha256(archive.read_bytes()).hexdigest())
 
-    def test_extension_shared_libraries_are_required_and_arch_checked(self):
+    def test_extension_archive_has_no_retired_plugin_payloads(self):
         spec = json.loads((ROOT / "packaging/distribution.json").read_text())["components"]["extensions"]
-        archive = self.build()
-        manifest = DIST.verify(archive, SHA)
-        self.assertEqual({name for name in manifest["files"] if name.startswith("lib/")},
-                         set(spec["libraries"]))
-        for name in spec["libraries"]:
-            self.assertEqual(manifest["files"][name]["mode"], 0o644)
-        library = self.inputs / spec["libraries"][0]
+        self.assertFalse(spec.get("libraries"))
+        self.assertFalse(spec.get("build_resources"))
+        manifest = DIST.verify(self.build(), SHA)
+        self.assertFalse(any(name.startswith("lib/") or "extore" in name or "purego" in name
+                             for name in manifest["files"]))
+
+    def test_shared_library_validator_keeps_architecture_and_type_checks(self):
+        DIST.check_shared_library(elf(kind=3), "linux-amd64")
         for payload in (elf(183, 3), elf(kind=2)):
-            library.write_bytes(payload)
-            with self.assertRaises(ValueError):
-                self.build(output=self.root / "invalid-library")
-        library.unlink()
-        with self.assertRaises(OSError):
-            self.build(output=self.root / "missing-library")
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                DIST.check_shared_library(payload, "linux-amd64")
 
     def test_reproducible_archive_and_contents(self):
         first = self.build(output=self.root / "first")

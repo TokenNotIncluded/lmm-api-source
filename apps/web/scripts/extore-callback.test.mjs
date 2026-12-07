@@ -56,7 +56,7 @@ function page(path, runBootstrap = true) {
   }
   return { window, elements }
 }
-test('captures callbacks, strips history, and blocks external connections', () => {
+test('discards retired callbacks, strips history, and blocks external connections', () => {
   for (const query of [
     'code=fixture&state=fixture&iss=fixture',
     'error=access_denied&state=fixture',
@@ -64,10 +64,8 @@ test('captures callbacks, strips history, and blocks external connections', () =
     'state=only',
   ]) {
     const { window, elements } = page('/store/manage?' + query)
-    assert.equal(
-      window.__lmmExtoreCallback,
-      'https://shop.example/store/manage?' + query
-    )
+    assert.equal(window.__lmmExtoreCallback, undefined)
+    assert.equal(window.__lmmExtoreCallbackPage, true)
     assert.equal(window.location.href, 'https://shop.example/store/manage')
     assert.equal(
       elements.some((el) => el.tag === 'script'),

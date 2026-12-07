@@ -12,7 +12,7 @@
 | 可选文件日志 | `/var/log/lmm/core/` | `/var/log/lmm/extensions/` |
 | 默认日志 | systemd journal；OpenRC 由操作者配置日志收集 | systemd journal；OpenRC 由操作者配置日志收集 |
 
-Extensions 的 Extore 原生宿主与插件库安装在 `/usr/lib/lmm/extensions/extore/`，许可证在 `/usr/share/licenses/lmm-extensions/extore/` 和 `purego/`，固定源码记录在 `/usr/share/lmm-extensions/packaging/extore-plugin.json`。这些库由软件包管理，运行账户只读；GNU 与 musl 包使用不同构建，配置中的摘要应对应实际平台。启用及关闭合同见 [Extore 集成](extore.md#可选原生目录插件)。
+当前 Extensions 不再发行或加载 Extore 原生库。旧包位于 `/usr/lib/lmm/extensions/extore/` 的文件及相应许可证属于其历史发行记录；由软件包管理处理，不删除操作者的密钥、Store 数据或受限备份。活动配置迁移与历史来源见 [Extore 归档](extore.md)。
 
 前端只读文件位于 `/usr/share/lmm/web/`，协议示例和模板位于 `/usr/share/lmm/legal/`。这些文件由软件包管理，不存运行状态、密钥、上传内容或数据库备份。协议站点配置使用 `/etc/lmm.conf.d/legal.toml`；操作者须显式指定模板目录，协议发布仍需独立审核。
 
