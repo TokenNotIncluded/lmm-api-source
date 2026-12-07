@@ -21,6 +21,8 @@ import { ArrowRight, Blocks } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { StoreIcon } from '@/components/layout/components/store-icon'
+import { Button } from '@/components/ui/button'
 import { HomeLanding } from '@/features/home/home-landing'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
