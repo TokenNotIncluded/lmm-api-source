@@ -2,21 +2,26 @@
 
 ## 当前状态
 
-### 请求诊断与预览检查修复（2026-12-07，台北时间）
+### 请求诊断修复与退役入口清理（2026-12-07，台北时间）
 
-修复 [`6effeee0`](https://github.com/TokenNotIncluded/lmm-api-source/commit/6effeee05f341b9eae982473afc5c9035ccf277d) 已推送 `main` 并完成下列云端验证，生产部署仍待连接恢复。上游返回 429 或其他 HTTP 错误后，连接取消曾覆盖原来的错误摘要；现在桌面列表、手机列表和详情同时保留上游错误与取消原因。最终用量回执缺失、正在核对和等待回执继续分别显示，资金与结算状态沿用原始记录。
+修复 [`6effeee0`](https://github.com/TokenNotIncluded/lmm-api-source/commit/6effeee05f341b9eae982473afc5c9035ccf277d) 已推送并部署。上游返回 429 或其他 HTTP 错误后，连接取消曾覆盖原来的错误摘要；现在桌面列表、手机列表和详情同时保留上游错误与取消原因。最终用量回执缺失、正在核对和等待回执继续分别显示，资金与结算状态沿用原始记录。
 
 预览工作流仅在已退役的助手测试文件仍存在时执行它们；工具市场检查保持启用。用量日志目录现会触发主线 Web 检查，预览与主线均执行请求诊断和回执状态回归。
 
 | 验证范围 | 实际结果 |
 | --- | --- |
-| [同一提交的 GitHub CI](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47839404461) | 快速检查、Web 错误处理与 Go 生命周期任务全部成功。Web HTTP 客户端 23 项、通知 6 项、原生详情 12 项、回执状态 6 项通过，共 47 项；类型检查通过。 |
-| 缺陷复现 | 在固定源码中临时恢复旧摘要实现，429／502 后取消的列表和详情共 4 项按预期失败；恢复修复版后，12 项原生详情测试通过。 |
-| 云端定向预览 | `verify_tool_market=true`、`verify_overview=false`，执行实际工作流中的适用测试，共 379 项通过、0 项失败。两次额外类型检查进程被 `SIGKILL` 终止，未记为通过；类型检查证据来自上方 GitHub CI。 |
-| 双版本构建与封装 | 全球版与大陆版构建通过，首屏 gzip 为 512,732 字节，低于 786,432 字节预算。6effeee0 的 5,747 个归档源码文件在构建前后相同；发布包 535 个文件通过 manifest 校验。 |
-| 公开入口只读检查 | 当前已部署版本的首页和登录入口正常显示，未观察到站点自身的 JavaScript 异常；3 条控制台错误来自浏览器扩展。该检查没有覆盖尚未部署的修复版本。 |
+| [修复提交的主线 CI](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47839404461) | 快速检查、Web 错误处理与 Go 生命周期任务全部成功。HTTP 客户端 23 项、通知 6 项、原生详情 12 项、回执状态 6 项通过，共 47 项；类型检查通过。 |
+| 缺陷复现与云端预检 | 临时恢复旧摘要实现后，429／502 后取消的列表和详情共 4 项按预期失败。恢复修复版并启用工具市场检查后，379 项定向测试通过。沙箱两次额外类型检查被 `SIGKILL` 终止；同一源码在主线和下方发布构建中均通过类型检查。 |
+| [固定源码的官方构建](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47847431732) | 283 项 Web 测试、类型检查、全球版与大陆版构建通过。首屏 gzip 为 512,732 字节，低于 786,432 字节预算；归档 535 个文件的摘要与云端预验包完全一致。 |
+| 两节点部署回读 | 主节点切换与备用目录更新完成，完整安装清单通过；每节点 8 项文档／入口资源回读通过，隐藏的大陆 HTML 入口继续返回 404。备用节点公开请求沿用到主节点的代理，本地制品另以完整 manifest 和链接核对。 |
+| 独立浏览器复查 | 新版本首页和 Sign in 入口正常显示，实际加载 `index.ef695ba6a3.js`；未观察到站点自身 JavaScript、资源 404 或 chunk 错误。4 条扩展来源日志单独记录。没有登录后的日志页或真实供应商调用验收。 |
+| 仓库清理检查 | 删除旧 Web 部署工作流、2 份固定历史重放脚本及 12 份旧影子入口资料。22 项工作流合同测试通过，剩余 18 个 workflow 的 YAML 解析通过，文档与额外链接检查通过。 |
 
-构建产物来自云端沙箱，固定源码为 `6effeee0`，尚未安装到生产。最后确认的现网 Web 为 `0ce5fce5`；两个 SSMCP 入口均返回 `-32603 Internal error`，恢复连接后仍须核对原会话的未提交修改、安装基线，再切换并回读新版本。另一次对 `native.api.lmm.best` 根路径的只读请求返回 503，原因尚待确认。没有连接生产数据库、创建生产订单或发起真实付费模型调用。详细身份、失败记录和验证范围见[本轮验证记录](reports/request-diagnostics-2026-12-07.json)。
+现网 Web 由 `0ce5fce5` 更新为 `6effeee0`。Core、Extensions 进程和 Nginx 配置在本次切换前后相同；上一版槽及其静态资源保留。经既有 DB-IP 标记处理后的全球版 HTML 与预期摘要一致，大陆版完整文件和入口资源也已核对。包版本采用 `0.1.0-preview`，来源身份以完整提交、manifest 和实际资源摘要确认。
+
+本次只读日志窗口为台北时间 16:00 至 23:32。主节点检查 383 条、备用节点 24 条，均未达到 2,000 条的截断上限；55 条账务阶段观测全部首次返回成功，事件名中的 retry 不代表发生重试。主节点 3 条、备用节点 1 条请求失败事件及各自的 finalize 失败事件均发生于 16:14 附近，仍为上游 429 或取消、供应商完成回执缺失、结算待确认。这两类事件可能属于同一请求，不相加计为失败请求数。该窗口内没有观察到更晚的匹配失败或其他 ERROR／WARN／panic 标记；这不证明历史未知费用已结算。
+
+过时的影子入口操作资料已按[归档索引](archive.md)保留固定 Git 原文，EPay 5004 等资金配置回执继续可追溯。旧影子入口的 503 来自 Arch 主机上既有 vhost 的显式阻断，主站返回 200；本轮仓库清理没有修改生产 DNS、ACL、旧入口配置或 Extore 注册。没有连接生产数据库、创建生产订单或发起真实付费模型调用。历史未知用量继续等待权威回执。详细版本、失败记录、部署和清理范围见[本轮验证记录](reports/request-diagnostics-2026-12-07.json)。
 
 ### 全球首页恢复、LMM 中继边界与 429 修复（2026-12-07，台北时间）
 
@@ -151,7 +156,7 @@ Web HTTP 客户端现读取 Core 响应内的 `error.message`，用于 HTTP 错�
 
 固定候选上已有账号密码、OAuth 回调与拒绝、会话刷新、Passkey 和旧 Key 的分项证据。五个 public client 各有独立开关和授权额度。
 
-3 个旧 OAuth 刷新家族仍为 `BLOCKED_OAUTH_CONTINUATION_REQUIRED`。用最终同源快照验证已有账号登录、跨重启恢复和 Key 权限。缺刷新 Cookie、旧 MFA 恢复码、特殊 Key 重签和其他 Passkey 格式仍有缺口。Google 登录按决定等正式域名确定后再接，届时需重新核对回调 URI。[身份与权限](core-identity.md) · [会话恢复记录](reports/lmm-auth-session-recovery-2026-11-19.md)
+3 个旧 OAuth 刷新家族仍为 `BLOCKED_OAUTH_CONTINUATION_REQUIRED`。用最终同源快照验证已有账号登录、跨重启恢复和 Key 权限。缺刷新 Cookie、旧 MFA 恢复码、特殊 Key 重签和其他 Passkey 格式仍有缺口。Google 登录按决定等正式域名确定后再接，届时需重新核对回调 URI。[身份与权限](core-identity.md) · [会话恢复记录](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-auth-session-recovery-2026-11-19.md)
 
 ### 计费与历史权益
 
@@ -167,7 +172,7 @@ Core 固定付款方、报价与请求合同，负责预留和最终记账。隔
 
 ### 渠道与模型
 
-固定 Core、真实 HTTP/PG 与合成上游验证了 OpenAI Chat、Responses、Anthropic、Gemini 四种非流式调用的 Key 生命周期。候选全部不兼容时零派发、零预扣。渠道支持多 Key 选择快照及 Sub2API 余额观测。[Key 与协议](reports/lmm-channel-key-protocol-2026-11-19.md) · [请求选路与结算](reports/lmm-request-aware-http-2026-11-19.md)
+固定 Core、真实 HTTP/PG 与合成上游验证了 OpenAI Chat、Responses、Anthropic、Gemini 四种非流式调用的 Key 生命周期。候选全部不兼容时零派发、零预扣。渠道支持多 Key 选择快照及 Sub2API 余额观测。[Key 与协议](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-channel-key-protocol-2026-11-19.md) · [请求选路与结算](reports/lmm-request-aware-http-2026-11-19.md)
 
 按客户端协议、上游协议和输出模式逐格验收。Responses HTTP 连续性与 compact 已有固定输入的独验。WebSocket 生产接线、hosted tools/fileData、独立 TTS/STT/translation、双向 Realtime、异步视频/音乐仍有缺口。`/api/task`、`/api/mj` 仍提供历史读取。旧合同缺少快照时，管理员日志将所选 Key 记为 `unknown`。供应商异步执行和日志闭环见 [#853](https://github.com/TokenNotIncluded/lmm-api/issues/853)。[协议转换验收](quality.md#协议转换验收)
 
@@ -205,7 +210,7 @@ Core 88 已于 2026-11-26 合入源码主线。真实 PostgreSQL 检查覆盖每
 | 需要追查的事实 | 从哪里查 |
 | --- | --- |
 | 单次请求从派发到扣费、流式中断怎样恢复 | [请求选路实测](reports/lmm-request-aware-http-2026-11-19.md) · [固定制品的恢复收据](reports/lmm-launch-validation-2026-11-21.json) · [Responses 连续性](responses-continuity.md) |
-| 旧账号、订单与账本由谁接手，最后一次核验了什么 | [会话恢复](reports/lmm-auth-session-recovery-2026-11-19.md) · [旧付款证据](legacy-provider-verification.md) · [原始私有回执目录索引](https://github.com/TokenNotIncluded/lmm-api-source/blob/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7/docs/progress.md#证据入口) |
+| 旧账号、订单与账本由谁接手，最后一次核验了什么 | [会话恢复](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-auth-session-recovery-2026-11-19.md) · [旧付款证据](legacy-provider-verification.md) · [原始私有回执目录索引](https://github.com/TokenNotIncluded/lmm-api-source/blob/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7/docs/progress.md#证据入口) |
 | 历次成功、失败、忽略和未运行分别属于哪个版本 | [精简前的完整原文](https://github.com/TokenNotIncluded/lmm-api-source/blob/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7/docs/progress.md) · [逐项验收矩阵（REL、AUTH、MODEL、SUB、PAY、STORE、APP、CLI、CHECK 等）](https://github.com/TokenNotIncluded/lmm-api-source/blob/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7/docs/progress.md#验收状态) · [历史资料索引](archive.md) |
 
 ## 范围与维护

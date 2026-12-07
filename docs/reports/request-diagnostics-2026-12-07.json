@@ -1,7 +1,7 @@
 {
   "date": "2026-12-07",
   "timezone": "Asia/Taipei",
-  "status": "source-validated-deployment-blocked",
+  "status": "deployed-and-cleanup-validated",
   "source_revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
   "changes": [
     "Preserve upstream HTTP failures alongside disconnected or cancelled result states.",
@@ -86,17 +86,31 @@
   },
   "artifact": {
     "source_revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
-    "version": "0.1.0-preview",
-    "component": "web",
-    "environment": "cloud sandbox",
+    "build_environment": "GitHub Actions",
+    "workflow_definition_revision": "de5a79ecb140202d54fa6e6e326e848258a9bef1",
+    "run_id": 47847431732,
+    "run_url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47847431732",
+    "job_id": 146727121975,
+    "artifact_id": 16073370264,
+    "zip_sha256": "eac98b9c4b3eb7545f380612d231162d12f4052b3e2823c7839d12c7bb064296",
     "archive_name": "lmm-web-0.1.0-preview-any.tar.gz",
-    "archive_sha256": "9ed286092f7af61b7be6a633581fd41a6a4766c17a4a1e1179665945b28e50c0",
-    "archive_bytes": 12373471,
+    "archive_bytes": 12374469,
+    "archive_sha256": "0f8ac0532718ea12fcc13b2c628d57521c29cdef9a5b77a84982017e090e589b",
+    "version": "0.1.0-preview",
+    "source_date_epoch": 1796652827,
     "manifest_files": 535,
+    "manifest_files_sha256": "21325157e00cda0e66032bb5c0f7fe0190a645c363fee92e75f781e8a9cefe8d",
+    "matches_cloud_sandbox_files": true,
     "manifest_verified": true,
-    "source_archive_files_checked": 5747,
-    "changed_tracked_inputs": [],
-    "deployed": false,
+    "deployed": true,
+    "web_tests_passed": 283,
+    "web_tests_failed": 0,
+    "typecheck": "passed",
+    "build_editions": [
+      "full",
+      "ssmcp"
+    ],
+    "bundle_check": "passed",
     "full_index_scripts": [
       "/extore-callback.js",
       "/static/js/vendor-ui-primitives.fc6cb8728e.js",
@@ -114,39 +128,217 @@
     ]
   },
   "public_browser_observation": {
+    "checked_local_time": "2026-12-07 23:22 Asia/Taipei",
     "origin": "https://api.lmm.best",
     "paths": [
       "/",
       "/sign-in?redirect=%2Fdashboard"
     ],
-    "observed_global_entry": "/static/js/index.05597bfaa7.js",
-    "production_revision_from_existing_receipt": "0ce5fce5ea2a8ebcaf63b9cefbf749bd664fbaee",
+    "observed_global_entry": "/static/js/index.ef695ba6a3.js",
+    "production_revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
     "page_rendered": true,
+    "db_ip_attribution_present": true,
     "observed_site_javascript_errors": 0,
-    "extension_console_errors": 3,
+    "observed_resource_404_or_chunk_failures": 0,
+    "extension_console_errors": 4,
     "authenticated": false,
-    "covers_new_build": false
+    "covers_new_build": true,
+    "limitations": [
+      "Public global homepage and sign-in only.",
+      "No authenticated usage-log/detail browser check.",
+      "No direct per-node or geolocation-specific CN browser check."
+    ]
   },
   "production": {
-    "deployed": false,
-    "ssmcp_error_code": -32603,
-    "ssmcp_error": "Internal error",
+    "deployed": true,
     "services_last_observed_active": [
       "lmm-core.service",
       "lmm-extensions.service",
       "lmm-core-shared.service",
       "nginx.service"
     ],
-    "unknown_patch_delivery_requires_local_diff_review": true,
-    "pending": [
-      "Restore the existing SSMCP/p2mcp connection.",
-      "Inspect the original session and local source changes before reconciling main.",
-      "Verify the current installed baseline, then activate the Web artifact and read back both editions.",
-      "Investigate the observed native.api.lmm.best root HTTP 503."
-    ],
+    "unknown_patch_delivery_requires_local_diff_review": false,
+    "pending": [],
+    "retired_shadow_entrypoint": {
+      "status": "retired",
+      "observed_http_status": 503,
+      "configuration_file": "/etc/nginx/conf.d/lmm-native-shadow.conf",
+      "configured_return": 503,
+      "primary_site_http_status": 200,
+      "observation_source": "Existing Codex session readback on the Arch host.",
+      "production_configuration_changed": false,
+      "dns_changed": false,
+      "acl_changed": false
+    },
     "production_database_connected": false,
     "production_orders_created": false,
-    "real_paid_inference_calls": 0
+    "real_paid_inference_calls": 0,
+    "transport_outage": {
+      "error_code": -32603,
+      "error": "Internal error",
+      "recovered": true,
+      "original_conversation_recovered": true
+    },
+    "local_reconciliation": "Only the earlier workflow guard patch had landed; it was reconciled with committed main after exact-content checks.",
+    "preserved_concurrent_core_test_revision": "de5a79ecb140202d54fa6e6e326e848258a9bef1",
+    "nodes": {
+      "ArchDmit": {
+        "state": "active",
+        "revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
+        "artifact_sha256": "0f8ac0532718ea12fcc13b2c628d57521c29cdef9a5b77a84982017e090e589b",
+        "previous_revision": "0ce5fce5ea2a8ebcaf63b9cefbf749bd664fbaee",
+        "primary": true,
+        "retention": {
+          "revision": "0ce5fce5ea2a8ebcaf63b9cefbf749bd664fbaee",
+          "available": 492,
+          "added": 157,
+          "removed": 158,
+          "managed": 422
+        },
+        "checks": [
+          {
+            "path": "/static/js/index.05597bfaa7.js",
+            "status": 200,
+            "sha256": "a38d4363573faa7256618b13d875706be286b6cebc67cb529f91b98c54cfb9fa",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp-assets/static/js/index.1055122786.js",
+            "status": 200,
+            "sha256": "d8ea01cd4190f1efc6239e54c3d8d6dfed86427c79373e71f2cf5e1fade5fce3",
+            "attempts": 1
+          },
+          {
+            "path": "/static/js/index.ef695ba6a3.js",
+            "status": 200,
+            "sha256": "5a96bae13fd8d5998b2011b60967afb89b55a5c88382dfe5d6cf52e629d7f71a",
+            "attempts": 1
+          },
+          {
+            "path": "/",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/sign-in",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/store",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/store/orders",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          }
+        ],
+        "edition_observed": "full",
+        "full_index_sha256": "c77f90fe206471a2d586becad0d709927bceabe340abd1ba218043b7699215d8",
+        "ssmcp_index_sha256": "3615ceae77d3c459d08fa59e9c408fa6be51b153cf2fc1374908689bbef2053c",
+        "full_rendered_index_sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+        "ssmcp_rendered_index_sha256": "3bbc19a9d607e928c954de45c6eb639681ec142af80167a29d6e78f250932dc8",
+        "backend_processes_unchanged": true,
+        "nginx_configuration_unchanged": true,
+        "manifest_files": 535,
+        "started_unix": 1796656772,
+        "finished_unix": 1796656773
+      },
+      "DmitUbuntu": {
+        "state": "active",
+        "revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
+        "artifact_sha256": "0f8ac0532718ea12fcc13b2c628d57521c29cdef9a5b77a84982017e090e589b",
+        "previous_revision": "0ce5fce5ea2a8ebcaf63b9cefbf749bd664fbaee",
+        "primary": false,
+        "retention": {
+          "mode": "public-proxy-to-primary",
+          "local_slot": "standby"
+        },
+        "checks": [
+          {
+            "path": "/static/js/index.05597bfaa7.js",
+            "status": 200,
+            "sha256": "a38d4363573faa7256618b13d875706be286b6cebc67cb529f91b98c54cfb9fa",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp-assets/static/js/index.1055122786.js",
+            "status": 200,
+            "sha256": "d8ea01cd4190f1efc6239e54c3d8d6dfed86427c79373e71f2cf5e1fade5fce3",
+            "attempts": 1
+          },
+          {
+            "path": "/static/js/index.ef695ba6a3.js",
+            "status": 200,
+            "sha256": "5a96bae13fd8d5998b2011b60967afb89b55a5c88382dfe5d6cf52e629d7f71a",
+            "attempts": 1
+          },
+          {
+            "path": "/",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/sign-in",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/store",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          },
+          {
+            "path": "/store/orders",
+            "status": 200,
+            "sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+            "attempts": 1
+          }
+        ],
+        "edition_observed": "full",
+        "full_index_sha256": "c77f90fe206471a2d586becad0d709927bceabe340abd1ba218043b7699215d8",
+        "ssmcp_index_sha256": "3615ceae77d3c459d08fa59e9c408fa6be51b153cf2fc1374908689bbef2053c",
+        "full_rendered_index_sha256": "70918a450794e88940697789b132b932c7550d4970807dccbee1cf08f1919981",
+        "ssmcp_rendered_index_sha256": "3bbc19a9d607e928c954de45c6eb639681ec142af80167a29d6e78f250932dc8",
+        "backend_processes_unchanged": true,
+        "nginx_configuration_unchanged": true,
+        "manifest_files": 535,
+        "started_unix": 1796656776,
+        "finished_unix": 1796656777
+      }
+    },
+    "verification_limits": [
+      "HTTP HTML checks observed the full edition. CN files and its entry resource were verified independently against the same manifest.",
+      "Standby HTTPS requests use its existing proxy to primary; standby local deployment is proven by the full manifest and symlink readback."
+    ],
+    "operator_driver_review": {
+      "receipt_failure_cannot_block_rollback": true,
+      "distribution_spec_hash_bound": true,
+      "preparation_record_before_mutation": true,
+      "candidate_extracted_and_verified_before_atomic_rename": true,
+      "primary_must_pass_before_standby": true
+    }
   },
   "log_sha256": {
     "diagnostic-red.log": "79cb6f9a61a33811d4fed0c458b88a410b16160c62e708212e232b4b5d6f4ab4",
@@ -181,5 +373,291 @@
     ],
     "method": "Reconstruct the recorded scoped tree from readable Git tree objects and compare its digest with the installed build log. The ephemeral scoped commit itself is no longer readable through the GitHub commit API.",
     "requires_current_installed_readback_before_activation": true
+  },
+  "cloud_build_artifact": {
+    "source_revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
+    "version": "0.1.0-preview",
+    "component": "web",
+    "environment": "cloud sandbox",
+    "archive_name": "lmm-web-0.1.0-preview-any.tar.gz",
+    "archive_sha256": "9ed286092f7af61b7be6a633581fd41a6a4766c17a4a1e1179665945b28e50c0",
+    "archive_bytes": 12373471,
+    "manifest_files": 535,
+    "manifest_verified": true,
+    "source_archive_files_checked": 5747,
+    "changed_tracked_inputs": [],
+    "deployed": false,
+    "full_index_scripts": [
+      "/extore-callback.js",
+      "/static/js/vendor-ui-primitives.fc6cb8728e.js",
+      "/static/js/vendor-tanstack.7af0da7df3.js",
+      "/static/js/lib-react.dbfc8958bf.js",
+      "/static/js/xqi.ba91f0490c.js",
+      "/static/js/index.ef695ba6a3.js"
+    ],
+    "cn_index_scripts": [
+      "/ssmcp-assets/static/js/lib-react.e8d7e9bdeb.js",
+      "/ssmcp-assets/static/js/vendor-ui-primitives.8ce1a5487a.js",
+      "/ssmcp-assets/static/js/vendor-tanstack.9787ea904e.js",
+      "/ssmcp-assets/static/js/u.d312a96845.js",
+      "/ssmcp-assets/static/js/index.1055122786.js"
+    ]
+  },
+  "predeployment_browser_observation": {
+    "origin": "https://api.lmm.best",
+    "paths": [
+      "/",
+      "/sign-in?redirect=%2Fdashboard"
+    ],
+    "observed_global_entry": "/static/js/index.05597bfaa7.js",
+    "production_revision_from_existing_receipt": "0ce5fce5ea2a8ebcaf63b9cefbf749bd664fbaee",
+    "page_rendered": true,
+    "observed_site_javascript_errors": 0,
+    "extension_console_errors": 3,
+    "authenticated": false,
+    "covers_new_build": false
+  },
+  "repository_cleanup": {
+    "deleted_files": [
+      ".github/workflows/web-deploy.yml",
+      ".github/s11-rebase.py",
+      ".github/s11-rebase-plan.json",
+      "docs/native-shadow-hf-update.md",
+      "docs/settings-deployment-20261117.md",
+      "docs/reports/lmm-browser-comparison-2026-11-18.evidence.json",
+      "docs/reports/native-channel-routing-20261118.md",
+      "docs/reports/lmm-channel-key-protocol-2026-11-19.md",
+      "docs/reports/lmm-channel-key-protocol-2026-11-19.evidence.json",
+      "docs/reports/lmm-frontend-production-2026-11-18.md",
+      "docs/reports/lmm-frontend-production-2026-11-18.evidence.json",
+      "docs/reports/lmm-production-roadmap-2026-11-18.md",
+      "docs/reports/lmm-auth-session-recovery-2026-11-19.md",
+      "docs/reports/lmm-auth-session-recovery-2026-11-19.evidence.json",
+      "docs/reports/lmm-pricing-navigation-2026-11-18.evidence.json"
+    ],
+    "deleted_file_count": 15,
+    "tracked_source_bytes_removed": 299255,
+    "historical_documents_moved_to_fixed_git_links": 12,
+    "archive_revision": "de5a79ecb140202d54fa6e6e326e848258a9bef1",
+    "retired_workflow": ".github/workflows/web-deploy.yml",
+    "workflow_reason": "Obsolete deployment root and incomplete archive, edition and retained-resource verification.",
+    "remaining_workflows": 18,
+    "workflow_topology_tests": {
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0
+    },
+    "workflow_yaml_parse": "18 passed",
+    "docs_check": "passed",
+    "additional_document_link_check_errors": 0,
+    "retired_domain_exact_search_matches": 0,
+    "epay_5004_original_evidence_anchor_preserved": true,
+    "git_history_retained": true,
+    "production_dns_acl_or_extore_registration_changed": false
+  },
+  "upstream_receipt_boundary": {
+    "historical_unknown_usage_preserved": true,
+    "zero_cost_or_settlement_inferred_from_429_or_cancellation": false,
+    "real_paid_calls_for_validation": 0
+  },
+  "journal_observation": {
+    "source": "Read-only journalctl JSON through the existing Codex session and SSH aliases",
+    "nodes": [
+      {
+        "host": "ArchDmit",
+        "exit": 0,
+        "journal": {
+          "journal_exit": 0,
+          "since_utc": "2026-12-07T08:00:00+00:00",
+          "observed_until_utc": "2026-12-07T15:32:55.140964+00:00",
+          "entries_examined": 383,
+          "tail_limit": 2000,
+          "tail_limit_reached": false,
+          "recognized_events": 48,
+          "parse_error_count": 0,
+          "other_warning_or_error_markers": 0,
+          "panic_markers": 0,
+          "groups": [
+            {
+              "event": "core_model_failure",
+              "code": "request_cancelled",
+              "emitted_bytes": "0",
+              "provider_complete": "false",
+              "settlement": "Pending",
+              "upstream_attempted": "true",
+              "upstream_bytes": "0",
+              "upstream_status": "0",
+              "count": 1,
+              "first_utc": "2026-12-07T08:14:25.887623+00:00",
+              "last_utc": "2026-12-07T08:14:25.887623+00:00"
+            },
+            {
+              "event": "core_model_failure",
+              "code": "upstream_error",
+              "emitted_bytes": "0",
+              "provider_complete": "false",
+              "settlement": "Pending",
+              "upstream_attempted": "true",
+              "upstream_bytes": "0",
+              "upstream_status": "429",
+              "count": 2,
+              "first_utc": "2026-12-07T08:14:15.270256+00:00",
+              "last_utc": "2026-12-07T08:14:18.712774+00:00"
+            },
+            {
+              "event": "core_model_finalize_failure",
+              "code": "settlement_pending",
+              "configured_protocol": "AnthropicMessages",
+              "price_mode": "tiered",
+              "provider_complete": "false",
+              "stage": "usage",
+              "upstream_status": "0",
+              "usage_reason": "provider_incomplete",
+              "count": 1,
+              "first_utc": "2026-12-07T08:14:25.883825+00:00",
+              "last_utc": "2026-12-07T08:14:25.883825+00:00"
+            },
+            {
+              "event": "core_model_finalize_failure",
+              "code": "settlement_pending",
+              "configured_protocol": "AnthropicMessages",
+              "price_mode": "tiered",
+              "provider_complete": "false",
+              "stage": "usage",
+              "upstream_status": "429",
+              "usage_reason": "provider_incomplete",
+              "count": 2,
+              "first_utc": "2026-12-07T08:14:15.265181+00:00",
+              "last_utc": "2026-12-07T08:14:18.709249+00:00"
+            },
+            {
+              "event": "model_billing_retry",
+              "attempts": 1,
+              "category": "Ok",
+              "classification": "first_attempt_success",
+              "helper_final": true,
+              "stage": "provider-final",
+              "count": 13,
+              "first_utc": "2026-12-07T08:12:54.126772+00:00",
+              "last_utc": "2026-12-07T12:00:16.373975+00:00"
+            },
+            {
+              "event": "model_billing_retry",
+              "attempts": 1,
+              "category": "Ok",
+              "classification": "first_attempt_success",
+              "helper_final": true,
+              "stage": "reserve",
+              "count": 16,
+              "first_utc": "2026-12-07T08:12:51.134855+00:00",
+              "last_utc": "2026-12-07T12:00:14.585646+00:00"
+            },
+            {
+              "event": "model_billing_retry",
+              "attempts": 1,
+              "category": "Ok",
+              "classification": "first_attempt_success",
+              "helper_final": true,
+              "stage": "settle",
+              "count": 13,
+              "first_utc": "2026-12-07T08:12:54.147374+00:00",
+              "last_utc": "2026-12-07T12:00:16.388213+00:00"
+            }
+          ]
+        },
+        "stderr_present": false
+      },
+      {
+        "host": "DmitUbuntu",
+        "exit": 0,
+        "journal": {
+          "journal_exit": 0,
+          "since_utc": "2026-12-07T08:00:00+00:00",
+          "observed_until_utc": "2026-12-07T15:32:54.958092+00:00",
+          "entries_examined": 24,
+          "tail_limit": 2000,
+          "tail_limit_reached": false,
+          "recognized_events": 15,
+          "parse_error_count": 0,
+          "other_warning_or_error_markers": 0,
+          "panic_markers": 0,
+          "groups": [
+            {
+              "event": "core_model_failure",
+              "code": "upstream_error",
+              "emitted_bytes": "0",
+              "provider_complete": "false",
+              "settlement": "Pending",
+              "upstream_attempted": "true",
+              "upstream_bytes": "0",
+              "upstream_status": "429",
+              "count": 1,
+              "first_utc": "2026-12-07T08:14:23.007251+00:00",
+              "last_utc": "2026-12-07T08:14:23.007251+00:00"
+            },
+            {
+              "event": "core_model_finalize_failure",
+              "code": "settlement_pending",
+              "configured_protocol": "AnthropicMessages",
+              "price_mode": "tiered",
+              "provider_complete": "false",
+              "stage": "usage",
+              "upstream_status": "429",
+              "usage_reason": "provider_incomplete",
+              "count": 1,
+              "first_utc": "2026-12-07T08:14:22.991932+00:00",
+              "last_utc": "2026-12-07T08:14:22.991932+00:00"
+            },
+            {
+              "event": "model_billing_retry",
+              "attempts": 1,
+              "category": "Ok",
+              "classification": "first_attempt_success",
+              "helper_final": true,
+              "stage": "provider-final",
+              "count": 4,
+              "first_utc": "2026-12-07T08:13:08.594665+00:00",
+              "last_utc": "2026-12-07T12:00:05.874675+00:00"
+            },
+            {
+              "event": "model_billing_retry",
+              "attempts": 1,
+              "category": "Ok",
+              "classification": "first_attempt_success",
+              "helper_final": true,
+              "stage": "reserve",
+              "count": 5,
+              "first_utc": "2026-12-07T08:13:06.252051+00:00",
+              "last_utc": "2026-12-07T12:00:01.901450+00:00"
+            },
+            {
+              "event": "model_billing_retry",
+              "attempts": 1,
+              "category": "Ok",
+              "classification": "first_attempt_success",
+              "helper_final": true,
+              "stage": "settle",
+              "count": 4,
+              "first_utc": "2026-12-07T08:13:08.633615+00:00",
+              "last_utc": "2026-12-07T12:00:05.909986+00:00"
+            }
+          ]
+        },
+        "stderr_present": false
+      }
+    ],
+    "billing_stage_events": 55,
+    "all_billing_stage_helpers_first_attempt_ok": true,
+    "relay_failure_events": 4,
+    "finalize_failure_events": 4,
+    "last_failure_utc": "2026-12-07T08:14:25.887623+00:00",
+    "interpretation": [
+      "model_billing_retry names a stage trace; these 55 events have attempts=1 and category=Ok, so they do not show retries.",
+      "The observed finalize failures report provider_incomplete with settlement_pending; relay failures retain 429 upstream_error or request_cancelled.",
+      "Finalize and relay events may refer to the same request; event counts are not added as unique request counts.",
+      "Upstream status 0 means no upstream status was observed.",
+      "No later matching failure, other ERROR/WARN marker, or panic marker was observed in this bounded journal window; this is not a claim that no unlogged or future errors exist.",
+      "This readback does not resolve historical unknown usage or confirm settlement."
+    ]
   }
 }

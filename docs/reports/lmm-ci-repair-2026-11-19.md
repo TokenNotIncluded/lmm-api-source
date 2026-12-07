@@ -61,7 +61,7 @@ python3 -B scripts/check-docs-brand.py --docs-only
 
 Web 仍有 350 条 lint warnings，但当前 lint 命令退出码为 0。完整 Web 测试、生产构建和真实数据库业务回归未在本轮开发机执行；后续自动化结果应按 [GitHub CI](https://github.com/TokenNotIncluded/lmm-api-source/actions/workflows/ci.yml) 的实际状态继续记录，不能由这些静态检查推定为通过。
 
-本轮没有部署、操作生产数据库或调用真实付费供应商。渠道、Key 与四协议的既有运行证据继续使用[上一轮报告](lmm-channel-key-protocol-2026-11-19.md)，本轮不重复累加其测试数量。下一步是读取本批提交的 CI 后续阶段，处理其实际失败，并继续既定业务验收。
+本轮没有部署、操作生产数据库或调用真实付费供应商。渠道、Key 与四协议的既有运行证据继续使用[上一轮报告](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-channel-key-protocol-2026-11-19.md)，本轮不重复累加其测试数量。下一步是读取本批提交的 CI 后续阶段，处理其实际失败，并继续既定业务验收。
 
 ## 交付与自检
 

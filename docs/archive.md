@@ -4,6 +4,20 @@
 
 历史命令和接口只适用于对应提交，不是本分支的安装、迁移或生产恢复步骤。旧部署工具、数据库转换、writer gate 和财务恢复流程不得据此重新启用；历史付款、退款和提货义务仍须保存原始证据，未知结果不能当作失败重放。
 
+## 2026-12-07 旧影子入口退役
+
+旧影子入口的操作指南与 2026-11 月记录已移出当前目录。以下固定原文保留当时的域名、源码、部署、失败和验收边界；支付配置与身份恢复证据仍由当前指南引用。当前安装方法见[发布架构](release-architecture.md)，当前状态见[新架构进度](progress.md)。
+
+| 历史内容 | 固定原文 |
+| --- | --- |
+| 影子入口更新指南 | [native-shadow-hf-update.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/native-shadow-hf-update.md) |
+| 设置与组件部署记录 | [settings-deployment-20261117.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/settings-deployment-20261117.md) |
+| 旧站对照与定价导航证据 | [lmm-browser-comparison-2026-11-18.evidence.json](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-browser-comparison-2026-11-18.evidence.json) · [lmm-pricing-navigation-2026-11-18.evidence.json](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-pricing-navigation-2026-11-18.evidence.json) |
+| 渠道、路由与 EPay 5004 导入记录 | [native-channel-routing-20261118.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/native-channel-routing-20261118.md) |
+| Key 与模型协议记录 | [lmm-channel-key-protocol-2026-11-19.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-channel-key-protocol-2026-11-19.md) · [结构化证据](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-channel-key-protocol-2026-11-19.evidence.json) |
+| Web 部署与当时的交付路线 | [lmm-frontend-production-2026-11-18.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-frontend-production-2026-11-18.md) · [结构化证据](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-frontend-production-2026-11-18.evidence.json) · [lmm-production-roadmap-2026-11-18.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-production-roadmap-2026-11-18.md) |
+| 浏览器会话恢复记录 | [lmm-auth-session-recovery-2026-11-19.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-auth-session-recovery-2026-11-19.md) · [结构化证据](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-auth-session-recovery-2026-11-19.evidence.json) |
+
 ## 2026-11-08 文档整理
 
 当前动态状态只维护在[新架构进度](progress.md)。[新旧架构审计](history/architecture-parity-audit-2026-11-08.md)保留为固定证据快照；旧任务表不再继续填写。以下原文保存在不可变提交中，删除当前副本不删除其来源、失败证据或有效产品要求。

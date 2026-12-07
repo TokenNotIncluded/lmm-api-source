@@ -161,8 +161,7 @@ zconv 可使用精确 crates.io 归档及其校验和，或本仓库既定的
 
 `microservice-distribution.yml`、`linux-packages.yml`、`lmm.yml` 保留预览产物，
 不是正式 Release 或生产部署。不要为普通文档修改触发它们。正式发布另需来源、
-签名、目标平台与实际业务验收。影子站高频更新节奏与切域门槛见
-[native-shadow-hf-update](native-shadow-hf-update.md)。旧单体发布、AUR、operator
+签名、目标平台与实际业务验收。旧单体发布、AUR、operator
 与旧站点操作链路不再作为当前入口；历史证据保留在[归档索引](archive.md)。
 
 交付区分源码修改、程序构建、归档校验、安装、发布和部署。只报告实际完成的部分，

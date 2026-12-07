@@ -211,7 +211,7 @@ Existing gateway settings and funds permissions retained their original values,
 including Go channel `5002`'s existing `subscription_enabled = true`.
 Channel `5004` remains disabled for wallet and subscription purchases.
 Real administrator read/save/reload acceptance is still pending; see the
-[deployment receipts](reports/native-channel-routing-20261118.md#epay-5004-实际导入回执).
+[deployment receipts](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/native-channel-routing-20261118.md#epay-5004-实际导入回执).
 
 ## External subscription checkout
 
