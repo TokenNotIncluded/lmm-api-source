@@ -309,7 +309,8 @@ for (const reduced of [false, true]) {
         '/developers',
         '/ai-directory',
       ]) {
-        const link = home.querySelector<HTMLAnchorElement>(`a[href="${path}"]`)
+        const link: HTMLAnchorElement | null =
+          home.querySelector<HTMLAnchorElement>(`a[href="${path}"]`)
         assert.ok(link, path)
         assert.ok(link.textContent?.trim(), path)
       }
