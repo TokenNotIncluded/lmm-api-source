@@ -369,8 +369,11 @@ type AuthorizeResponse struct {
 	// authority generation; different for another login or generation. Native
 	// Sessions remain credential-bound. Empty for API keys. Not a credential.
 	SessionBinding string `protobuf:"bytes,7,opt,name=session_binding,json=sessionBinding,proto3" json:"session_binding,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Public native age recipient for this current active user. Empty when the
+	// optional platform identity root is unconfigured; never a private key.
+	AgePublicKey  string `protobuf:"bytes,8,opt,name=age_public_key,json=agePublicKey,proto3" json:"age_public_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuthorizeResponse) Reset() {
@@ -448,6 +451,13 @@ func (x *AuthorizeResponse) GetFundingAccounts() []*Account {
 func (x *AuthorizeResponse) GetSessionBinding() string {
 	if x != nil {
 		return x.SessionBinding
+	}
+	return ""
+}
+
+func (x *AuthorizeResponse) GetAgePublicKey() string {
+	if x != nil {
+		return x.AgePublicKey
 	}
 	return ""
 }
@@ -631,7 +641,7 @@ const file_lmm_core_v1_control_proto_rawDesc = "" +
 	"\x10AuthorizeRequest\"G\n" +
 	"\aAccount\x12,\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x18.lmm.core.v1.AccountKindR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\x03R\x02id\"\xd4\x02\n" +
+	"\x02id\x18\x02 \x01(\x03R\x02id\"\xfa\x02\n" +
 	"\x11AuthorizeResponse\x12#\n" +
 	"\rcredential_id\x18\x01 \x01(\x03R\fcredentialId\x12D\n" +
 	"\x0fcredential_kind\x18\x02 \x01(\x0e2\x1b.lmm.core.v1.CredentialKindR\x0ecredentialKind\x12\x17\n" +
@@ -639,7 +649,8 @@ const file_lmm_core_v1_control_proto_rawDesc = "" +
 	"\x0eplatform_level\x18\x04 \x01(\x05R\rplatformLevel\x12*\n" +
 	"\x05owner\x18\x05 \x01(\v2\x14.lmm.core.v1.AccountR\x05owner\x12?\n" +
 	"\x10funding_accounts\x18\x06 \x03(\v2\x14.lmm.core.v1.AccountR\x0ffundingAccounts\x12'\n" +
-	"\x0fsession_binding\x18\a \x01(\tR\x0esessionBinding\"-\n" +
+	"\x0fsession_binding\x18\a \x01(\tR\x0esessionBinding\x12$\n" +
+	"\x0eage_public_key\x18\b \x01(\tR\fagePublicKey\"-\n" +
 	"\x10ListTeamsRequest\x12\x19\n" +
 	"\bafter_id\x18\x01 \x01(\x03R\aafterId\"\x8d\x01\n" +
 	"\x04Team\x12\x0e\n" +

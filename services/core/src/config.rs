@@ -3,6 +3,8 @@ mod age_config_tests;
 #[cfg(test)]
 mod checkin_rewards_tests;
 mod email_config;
+#[cfg(test)]
+mod git_store_config_tests;
 mod hero_sms_config;
 pub use hero_sms_config::hero_sms_configured;
 mod managed_recovery_config;
@@ -365,6 +367,7 @@ struct CoreFile {
     abuse: Option<AbuseFile>,
     payments: Option<FinancialFile>,
     commerce: Option<FinancialFile>,
+    git_store: Option<FinancialFile>,
     directory_ads: Option<FinancialFile>,
     checkin_rewards: Option<FinancialFile>,
     assistant: Option<AssistantFile>,
@@ -485,6 +488,7 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
             || file.abuse.is_some()
             || file.payments.is_some()
             || file.commerce.is_some()
+            || file.git_store.is_some()
             || file.directory_ads.is_some()
             || file.assistant.is_some()
             || file.tool_market.is_some()
@@ -1029,6 +1033,11 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
             "LMM_CORE_COMMERCE_TOKEN_FILE",
         ),
         (
+            file.git_store,
+            "LMM_CORE_GIT_STORE_CONFIG_FILE",
+            "LMM_CORE_GIT_STORE_TOKEN_FILE",
+        ),
+        (
             file.directory_ads,
             "LMM_CORE_DIRECTORY_ADS_CONFIG_FILE",
             "LMM_CORE_DIRECTORY_ADS_TOKEN_FILE",
@@ -1257,11 +1266,7 @@ pub fn identity_auth(
             .with_api_key_encryption_key(&private_file(Path::new(&path), 32)?)
             .map_err(|_| invalid_config("invalid API key encryption key"))?;
     }
-    if let Some(path) = setting_os("LMM_CORE_AGE_MASTER_KEY_FILE") {
-        store = store
-            .with_age_master_key(private_file(Path::new(&path), 32)?)
-            .map_err(|_| invalid_config("invalid age master key"))?;
-    }
+    store = identity_age(store)?;
     if let Some(path) = setting_os("LMM_CORE_MFA_KEYRING_FILE") {
         let ring: MfaKeyringFile = parse_document(&private_file(Path::new(&path), 16 * 1024)?)?;
         if ring.version != 1 || ring.keys.is_empty() || ring.keys.len() > 8 {
@@ -1558,6 +1563,22 @@ pub fn configured_payment_channels() -> io::Result<Vec<crate::payments::Channel>
 pub fn payments_configured() -> bool {
     setting_os("LMM_CORE_PAYMENTS_CONFIG_FILE").is_some()
         || setting_os("LMM_CORE_PAYMENTS_TOKEN_FILE").is_some()
+}
+
+/// The private read-only identity RPC shares the public age identity root.
+pub fn identity_age(
+    mut store: crate::identity::IdentityStore,
+) -> io::Result<crate::identity::IdentityStore> {
+    if let Some(path) = setting_os("LMM_CORE_AGE_MASTER_KEY_FILE") {
+        store = store
+            .with_age_master_key(private_file(Path::new(&path), 32)?)
+            .map_err(|_| invalid_config("invalid age master key"))?;
+    }
+    Ok(store)
+}
+
+pub fn git_store_configured() -> bool {
+    setting_os("LMM_CORE_GIT_STORE_CONFIG_FILE").is_some()
 }
 
 pub fn commerce_configured() -> bool {
@@ -2554,6 +2575,7 @@ pub struct FinancialRpcs {
     pub checkin_ledger: Option<crate::checkin_ledger::CheckinLedger>,
     pub payments: Option<crate::payments::rpc::PaymentsRpc>,
     pub commerce: Option<crate::commerce::rpc::CommerceRpc>,
+    pub git_store: Option<crate::commerce::git_store::rpc::GitStoreRpc>,
     pub directory_ads: Option<crate::directory_ads::rpc::DirectoryAdsRpc>,
 }
 
@@ -2586,6 +2608,38 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
         "LMM_CORE_COMMERCE_CONFIG_FILE",
         "LMM_CORE_COMMERCE_TOKEN_FILE",
     )?;
+    let git_store = rpc_configuration(
+        "LMM_CORE_GIT_STORE_CONFIG_FILE",
+        "LMM_CORE_GIT_STORE_TOKEN_FILE",
+    )?;
+    if let Some((_, token)) = &git_store {
+        if token == control_token
+            || payments
+                .as_ref()
+                .is_some_and(|(_, existing)| existing == token)
+            || commerce
+                .as_ref()
+                .is_some_and(|(_, existing)| existing == token)
+        {
+            return Err(invalid_config(
+                "Git store requires an independent service credential",
+            ));
+        }
+        for name in [
+            "LMM_CORE_DIRECTORY_ADS_TOKEN_FILE",
+            "LMM_CORE_CHECKIN_REWARDS_TOKEN_FILE",
+            "LMM_CORE_TOOL_MARKET_TOKEN_FILE",
+            "LMM_CORE_INGRESS_TOKEN_FILE",
+        ] {
+            if let Some(path) = setting_os(name)
+                && service_token(Path::new(&path))? == *token
+            {
+                return Err(invalid_config(
+                    "Git store requires an independent service credential",
+                ));
+            }
+        }
+    }
     distinct_financial_credentials(
         control_token,
         payments.as_ref().map(|(_, token)| token.as_slice()),
@@ -2770,9 +2824,64 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
     } else {
         None
     };
+    let git_store = if let Some((document, token)) = git_store {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct GitStoreConfig {
+            version: u32,
+            platform_account: crate::accounts::Account,
+            fee_basis_points: i64,
+            credential_key_file: PathBuf,
+            epay_notify_url: String,
+            epay_return_url: String,
+        }
+        let config: GitStoreConfig = parse_document(&document)
+            .map_err(|_| invalid_config("invalid Git store configuration"))?;
+        if config.version != 1 {
+            return Err(invalid_config(
+                "unsupported Git store configuration version",
+            ));
+        }
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .acquire_timeout(Duration::from_millis(400))
+            .connect(url)
+            .await
+            .map_err(|_| invalid_config("Git store database unavailable"))?;
+        let mut key = zeroize::Zeroizing::new(private_file(&config.credential_key_file, 32)?);
+        if let Some(path) = setting_os("LMM_CORE_AGE_MASTER_KEY_FILE") {
+            let age_key = zeroize::Zeroizing::new(private_file(Path::new(&path), 32)?);
+            if age_key.as_slice() == key.as_slice() {
+                return Err(invalid_config(
+                    "Git store credential key must be independent of age identity root",
+                ));
+            }
+        }
+        let store = crate::commerce::git_store::GitStore::new(
+            pool,
+            crate::commerce::git_store::Policy {
+                platform_account: config.platform_account,
+                fee_basis_points: config.fee_basis_points,
+                epay_notify_url: config.epay_notify_url,
+                epay_return_url: config.epay_return_url,
+            },
+            std::mem::take(&mut *key),
+        )
+        .map_err(|_| invalid_config("invalid Git store configuration"))?;
+        store.check_runtime().await.map_err(|_| {
+            invalid_config("Git store requires installed schema and restricted runtime grants")
+        })?;
+        Some(
+            crate::commerce::git_store::rpc::GitStoreRpc::new(store, &token)
+                .map_err(|_| invalid_config("invalid Git store service credential"))?,
+        )
+    } else {
+        None
+    };
     Ok(FinancialRpcs {
         payments,
         commerce,
+        git_store,
         directory_ads,
         checkin_ledger,
     })

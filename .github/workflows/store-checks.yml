@@ -2,6 +2,10 @@ name: Store integration checks
 on:
   workflow_dispatch:
     inputs:
+      prepare_gitstore_schema:
+        description: Measure and verify the isolated Core GitStore schema target
+        type: boolean
+        default: false
       run_core_age:
         description: Run the Core identity qualification
         type: boolean
@@ -117,3 +121,44 @@ jobs:
       - name: Verify the real profile and public-key directory
         working-directory: services/core
         run: cargo +1.100.0 test --locked --test identity_age_keys -- --nocapture
+  core-git-store-metadata:
+    if: inputs.prepare_gitstore_schema
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Prepare the reviewed Rust toolchain
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends protobuf-compiler
+      - name: Measure five exact Core93 catalogs and verify money behavior
+        run: python3 -B scripts/capture-core-git-store-target.py --output "$RUNNER_TEMP/core-git-store-capture" --verify
+      - name: Preserve exact source-bound target proposals and measurement evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: core-git-store-targets
+          path: |
+            ${{ runner.temp }}/core-git-store-capture
+            services/core/src/core_schema/upgrade/fresh70_target.json
+            services/core/src/core_schema/upgrade/git_store_target.json
+            services/core/src/core_schema/upgrade/git_store_optional_targets.json
+          if-no-files-found: error
+          retention-days: 7

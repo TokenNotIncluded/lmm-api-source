@@ -664,6 +664,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         || console_enabled
         || config::payments_configured()
         || config::commerce_configured()
+        || config::git_store_configured()
         || config::setting_os("LMM_CORE_MODEL_CONFIG_FILE").is_some()
         || config::setting_os("LMM_CORE_MODEL_LOCAL_HTTP").is_some()
         || config::setting_os("LMM_CORE_ABUSE_CREDENTIAL_CONFIG_FILE").is_some()
@@ -686,7 +687,9 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         (Some(socket), Some(token_file)) => {
             let token = config::service_token(std::path::Path::new(&token_file))?;
             let store = match database_url.as_deref() {
-                Some(url) => Some(lmm_core::internal_rpc::readonly_store(url).await?),
+                Some(url) => Some(config::identity_age(
+                    lmm_core::internal_rpc::readonly_store(url).await?,
+                )?),
                 None => None,
             };
             let mut server = lmm_core::internal_rpc::RpcServer::bind_with_group(
@@ -713,6 +716,10 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
                 if let Some(ledger) = financial.checkin_ledger {
                     server = server.with_checkin_ledger(ledger);
                 }
+                if let Some(git_store) = financial.git_store {
+                    server = server.with_git_store(git_store);
+                    capabilities.commerce = true;
+                }
                 if let Some(commerce) = financial.commerce {
                     server = server.with_commerce(commerce);
                     capabilities.commerce = true;
@@ -726,6 +733,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
     if rpc.is_none()
         && (config::payments_configured()
             || config::commerce_configured()
+            || config::git_store_configured()
             || config::checkin_rewards_configured())
     {
         return Err("financial RPC configuration requires the private RPC listener".into());
@@ -735,6 +743,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         || config::setting_os("LMM_CORE_RPC_TOKEN_FILE").is_some()
         || config::payments_configured()
         || config::commerce_configured()
+        || config::git_store_configured()
         || config::checkin_rewards_configured()
         || config::tool_market_configured()
         || config::support_projection_configured()

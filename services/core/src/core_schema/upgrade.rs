@@ -25,6 +25,7 @@ mod connection_history_import;
 mod core59_to62;
 mod current_connection_history;
 mod finance;
+pub(super) mod git_store;
 #[cfg(test)]
 mod historical_fixture;
 mod ledger;

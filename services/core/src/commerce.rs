@@ -1,6 +1,7 @@
 //! Authenticated store escrow over the real ledger. Never calls Go or a provider.
 //! A service credential only enables this port; the current user, exact frozen
 //! order, key scope, funding grants and shared budgets authorize every mutation.
+pub mod git_store;
 mod identifiers;
 pub mod legacy_refunds;
 pub mod partial_refunds;

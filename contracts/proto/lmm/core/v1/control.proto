@@ -44,6 +44,9 @@ message AuthorizeResponse {
   // authority generation; different for another login or generation. Native
   // Sessions remain credential-bound. Empty for API keys. Not a credential.
   string session_binding = 7;
+  // Public native age recipient for this current active user. Empty when the
+  // optional platform identity root is unconfigured; never a private key.
+  string age_public_key = 8;
 }
 enum TeamRole {
   TEAM_ROLE_UNSPECIFIED = 0;

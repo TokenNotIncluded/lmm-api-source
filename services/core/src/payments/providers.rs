@@ -10,6 +10,7 @@ use rsa::{Pkcs1v15Sign, PublicKey, pkcs8::DecodePublicKey, traits::PublicKeyPart
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
 
 use super::{
     Channel, Error, Result,
@@ -272,19 +273,30 @@ pub(super) fn verify(
 }
 
 fn epay_signature(values: &BTreeMap<String, String>, secret: &str) -> String {
-    let input = values
-        .iter()
-        .filter(|(key, value)| {
-            key.as_str() != "sign" && key.as_str() != "sign_type" && !value.is_empty()
-        })
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect::<Vec<_>>()
-        .join("&")
-        + secret;
+    let input = Zeroizing::new(
+        values
+            .iter()
+            .filter(|(key, value)| {
+                key.as_str() != "sign" && key.as_str() != "sign_type" && !value.is_empty()
+            })
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join("&")
+            + secret,
+    );
     hex(Md5::digest(input.as_bytes()))
 }
 
 pub(super) fn epay_checkout(channel: &Channel, order: &str, amount: i64) -> Result<String> {
+    epay_checkout_named(channel, order, amount, "Account top-up")
+}
+
+pub(super) fn epay_checkout_named(
+    channel: &Channel,
+    order: &str,
+    amount: i64,
+    label: &str,
+) -> Result<String> {
     if channel.provider != "epay"
         || !channel.validate()
         || !valid_id(order)
@@ -300,7 +312,7 @@ pub(super) fn epay_checkout(channel: &Channel, order: &str, amount: i64) -> Resu
         ("out_trade_no".to_owned(), order.to_owned()),
         ("notify_url".to_owned(), v.notify_url.clone()),
         ("return_url".to_owned(), v.return_url.clone()),
-        ("name".to_owned(), "Account top-up".to_owned()),
+        ("name".to_owned(), label.to_owned()),
         (
             "money".to_owned(),
             format!("{}.{:02}", amount / 100, amount % 100),

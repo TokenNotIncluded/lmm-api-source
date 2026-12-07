@@ -241,4 +241,13 @@ REVOKE ALL PRIVILEGES ON core_channels.catalog_observations,core_meta.channel_ob
 REVOKE SELECT(channel_id,credential_id,credential_revision,binding_sha256,scope,result,started_at,observed_at,duration_ms), INSERT(channel_id,credential_id,credential_revision,binding_sha256,scope,result,started_at,observed_at,duration_ms), UPDATE(channel_id,credential_id,credential_revision,binding_sha256,scope,result,started_at,observed_at,duration_ms), REFERENCES(channel_id,credential_id,credential_revision,binding_sha256,scope,result,started_at,observed_at,duration_ms) ON core_channels.catalog_observations FROM :"runtime_role";
 REVOKE SELECT(upgrade_id,request_sha256,request,preserved_data_sha256,preserved_permissions_sha256,successor_catalog_sha256,recorded_at), INSERT(upgrade_id,request_sha256,request,preserved_data_sha256,preserved_permissions_sha256,successor_catalog_sha256,recorded_at), UPDATE(upgrade_id,request_sha256,request,preserved_data_sha256,preserved_permissions_sha256,successor_catalog_sha256,recorded_at), REFERENCES(upgrade_id,request_sha256,request,preserved_data_sha256,preserved_permissions_sha256,successor_catalog_sha256,recorded_at) ON core_meta.channel_observations_upgrades FROM :"runtime_role";
 
+-- Explicit Git store rollback of runtime authority; history is retained.
+SELECT to_regnamespace('core_gitstore') IS NOT NULL AS has_git_store \gset
+\if :has_git_store
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA core_gitstore FROM :"runtime_role";
+REVOKE UPDATE(revision,config_revision,enabled) ON core_gitstore.merchant_heads FROM :"runtime_role";
+REVOKE UPDATE(state,payment_receipt,settlement_receipt,delivery_reference) ON core_gitstore.orders FROM :"runtime_role";
+REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA core_gitstore FROM :"runtime_role";
+REVOKE ALL PRIVILEGES ON SCHEMA core_gitstore FROM :"runtime_role";
+\endif
 COMMIT;

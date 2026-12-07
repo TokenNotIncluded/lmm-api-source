@@ -8,6 +8,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "../../contracts/proto/lmm/core/v1/ledger.proto",
         "../../contracts/proto/lmm/core/v1/payments.proto",
         "../../contracts/proto/lmm/core/v1/commerce.proto",
+        "../../contracts/proto/lmm/core/v1/git_store.proto",
         "../../contracts/proto/lmm/core/v1/directory_ads.proto",
         "../../contracts/proto/lmm/core/v1/assistant.proto",
     ];

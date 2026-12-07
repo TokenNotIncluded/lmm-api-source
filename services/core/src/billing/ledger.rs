@@ -58,7 +58,7 @@ pub enum Action {
         destination_account_id: i64,
         amount_units: Credits,
     },
-    /// Finalize one tool-market hold to its frozen seller and platform fee.
+    /// Finalize one reviewed market/shop hold to its frozen seller and fee.
     /// The ledger floors amount*bps/10000 and returns all unused hold to its
     /// original payer; no transfer from the seller's newly received wallet.
     SplitCommerceCapture {
@@ -175,8 +175,10 @@ impl Request {
                 amount_units: _,
                 fee_basis_points,
             } => {
-                self.scope == "core-tool-market-credit"
-                    && *reservation_journal_id > 0
+                matches!(
+                    self.scope.as_str(),
+                    "core-tool-market-credit" | "core-gitstore"
+                ) && *reservation_journal_id > 0
                     && *seller_account_id > 0
                     && *platform_account_id > 0
                     && (0..=10_000).contains(fee_basis_points)

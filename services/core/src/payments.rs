@@ -4,6 +4,7 @@
 pub mod configuration;
 pub(crate) mod credit_quote;
 pub mod discounts;
+pub(crate) mod git_store_epay;
 pub(crate) mod identifiers;
 mod legacy;
 mod legacy_pancake;

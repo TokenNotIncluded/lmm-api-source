@@ -1,0 +1,56 @@
+syntax = "proto3";
+package lmm.core.v1;
+option go_package = "github.com/TokenNotIncluded/lmm-api/extensions/internal/corepb;corepb";
+
+// Independent Git-backed shop funding. Every method requires the separately
+// configured GitStore service credential and protocol major 1. Quote,
+// Authorize, GetMerchant and ConfigureMerchant additionally require a current
+// user credential. The service never accepts caller-selected ledger entries.
+service CoreGitStore {
+  rpc QuoteGitStore(GitStoreCommandRequest) returns (GitStoreJsonResponse);
+  rpc AuthorizeGitStore(GitStoreCommandRequest) returns (GitStoreJsonResponse);
+  // Consumes the original hold only after Git has durably committed delivery.
+  rpc CompleteGitStore(GitStoreCompleteRequest) returns (GitStoreJsonResponse);
+  // Service-only exact-command recovery. Missing is UNKNOWN, never rejected.
+  rpc QueryGitStore(GitStoreCommandRequest) returns (GitStoreJsonResponse);
+  rpc GetGitStoreMerchant(GitStoreMerchantReadRequest) returns (GitStoreJsonResponse);
+  rpc GetGitStorePaymentMethods(GitStorePaymentMethodsRequest) returns (GitStoreJsonResponse);
+  rpc ConfigureGitStoreMerchant(GitStoreMerchantRequest) returns (GitStoreJsonResponse);
+  // Original provider bytes, not a paid boolean or a claimed receipt ID.
+  rpc AdmitGitStoreEpay(GitStoreEpayRequest) returns (GitStoreJsonResponse);
+}
+
+message GitStoreCommandRequest {
+  uint32 protocol_major = 1;
+  // Exact JSON object produced by json.Marshal(gitstore.FrozenOrder).
+  bytes command_json = 2;
+}
+message GitStoreJsonResponse {
+  // Typed quote, PaymentReceipt or public merchant DTO. Never contains secrets.
+  bytes result_json = 1;
+}
+message GitStoreCompleteRequest {
+  uint32 protocol_major = 1;
+  bytes command_json = 2;
+  string payment_reference = 3;
+  string payment_command_hash = 4;
+  string delivery_reference = 5;
+}
+message GitStoreMerchantReadRequest {
+  uint32 protocol_major = 1;
+}
+message GitStorePaymentMethodsRequest {
+  uint32 protocol_major = 1;
+  int64 seller_id = 2;
+}
+message GitStoreMerchantRequest {
+  uint32 protocol_major = 1;
+  // Sensitive write-only configuration; never log or persist in Git/Go state.
+  bytes configuration_json = 2;
+}
+message GitStoreEpayRequest {
+  uint32 protocol_major = 1;
+  string order_id = 2;
+  bytes signed_payload = 3;
+  bytes signature = 4;
+}

@@ -1,0 +1,12 @@
+# Git store funding is opt-in. Supply reviewed real account and fee policy.
+version = 1
+# platform_account = { kind = "personal", id = 123 }
+# fee_basis_points = 500
+# credential_key_file = "/etc/lmm.conf.d/secrets/core/git-store-credential-key"
+# epay_notify_url = "https://api.example.invalid/api/git-store/payment/epay/notify"
+# epay_return_url = "https://api.example.invalid/store"
+#
+# The credential key is independent random nonzero 32-byte RAW material,
+# with 0400/0600 permissions. Keep it stable and back it up with the database.
+# It encrypts seller EPay credentials; secrets never enter Git or HTTP read DTOs.
+# Enable this only with the explicit Git store schema and runtime grants.

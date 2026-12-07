@@ -899,4 +899,19 @@ GRANT DELETE ON core_gift.legacy_fingerprints TO :"runtime_role";
 GRANT USAGE ON SEQUENCE core_gift.legacy_fingerprints_id_seq TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION core_gift.legacy_oauth_subject(bigint,text) TO :"runtime_role";
 -- END legacy-gift continuation runtime grants
+-- Git store authority is an explicit grant, disabled by default.
+\if :{?enable_git_store}
+\else
+\set enable_git_store false
+\endif
+\if :enable_git_store
+-- Run as owner after the explicit Git store component installation/upgrade.
+GRANT USAGE ON SCHEMA core_gitstore TO :"runtime_role";
+GRANT SELECT,INSERT ON core_gitstore.quotes,core_gitstore.merchant_versions,
+    core_gitstore.merchant_heads,core_gitstore.orders,core_gitstore.payment_bases,
+    core_gitstore.rejections TO :"runtime_role";
+GRANT UPDATE(revision,config_revision,enabled) ON core_gitstore.merchant_heads TO :"runtime_role";
+GRANT UPDATE(state,payment_receipt,settlement_receipt,delivery_reference) ON core_gitstore.orders TO :"runtime_role";
+REVOKE ALL ON core_meta.git_store_upgrades FROM :"runtime_role";
+\endif
 COMMIT;

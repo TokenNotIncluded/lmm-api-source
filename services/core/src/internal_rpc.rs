@@ -232,8 +232,19 @@ impl CoreControl for Control {
                 .authorize_with_session_binding(credential)
                 .await
                 .map_err(identity_status)?;
+            let age_public_key = match self.store()?.age_public_key(actor.user_id).await {
+                Ok(public) => public.age_public_key,
+                Err(crate::identity::AgePublicKeyError::Unavailable) => String::new(),
+                Err(crate::identity::AgePublicKeyError::NotFound) => {
+                    return Err(Status::unauthenticated("current user is inactive"));
+                }
+                Err(crate::identity::AgePublicKeyError::Storage) => {
+                    return Err(Status::unavailable("public identity unavailable"));
+                }
+            };
             Ok(pb::AuthorizeResponse {
                 session_binding,
+                age_public_key,
                 credential_id: actor.credential_id,
                 credential_kind: match actor.credential_kind {
                     CredentialKind::Session => pb::CredentialKind::Session as i32,
@@ -312,6 +323,7 @@ pub struct RpcServer {
     payments: Option<crate::payments::rpc::PaymentsRpc>,
     epay_subscriptions: Option<crate::subscriptions::epay_rpc::EPaySubscriptionsRpc>,
     commerce: Option<crate::commerce::rpc::CommerceRpc>,
+    git_store: Option<crate::commerce::git_store::rpc::GitStoreRpc>,
     directory_ads: Option<crate::directory_ads::rpc::DirectoryAdsRpc>,
     assistant: Option<crate::assistant_model::rpc::AssistantRpc>,
 }
@@ -400,6 +412,7 @@ impl RpcServer {
             payments: None,
             epay_subscriptions: None,
             commerce: None,
+            git_store: None,
             directory_ads: None,
             checkin_ledger: None,
             assistant: None,
@@ -436,6 +449,14 @@ impl RpcServer {
         self.epay_subscriptions = Some(subscriptions);
         self
     }
+    pub fn with_git_store(
+        mut self,
+        git_store: crate::commerce::git_store::rpc::GitStoreRpc,
+    ) -> Self {
+        self.control.commerce_features.extend(git_store.features());
+        self.git_store = Some(git_store);
+        self
+    }
     pub fn with_commerce(mut self, commerce: crate::commerce::rpc::CommerceRpc) -> Self {
         self.control.commerce_features.extend(commerce.features());
         self.commerce = Some(commerce);
@@ -466,6 +487,7 @@ impl RpcServer {
             payments,
             epay_subscriptions,
             commerce,
+            git_store,
             directory_ads,
             checkin_ledger,
             assistant,
@@ -512,6 +534,11 @@ impl RpcServer {
             }))
             .add_optional_service(commerce.map(|commerce| {
                 pb::core_commerce_server::CoreCommerceServer::new(commerce)
+                    .max_decoding_message_size(MAX_MESSAGE)
+                    .max_encoding_message_size(MAX_MESSAGE)
+            }))
+            .add_optional_service(git_store.map(|git_store| {
+                pb::core_git_store_server::CoreGitStoreServer::new(git_store)
                     .max_decoding_message_size(MAX_MESSAGE)
                     .max_encoding_message_size(MAX_MESSAGE)
             }))

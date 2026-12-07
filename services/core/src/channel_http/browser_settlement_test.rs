@@ -30,6 +30,8 @@ use std::{
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 
+#[path = "git_store_browser_fixture.rs"]
+mod git_store_browser_fixture;
 #[path = "../../tests/common/model_fixture.rs"]
 mod model_fixture;
 
@@ -188,6 +190,15 @@ async fn browser_onboarding_wallet(pool: PgPool) {
     let sibling = format!("sibling-{nonce}");
     let mut scenario =
         json!({"model":model,"sibling":sibling,"group":group,"otherGroup":other_group});
+    let git_store_enabled = std::env::var("BROWSER_GIT_STORE").as_deref() == Ok("true");
+    let (identity, git_store_fixture) = if git_store_enabled {
+        let identity = identity.with_age_master_key(vec![71; 32]).unwrap();
+        let fixture = git_store_browser_fixture::Fixture::start(&pool, &identity).await;
+        scenario["gitstore"] = fixture.scenario(&nonce);
+        (identity, Some(fixture))
+    } else {
+        (identity, None)
+    };
     let login_email = format!("browser-{nonce}@example.test");
     let account_access = std::env::var("BROWSER_ACCOUNT_ACCESS").as_deref() == Ok("true");
     let (identity, binding_provider) = if account_access {
@@ -255,9 +266,19 @@ async fn browser_onboarding_wallet(pool: PgPool) {
     let readonly_identity = lmm_core::internal_rpc::readonly_store(database_url.as_str())
         .await
         .unwrap();
+    let readonly_identity = if git_store_enabled {
+        readonly_identity.with_age_master_key(vec![71; 32]).unwrap()
+    } else {
+        readonly_identity
+    };
     let rpc =
         lmm_core::internal_rpc::RpcServer::bind(&socket, &service_token, Some(readonly_identity))
             .unwrap();
+    let rpc = if let Some(fixture) = &git_store_fixture {
+        rpc.with_git_store(fixture.rpc())
+    } else {
+        rpc
+    };
     let (shutdown_rpc, stopped) = tokio::sync::watch::channel(false);
     let rpc_task = tokio::spawn(rpc.serve(stopped));
 
@@ -340,6 +361,17 @@ async fn browser_onboarding_wallet(pool: PgPool) {
         String::from_utf8_lossy(&output.stderr)
     );
     let mut proof: Value = serde_json::from_slice(&output.stdout).unwrap();
+    if let Some(fixture) = git_store_fixture {
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        proof["gitstore"]["database"] = fixture.verify(&pool, &proof["gitstore"]).await;
+        std::fs::write(
+            std::env::var("BROWSER_RECEIPT").expect("cloud receipt destination"),
+            serde_json::to_vec_pretty(&proof).unwrap(),
+        )
+        .unwrap();
+        fixture.cleanup().await;
+        return;
+    }
     if let Some(provider) = binding_provider {
         assert_eq!(hits.load(Ordering::SeqCst), 0);
         let verified: i64 = sqlx::query_scalar(

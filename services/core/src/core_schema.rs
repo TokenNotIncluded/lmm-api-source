@@ -286,6 +286,7 @@ const COMPONENTS: &[(&str, &str)] = &[
         "route-affinity-capacity",
         include_str!("../schema/route_affinity_capacity.sql"),
     ),
+    ("git-store", crate::commerce::git_store::SCHEMA),
 ];
 
 /// Verify the installed managed contract without installing or repairing it.
@@ -510,8 +511,7 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
     .await?;
     navigation_options::check_target(&saved)?;
     let actual = catalog(connection).await?;
-    if crate::hex_codec::encode(&saved) == upgrade::route_affinity_capacity::STORE_SUCCESSOR_CATALOG
-    {
+    if upgrade::git_store::is_optional_successor(&crate::hex_codec::encode(&saved)) {
         return if saved == actual {
             Ok(())
         } else {
@@ -522,18 +522,7 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
     // The optional relay can only add the exact independently measured catalog.
     if saved != actual {
         let hash = crate::hex_codec::encode(actual);
-        if ![
-            crate::ssmcp_relay::CATALOG_SHA256,
-            crate::ssmcp_relay::CORE92_BILLING_CATALOG_SHA256,
-            crate::ssmcp_relay::GITHUB_CATALOG_SHA256,
-            crate::ssmcp_relay::PROFILE_CATALOG_SHA256,
-            crate::ssmcp_relay::CORE92_PROFILE_CATALOG_SHA256,
-            crate::ssmcp_relay::STORE_CATALOG_SHA256,
-            crate::ssmcp_relay::CORE92_BILLING_STORE_CATALOG_SHA256,
-            upgrade::route_affinity_capacity::STORE_SUCCESSOR_CATALOG,
-        ]
-        .contains(&hash.as_str())
-        {
+        if !upgrade::git_store::is_optional_successor(&hash) {
             return Err(IdentityError::Storage);
         }
     }

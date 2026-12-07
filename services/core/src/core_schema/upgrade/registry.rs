@@ -266,6 +266,7 @@ registrations! {
         CONNECTION_HISTORY_IMPORT => connection_history_import, "CONNECTION_HISTORY_IMPORT_", no_grants, owner_receipt, SuffixPolicy::DEFAULT;
         PROVIDER_CLIENTS => provider_clients, "PROVIDER_CLIENTS_", no_grants, owner_receipt, SuffixPolicy { target: TargetSource::Captured(provider_clients::captured_target), projection: DataProjection::ProviderClients, #[cfg(test)] after_ddl: SuffixPolicy::DEFAULT.after_ddl };
         OIDC => oidc, "OIDC_", |c,r| Box::pin(oidc::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
+        GIT_STORE => git_store, "GIT_STORE_", |c,r| Box::pin(git_store::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
     }
 }
 fn lookup(procedure: &str) -> &'static Registration {
@@ -327,6 +328,7 @@ mod tests {
             "core-oauth-client-registry-v1",
             "core-registration-options-v1",
             "core-route-affinity-capacity-v1",
+            "core-git-store-v1",
         ]
         .into_iter()
         .collect();
@@ -451,6 +453,7 @@ mod tests {
             ("core-channel-observations-v1", "CHANNEL_OBSERVATIONS_"),
             ("core-trust-policy-edit-v1", "TRUST_POLICY_EDIT_"),
             ("core-commerce-display-rate-v1", "COMMERCE_DISPLAY_RATE_"),
+            ("core-git-store-v1", "GIT_STORE_"),
             ("core-subscription-epay-v1", "SUBSCRIPTION_EPAY_"),
             ("core-59-to-62-v1", "CORE62_"),
             (
