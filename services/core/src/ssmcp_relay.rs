@@ -15,11 +15,6 @@ use subtle::ConstantTimeEq;
 use crate::identity::{CredentialKind, IdentityError, IdentityStore};
 
 pub const SCHEMA: &str = include_str!("../schema/ssmcp_relay_billing.sql");
-pub(crate) const CATALOG_SHA256: &str =
-    "de3e95aebc6121422978d7615268518db883421b20705e85087c2b9484bef9ec";
-// Core92 plus the exact billing SQL, captured in isolated PostgreSQL 18.6.
-pub(crate) const CORE92_BILLING_CATALOG_SHA256: &str =
-    "66aee14647300d30230620647940bf795b9b3fcbfb9f988e2ca1895da310ed80";
 pub(crate) const GITHUB_CATALOG_SHA256: &str =
     "b446e17aead5aa48f4882e1e0bf3b6643655398c3fb2f12e3a4f6923af29fa7f";
 

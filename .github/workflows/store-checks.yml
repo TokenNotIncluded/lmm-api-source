@@ -214,6 +214,7 @@ jobs:
           go-version: '1.27.2'
           cache-dependency-path: services/extensions/go.sum
       - name: Prepare the production Extensions host and its private databases
+        id: prepare_host
         env:
           BROWSER_EXTENSIONS_PG_PORT: ${{ job.services.extensions_postgres.ports['5432'] }}
           BROWSER_EXTENSIONS_PG_PASSWORD: browser-extensions-fixture
@@ -224,6 +225,7 @@ jobs:
           go -C services/extensions build -mod=readonly -o "$RUNNER_TEMP/browser-gitstore-init" github.com/LIghtJUNction/gitstore/cmd/gitstore
           python3 scripts/ci/browser-go-services.py start
       - name: Build the normal web entry and install its isolated browser
+        id: prepare_web
         run: |
           bun install --frozen-lockfile
           bun run typecheck:web
@@ -231,12 +233,26 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/onboarding-browser" --no-package-lock --ignore-scripts playwright@1.56.1
           node "$RUNNER_TEMP/onboarding-browser/node_modules/playwright/cli.js" install --with-deps chromium
       - name: Prepare the Core toolchain
+        id: prepare_core
         run: |
           rustup toolchain install 1.100.0 --profile minimal
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends protobuf-compiler libnss3-tools
-      - name: Run the selected browser scenario against real services
+      - name: Verify Core funding, immutable history and offline upgrades
+        id: core_qualification
+        working-directory: services/core
+        run: |
+          status=0
+          cargo test --locked --lib commerce::git_store:: || status=1
+          cargo test --locked --lib core_schema::upgrade::git_store::tests:: || status=1
+          cargo test --locked --lib core_schema::upgrade::registry::tests:: || status=1
+          cargo test --locked --no-fail-fast --test git_store --test fresh_schema --test schema_manifest_cli --test git_store_upgrade --test route_affinity_capacity_upgrade || status=1
+          cargo test --locked --lib ssmcp_relay::tests:: || status=1
+          cargo test --locked --test commerce || status=1
+          exit "$status"
+      - name: Verify real browser checkout, delivery and ledger receipts
         id: browser_scenario
+        if: ${{ !cancelled() && steps.prepare_host.conclusion == 'success' && steps.prepare_web.conclusion == 'success' && steps.prepare_core.conclusion == 'success' }}
         working-directory: services/core
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/onboarding-browser/node_modules/playwright/index.mjs
@@ -245,12 +261,6 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/onboarding-evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/onboarding-evidence/commit.txt"
-          cargo test --locked --lib commerce::git_store::
-          cargo test --locked --lib core_schema::upgrade::git_store::tests::
-          cargo test --locked --lib core_schema::upgrade::registry::tests::
-          cargo test --locked --test git_store --test fresh_schema --test schema_manifest_cli --test git_store_upgrade --test route_affinity_capacity_upgrade
-          cargo test --locked --lib ssmcp_relay::tests::
-          cargo test --locked --test commerce
           gate=channel_http::recovery_tests::browser_settlement_test::browser_onboarding_wallet
           cargo test --locked --lib "$gate" -- --exact --ignored --nocapture
           test -s "$BROWSER_RECEIPT"

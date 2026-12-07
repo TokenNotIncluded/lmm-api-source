@@ -587,7 +587,7 @@ async fn immutable_facts_and_frozen_capture_are_enforced_in_the_database(pool: P
         .ledger
         .execute(&Request {
             scope: "core-gitstore".into(),
-            operation_key: format!("tamper:{}", order.id),
+            operation_key: format!("settle:{}", order.id),
             actor_user_id: Some(7),
             reason: "wrong frozen seller test".into(),
             action: Action::SplitCommerceCapture {
@@ -598,11 +598,29 @@ async fn immutable_facts_and_frozen_capture_are_enforced_in_the_database(pool: P
                 fee_basis_points: 500,
             },
         })
-        .await
-        .unwrap();
-    assert!(matches!(bad, Outcome::Rejected { .. }));
+        .await;
+    assert!(matches!(
+        bad,
+        Err(lmm_core::billing::ledger::Error::InvalidRequest)
+    ));
+    // The failed SQL guard rolls back the canonical settlement key as well as
+    // all ledger changes, so the original authorized capture remains usable.
+    let operations: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core_billing.ledger_operations WHERE scope='core-gitstore'",
+    )
+    .fetch_one(&f.owner)
+    .await
+    .unwrap();
+    assert_eq!(operations, 1);
+    assert_eq!(posts(&f).await, 1);
+    assert_eq!(balance(&f, f.seller_account).await, (0, 0));
+    assert_eq!(balance(&f, f.platform_account).await, (0, 0));
     assert_eq!(balance(&f, f.buyer_account).await, (800, 200));
     complete(&f, &order, &paid).await;
+    assert_eq!(posts(&f).await, 2);
+    assert_eq!(balance(&f, f.buyer_account).await, (800, 0));
+    assert_eq!(balance(&f, f.seller_account).await, (190, 0));
+    assert_eq!(balance(&f, f.platform_account).await, (10, 0));
     assert_eq!(f.store.query(&wire(&order)).await.unwrap(), paid);
     balanced(&f).await;
     f.runtime.cleanup().await;
