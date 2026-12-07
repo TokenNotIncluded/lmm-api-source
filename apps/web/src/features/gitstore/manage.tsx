@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { gitStoreApi, isDefiniteFailure } from './api'
 import { creditAmount, requestKey, stockItems, utf8Bytes } from './request-state'
 import { Amount, CopyValue, GitStoreInputError, RequestError } from './shared'
-import type { AuthScope, GitStoreConfig, Product, ProductInput, VoucherBatch, WorkflowStep } from './types'
+import type { AuthScope, GitStoreConfig, Product, ProductRecord, ProductInput, VoucherBatch, WorkflowStep } from './types'
 
 type DraftStep = { id: string; type: WorkflowStep['type']; text: string; file: File | null }
 type SavePlan = {
@@ -23,7 +23,7 @@ type SavePlan = {
   publishKey: string
   uploads: Record<string, string>
   uploadKeys: Record<string, string>
-  product?: Product
+  product?: ProductRecord
   stockSaved: boolean
 }
 function emptyStep(): DraftStep { return { id: requestKey(), type: 'text', text: '', file: null } }

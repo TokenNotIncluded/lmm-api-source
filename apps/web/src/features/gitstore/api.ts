@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { api, type ApiRequestConfig } from '@/lib/api'
 
-import type { AuthScope, Delivery, FileRecord, GitStoreConfig, Order, OrderInput, Page, Product, ProductInput, Quote, VoucherBatch, MerchantPayment, MerchantPaymentInput } from './types'
+import type { AuthScope, Delivery, FileRecord, GitStoreConfig, Order, OrderInput, Page, Product, ProductRecord, ProductInput, Quote, VoucherBatch, MerchantPayment, MerchantPaymentInput } from './types'
 
 const root = '/api/gitstore'
 type Envelope<T> = { success: boolean; data?: T; message?: string }
@@ -42,7 +42,7 @@ export const gitStoreApi = {
   saveMerchantPayment: (scope: AuthScope, input: MerchantPaymentInput) => request<MerchantPayment>(scope, 'put', '/api/git-store/merchant/payment', input),
   config: (scope: AuthScope, sellerId?: number) => request<GitStoreConfig>(scope, 'get', '/config', undefined, { params: sellerId ? { seller_id: sellerId } : {} }),
   products: (scope: AuthScope, own = false, after = '') => request<Page<Product>>(scope, 'get', '/products', undefined, { params: { own, after, limit: 50 } }),
-  saveProduct: (scope: AuthScope, input: ProductInput) => request<Product>(scope, 'post', '/products', input),
+  saveProduct: (scope: AuthScope, input: ProductInput) => request<ProductRecord>(scope, 'post', '/products', input),
   upload: (scope: AuthScope, file: File, key: string) => request<FileRecord>(scope, 'post', '/files', file, {
     params: { filename: file.name, content_type: file.type || 'application/octet-stream' },
     headers: { 'Content-Type': file.type || 'application/octet-stream', 'Idempotency-Key': key },

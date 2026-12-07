@@ -154,9 +154,12 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
     assert.equal(product.owner_id, seller.user_id)
     assert.equal(product.published, true)
     assert.equal(product.kind, 'workflow')
-    assert.equal(product.available, 3)
     assert.deepEqual(product.price, { amount: price_credits, unit: 'credits' })
     assert.deepEqual([...product.payment_methods].sort(), epay ? ['balance', 'seller_epay'] : ['balance'])
+    const published = await request(sellerPage, merchant.identity, `/api/gitstore/products/${product.id}`)
+    const { available, ...persistedProduct } = published.json.data
+    assert.deepEqual(persistedProduct, product)
+    assert.equal(available, stock.length)
     await sellerPage.getByText('Product published', { exact: true }).waitFor()
     await sellerPage.getByLabel('Product', { exact: true }).selectOption(product.id)
     const issued = businessResponse(sellerPage, `/api/gitstore/products/${product.id}/vouchers`)

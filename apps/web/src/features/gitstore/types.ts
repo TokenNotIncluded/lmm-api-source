@@ -6,7 +6,7 @@ export type WorkflowStep =
   | { type: 'text'; text: string }
   | { type: 'file'; file_id: string }
   | { type: 'unique_stock' }
-export type Product = {
+export type ProductRecord = {
   id: string
   owner_id: number
   title: string
@@ -15,8 +15,8 @@ export type Product = {
   price: Money
   payment_methods: string[]
   published: boolean
-  available: number | null
 }
+export type Product = ProductRecord & { available: number }
 export type ProductInput = {
   id?: string
   title: string
