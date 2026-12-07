@@ -524,10 +524,13 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
         let hash = crate::hex_codec::encode(actual);
         if ![
             crate::ssmcp_relay::CATALOG_SHA256,
+            crate::ssmcp_relay::CORE92_BILLING_CATALOG_SHA256,
             crate::ssmcp_relay::GITHUB_CATALOG_SHA256,
             crate::ssmcp_relay::PROFILE_CATALOG_SHA256,
             crate::ssmcp_relay::CORE92_PROFILE_CATALOG_SHA256,
             crate::ssmcp_relay::STORE_CATALOG_SHA256,
+            crate::ssmcp_relay::CORE92_BILLING_STORE_CATALOG_SHA256,
+            upgrade::route_affinity_capacity::STORE_SUCCESSOR_CATALOG,
         ]
         .contains(&hash.as_str())
         {
