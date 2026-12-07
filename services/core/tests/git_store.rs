@@ -94,6 +94,7 @@ async fn fixture(pool: PgPool, buyer_funds: i64, seller_funds: i64, bps: i64) ->
     fund(&ledger, seller_account, seller_funds, "seller").await;
     let runtime = runtime::RuntimeRole::create(&pool).await;
     runtime.optional("core_commerce").await;
+    runtime.optional("core_charging").await;
     sqlx::raw_sql(sqlx::AssertSqlSafe(
         include_str!("../schema/git_store_grants.sql").replace(":\"runtime_role\"", &runtime.name),
     ))
@@ -679,5 +680,64 @@ async fn zero_fee_external_order_requires_provider_proof_and_mints_no_wallet_pri
         assert_eq!(balance(&f, account).await, (0, 0));
     }
     assert_eq!(posts(&f).await, 0);
+    f.runtime.cleanup().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn startup_rejects_missing_shared_charging_or_ledger_authority(pool: PgPool) {
+    let f = fixture(pool, 1000, 0, 500).await;
+    // These are existing deployment prerequisites, not additional authority
+    // over immutable Git store quotes or frozen order economics.
+    for privilege in [
+        "SELECT ON core_charging.budgets",
+        "SELECT ON core_charging.requests",
+        "SELECT ON core_charging.external_consumption",
+        "SELECT ON core_charging.budget_opening_consumption",
+        "INSERT ON core_charging.external_consumption",
+        "UPDATE(refunded) ON core_charging.external_consumption",
+        "EXECUTE ON FUNCTION core_charging.period_window(text,bigint,bigint,bigint)",
+        "EXECUTE ON FUNCTION core_charging.committed_credits(text,bigint,bigint,bigint)",
+        "EXECUTE ON FUNCTION core_billing.open_ledger_wallet(bigint)",
+        "EXECUTE ON FUNCTION core_billing.post_ledger(jsonb)",
+    ] {
+        // Remove every effective grant in this disposable database, including
+        // default PUBLIC execution rights of pure budget helper functions.
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "REVOKE {privilege} FROM PUBLIC, {}",
+            f.runtime.name
+        )))
+        .execute(&f.owner)
+        .await
+        .unwrap();
+        assert_eq!(
+            f.store.check_runtime().await,
+            Err(Error::Forbidden),
+            "startup accepted missing {privilege}"
+        );
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "GRANT {privilege} TO {}",
+            f.runtime.name
+        )))
+        .execute(&f.owner)
+        .await
+        .unwrap();
+        f.store.check_runtime().await.unwrap();
+    }
+    let immutable: bool = sqlx::query_scalar(
+        "SELECT NOT has_any_column_privilege('core_gitstore.quotes','UPDATE')
+         AND NOT has_column_privilege('core_gitstore.orders','command','UPDATE')",
+    )
+    .fetch_one(&f.runtime.pool)
+    .await
+    .unwrap();
+    assert!(immutable);
+    let order = quoted(&f, 23, "balance", 200).await;
+    let paid = f.store.authorize(&f.buyer, &wire(&order)).await.unwrap();
+    assert_eq!(paid.outcome, "succeeded");
+    complete(&f, &order, &paid).await;
+    assert_eq!(balance(&f, f.buyer_account).await, (800, 0));
+    assert_eq!(balance(&f, f.seller_account).await, (190, 0));
+    assert_eq!(balance(&f, f.platform_account).await, (10, 0));
+    balanced(&f).await;
     f.runtime.cleanup().await;
 }

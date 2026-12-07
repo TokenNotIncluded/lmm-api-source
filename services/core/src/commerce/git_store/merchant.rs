@@ -125,7 +125,7 @@ impl GitStore {
             Aes256Gcm::new_from_slice(&**self.credential_key).map_err(|_| Error::Storage)?;
         let encrypted = cipher
             .encrypt(
-                Nonce::from_slice(&nonce),
+                <&Nonce<_>>::try_from(nonce.as_slice()).map_err(|_| Error::Storage)?,
                 Payload {
                     msg: secret.as_bytes(),
                     aad: &aad(seller, revision),
@@ -150,7 +150,7 @@ impl GitStore {
         let decrypted = Zeroizing::new(
             cipher
                 .decrypt(
-                    Nonce::from_slice(&bytes[..12]),
+                    <&Nonce<_>>::try_from(&bytes[..12]).map_err(|_| Error::Storage)?,
                     Payload {
                         msg: &bytes[12..],
                         aad: &aad(seller, revision),

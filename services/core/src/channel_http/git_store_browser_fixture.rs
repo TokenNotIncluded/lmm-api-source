@@ -40,6 +40,7 @@ impl Fixture {
         }
         let runtime = runtime::RuntimeRole::create(pool).await;
         runtime.optional("core_commerce").await;
+        runtime.optional("core_charging").await;
         sqlx::raw_sql(sqlx::AssertSqlSafe(
             include_str!("../../schema/git_store_grants.sql")
                 .replace(":\"runtime_role\"", &runtime.name),

@@ -2869,7 +2869,7 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
         )
         .map_err(|_| invalid_config("invalid Git store configuration"))?;
         store.check_runtime().await.map_err(|_| {
-            invalid_config("Git store requires installed schema and restricted runtime grants")
+            invalid_config("Git store requires installed schema, restricted Git store grants and shared charging/ledger privileges")
         })?;
         Some(
             crate::commerce::git_store::rpc::GitStoreRpc::new(store, &token)
