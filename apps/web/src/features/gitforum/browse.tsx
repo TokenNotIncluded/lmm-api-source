@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Heart, MessageSquare } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -28,10 +28,14 @@ export function ForumBrowser({ search }: { search: ForumBrowseSearch }) {
   registerGitForumTranslations()
   const { t } = useTranslation()
   const [draft, setDraft] = useState<ForumSearch>()
+  const scroll = useRef<HTMLElement>(null)
   const page = search.page ?? 1
+  useEffect(() => {
+    scroll.current?.scrollTo({ top: 0 })
+  }, [page, search.post, search.commentPage])
 
   return (
-    <main className='min-h-0 flex-1 overflow-y-auto'>
+    <main ref={scroll} className='min-h-0 flex-1 overflow-y-auto'>
       <div className='mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-8'>
         <header className='flex items-center justify-between gap-3'>
           {search.post ? (
@@ -166,45 +170,64 @@ function ForumThread({
 
 function LikeButton({ post }: { post: ForumDetail }) {
   const { t } = useTranslation()
+  const userId = useAuthStore((state) => state.auth.user?.id)
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
-  const [result, setResult] = useState<{ sessionId: string; liked: boolean }>()
-  const retry = useRef<{ scope: ForumScope; liked: boolean }>(undefined)
+  const [result, setResult] = useState<{ scope: ForumScope; liked: boolean; initial: boolean }>()
+  const retry = useRef<{ scope: ForumScope; liked: boolean; initial: boolean }>(undefined)
+  const status = useQuery({
+    queryKey: ['gitforum', 'viewer-like', userId, sessionId, post.id],
+    queryFn: async ({ signal }) => {
+      const scope = currentForumScope()
+      if (!scope || scope.userId !== userId || scope.sessionId !== sessionId) {
+        throw new Error('Missing forum session')
+      }
+      const context = await loadForumContext(scope, signal, post.id)
+      if (typeof context.liked !== 'boolean') throw new Error('Missing like state')
+      return context.liked
+    },
+    enabled: !!userId && !!sessionId,
+    retry: false,
+    staleTime: 60_000,
+  })
+  const current = result && result.scope.userId === userId && result.scope.sessionId === sessionId
+    ? result
+    : undefined
   const mutation = useMutation({
     mutationFn: async () => {
       const scope = currentForumScope()
       if (!scope) throw new Error('Missing forum session')
       const signal = new AbortController().signal
-      const previous = retry.current
-      let liked: boolean
-      if (previous && sameForumScope(previous.scope, scope)) {
-        liked = previous.liked
-      } else {
-        const context = await loadForumContext(scope, signal, post.id)
-        if (typeof context.liked !== 'boolean') throw new Error('Missing like state')
-        liked = !context.liked
+      let intent = retry.current
+      if (!intent || !sameForumScope(intent.scope, scope)) {
+        const actual = current?.liked ?? status.data ?? (await status.refetch()).data
+        if (typeof actual !== 'boolean') throw new Error('Missing like state')
+        intent = { scope, liked: !actual, initial: current?.initial ?? actual }
+        retry.current = intent
       }
-      retry.current = { scope, liked }
       await submitForum(scope, signal, {
         method: 'put',
         path: `/api/gitforum/posts/${post.id}/like`,
-        body: { liked },
+        body: { liked: intent.liked },
       })
       retry.current = undefined
-      return { sessionId: scope.sessionId, liked }
+      return intent
     },
     onSuccess: setResult,
     onError: (error) => toast.error(t(forumFailure(error).message)),
   })
-  const liked = result?.sessionId === sessionId && result?.liked
+  const liked = current?.liked ?? status.data
+  const count = current
+    ? Math.max(0, post.likes + Number(current.liked) - Number(current.initial))
+    : post.likes
   return (
     <Button
       variant='outline'
       aria-pressed={Boolean(liked)}
-      disabled={!sessionId || mutation.isPending}
+      disabled={!sessionId || mutation.isPending || status.isPending}
       onClick={() => mutation.mutate()}
     >
       <Heart aria-hidden='true' className={liked ? 'fill-current' : undefined} />
-      {t(liked ? 'Unlike' : 'Like')} · {post.likes}
+      {t(liked ? 'Unlike' : 'Like')} · {count}
     </Button>
   )
 }
