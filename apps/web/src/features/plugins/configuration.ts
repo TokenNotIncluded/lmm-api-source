@@ -5,6 +5,15 @@ const hostFields: Record<string, readonly string[]> = {
   acquisition: ['host.public_origin', 'acquisition.database_url_file'],
   checkins: ['core.checkin_token_file', 'checkins.database_url_file'],
   'hero-sms': ['hero_sms.core_socket', 'hero_sms.core_token_file'],
+  gitforum: [
+    'host.public_origin',
+    'gitforum.owner',
+    'gitforum.repository',
+    'gitforum.branch',
+    'gitforum.site_url',
+    'gitforum.token_file',
+    'gitforum.author_key_file',
+  ],
   operations: ['operations.database_url_file'],
 }
 
