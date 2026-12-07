@@ -881,7 +881,7 @@ async fn input_budget_refuses_before_reserve_and_supplier_429_keeps_unknown_hold
         "upstream-429",
     )
     .await;
-    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(provider.hits.load(Ordering::SeqCst), 1);
     assert_eq!(ledger.balance(account).await.unwrap().reserved_units, 140);
     balanced(&pool).await;

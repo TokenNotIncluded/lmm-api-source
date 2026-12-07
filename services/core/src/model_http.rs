@@ -900,7 +900,7 @@ fn public_error(error: RelayError) -> Response {
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    if let RelayError::RateLimited(seconds) = error
+    if let Some(seconds) = error.retry_after_seconds()
         && let Ok(value) = HeaderValue::from_str(&seconds.to_string())
     {
         response.headers_mut().insert(header::RETRY_AFTER, value);

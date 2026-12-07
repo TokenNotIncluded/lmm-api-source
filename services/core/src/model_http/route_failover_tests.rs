@@ -590,6 +590,80 @@ async fn route_failover_pg_unknown_and_partial_tool_results_never_replay(pool: P
     }
 }
 
+#[sqlx::test(migrations = false)]
+async fn route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let good = CompatibilityProvider::start().await;
+    let bad = FailedSupplier::start(FailureReply::RetryAfter).await;
+    let g = failover_gateway(&f, &bad.base, &good.endpoint, false, false, false);
+    let response = g
+        .router()
+        .oneshot(
+            axum::http::Request::builder()
+                .method("POST")
+                .uri("/v1/chat/completions")
+                .header("authorization", format!("Bearer {}", f.key))
+                .header("content-type", "application/json")
+                .header("idempotency-key", "unreviewed-retry-after")
+                .body(axum::body::Body::from(
+                    json!({
+                        "model": "small-model",
+                        "messages": [{"role": "user", "content": "hello"}],
+                        "max_tokens": 16,
+                        "stream": true
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::TOO_MANY_REQUESTS);
+    let retry_after: u64 = response.headers()[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=120).contains(&retry_after));
+    let id = response.headers()["x-request-id"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["error"]["code"], "upstream_error");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while g.bridge.active.lock().unwrap().contains_key(&id) {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    let charge = receipt(&g, &id).await;
+    assert_eq!((charge.state.as_str(), charge.settled), ("reconcile", 0));
+    assert!(charge.reserved > 0);
+    assert_eq!(requests(&f.pool).await, 1);
+    assert_eq!(bad.hits.load(Ordering::SeqCst), 1);
+    assert!(good.bodies.lock().unwrap().is_empty());
+    let events = evidence(&f, &id).await;
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event["kind"] == "model_route_dispatch")
+            .count(),
+        1
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| event["kind"] == "model_no_acceptance")
+    );
+    assert_eq!(g.reconcile_completed_streams(10).await.unwrap(), 0);
+    assert_balance(&f, 10_000_000 - charge.reserved, charge.reserved).await;
+}
+
 async fn cross_group_case(pool: PgPool, flag: bool, granted: bool) {
     let f = fixture(pool, 10_000_000).await;
     // fixture() already grants developer access through bootstrap_user().

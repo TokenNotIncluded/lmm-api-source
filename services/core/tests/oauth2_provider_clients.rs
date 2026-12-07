@@ -424,7 +424,7 @@ async fn vscode_extension_host_streams_real_core_and_settles_once(pool: PgPool) 
             "upstream_calls": f.provider.hits.load(Ordering::SeqCst),
             "text_observed_before_finish": true,
             "stream_completed": true,
-            "supplier_refusal_http": 502,
+            "supplier_refusal_http": 429,
             "requests": proof["requests"],
             "recovery": proof["recovery"],
         });

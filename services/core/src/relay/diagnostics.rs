@@ -118,9 +118,11 @@ impl Observation {
                     Phase::Total => "total",
                     Phase::Settle => "settle",
                 }),
-                Some(RelayError::UpstreamStatus(_) | RelayError::MappedUpstreamStatus(_)) => {
-                    Some("upstream_response")
-                }
+                Some(
+                    RelayError::UpstreamStatus(_)
+                    | RelayError::UpstreamRateLimited(_)
+                    | RelayError::MappedUpstreamStatus(_),
+                ) => Some("upstream_response"),
                 Some(RelayError::UpstreamConnection) => Some("upstream_transport"),
                 Some(RelayError::SettlementPending) => Some("settle"),
                 _ => None,

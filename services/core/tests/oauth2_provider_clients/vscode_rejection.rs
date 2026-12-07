@@ -79,7 +79,7 @@ pub(super) async fn recover(f: &pi::Fixture, client: &str, wire_path: &Path) -> 
     };
     assert_eq!(
         (success_wire.0, unknown_wire.0, reviewed_wire.0),
-        (200, 502, 502)
+        (200, 429, 429)
     );
     assert_eq!(
         events

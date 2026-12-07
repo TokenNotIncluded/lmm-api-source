@@ -1010,7 +1010,11 @@ impl Worker {
                     match self.observe_rejection(&route, &mut response).await {
                         Ok(matched) => {
                             keyword_match = matched;
-                            RelayError::UpstreamStatus(status)
+                            if status == 429 {
+                                RelayError::UpstreamRateLimited(retry_at)
+                            } else {
+                                RelayError::UpstreamStatus(status)
+                            }
                         }
                         Err(error) => error,
                     }
@@ -1063,7 +1067,9 @@ impl Worker {
                             crate::routing::FailureKind::Connect
                         }
                         RelayError::Timeout(_) => crate::routing::FailureKind::Timeout,
-                        RelayError::UpstreamStatus(429) => crate::routing::FailureKind::RateLimited,
+                        RelayError::UpstreamStatus(429) | RelayError::UpstreamRateLimited(_) => {
+                            crate::routing::FailureKind::RateLimited
+                        }
                         RelayError::UpstreamStatus(500..=599) => {
                             crate::routing::FailureKind::ServerError
                         }
@@ -1090,11 +1096,17 @@ impl Worker {
                 )
                 .await?;
             let Some(next) = next else {
-                if let RelayError::UpstreamStatus(raw) = &error
-                    && let Some(mapped) = route
+                let raw_status = match &error {
+                    RelayError::UpstreamStatus(status) => Some(*status),
+                    RelayError::UpstreamRateLimited(_) => Some(429),
+                    _ => None,
+                };
+                if let Some(mapped) = raw_status.and_then(|status| {
+                    route
                         .overrides
                         .as_ref()
-                        .and_then(|o| o.status_codes.get(raw))
+                        .and_then(|overrides| overrides.status_codes.get(&status))
+                }) && (*mapped != 429 || !matches!(&error, RelayError::UpstreamRateLimited(_)))
                 {
                     return Err(RelayError::MappedUpstreamStatus(*mapped));
                 }

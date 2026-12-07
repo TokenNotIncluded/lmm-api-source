@@ -1768,7 +1768,13 @@ async fn http_statuses_and_redirects_are_never_retried_or_leaked() {
         )
         .await;
         let e = head.unwrap_err();
-        assert_eq!(e, RelayError::UpstreamStatus(status));
+        let expected = if status == 429 {
+            RelayError::UpstreamRateLimited(None)
+        } else {
+            RelayError::UpstreamStatus(status)
+        };
+        assert_eq!(e, expected);
+        assert_eq!(e.status(), if status == 429 { 429 } else { 502 });
         assert!(!e.to_string().contains("secret"));
         assert!(body.is_empty());
         assert_eq!(done.report.attempts, 1);

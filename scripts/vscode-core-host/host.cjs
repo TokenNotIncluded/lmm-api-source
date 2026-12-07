@@ -43,7 +43,7 @@ exports.run = async () => {
       await assert.rejects(async () => {
         const refused = await invoke(prompt);
         for await (const chunk of refused.text) errorText += chunk;
-      }, /HTTP 502/);
+      }, /HTTP 429/);
       assert.equal(errorText, '', 'supplier refusal must not produce assistant text');
     }
     stage('verified terminal text and HTTP error');

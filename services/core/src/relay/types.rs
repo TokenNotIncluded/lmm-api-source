@@ -100,6 +100,7 @@ pub enum RelayError {
     NoFunds,
     Conflict,
     UpstreamStatus(u16),
+    UpstreamRateLimited(Option<std::time::SystemTime>),
     MappedUpstreamStatus(u16),
     UpstreamStreamFailed,
     UpstreamConnection,
@@ -128,7 +129,9 @@ impl RelayError {
             Self::Forbidden => "forbidden",
             Self::NoFunds => "insufficient_funds",
             Self::Conflict => "request_conflict",
-            Self::UpstreamStatus(_) | Self::MappedUpstreamStatus(_) => "upstream_error",
+            Self::UpstreamStatus(_)
+            | Self::UpstreamRateLimited(_)
+            | Self::MappedUpstreamStatus(_) => "upstream_error",
             Self::UpstreamStreamFailed => "upstream_stream_failed",
             Self::UpstreamConnection => "upstream_connection_error",
             Self::SettlementPending => "settlement_pending",
@@ -142,7 +145,10 @@ impl RelayError {
             Self::NoFunds => 402,
             Self::Conflict => 409,
             Self::Invalid(_) | Self::Unsupported(_) | Self::UnsupportedField(_) => 400,
-            Self::Busy | Self::RateLimited(_) => 429,
+            Self::Busy
+            | Self::RateLimited(_)
+            | Self::UpstreamStatus(429)
+            | Self::UpstreamRateLimited(_) => 429,
             Self::Limit(_) => 413,
             Self::Timeout(_) => 504,
             Self::Cancelled => 499,
@@ -152,6 +158,17 @@ impl RelayError {
             | Self::BillingUnavailable
             | Self::SettlementPending => 503,
             _ => 502,
+        }
+    }
+    pub fn retry_after_seconds(&self) -> Option<u64> {
+        match self {
+            Self::RateLimited(seconds) => Some(*seconds),
+            Self::UpstreamRateLimited(Some(until)) => {
+                let delay = until.duration_since(std::time::SystemTime::now()).ok()?;
+                let seconds = delay.as_secs() + u64::from(delay.subsec_nanos() != 0);
+                (1..=86_400).contains(&seconds).then_some(seconds)
+            }
+            _ => None,
         }
     }
     pub fn json(&self) -> Value {
@@ -166,6 +183,7 @@ impl fmt::Display for RelayError {
             }
             Self::UnsupportedField(path) => write!(f, "{}: unsupported field {path}", self.code()),
             Self::Timeout(p) => write!(f, "relay_timeout: {p:?}"),
+            Self::UpstreamRateLimited(_) => write!(f, "upstream_error: HTTP 429"),
             Self::UpstreamStatus(s) | Self::MappedUpstreamStatus(s) => {
                 write!(f, "upstream_error: HTTP {s}")
             }

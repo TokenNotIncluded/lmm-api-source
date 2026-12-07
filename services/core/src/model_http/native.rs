@@ -101,7 +101,7 @@ pub(super) fn error_response(client: ClientProtocol, error: RelayError) -> Respo
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    if let RelayError::RateLimited(seconds) = error
+    if let Some(seconds) = error.retry_after_seconds()
         && let Ok(value) = HeaderValue::from_str(&seconds.to_string())
     {
         response.headers_mut().insert(header::RETRY_AFTER, value);
@@ -212,6 +212,60 @@ pub(super) async fn gemini(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn upstream_rate_limit_preserves_protocol_and_retry_after() {
+        for client in [
+            ClientProtocol::Chat,
+            ClientProtocol::Responses,
+            ClientProtocol::Anthropic,
+            ClientProtocol::Gemini,
+        ] {
+            let until = std::time::SystemTime::now() + std::time::Duration::from_secs(120);
+            let response = error_response(client, RelayError::UpstreamRateLimited(Some(until)));
+            assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+            let retry = response.headers()[header::RETRY_AFTER]
+                .to_str()
+                .unwrap()
+                .parse::<u64>()
+                .unwrap();
+            assert!((1..=120).contains(&retry));
+            let body = axum::body::to_bytes(response.into_body(), 16_384)
+                .await
+                .unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            match client {
+                ClientProtocol::Anthropic => {
+                    assert_eq!(body["error"]["type"], "rate_limit_error");
+                }
+                ClientProtocol::Gemini => {
+                    assert_eq!(body["error"]["status"], "RESOURCE_EXHAUSTED");
+                }
+                _ => assert_eq!(body["error"]["code"], "upstream_error"),
+            }
+        }
+    }
+
+    #[test]
+    fn upstream_rate_limit_does_not_invent_retry_after_or_change_other_statuses() {
+        for deadline in [
+            None,
+            Some(std::time::SystemTime::now() - std::time::Duration::from_secs(1)),
+        ] {
+            let response = error_response(
+                ClientProtocol::Anthropic,
+                RelayError::UpstreamRateLimited(deadline),
+            );
+            assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+            assert!(!response.headers().contains_key(header::RETRY_AFTER));
+        }
+        let response = error_response(ClientProtocol::Anthropic, RelayError::RateLimited(37));
+        assert_eq!(response.headers()[header::RETRY_AFTER], "37");
+        assert_eq!(RelayError::UpstreamStatus(429).status(), 429);
+        assert_eq!(RelayError::UpstreamStatus(503).status(), 502);
+        assert_eq!(RelayError::MappedUpstreamStatus(503).status(), 503);
+    }
+
     #[test]
     fn native_core_key_headers_are_unique_and_never_accept_oauth_or_session_aliases() {
         for client in [ClientProtocol::Anthropic, ClientProtocol::Gemini] {

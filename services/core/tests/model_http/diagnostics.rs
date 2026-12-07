@@ -156,8 +156,8 @@ async fn diagnostics_cover_success_rejection_disconnect_and_failed_telemetry(poo
         Some("diagnostic-rejected"),
     )
     .await;
-    // Supplier refusal is a gateway failure; diagnostics retain its actual 429.
-    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    // Preserve supplier rate limits while retaining the upstream error code.
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(body["error"]["code"], "upstream_error");
     let rejected = sample(&pool, id.as_deref().unwrap()).await;
     assert_eq!(rejected["status_code"], 429);
