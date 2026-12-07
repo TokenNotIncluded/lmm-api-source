@@ -1,6 +1,6 @@
 # GitForum 原生插件
 
-GitForum 将论坛内容保存在独立的 [LIghtJUNction/gitforum](https://github.com/LIghtJUNction/gitforum) 仓库。LMM Extensions 负责实时验证个人账号，并通过 GitHub Contents API 提交帖子、评论和点赞；GitHub Actions 构建静态阅读站点。Extensions 不创建论坛数据库、本地内容目录或仓库缓存。
+GitForum 将论坛内容保存在独立的 [LIghtJUNction/gitforum](https://github.com/LIghtJUNction/gitforum) 仓库。LMM Extensions 负责实时验证个人账号，并通过 GitHub Contents API 提交帖子、评论和点赞；GitHub Actions 构建静态分页 JSON，LMM 控制台渲染 Markdown 和交互界面。Extensions 不创建论坛数据库、本地内容目录或仓库缓存。
 
 ## 启用条件
 
@@ -26,7 +26,8 @@ author_key_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-author-key"
 
 | 入口 | 用途 |
 | --- | --- |
-| `/forum/write` | 已登录用户的 Markdown 写入页面 |
+| `/forum` | 控制台论坛，支持浏览、发帖、评论和点赞 |
+| `/forum/write` | 已登录用户的直接写入链接 |
 | `GET /api/gitforum/context` | 当前公开作者与站点信息；可携带帖子 UUID |
 | `POST /api/gitforum/posts` | 发帖 |
 | `POST /api/gitforum/posts/<UUID>/comments` | 评论 |
@@ -39,7 +40,7 @@ author_key_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-author-key"
 
 ## 内容与发布
 
-公开阅读由 [GitHub Pages](https://lightjunction.github.io/gitforum/) 提供。Pages 的 `write_url` 必须指向实际启用插件的 LMM 地址；静态站只传递帖子 UUID 与操作名称，不接收登录凭据。GitHub 仓库 Pages 发布源设为 GitHub Actions。
+[GitHub Pages](https://lightjunction.github.io/gitforum/index.json) 发布分页列表、帖子详情、Markdown 和评论 JSON。控制台直接读取这些数据，跨域请求不发送凭据。发帖和评论使用弹窗，点赞在当前帖子内提交。GitHub 仓库 Pages 发布源设为 GitHub Actions。
 
 写入回执确认 Git 已接受记录，`published:false` 表示该接口不确认页面部署。每 15 分钟有一次 Pages 定时检查，合并发布期间积累的提交。GitHub 调度与构建可能增加等待时间。部署失败时 Git 中的记录仍然存在。Git 提交作者和提交者使用 GitForum 署名，GitHub 写入认证仍使用所配置的凭据。静态站 `build.json` 记录已构建的提交 SHA，可与 GitHub 工作流核对。
 
