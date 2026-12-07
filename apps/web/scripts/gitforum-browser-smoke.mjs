@@ -16,7 +16,7 @@ const bundle = {
   access_expires_at: now + 3600,
   user: { id: 17, username: 'forum-user', role: 1 },
   session: { sid: 'forum-browser', current: true, login_method: 'test',
-    ip: null, user_agent: null, created_at: now, last_active_at: now,
+    ip: '127.0.0.1', user_agent: 'chromium', created_at: now, last_active_at: now,
     expires_at: now + 3600 },
 }
 const browser = await chromium.launch({ headless: true })
