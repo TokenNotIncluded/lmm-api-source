@@ -3,6 +3,7 @@ import i18next, { type i18n as I18nInstance } from 'i18next'
 
 export const gitForumTranslations = {
   en: {
+    'No discussions yet': 'No discussions yet',
     'Read forum': 'Read forum',
     'New post': 'New post',
     Comment: 'Comment',
@@ -45,6 +46,7 @@ export const gitForumTranslations = {
       'The result is uncertain. Retry the same submission to check it.',
   },
   'zh-CN': {
+    'No discussions yet': '还没有帖子',
     'Read forum': '浏览论坛',
     'New post': '发帖',
     Comment: '评论',
@@ -87,6 +89,7 @@ export const gitForumTranslations = {
       '提交结果待核对。请重试同一次提交以确认结果。',
   },
   'zh-TW': {
+    'No discussions yet': '還沒有貼文',
     'Read forum': '瀏覽論壇',
     'New post': '發文',
     Comment: '留言',
@@ -129,6 +132,7 @@ export const gitForumTranslations = {
       '提交結果待確認。請重試同一次提交以確認結果。',
   },
   fr: {
+    'No discussions yet': 'Aucune discussion pour le moment',
     'Read forum': 'Lire le forum',
     'New post': 'Nouvelle publication',
     Comment: 'Commentaire',
@@ -174,6 +178,7 @@ export const gitForumTranslations = {
       'Le résultat reste à confirmer. Réessayez le même envoi pour le vérifier.',
   },
   ru: {
+    'No discussions yet': 'Обсуждений пока нет',
     'Read forum': 'Открыть форум',
     'New post': 'Новая публикация',
     Comment: 'Комментарий',
@@ -218,6 +223,7 @@ export const gitForumTranslations = {
       'Результат требует проверки. Повторите ту же отправку, чтобы уточнить его.',
   },
   ja: {
+    'No discussions yet': 'まだ投稿がありません',
     'Read forum': 'フォーラムを読む',
     'New post': '新しい投稿',
     Comment: 'コメント',
@@ -263,6 +269,7 @@ export const gitForumTranslations = {
       '送信結果は確認待ちです。同じ内容を再送信して結果を確認してください。',
   },
   vi: {
+    'No discussions yet': 'Chưa có thảo luận',
     'Read forum': 'Đọc diễn đàn',
     'New post': 'Bài viết mới',
     Comment: 'Bình luận',

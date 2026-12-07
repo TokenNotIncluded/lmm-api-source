@@ -6,12 +6,10 @@ import {
   bodyBytes,
   createSubmission,
   failedForumAttempt,
-  forumPostLink,
   ForumSessionChanged,
   httpsLink,
   inForumScope,
   MAX_BODY_BYTES,
-  parseForumEmbedAction,
   parseForumSearch,
   type ForumScope,
   type ForumAttempt,
@@ -43,14 +41,6 @@ describe('GitForum write intent', () => {
       { post: [post], action: 'comment' },
     ])
       assert.equal(parseForumSearch(input).invalid, true)
-  })
-
-  test('accepts only addressed messages with a valid action and destination', () => {
-    const message = { type: 'gitforum:action', capability: 'mount-id', action: 'like', post }
-    assert.deepEqual(parseForumEmbedAction(message, 'mount-id'), { action: 'like', post })
-    assert.equal(parseForumEmbedAction(message, 'another-mount'), undefined)
-    assert.equal(parseForumEmbedAction({ ...message, post: '../settings' }, 'mount-id'), undefined)
-    assert.equal(parseForumEmbedAction({ ...message, action: undefined }, 'mount-id'), undefined)
   })
 
   test('retrying a comment retains its operation and original body', () => {
@@ -159,15 +149,7 @@ describe('GitForum write intent', () => {
     )
   })
 
-  test('keeps the Pages repository base path and rejects unsafe links', () => {
-    assert.equal(
-      forumPostLink('https://owner.github.io/gitforum', post),
-      `https://owner.github.io/gitforum/posts/${post}/`,
-    )
-    assert.equal(
-      forumPostLink('https://owner.github.io/gitforum/?secret=x#state'),
-      'https://owner.github.io/gitforum/',
-    )
+  test('rejects unsafe links', () => {
     for (const value of [
       'javascript:alert(1)',
       'data:text/html,test',
@@ -176,7 +158,6 @@ describe('GitForum write intent', () => {
     ]) {
       assert.equal(httpsLink(value), undefined)
     }
-    assert.equal(forumPostLink('https://example.org/', '../escape'), undefined)
   })
 })
 

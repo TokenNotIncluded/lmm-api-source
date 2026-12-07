@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 
 interface MarkdownProps {
   breaks?: boolean
+  publicContent?: boolean
   children: string
   className?: string
 }
@@ -767,22 +768,29 @@ function addExternalLinkAttributes(fragment: DocumentFragment): void {
   })
 }
 
-function renderMarkdown(markdown: string, breaks = false): SanitizedHtml {
+function renderMarkdown(markdown: string, breaks = false, publicContent = false): SanitizedHtml {
+  const config: Config = publicContent
+    ? {
+        ...sanitizeOptions,
+        FORBID_TAGS: ['img', 'picture', 'video', 'audio', 'source', 'iframe', 'form', 'input', 'textarea', 'button', 'select', 'svg', 'style', 'link'],
+        FORBID_ATTR: ['style', 'id', 'name', 'src', 'srcset', 'poster', 'ping'],
+      }
+    : sanitizeOptions
   const parsedHtml = markdownParser.parse(markdown, {
     ...markdownOptions,
     breaks,
   })
 
   if (typeof document === 'undefined') {
-    return sanitizeToHtml(parsedHtml, sanitizeOptions)
+    return sanitizeToHtml(parsedHtml, config)
   }
 
-  const fragment = sanitizeToFragment(parsedHtml, sanitizeOptions)
+  const fragment = sanitizeToFragment(parsedHtml, config)
   addExternalLinkAttributes(fragment)
 
   // Link hardening mutates the DOM after the first pass. A final sanitizer pass
   // makes the branded value safe for the only React HTML sink below.
-  return sanitizeToHtml(fragment, sanitizeOptions)
+  return sanitizeToHtml(fragment, config)
 }
 
 function SanitizedHtmlContent(props: {
@@ -801,8 +809,8 @@ function SanitizedHtmlContent(props: {
 
 export function Markdown(props: MarkdownProps) {
   const html = useMemo(
-    () => renderMarkdown(props.children, props.breaks),
-    [props.breaks, props.children]
+    () => renderMarkdown(props.children, props.breaks, props.publicContent),
+    [props.breaks, props.children, props.publicContent]
   )
 
   return (

@@ -142,12 +142,12 @@ function ComplianceLinks() {
             {item.label}
           </Link>
         ))}
-        <a
-          href='https://lightjunction.github.io/gitforum/'
+        <Link
+          to='/forum'
           className='hover:text-foreground font-medium transition-colors duration-200'
         >
           GitForum
-        </a>
+        </Link>
         <Link
           to='/support'
           className='hover:text-foreground font-medium transition-colors duration-200'

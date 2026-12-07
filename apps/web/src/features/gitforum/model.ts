@@ -51,21 +51,6 @@ export function parseForumSearch(search: Record<string, unknown>): ForumSearch {
   return { action: 'post', invalid: true }
 }
 
-export function parseForumEmbedAction(
-  value: unknown,
-  capability: string,
-): ForumSearch | undefined {
-  if (!value || typeof value !== 'object') return
-  const message = value as Record<string, unknown>
-  if (
-    message.type !== 'gitforum:action' ||
-    message.capability !== capability ||
-    message.action === undefined
-  ) return
-  const intent = parseForumSearch({ action: message.action, post: message.post })
-  if (!intent.invalid) return intent
-}
-
 export function httpsLink(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 4096) return undefined
   try {
@@ -76,16 +61,6 @@ export function httpsLink(value: unknown): string | undefined {
   } catch {
     return undefined
   }
-}
-
-export function forumPostLink(site: string, post?: string): string | undefined {
-  const safe = httpsLink(site)
-  if (!safe || (post !== undefined && !POST_ID.test(post))) return undefined
-  const base = new URL(safe)
-  base.search = ''
-  base.hash = ''
-  base.pathname = base.pathname.replace(/\/?$/, '/')
-  return post ? new URL(`posts/${post}/`, base).href : base.href
 }
 
 export function bodyBytes(body: string): number {

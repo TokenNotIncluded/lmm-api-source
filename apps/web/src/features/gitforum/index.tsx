@@ -20,7 +20,6 @@ import {
   bodyBytes,
   createSubmission,
   failedForumAttempt,
-  forumPostLink,
   httpsLink,
   MAX_BODY_BYTES,
   MAX_TITLE_CHARACTERS,
@@ -239,12 +238,7 @@ function ForumComposer({
         : context?.liked
           ? 'Unlike'
           : 'Like'
-  const postLink = context
-    ? forumPostLink(
-        context.site_url,
-        search.post ?? (receipt ? operationId : undefined),
-      )
-    : undefined
+  const submittedPost = search.post ?? (receipt ? operationId : undefined)
 
   return (
     <section
@@ -317,10 +311,10 @@ function ForumComposer({
                 {t('View commit')}
               </a>
             )}
-            {!embedded && postLink && (
-              <a className='underline underline-offset-4' href={postLink}>
+            {!embedded && submittedPost && (
+              <Link className='underline underline-offset-4' to='/forum' search={{ post: submittedPost }}>
                 {t('Read post')}
-              </a>
+              </Link>
             )}
           </div>
         </div>
