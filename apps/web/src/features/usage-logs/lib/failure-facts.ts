@@ -182,15 +182,17 @@ export function requestFailureSummary(
 ): string | undefined {
   const states = nativeRequestStates(log, other)
   if (states?.inProgress) return
-  if (states?.result === 'disconnected') {
-    return t(requestResultLabels.disconnected)
-  }
   const status = usageLogStatusCode(log, other)
-  if (status === 429) return t('Rate limit (429)')
-  if (status !== undefined && status >= 400) {
-    return `${t('Upstream error')} · HTTP ${status}`
+  const summaries: string[] = []
+  if (status === 429) {
+    summaries.push(t('Rate limit (429)'))
+  } else if (status !== undefined && status >= 400) {
+    summaries.push(`${t('Upstream error')} · HTTP ${status}`)
   }
-  if (states?.result === 'error' || log.type === 5) {
-    return failureFacts(log, other, isAdmin).code ?? t('Error')
+  if (states?.result === 'disconnected') {
+    summaries.push(t(requestResultLabels.disconnected))
+  } else if (!summaries.length && (states?.result === 'error' || log.type === 5)) {
+    summaries.push(failureFacts(log, other, isAdmin).code ?? t('Error'))
   }
+  return summaries.length ? summaries.join(' · ') : undefined
 }

@@ -37,6 +37,7 @@ jobs:
             apps/web/src/lib/http-client.ts apps/web/src/lib/http-client.test.ts \
             apps/web/src/lib/request-error-toast.ts apps/web/src/lib/request-error-toast.test.ts \
             apps/web/src/lib/server-error-message.ts apps/web/package.json package.json bun.lock \
+            apps/web/src/features/usage-logs \
             .github/workflows/main-checks.yml; then
             echo 'web_errors=true' >> "$GITHUB_OUTPUT"
           fi
@@ -120,5 +121,12 @@ jobs:
       - name: Verify error notification identities
         working-directory: apps/web
         run: bun test --preload ./scripts/test-preload.mjs --timeout 20000 src/lib/request-error-toast.test.ts
+      - name: Verify request diagnostics and receipt states
+        working-directory: apps/web
+        run: |
+          for test in src/features/usage-logs/components/__tests__/native-details.test.tsx \
+            src/features/usage-logs/lib/receipt-state.test.ts; do
+            bun test --preload ./scripts/test-preload.mjs --timeout 20000 "$test"
+          done
       - name: Check Web types
         run: bun run typecheck:web

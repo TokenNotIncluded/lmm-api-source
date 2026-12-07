@@ -53,6 +53,9 @@ const { QueryClient, QueryClientProvider } =
 const { createInstance } = await import('i18next')
 const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { DetailsDialog } = await import('../dialogs/details-dialog')
+const { useCommonLogsColumns } = await import('../columns/common-logs-columns')
+const { UsageLogsMobileList } = await import('../usage-logs-mobile-card')
+const { flexRender, dataTableFeatures, useTable } = await import('@/lib/table')
 const { usageLogSchema } = await import('../../data/schema')
 const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
@@ -93,7 +96,30 @@ async function settle(predicate: () => boolean) {
   assert.ok(predicate())
 }
 
-async function mount() {
+function NativeFailureList({ log }: { log: typeof initialLog }) {
+  const columns = useCommonLogsColumns(false).filter(
+    (column) =>
+      'accessorKey' in column &&
+      (column.accessorKey === 'content' || column.accessorKey === 'created_at')
+  )
+  const table = useTable({ data: [log], columns, features: dataTableFeatures })
+  return (
+    <>
+      <section data-view='desktop'>
+        {table.getRowModel().rows[0].getVisibleCells().map((cell) => (
+          <div key={cell.id}>
+            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </div>
+        ))}
+      </section>
+      <section data-view='mobile'>
+        <UsageLogsMobileList table={table} logCategory='common' />
+      </section>
+    </>
+  )
+}
+
+async function mount(listLog?: typeof initialLog) {
   useAuthStore.getState().auth.setUser({ id: 7, username: 'reader', role: 1 })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -105,12 +131,16 @@ async function mount() {
     root.render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={client}>
-          <DetailsDialog
-            open
-            log={initialLog}
-            isAdmin={false}
-            onOpenChange={() => {}}
-          />
+          {listLog ? (
+            <NativeFailureList log={listLog} />
+          ) : (
+            <DetailsDialog
+              open
+              log={initialLog}
+              isAdmin={false}
+              onOpenChange={() => {}}
+            />
+          )}
         </QueryClientProvider>
       </I18nextProvider>
     )
@@ -306,8 +336,39 @@ test('changing accounts aborts an open detail read and discards the old receipt'
 for (const [statusCode, result, summary] of [
   [429, 'error', 'Rate limit (429)'],
   [null, 'disconnected', 'Disconnected or cancelled'],
+  [429, 'disconnected', 'Rate limit (429) · Disconnected or cancelled'],
+  [502, 'disconnected', 'Upstream error · HTTP 502 · Disconnected or cancelled'],
 ] as const) {
-  test(`shows ${result} diagnostics while preserving unknown settlement`, async () => {
+  const log = usageLogSchema.parse({
+    ...currentLog,
+    type: 5,
+    billing_basis: 'incomplete',
+    state: 'reconcile',
+    outcome: null,
+    request_result: result,
+    settlement_status: 'pending',
+    provider_http_status: statusCode,
+    status_code: statusCode,
+    content: 'Model request reconcile; no final usage receipt',
+  })
+
+  test(`lists ${statusCode ?? 'no status'} ${result} diagnostics on desktop and mobile`, async () => {
+    const cleanup = await mount(log)
+    try {
+      for (const view of ['desktop', 'mobile']) {
+        const text =
+          document.querySelector(`[data-view=${view}]`)?.textContent ?? ''
+        assert.ok(text.includes(summary))
+        assert.match(text, /Final usage receipt unavailable/)
+        assert.match(text, /Reconciling/)
+        assert.doesNotMatch(text, /Model request reconcile/)
+      }
+    } finally {
+      await cleanup()
+    }
+  })
+
+  test(`shows ${statusCode ?? 'no status'} ${result} diagnostics while preserving unknown settlement`, async () => {
     const adapter = api.defaults.adapter
     api.defaults.adapter = async (config) => ({
       config,
@@ -316,24 +377,17 @@ for (const [statusCode, result, summary] of [
       statusText: 'OK',
       data: {
         success: true,
-        data: {
-          ...currentLog,
-          type: 5,
-          billing_basis: 'incomplete',
-          state: 'reconcile',
-          outcome: null,
-          request_result: result,
-          settlement_status: 'pending',
-          provider_http_status: statusCode,
-          status_code: statusCode,
-          content: 'Model request reconcile; no final usage receipt',
-        },
+        data: log,
       },
     })
     const cleanup = await mount()
     try {
-      await settle(() => document.body.textContent?.includes(summary) === true)
-      const details = document.body.textContent ?? ''
+      await settle(
+        () =>
+          document.querySelector('[role="dialog"]')?.textContent?.includes(summary) ===
+          true
+      )
+      const details = document.querySelector('[role="dialog"]')?.textContent ?? ''
       assert.ok(details.includes(summary))
       assert.match(details, /Final usage receipt unavailable/)
       assert.match(details, /Reconciling/)
