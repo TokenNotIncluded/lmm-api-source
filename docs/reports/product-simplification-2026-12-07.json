@@ -1,0 +1,295 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-07",
+  "timezone": "Asia/Taipei",
+  "status": "deployed",
+  "goal": "精简全球首页；大陆版登录后直达 SSMCP，仅保留流量购买所需流程；改善管理界面，清理确认无用的后端代码与服务器文件，并验证部署。",
+  "source_branch": "main",
+  "releases": {
+    "web": {
+      "source": "3e19ff86b396ed588c8713939677a20e252ce45d",
+      "workflow_run": 47717242424,
+      "workflow_url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47717242424",
+      "artifact_id": 16015033865,
+      "archive_sha256": "301e94847eaef411182f6cea76182453b3586ef75abeb914079542b4e8675023",
+      "raw_full_index_sha256": "0d897a6658237620289ea92c52e7b69f29d1795817d544e6f752b99678814df7",
+      "raw_mainland_index_sha256": "80815c5e57deac94d10e73577dbeb6256d643893a69f1c4303083a4a2b24c131",
+      "rendered_full_index_sha256": "f4bdf0a4d4e38ab4ae35dcd1553d86116e1a864af937f56c9fb0928fbc5a3a1a",
+      "rendered_mainland_index_sha256": "c0d0c689a9ecce7ced86e335ad3b4ec68825e7de51a07e2ca4075966346ebdeb"
+    },
+    "extensions": {
+      "source": "96740252358634aa213af20143f869efeab14169",
+      "workflow_run": 47713371220,
+      "workflow_url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47713371220",
+      "artifact_id": 16014666096,
+      "archive_sha256": "86c37db6d0ffa3eea98322582759bfbaa6b938fb575ea1cdf5c12bc2caae0949",
+      "active_binary_sha256": "a6618d82229c54b59d2a6640d9d44cfbbf4a34546ff9623b3aabdd0f2f657e91",
+      "tree_unchanged_in_web_source": true
+    },
+    "core_deployed_by_this_task": false
+  },
+  "changes": {
+    "global_home": "Single static hero and direct destinations; removed onboarding, installation commands, repeated promotional sections, canvas and gesture navigation.",
+    "mainland": "Anonymous users reach authentication; authenticated landing is SSMCP, with traffic products, own orders and payment flows. Shared session recovery and sign-out reconciliation remain.",
+    "checkout": "Created and recovered orders display frozen quantity and authoritative total; retries reuse the original request key.",
+    "administration": [
+      "Log filters preserve mobile validation and avoid stale-page refetches.",
+      "User filters have one apply action.",
+      "Channel actions have matching visual and keyboard order, with deletion last.",
+      "Empty settings search shows allowed destinations.",
+      "Operations retries show safe errors and pending state."
+    ],
+    "backend": "Trusted SKU binding and buyer-scoped routes reuse the existing Store/Core state machine; order queries filter before counting and paging; removed unused helper and obsolete grants.",
+    "removed_home_files": 41
+  },
+  "deployment": {
+    "primary": {
+      "web": "active",
+      "extensions": "active",
+      "nginx": "active",
+      "trusted_ssmcp_bindings": 1,
+      "original_core_process_unchanged": true
+    },
+    "edge": {
+      "web_slot": "updated and manifest-verified",
+      "public_traffic": "proxied to primary",
+      "core_and_extensions_restarted": false
+    },
+    "static_retention": "Previous managed full and mainland assets are retained in separate namespaces outside immutable release slots; both old and new entry assets returned 200 with exact manifest hashes.",
+    "html_transform": "Existing production DB-IP attribution inserts exactly 81 bytes before </head>. Raw manifest bytes and the exact transformed HTTP page were both verified.",
+    "nginx_reload": "A transient 404 occurred immediately after reload; a matching old-worker transition window was reproduced in an isolated Nginx fixture. Activation now waits for the exact new 401 STORE_LOGIN_REQUIRED response before further checks."
+  },
+  "validation": {
+    "browser": {
+      "source": "3e19ff86b396ed588c8713939677a20e252ce45d",
+      "browser_version": "156.0.8078.79",
+      "synthetic_api": true,
+      "functional_passed": 13,
+      "header_passed": 6,
+      "page_errors": 0,
+      "missing_mock_apis": 0,
+      "payment_calls": 0,
+      "css_overrides_used": false,
+      "cases": [
+        {
+          "name": "home-360-light",
+          "status": "PASS"
+        },
+        {
+          "name": "home-360-dark",
+          "status": "PASS"
+        },
+        {
+          "name": "home-390-light",
+          "status": "PASS"
+        },
+        {
+          "name": "home-390-dark",
+          "status": "PASS"
+        },
+        {
+          "name": "home-1440-light",
+          "status": "PASS"
+        },
+        {
+          "name": "home-1440-dark",
+          "status": "PASS"
+        },
+        {
+          "name": "home-primary-entry-keyboard",
+          "status": "PASS"
+        },
+        {
+          "name": "home-account-login-target",
+          "status": "PASS"
+        },
+        {
+          "name": "home-pricing-login-required",
+          "status": "PASS"
+        },
+        {
+          "name": "home-disabled-optional-links",
+          "status": "PASS"
+        },
+        {
+          "name": "home-signed-in-account-target",
+          "status": "PASS"
+        },
+        {
+          "name": "order-created-frozen-total",
+          "status": "PASS"
+        },
+        {
+          "name": "order-lost-response-recovers-frozen-total",
+          "status": "PASS"
+        },
+        {
+          "name": "360-light",
+          "status": "PASS"
+        },
+        {
+          "name": "360-dark",
+          "status": "PASS"
+        },
+        {
+          "name": "390-light",
+          "status": "PASS"
+        },
+        {
+          "name": "390-dark",
+          "status": "PASS"
+        },
+        {
+          "name": "1440-light",
+          "status": "PASS"
+        },
+        {
+          "name": "1440-dark",
+          "status": "PASS"
+        }
+      ],
+      "evidence_sha256": {
+        "functional": "9a0dbf19b06142ee04753fe17dc30442d576f88047965ce018732fb702ae61a6",
+        "header": "bfd1bcd6393e0980761fdbe084f4de3e5da76da43dc570f54d319ad728a59e78"
+      }
+    },
+    "public_probe": {
+      "transport": "HTTPS/HTTP1.1",
+      "authenticated": false,
+      "methods": [
+        "GET"
+      ],
+      "edition_observed": "full",
+      "checks": [
+        {
+          "check": "edition",
+          "ok": true,
+          "status": 200
+        },
+        {
+          "check": "root_document",
+          "ok": true,
+          "status": 200,
+          "sha256": "f4bdf0a4d4e38ab4ae35dcd1553d86116e1a864af937f56c9fb0928fbc5a3a1a"
+        },
+        {
+          "check": "orders_deep_link",
+          "ok": true,
+          "status": 200,
+          "sha256": "f4bdf0a4d4e38ab4ae35dcd1553d86116e1a864af937f56c9fb0928fbc5a3a1a"
+        },
+        {
+          "check": "entry_bundle",
+          "ok": true,
+          "status": 200,
+          "sha256": "db3df2a44df49414809be298632a10d9e18273e5d761c0330e119e1f51d438cd"
+        },
+        {
+          "check": "scoped_store_session",
+          "ok": true,
+          "status": 401
+        },
+        {
+          "check": "recovery_route_session",
+          "ok": true,
+          "status": 401
+        },
+        {
+          "check": "payment_session",
+          "ok": true,
+          "status": 401
+        },
+        {
+          "check": "full_store_boundary",
+          "ok": true,
+          "status": 401
+        },
+        {
+          "check": "scoped_seller_unmounted",
+          "ok": true,
+          "status": 404
+        },
+        {
+          "check": "private_edition_document",
+          "ok": true,
+          "status": 404
+        }
+      ],
+      "passed": true,
+      "html_transform": "db-ip-attribution",
+      "raw_index_sha256": "0d897a6658237620289ea92c52e7b69f29d1795817d544e6f752b99678814df7",
+      "rendered_index_sha256": "f4bdf0a4d4e38ab4ae35dcd1553d86116e1a864af937f56c9fb0928fbc5a3a1a",
+      "artifact_entry_sha256": "db3df2a44df49414809be298632a10d9e18273e5d761c0330e119e1f51d438cd",
+      "initial_probe": "One earlier connection timeout; complete bounded retry passed all 10 checks."
+    },
+    "web_targeted_batches": {
+      "passed": 217,
+      "note": "Earlier targeted iteration batches; not added to later counts because scopes overlap."
+    },
+    "compact_home_and_checkout_component_regression": {
+      "passed": 35
+    },
+    "mainland_browser_baseline": {
+      "source": "64524466ec7a1594d9754a4a0c018ba63daa94e6",
+      "passed": 22,
+      "scope": "Authentication, refresh/deep-link targets, SSMCP/store/orders/payment routes, error recovery and cross-tab sign-out; later order-summary changes are covered by the final artifact browser run."
+    },
+    "go_targeted_top_level_tests": 12,
+    "go_store_and_webcompat_packages": "passed",
+    "postgres_isolated": {
+      "version": "18.7",
+      "top_level_passed": 1,
+      "subtests_passed": 4,
+      "production_database_used": false
+    },
+    "nginx_isolated": {
+      "passed": 5,
+      "allowed_route_cases": 22,
+      "rejected_route_cases": 14
+    },
+    "static_retention_python": {
+      "passed": 7
+    }
+  },
+  "cleanup": {
+    "historical": {
+      "primary": {
+        "directories_removed": 58,
+        "logical_removed_bytes": 2268309995,
+        "observed_freed_bytes": 2278211584
+      },
+      "edge": {
+        "directories_removed": 23,
+        "logical_removed_bytes": 1288026978,
+        "observed_freed_bytes": 1293336576
+      },
+      "directories_removed": 81,
+      "observed_freed_bytes": 3571548160,
+      "method": "Rechecked manifests, hashes, active links, processes and configuration references before deletion."
+    },
+    "own_uploads": {
+      "primary_removed_bytes": 48703063,
+      "edge_removed_bytes": 37069249,
+      "removed_bytes": 85772312
+    },
+    "free_bytes_after_deployment_and_cleanup": {
+      "primary": 9000521728,
+      "edge": 8136806400
+    },
+    "preserved": "Current and preceding releases, referenced runtime libraries, credentials, customer data, and unique database/business recovery material."
+  },
+  "boundaries": {
+    "production_orders_created": false,
+    "production_payments_made": false,
+    "production_database_migrations_executed": false,
+    "public_observer_edition": "full",
+    "mainland_verification": "Isolated real Nginx and browser fixtures; no forged production country headers or production user-session purchase."
+  },
+  "concurrent_work": {
+    "existing_core_changes_preserved": true,
+    "commits_preserved": [
+      "241c814f",
+      "b0d813d7"
+    ]
+  }
+}
