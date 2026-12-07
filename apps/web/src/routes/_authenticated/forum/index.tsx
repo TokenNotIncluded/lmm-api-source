@@ -41,7 +41,7 @@ function ForumPage() {
       const request = new AbortController()
       requests.set(post, request)
       function reply(status: 'pending' | 'done' | 'error', liked?: boolean) {
-        target.postMessage({ type: 'gitforum:like', capability, post, status, liked }, '*')
+        target.postMessage({ type: 'gitforum:like', post, status, liked }, '*')
       }
       reply('pending')
       try {
@@ -64,7 +64,6 @@ function ForumPage() {
         reply('done', liked)
       } catch (error) {
         const failure = forumFailure(error)
-        if (!failure.uncertain) retry.delete(post)
         if (!request.signal.aborted) {
           toast.error(t(failure.message))
           reply('error')
