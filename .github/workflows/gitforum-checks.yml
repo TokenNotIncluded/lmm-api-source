@@ -51,3 +51,14 @@ jobs:
         run: |
           git diff --exit-code -- apps/web/src/routeTree.gen.ts
           bun run typecheck:web
+      - name: Verify browsing and writing without leaving the forum
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/forum-browser/node_modules/playwright/index.mjs
+        run: |
+          npm install --prefix "$RUNNER_TEMP/forum-browser" --no-package-lock --ignore-scripts playwright@1.56.1
+          node "$RUNNER_TEMP/forum-browser/node_modules/playwright/cli.js" install chromium
+          bun run --filter @lmm/web preview --host 127.0.0.1 --port 4174 > "$RUNNER_TEMP/forum-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/forum -o /dev/null
+          node apps/web/scripts/gitforum-browser-smoke.mjs
