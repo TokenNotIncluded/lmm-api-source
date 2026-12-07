@@ -33,7 +33,7 @@ author_key_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-author-key"
 | `PUT /api/gitforum/posts/<UUID>/like` | 明确点赞或取消点赞 |
 | `/extensions/v1/gitforum/...` | 原生模块入口；Host 与用户凭据分别传递 |
 
-浏览器使用现有个人 `lmms_` 会话，每个请求都向 Core 重新验证。API key 或 Host 服务 token 不能充当个人身份。原生模块调用时，Host 凭据由模块宿主验证，个人会话只从 `X-LMM-User-Credential` 传入。写入还要求 `Origin` 与 `host.public_origin` 完全一致。
+浏览器使用现有个人 `lmms_` 会话，每个请求都向 Core 重新验证。论坛用 Core 账户资料中的用户名公开署名，通过同源 `GET /api/user/self` 读取并与 RPC 验证的账号绑定。原生个人会话保留化名，所有会话继续使用稳定的 HMAC 作者 ID。API key 或 Host 服务 token 不能充当个人身份。原生模块调用时，Host 凭据由模块宿主验证，个人会话只从 `X-LMM-User-Credential` 传入。写入还要求 `Origin` 与 `host.public_origin` 完全一致。
 
 部署时使用更新后的 `deployment/native/templates/native-plugin-settings-locations.conf`，让上述四类 API 按允许的方法进入现有 `@lmm_extensions_backend`。仍沿用部署自身的访问策略、TLS、认证头转发和准入限制。先用 `nginx -t` 验证完整配置，再正常 reload；不要用新的泛 `/api/` 代理覆盖既有路由。
 

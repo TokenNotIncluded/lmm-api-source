@@ -29,8 +29,6 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 )
 
-const gitForumTestOrigin = "https://account.example"
-
 var gitForumTestHost = "lmms_" + strings.Repeat("h", 43)
 var gitForumTestSession = "lmms_" + strings.Repeat("u", 43)
 var gitForumTestRPC = "synthetic-gitforum-core-service-token-0001"
@@ -143,7 +141,16 @@ func gitForumIntegration(t *testing.T) (http.Handler, *modules.Host, *modules.Pl
 	if err != nil {
 		t.Fatal(err)
 	}
-	forum, err := NewGitForumHandler(auth, repository, gitForumTestOrigin)
+	profile := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/user/self" || r.Header.Get("Authorization") != "Bearer "+gitForumTestSession {
+			t.Error("unexpected Core profile request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":{"id":17,"username":"forum-user","display_name":"Display Name","email":"private@example.test"}}`))
+	}))
+	t.Cleanup(profile.Close)
+	forum, err := NewGitForumHandler(auth, repository, profile.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +199,7 @@ func TestGitForumLiveCoreSessionAndHostCredentialSeparation(t *testing.T) {
 			t.Fatalf("host/header identity became user authority: %s status=%d calls=%d", tc.path, got.Code, core.count())
 		}
 	}
-	expected, err := repository.PublicAuthor(gitforum.Actor{ID: "lmm:17"})
+	expected, err := repository.PublicAuthor(gitforum.Actor{ID: "lmm:17", Name: "forum-user"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +218,7 @@ func TestGitForumLiveCoreSessionAndHostCredentialSeparation(t *testing.T) {
 		if got.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal("authenticated context is cacheable")
 		}
-		for _, secret := range []string{gitForumTestSession, gitForumTestHost, gitForumTestRPC, "lmm:17"} {
+		for _, secret := range []string{gitForumTestSession, gitForumTestHost, gitForumTestRPC, "lmm:17", "private@example.test", "Display Name"} {
 			if strings.Contains(got.Body.String(), secret) {
 				t.Fatal("public author exposed internal identity or credential")
 			}
@@ -285,5 +292,16 @@ func TestGitForumRealPluginLifecycleGatesBothEntrypoints(t *testing.T) {
 	}
 	if core.count() != before {
 		t.Fatal("draining plugin contacted Core")
+	}
+}
+
+func TestGitForumUsernameRejectsProfileForAnotherAccount(t *testing.T) {
+	profile := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"success":true,"data":{"id":99,"username":"someone-else"}}`))
+	}))
+	defer profile.Close()
+	name, err := gitForumUsername(context.Background(), profile.Client(), profile.URL, "Bearer "+gitForumTestSession, 17)
+	if name != "" || !errors.Is(err, gitforum.ErrUnavailable) {
+		t.Fatalf("mismatched profile returned %q, %v", name, err)
 	}
 }
