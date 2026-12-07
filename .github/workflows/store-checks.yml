@@ -2,6 +2,10 @@ name: Store integration checks
 on:
   workflow_dispatch:
     inputs:
+      run_core_age:
+        description: Run the Core identity qualification
+        type: boolean
+        default: true
       refresh_core_lock:
         description: 'Prepare the reviewed Core dependency lock in this isolated runner'
         type: boolean
@@ -54,12 +58,17 @@ jobs:
           persist-credentials: false
       - name: Initialize the pinned CLI resources
         run: git submodule update --init --depth 1 -- apps/cli
+      - name: Prepare native package test fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends musl-tools
       - name: Verify release and native package manifests
         run: |
           python3 -B scripts/test-distribution.py
           python3 -B -m unittest discover -s packaging/linux -p test_build.py
 
   core-age:
+    if: inputs.run_core_age
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:

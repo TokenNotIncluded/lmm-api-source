@@ -178,7 +178,7 @@ export function ProfileIdentityCard({
           </div>
         </form>
       )}
-      {!loading && profile?.id === userId && profile.age_public_key && (
+      {!loading && profile && profile.id === userId && profile.age_public_key && (
         <ProfileAgePublicKey
           key={`${userId}:${sessionId}:${profile.age_public_key}`}
           ownerId={profile.id}
