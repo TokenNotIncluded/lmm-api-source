@@ -437,10 +437,6 @@ body:has(.lmm-home-canvas) .forge-public-nav {
     padding-top: 5rem;
   }
 
-  body:has(.home-directory-link) .lmm-home-canvas .lmm-cinema-inner {
-    padding-top: 8rem;
-  }
-
   .lmm-home-canvas .lmm-scene-panel {
     padding-top: 3.5rem;
     padding-bottom: 3.5rem;

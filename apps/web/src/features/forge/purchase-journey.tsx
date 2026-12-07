@@ -11,6 +11,8 @@ import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { canOfferRegistration } from '@/features/auth/lib/registration'
+import { useStatus } from '@/hooks/use-status'
 import { useAuthStore } from '@/stores/auth-store'
 
 const STEPS = [
@@ -34,6 +36,11 @@ const STEPS = [
 export function PurchaseJourney() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
+  const { status, capabilitiesReady } = useStatus()
+  const canRegister = !user && canOfferRegistration(status, capabilitiesReady)
+  const steps = STEPS.filter(
+    ([, , action]) => action.to !== '/sign-up' || canRegister
+  )
 
   return (
     <div className='space-y-6'>
@@ -50,8 +57,14 @@ export function PurchaseJourney() {
         {user ? t('Top up credit') : t('Sign in to top up')}
         <ArrowRight data-icon='inline-end' />
       </Button>
-      <ol className='grid gap-6 md:grid-cols-3 md:gap-8'>
-        {STEPS.map(([title, description, action], index) => (
+      <ol
+        className={
+          steps.length === 3
+            ? 'grid gap-6 md:grid-cols-3 md:gap-8'
+            : 'grid gap-6 md:grid-cols-2 md:gap-8'
+        }
+      >
+        {steps.map(([title, description, action], index) => (
           <li key={title} className='flex min-w-0 flex-col gap-3'>
             <div className='flex min-w-0 gap-4'>
               <span

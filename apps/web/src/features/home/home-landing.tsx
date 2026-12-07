@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { ReactNode, Ref } from 'react'
 
-import { BrandLogo } from '@/components/brand-logo'
 import { HtmlContent } from '@/components/html-content'
 import { Button } from '@/components/ui/button'
 import type { ConnectionMethod } from '@/features/onboarding/next-step'

@@ -100,7 +100,12 @@ export function mountHomeMotion(root: HTMLElement) {
     )
   }
   const schedule = () => {
-    if (frame === null && !disposed && !document.hidden && visible) {
+    if (
+      frame === null &&
+      !disposed &&
+      !document.hidden &&
+      (visible || measure)
+    ) {
       frame = requestAnimationFrame(render)
     }
   }
@@ -193,7 +198,11 @@ export function mountHomeMotion(root: HTMLElement) {
   }
   function render(now: number) {
     frame = null
-    if (disposed || document.hidden || !visible) return
+    if (disposed || document.hidden) return
+    if (!visible) {
+      if (measure) readLayout()
+      return
+    }
     const budget =
       window.innerWidth > 900 && fine.matches ? 1000 / 60 : 1000 / 30
     const elapsed = last ? Math.min(80, now - last) : budget
@@ -231,9 +240,10 @@ export function mountHomeMotion(root: HTMLElement) {
       panel.inert = !shown
       panel.setAttribute('aria-hidden', String(!shown))
     })
-    buttons.forEach((button, index) => {
-      button.setAttribute('aria-pressed', String(index === active))
-      button.closest('li')?.toggleAttribute('data-active', index === active)
+    buttons.forEach((button) => {
+      const selected = Number(button.dataset.cinemaJump) === active
+      button.setAttribute('aria-pressed', String(selected))
+      button.closest('li')?.toggleAttribute('data-active', selected)
     })
     if (filmVisible) {
       film?.draw(

@@ -111,7 +111,7 @@ function fixture({ graphics = true, observers = true } = {}) {
         ${index ? `<canvas data-chapter-film="${index}"></canvas>` : ''}
         <h2>Chapter ${index}</h2><a href="/chapter-${index}">Open ${index}</a></section>`
       ).join('')}
-      <ol>${Array.from({ length: 5 }, (_, index) => `<li><button data-cinema-jump="${index}">Chapter ${index}</button></li>`).join('')}</ol>
+      <ol>${[0, 2, 1, 3, 4].map((index) => `<li><button data-cinema-jump="${index}">Chapter ${index}</button></li>`).join('')}</ol>
     </div></section>
     <button data-motion-toggle><span data-play-label>Resume</span><span data-pause-label>Pause</span></button>
     <section data-story>
@@ -545,6 +545,64 @@ test('cleanup releases every canvas, observer, frame and preference listener', (
     page.root.querySelector<HTMLButtonElement>('[data-motion-toggle]')!.click()
     page.tick()
     assert.equal(page.frames.size, 0)
+  } finally {
+    page.close()
+  }
+})
+
+test('the connection guide changes chapters while the poster is offscreen without painting it', () => {
+  const page = fixture()
+  try {
+    const story = page.root.querySelector<HTMLElement>('[data-story]')!
+    const steps = [
+      ...page.root.querySelectorAll<HTMLElement>('[data-story-step]'),
+    ]
+    const guidePanels = [
+      ...page.root.querySelectorAll<HTMLElement>('[data-story-panel]'),
+    ]
+    let current = 0
+    Object.defineProperty(story, 'getBoundingClientRect', {
+      value: () => ({
+        top: 100 - current * 240,
+        height: 720,
+        bottom: 820 - current * 240,
+      }),
+    })
+    steps.forEach((step, index) => {
+      Object.defineProperty(step, 'offsetHeight', { value: 120 })
+      Object.defineProperty(step, 'getBoundingClientRect', {
+        value: () => ({
+          top: page.view.innerHeight / 2 - 60 + (index - current) * 240,
+          height: 120,
+          bottom: page.view.innerHeight / 2 + 60 + (index - current) * 240,
+        }),
+      })
+    })
+    page.mount()
+    page.tick()
+    assert.equal(story.dataset.chapter, '0')
+    page.visible(false)
+    assert.equal(page.frames.size, 0)
+    const painted = page.canvases.map((canvas) => page.paints.get(canvas) ?? 0)
+    for (const chapter of [1, 2, 0]) {
+      current = chapter
+      page.view.document.dispatchEvent(new page.view.Event('scroll'))
+      page.tick()
+      assert.equal(story.dataset.chapter, String(chapter))
+      assert.deepEqual(
+        guidePanels.map((panel) => panel.inert),
+        [0, 1, 2].map((index) => index !== chapter)
+      )
+      assert.deepEqual(
+        guidePanels.map((panel) => panel.getAttribute('aria-hidden')),
+        [0, 1, 2].map((index) => String(index !== chapter))
+      )
+      assert.deepEqual(
+        page.canvases.map((canvas) => page.paints.get(canvas) ?? 0),
+        painted
+      )
+      assert.equal(page.frames.size, 0)
+    }
   } finally {
     page.close()
   }
