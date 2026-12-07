@@ -223,6 +223,7 @@
 }
 
 .lmm-home-canvas .lmm-code-surface {
+  color: var(--foreground);
   --background: var(--forge-night);
   --foreground: var(--forge-paper-light);
   --card: var(--forge-night-soft);
