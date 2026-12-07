@@ -50,7 +50,7 @@ export function GitStoreDelivery({ scope, initial, onClose }: { scope: AuthScope
     finally { active.current = false; setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent className='max-h-[85svh] max-w-2xl overflow-y-auto'>
+    <DialogContent showCloseButton={false} className='max-h-[85svh] max-w-2xl overflow-y-auto'>
       <DialogTitle>{order.product_title}</DialogTitle>
       <DialogDescription>{t('Order')} {order.id}</DialogDescription>
       <div className='space-y-6'>

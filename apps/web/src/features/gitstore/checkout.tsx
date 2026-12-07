@@ -64,7 +64,7 @@ export function GitStoreCheckout({ scope, product, pending, submit, onClose }: {
     } finally { active.current = false; setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent className='max-w-lg'>
+    <DialogContent showCloseButton={false} className='max-w-lg'>
       <DialogTitle>{t('Review purchase')}</DialogTitle>
       <DialogDescription>{product.title}</DialogDescription>
       <div className='space-y-5'>
