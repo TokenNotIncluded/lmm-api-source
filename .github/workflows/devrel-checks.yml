@@ -1,6 +1,12 @@
 name: DevRel integration checks
 on:
   workflow_dispatch:
+    inputs:
+      component:
+        description: Component checks to run
+        type: choice
+        default: all
+        options: [all, extensions, web]
 permissions:
   contents: read
 concurrency:
@@ -8,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   extensions:
+    if: inputs.component != 'web'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -20,7 +27,7 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: LIghtJUNction/devrel
-          ref: 2d41f81cf491b65054812d601abda5f4112fa9ee
+          ref: c06f0e5c7fb052d746b82fffab1b42b8900f8814
           path: out/devrel-producer
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -58,6 +65,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   web:
+    if: inputs.component != 'extensions'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

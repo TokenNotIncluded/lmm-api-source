@@ -275,7 +275,6 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		return r, nil
 	}
 	var token []byte
-	var err error
 	if slices.ContainsFunc(cfg.Selected, func(name string) bool { return name != "devrel" }) {
 		if cfg.Socket == "" || cfg.TokenFile == "" {
 			return nil, errors.New("selected modules require core RPC configuration")
