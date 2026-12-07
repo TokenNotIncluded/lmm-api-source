@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -354,17 +355,22 @@ try {
       ['mobile', { width: 390, height: 844 }],
     ]) {
       await page.setViewportSize(viewport)
+      let lightScreenshotHash
       for (const theme of ['light', 'dark']) {
+        await context.addCookies([{ name: 'vite-ui-theme', value: theme, url: origin }])
         await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-        await page.evaluate((value) => {
-          document.documentElement.classList.toggle('dark', value === 'dark')
-          document.documentElement.classList.toggle('light', value === 'light')
-          document.documentElement.style.colorScheme = value
-        }, theme)
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        await waitForProfile('Ada Zero')
+        await page.waitForFunction((value) =>
+          document.documentElement.classList.contains(value) &&
+          !document.documentElement.classList.contains(value === 'light' ? 'dark' : 'light'), theme)
         assert.ok(await page.locator('form').getByRole('button', { name: 'Search', exact: true }).isVisible())
         const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
         assert.equal(hasHorizontalOverflow, false, `${size}/${theme}: horizontal page overflow`)
-        await page.screenshot({ path: path.join(artifactDir, `devrel-${size}-${theme}.png`), fullPage: true, animations: 'disabled' })
+        const screenshot = await page.screenshot({ path: path.join(artifactDir, `devrel-${size}-${theme}.png`), fullPage: true, animations: 'disabled' })
+        const screenshotHash = createHash('sha256').update(screenshot).digest('hex')
+        if (theme === 'light') lightScreenshotHash = screenshotHash
+        else assert.notEqual(screenshotHash, lightScreenshotHash, `${size}: light and dark screenshots must differ`)
       }
     }
   })
