@@ -3,6 +3,7 @@ module github.com/TokenNotIncluded/lmm-api/extensions
 go 1.26.0
 
 require (
+	github.com/LIghtJUNction/gitforum v0.1.0
 	github.com/BurntSushi/toml v1.6.0
 	github.com/expr-lang/expr v1.18.1
 	github.com/lib/pq v1.12.3

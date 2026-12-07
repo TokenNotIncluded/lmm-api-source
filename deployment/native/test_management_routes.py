@@ -193,6 +193,38 @@ class NativeManagementRoutes(unittest.TestCase):
             self.assertEqual(self.request('GET', path + '/unowned')[0], 418)
         self.assertEqual(len(self.go.calls), before)
 
+    def test_gitforum_preserves_identity_and_restricts_write_routes(self):
+        post = '12345678-1234-4234-8234-123456789abc'
+        for method, path, body in (
+            ('GET', '/api/gitforum/context?post=' + post, None),
+            ('POST', '/api/gitforum/posts', '{"id":"' + post + '","title":"hello","body":"text"}'),
+            ('POST', '/api/gitforum/posts/' + post + '/comments', '{"body":"reply"}'),
+            ('PUT', '/api/gitforum/posts/' + post + '/like', '{"liked":false}'),
+        ):
+            with self.subTest(method=method, path=path):
+                status, raw = self.request(method, path, body)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(raw), {
+                    'backend': 'go', 'method': method, 'path': path,
+                    'authorization': 'Bearer synthetic-native-route-session',
+                    'body': body or '', 'policy_path': path.split('?')[0],
+                })
+        before = len(self.go.calls)
+        for method, path, expected in (
+            ('POST', '/api/gitforum/context', 405),
+            ('GET', '/api/gitforum/posts', 405),
+            ('GET', '/api/gitforum/posts/' + post + '/comments', 405),
+            ('POST', '/api/gitforum/posts/' + post + '/like', 405),
+            ('OPTIONS', '/api/gitforum/posts', 418),
+            ('POST', '/api/gitforum/posts/' + post.upper() + '/comments', 418),
+            ('POST', '/api/gitforum/posts/' + post + '/comments/unowned', 418),
+            ('PUT', '/api/gitforum/posts/invalid/like', 418),
+            ('GET', '/api/gitforum/context/unowned', 418),
+        ):
+            with self.subTest(method=method, path=path):
+                self.assertEqual(self.request(method, path)[0], expected)
+        self.assertEqual(len(self.go.calls), before)
+
     def test_store_and_assistant_settings_reach_extensions_with_original_identity(self):
         store = '/api/store/product-link-presets'
         assistant = '/api/assistant/settings/model-route'

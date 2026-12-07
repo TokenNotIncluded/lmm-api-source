@@ -20,6 +20,7 @@ import (
 // API while sharing its admission/drain lifecycle. It never upgrades the host
 // credential into user authority.
 type AdditionalServices struct {
+	GitForum              http.Handler
 	SSMCPStore            SSMCPStoreService
 	SSMCPRelay            *ssmcprelay.Service
 	Checkins              *checkins.Service
@@ -61,6 +62,9 @@ func Mount(host *modules.Host, auth *Authenticator, catalogue StoreService, supp
 	var paymentCheckout PaymentCheckoutService
 	var paymentPortal PaymentPortal
 	if len(optional) == 1 {
+		if additional.GitForum != nil {
+			routes.forPlugins("gitforum").Handle("/api/gitforum/", http.StripPrefix("/api/gitforum", additional.GitForum))
+		}
 		RegisterHeroSMS(routes.forPlugins("hero-sms"), auth, additional.HeroSMS)
 		RegisterMarketAIReview(routes.forPlugins("store", "toolmarket"), auth, additional.MarketReview)
 		registerProductAIReviews(routes.forPlugins("store"), auth, catalogue)

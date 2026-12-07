@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LIghtJUNction/gitforum"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/coreclient"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/extore"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
@@ -30,6 +31,7 @@ import (
 )
 
 type Config struct {
+	GitForum                      GitForumConfig
 	PluginEnabled                 func(string) bool
 	SSMCPRelay                    SSMCPRelayConfig
 	Checkins                      StorageConfig
@@ -91,6 +93,7 @@ type Config struct {
 }
 
 type Runtime struct {
+	GitForum                    *gitforum.Repository
 	SSMCPRelay                  *ssmcprelay.Service
 	Checkins                    *checkins.Service
 	HeroSMS                     *herosms.Service
@@ -216,6 +219,9 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		return nil, err
 	}
 	cfg.Selected = selection
+	if err := validateGitForumSelection(cfg); err != nil {
+		return nil, err
+	}
 	if err := cfg.StoreExtorePlugin.Validate(); err != nil {
 		return nil, err
 	}
@@ -309,6 +315,9 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		return nil, err
 	}
 	if err := r.composeHeroSMS(ctx, cfg, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
+		return nil, err
+	}
+	if err := r.composeGitForum(cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
 		return nil, err
 	}
 	if selected["toolmarket"] {

@@ -75,3 +75,18 @@ max_in_flight = 16
 # [acquisition]
 # database_name = "lmm_acquisition"
 # database_url_file = "/etc/lmm.conf.d/secrets/extensions/acquisition-database-url"
+
+# GitForum stores posts, comments and reactions in its independent GitHub repo.
+# Select "gitforum" in host.modules, set host.web_compat = true and
+# host.public_origin = "https://api.lmm.best", and configure core identity RPC.
+# No forum database or local content directory is required.
+# [gitforum]
+# owner = "LIghtJUNction"
+# repository = "gitforum"
+# branch = "main"
+# site_url = "https://lightjunction.github.io/gitforum/"
+# token_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-github-token"
+# author_key_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-author-key"
+# Both files are independently provisioned, service-owned 0600 regular files.
+# The author key contains exactly 32 raw random bytes; keep it stable and backed up.
+# Scope the fine-grained GitHub token to this repo, Contents: read and write.

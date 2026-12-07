@@ -71,6 +71,7 @@ func Run() error {
 	// Assemble the registry before serving requests that consult its live state.
 	var pluginManager *modules.PluginManager
 	runtime, err := composition.New(context.Background(), composition.Config{
+		GitForum: cfg.GitForum,
 		PluginEnabled: func(name string) bool {
 			return pluginManager != nil && pluginManager.IsEnabled(name)
 		},
@@ -112,7 +113,7 @@ func Run() error {
 	}
 	defer runtime.Close()
 	var auth *webcompat.Authenticator
-	if cfg.Host.WebCompat || runtime.Operations != nil || runtime.Community != nil || runtime.Acquisition != nil {
+	if cfg.Host.WebCompat || runtime.Operations != nil || runtime.Community != nil || runtime.Acquisition != nil || runtime.GitForum != nil {
 		auth, err = webcompat.NewAuthenticator(runtime.Client, credential)
 		if err != nil {
 			return err
@@ -126,6 +127,15 @@ func Run() error {
 	}
 	if runtime.Acquisition != nil {
 		runtime.Modules = append(runtime.Modules, webcompat.NewAcquisitionModule(auth, runtime.Acquisition))
+	}
+
+	var gitForumHandler http.Handler
+	if runtime.GitForum != nil {
+		gitForumHandler, err = webcompat.NewGitForumHandler(auth, runtime.GitForum, cfg.Host.PublicOrigin)
+		if err != nil {
+			return err
+		}
+		runtime.Modules = append(runtime.Modules, webcompat.NewGitForumModule(gitForumHandler))
 	}
 
 	host, err := modules.NewHostWithLimit(runtime.Modules, credential, cfg.Host.MaxInFlight)
@@ -148,7 +158,7 @@ func Run() error {
 		}
 	}
 	if cfg.Host.WebCompat {
-		if runtime.Store == nil && runtime.HumanSupport == nil && runtime.Operations == nil && runtime.Payments == nil && runtime.ToolMarket == nil && runtime.Community == nil && runtime.Acquisition == nil && runtime.Checkins == nil && runtime.HeroSMS == nil && runtime.MarketReview == nil {
+		if runtime.Store == nil && runtime.HumanSupport == nil && runtime.Operations == nil && runtime.Payments == nil && runtime.ToolMarket == nil && runtime.Community == nil && runtime.Acquisition == nil && runtime.Checkins == nil && runtime.HeroSMS == nil && runtime.MarketReview == nil && runtime.GitForum == nil {
 			return errors.New("Web compatibility requires an assembled Web module")
 		}
 		ssmcpStore, err := store.NewSSMCPStore(runtime.Store, cfg.Store.SSMCPSKUs)
@@ -156,7 +166,7 @@ func Run() error {
 			return errors.New("cannot assemble SSMCP store bindings")
 		}
 		presetDirectory := walletPresetDirectory(os.Getenv("STATE_DIRECTORY"), cfg.Host.PluginStateFile, cfg.Payments.ConfigFile)
-		api = webcompat.Mount(host, auth, runtime.Store, runtime.Support, webcompat.AdditionalServices{SSMCPStore: ssmcpStore, SSMCPRelay: runtime.SSMCPRelay, Checkins: runtime.Checkins, HeroSMS: runtime.HeroSMS, MarketReview: runtime.MarketReview, Builtins: builtinHTTP, ToolMarket: runtime.ToolMarket, ToolMarketMCP: runtime.ToolMarketMCP, HumanSupport: runtime.HumanSupport, Operations: runtime.Operations, Payments: webcompat.NewPaymentStatusReader(runtime.Payments), PaymentCheckout: runtime.Payments, WalletPresetDirectory: presetDirectory, PaymentPortal: runtime.Payments, PancakeAdmin: runtime.PancakeAdmin, EPayAdmin: runtime.EPayAdmin, ProviderGateways: runtime.ProviderGateways, Plugins: pluginManager, Community: runtime.Community, Acquisition: runtime.Acquisition})
+		api = webcompat.Mount(host, auth, runtime.Store, runtime.Support, webcompat.AdditionalServices{GitForum: gitForumHandler, SSMCPStore: ssmcpStore, SSMCPRelay: runtime.SSMCPRelay, Checkins: runtime.Checkins, HeroSMS: runtime.HeroSMS, MarketReview: runtime.MarketReview, Builtins: builtinHTTP, ToolMarket: runtime.ToolMarket, ToolMarketMCP: runtime.ToolMarketMCP, HumanSupport: runtime.HumanSupport, Operations: runtime.Operations, Payments: webcompat.NewPaymentStatusReader(runtime.Payments), PaymentCheckout: runtime.Payments, WalletPresetDirectory: presetDirectory, PaymentPortal: runtime.Payments, PancakeAdmin: runtime.PancakeAdmin, EPayAdmin: runtime.EPayAdmin, ProviderGateways: runtime.ProviderGateways, Plugins: pluginManager, Community: runtime.Community, Acquisition: runtime.Acquisition})
 	}
 	handler := listenerHandler(policies, api)
 	if cfg.Payments.CallbacksEnabled {

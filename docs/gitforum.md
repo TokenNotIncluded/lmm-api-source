@@ -1,0 +1,54 @@
+# GitForum 原生插件
+
+GitForum 将论坛内容保存在独立的 [LIghtJUNction/gitforum](https://github.com/LIghtJUNction/gitforum) 仓库。LMM Extensions 负责实时验证个人账号，并通过 GitHub Contents API 提交帖子、评论和点赞；GitHub Actions 构建静态阅读站点。Extensions 不创建论坛数据库、本地内容目录或仓库缓存。
+
+## 启用条件
+
+安装包含 GitForum 的 Extensions 与 Web 构建后，在现有 `host.modules` 中加入 `gitforum`，保留其他已启用模块。设置 `host.web_compat = true`、`host.public_origin = "https://api.lmm.best"`，并保留已配置的 Core 身份 RPC。不要把 `public_origin` 写在 `[gitforum]` 中。
+
+配置独立的 GitHub 仓库和凭据：
+
+```toml
+[gitforum]
+owner = "LIghtJUNction"
+repository = "gitforum"
+branch = "main"
+site_url = "https://lightjunction.github.io/gitforum/"
+token_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-github-token"
+author_key_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-author-key"
+```
+
+两个文件均使用绝对路径，须为服务拥有的 0600 私密常规文件，且与 Host、Core 和其他模块凭据独立。GitHub token 使用只授权目标仓库的 fine-grained PAT，赋予 Contents 读写权限。作者密钥须是恰好 32 字节的原始随机数据，长期稳定保存；它把内部用户 ID 转换为公开的 HMAC 作者 ID，更换后旧点赞记录不会自动迁移。不要把 GitHub token、作者密钥或会话放入 Git 仓库。
+
+缺少任意必要配置、选择了模块却未配置仓库，或配置仓库却未选择模块，启动都会失败。插件生命周期只能控制已完成配置并装配的模块；不能通过管理页面临时上传可执行代码。
+
+## 请求路径
+
+| 入口 | 用途 |
+| --- | --- |
+| `/forum/write` | 已登录用户的 Markdown 写入页面 |
+| `GET /api/gitforum/context` | 当前公开作者与站点信息；可携带帖子 UUID |
+| `POST /api/gitforum/posts` | 发帖 |
+| `POST /api/gitforum/posts/<UUID>/comments` | 评论 |
+| `PUT /api/gitforum/posts/<UUID>/like` | 明确点赞或取消点赞 |
+| `/extensions/v1/gitforum/...` | 原生模块入口；Host 与用户凭据分别传递 |
+
+浏览器使用现有个人 `lmms_` 会话，每个请求都向 Core 重新验证。API key 或 Host 服务 token 不能充当个人身份。原生模块调用时，Host 凭据由模块宿主验证，个人会话只从 `X-LMM-User-Credential` 传入。写入还要求 `Origin` 与 `host.public_origin` 完全一致。
+
+部署时使用更新后的 `deployment/native/templates/native-plugin-settings-locations.conf`，让上述四类 API 按允许的方法进入现有 `@lmm_extensions_backend`。仍沿用部署自身的访问策略、TLS、认证头转发和准入限制。先用 `nginx -t` 验证完整配置，再正常 reload；不要用新的泛 `/api/` 代理覆盖既有路由。
+
+## 内容与发布
+
+公开阅读由 [GitHub Pages](https://lightjunction.github.io/gitforum/) 提供。Pages 的 `write_url` 必须指向实际启用插件的 LMM 地址；静态站只传递帖子 UUID 与操作名称，不接收登录凭据。GitHub 仓库 Pages 发布源设为 GitHub Actions。
+
+写入回执确认 Git 已接受记录，`published:false` 表示该接口不确认页面部署。页面等待 Pages 工作流完成后更新；部署失败时 Git 中的记录仍然存在。静态站 `build.json` 记录已构建的提交 SHA，可与 GitHub 工作流核对。
+
+客户端为帖子和评论生成一次 UUID。超时或提交结果未知时会冻结原内容，允许复制和显式重试同一提交；后端读取 GitHub 内容后判断是否已成功，避免重复帖子。后续重试遇到限流仍保留原提交。点赞使用明确的 `liked:true/false`，重试不会反向切换。切换账号或登录会话时，旧草稿与迟到响应不进入新会话。
+
+正文最多 64 KiB UTF-8 字节，标题最多 200 个 Unicode 码点。当前版本将所有公开内容交给 Git 保存和审核，附件、在线编辑、实时推送不在这版范围内。同一仓库使用单个写入实例；本地限流不跨进程同步。
+
+## 验证与上线核对
+
+独立库运行 `go test -race ./...`；静态站运行 `npm test` 和 `npm run build`。本仓库的手动工作流 **GitForum integration checks** 验证配置装配、实时认证、插件启停、实际 Extensions 编译、Nginx 路由、写入状态及七语言资源，并执行完整 Web 构建与类型检查。
+
+上线需要确认独立仓库已启用 Pages、两份私密凭据已配置、Extensions 与 Web 使用包含插件的构建、Nginx 模板已更新。依次验证读取上下文、创建测试帖子、评论、点赞和 Pages 对应提交发布，再删除测试内容及关联记录。没有完成这些线上步骤时，只能报告源码与构建已验证，不能把静态站可读当作写入插件已启用。

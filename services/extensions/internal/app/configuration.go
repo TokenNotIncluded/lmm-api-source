@@ -21,6 +21,7 @@ import (
 const defaultConfigPath = "/etc/lmm.conf.d/extensions.toml"
 
 type GoConfig struct {
+	GitForum         composition.GitForumConfig   `toml:"gitforum"`
 	SSMCPRelay       composition.SSMCPRelayConfig `toml:"ssmcpd"`
 	Checkins         DatabaseConfig               `toml:"checkins"`
 	HeroSMS          HeroSMSConfig                `toml:"hero_sms"`
@@ -153,7 +154,7 @@ func LoadConfig(path string) (GoConfig, error) {
 	// names belong to this versioned operator contract.
 	allowed := map[string]bool{"store.ssmcp_skus": true, "store.ssmcp_skus.product_id": true, "store.ssmcp_skus.shop_id": true, "store.ssmcp_skus.variant_id": true, "store.ssmcp_skus.seller_kind": true, "store.ssmcp_skus.seller_id": true, "store.pickup_mail": true, "store.pickup_mail.smtp_host": true, "store.pickup_mail.smtp_port": true, "store.pickup_mail.tls_mode": true, "store.pickup_mail.from": true, "store.pickup_mail.username": true, "store.pickup_mail.password_file": true, "store.pickup_mail.ca_file": true, "store.pickup_mail.origin": true, "store.pickup_mail.key_file": true, "version": true, "host": true, "host.listen": true, "host.local_http": true, "host.public_origin": true, "host.token_file": true, "host.plugin_state_file": true, "host.modules": true, "host.web_compat": true, "host.max_in_flight": true, "core": true, "core.socket": true, "core.identity_token_file": true, "core.commerce_token_file": true, "store": true, "store.database_name": true, "store.database_url_file": true, "store.stock_key_file": true, "store.extore_key_file": true, "store.extore_redirect_uri": true, "store.extore_plugin": true, "store.extore_plugin.host_library": true, "store.extore_plugin.plugin_library": true, "store.extore_plugin.ca_file": true, "store.extore_plugin.host_sha256": true, "store.extore_plugin.plugin_sha256": true, "support": true, "support.database_name": true, "support.database_url_file": true, "legal": true, "legal.config_file": true}
 	for _, key := range meta.Keys() {
-		if relayConfigurationKey(key.String()) || paymentConfigurationKey(key.String()) || toolMarketConfigurationKey(key.String()) || supportCustomersConfigurationKey(key.String()) {
+		if gitForumConfigurationKey(key.String()) || relayConfigurationKey(key.String()) || paymentConfigurationKey(key.String()) || toolMarketConfigurationKey(key.String()) || supportCustomersConfigurationKey(key.String()) {
 			continue
 		}
 		switch key.String() {
@@ -170,6 +171,9 @@ func LoadConfig(path string) (GoConfig, error) {
 		if !allowed[key.String()] {
 			return cfg, errors.New("unknown extension TOML configuration field")
 		}
+	}
+	if err := cfg.GitForum.Validate(); err != nil {
+		return cfg, err
 	}
 	if cfg.Version != 1 || !absolutePath(cfg.Host.TokenFile) {
 		return cfg, errors.New("extension TOML requires version 1 and an absolute host token_file")

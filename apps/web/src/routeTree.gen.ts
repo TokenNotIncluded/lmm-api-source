@@ -71,6 +71,7 @@ import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedEmailActivationsIndexRouteImport } from './routes/_authenticated/email-activations/index'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthenticatedForumWriteRouteImport } from './routes/_authenticated/forum/write'
 import { Route as AuthenticatedGettingStartedIndexRouteImport } from './routes/_authenticated/getting-started/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
@@ -432,6 +433,11 @@ const AuthenticatedErrorsErrorRoute =
     path: '/errors/$error',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedForumWriteRoute = AuthenticatedForumWriteRouteImport.update({
+  id: '/forum/write',
+  path: '/forum/write',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedGettingStartedIndexRoute =
   AuthenticatedGettingStartedIndexRouteImport.update({
     id: '/getting-started/',
@@ -732,6 +738,7 @@ export interface FileRoutesByFullPath {
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/forum/write': typeof AuthenticatedForumWriteRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/operations/releases': typeof AuthenticatedOperationsReleasesRoute
   '/operations/sources': typeof AuthenticatedOperationsSourcesRoute
@@ -834,6 +841,7 @@ export interface FileRoutesByTo {
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/forum/write': typeof AuthenticatedForumWriteRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/operations/releases': typeof AuthenticatedOperationsReleasesRoute
   '/operations/sources': typeof AuthenticatedOperationsSourcesRoute
@@ -941,6 +949,7 @@ export interface FileRoutesById {
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/forum/write': typeof AuthenticatedForumWriteRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/operations/releases': typeof AuthenticatedOperationsReleasesRoute
   '/_authenticated/operations/sources': typeof AuthenticatedOperationsSourcesRoute
@@ -1047,6 +1056,7 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
+    | '/forum/write'
     | '/models/$section'
     | '/operations/releases'
     | '/operations/sources'
@@ -1149,6 +1159,7 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
+    | '/forum/write'
     | '/models/$section'
     | '/operations/releases'
     | '/operations/sources'
@@ -1255,6 +1266,7 @@ export interface FileRouteTypes {
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/dashboard/$section'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/forum/write'
     | '/_authenticated/models/$section'
     | '/_authenticated/operations/releases'
     | '/_authenticated/operations/sources'
@@ -1779,6 +1791,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/forum/write': {
+      id: '/_authenticated/forum/write'
+      path: '/forum/write'
+      fullPath: '/forum/write'
+      preLoaderRoute: typeof AuthenticatedForumWriteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/getting-started/': {
       id: '/_authenticated/getting-started/'
       path: '/getting-started'
@@ -2168,6 +2187,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
+  AuthenticatedForumWriteRoute: typeof AuthenticatedForumWriteRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
   AuthenticatedOperationsReleasesRoute: typeof AuthenticatedOperationsReleasesRoute
   AuthenticatedOperationsSourcesRoute: typeof AuthenticatedOperationsSourcesRoute
@@ -2206,6 +2226,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
+  AuthenticatedForumWriteRoute: AuthenticatedForumWriteRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
   AuthenticatedOperationsReleasesRoute: AuthenticatedOperationsReleasesRoute,
   AuthenticatedOperationsSourcesRoute: AuthenticatedOperationsSourcesRoute,
