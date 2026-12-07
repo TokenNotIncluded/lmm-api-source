@@ -112,6 +112,13 @@ def start(directory, binary):
                   for name in ("community", "operations", "payments")}
     credentials = {name: private_file(directory / (name + ".token"), secrets.token_hex(32))
                    for name in ("host", "identity", "payment")}
+    git_store = os.environ.get("BROWSER_GIT_STORE") == "true"
+    if git_store:
+        credentials["gitstore"] = private_file(directory / "gitstore.token", secrets.token_hex(32))
+        subprocess.run([str(directory.parent / "browser-gitstore-init"), "init",
+                        "--repo", str(directory / "gitstore.git"),
+                        "--identity-file", str(directory / "gitstore.identity")],
+                       env=clean_env, check=True)
     # An explicit empty adapter catalog is a supported wallet configuration.
     providers = private_file(directory / "wallet-providers.toml", "version = 2\nchannels = []\n")
     rpc_socket = directory / "identity.sock"
@@ -122,9 +129,13 @@ def start(directory, binary):
         listener.listen()
         addr = f"127.0.0.1:{listener.getsockname()[1]}"
         url = "http://" + addr
+        modules = ["community", "operations", "payments"] + (["gitstore"] if git_store else [])
+        # The real browser enters through Core's fixed fixture proxy. Keep its
+        # original Origin; the payment adapter never rewrites or bypasses it.
+        public_origin = "http://127.0.0.1:41781" if git_store else url
         configuration = [
-            "version = 1", "[host]", f'listen = "{addr}"', f'public_origin = "{url}"',
-            "local_http = true", "web_compat = true", 'modules = ["community", "operations", "payments"]',
+            "version = 1", "[host]", f'listen = "{addr}"', f'public_origin = "{public_origin}"',
+            "local_http = true", "web_compat = true", "modules = " + json.dumps(modules),
             "token_file = " + json.dumps(str(credentials["host"])), "[core]",
             "socket = " + json.dumps(str(rpc_socket)),
             "identity_token_file = " + json.dumps(str(credentials["identity"])),
@@ -135,6 +146,12 @@ def start(directory, binary):
                                   "database_url_file = " + json.dumps(str(runtime_url))])
             if name == "payments":
                 configuration.append("config_file = " + json.dumps(str(providers)))
+        if git_store:
+            configuration.extend([
+                "[gitstore]", "repository_path = " + json.dumps(str(directory / "gitstore.git")),
+                "identity_file = " + json.dumps(str(directory / "gitstore.identity")),
+                "core_token_file = " + json.dumps(str(credentials["gitstore"])),
+            ])
         config = private_file(directory / "extensions.toml", "\n".join(configuration) + "\n")
         pid = start_host(listener, binary, config, directory, clean_env)
     check_routes(url, pid)
@@ -142,6 +159,8 @@ def start(directory, binary):
         print("BROWSER_EXTENSIONS_URL=" + url, file=out)
         print("BROWSER_CORE_RPC_SOCKET=" + str(rpc_socket), file=out)
         print("BROWSER_CORE_RPC_TOKEN_FILE=" + str(credentials["identity"]), file=out)
+        if git_store:
+            print("BROWSER_GIT_STORE_TOKEN_FILE=" + str(credentials["gitstore"]), file=out)
     print("Extensions returned the persisted navigation revision and rejected anonymous release-note and wallet channel reads with HTTP 401.")
 
 

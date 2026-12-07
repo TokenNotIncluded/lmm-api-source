@@ -2,6 +2,10 @@ name: Store integration checks
 on:
   workflow_dispatch:
     inputs:
+      run_gitstore_browser:
+        description: Run real GitStore browser, funding and recovery qualification
+        type: boolean
+        default: false
       prepare_gitstore_schema:
         description: Measure and verify the isolated Core GitStore schema target
         type: boolean
@@ -37,7 +41,7 @@ jobs:
           go-version: '1.27.2'
           cache-dependency-path: services/extensions/go.sum
       - name: Verify Store ownership, archival and recovery
-        run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/webcompat
+        run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/gitstorefunds ./internal/webcompat
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -51,6 +55,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Verify retired callback privacy
         run: node --test apps/web/scripts/extore-callback.test.mjs
+      - name: Verify GitStore request state and public identity UI
+        working-directory: apps/web
+        run: |
+          for spec in src/features/gitstore/request-state.test.ts src/features/gitstore/i18n.test.ts src/features/profile/components/profile-identity-card.test.tsx src/features/profile/age-i18n.test.ts; do
+            bun test --preload ./scripts/test-preload.mjs --timeout 20000 "$spec"
+          done
       - name: Check Web types
         run: bun run typecheck:web
   distribution:
@@ -65,9 +75,10 @@ jobs:
       - name: Prepare native package test fixtures
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends musl-tools
+          sudo apt-get install --yes --no-install-recommends musl-tools nginx
       - name: Verify release and native package manifests
         run: |
+          python3 -B deployment/native/test_management_routes.py
           python3 -B scripts/test-distribution.py
           python3 -B -m unittest discover -s packaging/linux -p test_build.py
 
@@ -161,4 +172,103 @@ jobs:
             services/core/src/core_schema/upgrade/git_store_target.json
             services/core/src/core_schema/upgrade/git_store_optional_targets.json
           if-no-files-found: error
+          retention-days: 7
+
+  gitstore-browser:
+    if: inputs.run_gitstore_browser
+    name: GitStore real browser and ledger qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      BROWSER_GIT_STORE: 'true'
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+      extensions_postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: browser-extensions-fixture
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.14'
+      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: services/extensions/go.sum
+      - name: Prepare the production Extensions host and its private databases
+        env:
+          BROWSER_EXTENSIONS_PG_PORT: ${{ job.services.extensions_postgres.ports['5432'] }}
+          BROWSER_EXTENSIONS_PG_PASSWORD: browser-extensions-fixture
+          GOWORK: 'off'
+          CGO_ENABLED: '0'
+        run: |
+          go -C services/extensions build -mod=readonly -o "$RUNNER_TEMP/browser-extensions-bin" ./cmd/extensions
+          go -C services/extensions build -mod=readonly -o "$RUNNER_TEMP/browser-gitstore-init" github.com/LIghtJUNction/gitstore/cmd/gitstore
+          python3 scripts/ci/browser-go-services.py start
+      - name: Build the normal web entry and install its isolated browser
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck:web
+          bun run build:web
+          npm install --prefix "$RUNNER_TEMP/onboarding-browser" --no-package-lock --ignore-scripts playwright@1.56.1
+          node "$RUNNER_TEMP/onboarding-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Prepare the Core toolchain
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends protobuf-compiler libnss3-tools
+      - name: Run the selected browser scenario against real services
+        id: browser_scenario
+        working-directory: services/core
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/onboarding-browser/node_modules/playwright/index.mjs
+          BROWSER_WEB_DIST: ${{ github.workspace }}/apps/web/dist
+          BROWSER_RECEIPT: ${{ runner.temp }}/onboarding-evidence/receipt.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/onboarding-evidence"
+          git rev-parse HEAD > "$RUNNER_TEMP/onboarding-evidence/commit.txt"
+          cargo test --locked --lib commerce::git_store::
+          cargo test --locked --lib core_schema::upgrade::git_store::tests::
+          cargo test --locked --lib core_schema::upgrade::registry::tests::
+          cargo test --locked --test git_store --test fresh_schema --test schema_manifest_cli --test git_store_upgrade --test route_affinity_capacity_upgrade
+          cargo test --locked --lib ssmcp_relay::tests::
+          cargo test --locked --test commerce
+          gate=channel_http::recovery_tests::browser_settlement_test::browser_onboarding_wallet
+          cargo test --locked --lib "$gate" -- --exact --ignored --nocapture
+          test -s "$BROWSER_RECEIPT"
+      - name: Stop the isolated Extensions HTTP host
+        if: ${{ always() }}
+        run: python3 scripts/ci/browser-go-services.py stop
+      - name: Retain observed console page failures
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: browser-console-diagnostics-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/onboarding-evidence/console-pages/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: gitstore-browser-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/onboarding-evidence/
+          if-no-files-found: warn
           retention-days: 7

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/LIghtJUNction/gitforum"
+	"github.com/LIghtJUNction/gitstore"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/coreclient"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/extore"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
@@ -20,6 +21,7 @@ import (
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/checkins"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/community"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/devrel"
+	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/gitstorefunds"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/herosms"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/marketreview"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/operations"
@@ -32,6 +34,7 @@ import (
 )
 
 type Config struct {
+	GitStore                      GitStoreConfig
 	DevRel                        DevRelConfig
 	GitForum                      GitForumConfig
 	PluginEnabled                 func(string) bool
@@ -95,6 +98,8 @@ type Config struct {
 }
 
 type Runtime struct {
+	GitStore                    *gitstore.Service
+	GitStoreFunds               *gitstorefunds.Bridge
 	DevRel                      *devrel.Module
 	GitForum                    *gitforum.Repository
 	SSMCPRelay                  *ssmcprelay.Service
@@ -174,6 +179,9 @@ func (r *Runtime) StartWorkers(parent context.Context, host *modules.Host) {
 				if r.PancakeWalletRecovery != nil {
 					recovery = append(recovery, func(work context.Context) error { return r.PancakeWalletRecovery.RecoverWallet(work, 1) })
 				}
+				if r.GitStore != nil {
+					recovery = append(recovery, func(work context.Context) error { return r.GitStore.Recover(work, 8) })
+				}
 				if r.Store != nil {
 					recovery = append(recovery, r.Store.RecoverDeliveries)
 					if r.Store.PickupMailEnabled() {
@@ -227,6 +235,9 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 	}
 	cfg.Selected = selection
 	if err := validateDevRelSelection(cfg); err != nil {
+		return nil, err
+	}
+	if err := validateGitStoreSelection(cfg); err != nil {
 		return nil, err
 	}
 	if err := validateGitForumSelection(cfg); err != nil {
@@ -322,6 +333,9 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		return nil, err
 	}
 	if err := r.composeHeroSMS(ctx, cfg, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
+		return nil, err
+	}
+	if err := r.composeGitStore(ctx, cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
 		return nil, err
 	}
 	if err := r.composeGitForum(cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {

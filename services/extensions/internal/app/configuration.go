@@ -22,6 +22,7 @@ const defaultConfigPath = "/etc/lmm.conf.d/extensions.toml"
 
 type GoConfig struct {
 	DevRel           composition.DevRelConfig     `toml:"devrel"`
+	GitStore         composition.GitStoreConfig   `toml:"gitstore"`
 	GitForum         composition.GitForumConfig   `toml:"gitforum"`
 	SSMCPRelay       composition.SSMCPRelayConfig `toml:"ssmcpd"`
 	Checkins         DatabaseConfig               `toml:"checkins"`
@@ -158,7 +159,7 @@ func LoadConfig(path string) (GoConfig, error) {
 		if strings.HasPrefix(key.String(), "store.extore_") {
 			return cfg, extore.ErrArchived
 		}
-		if devRelConfigurationKey(key.String()) || gitForumConfigurationKey(key.String()) || relayConfigurationKey(key.String()) || paymentConfigurationKey(key.String()) || toolMarketConfigurationKey(key.String()) || supportCustomersConfigurationKey(key.String()) {
+		if devRelConfigurationKey(key.String()) || gitStoreConfigurationKey(key.String()) || gitForumConfigurationKey(key.String()) || relayConfigurationKey(key.String()) || paymentConfigurationKey(key.String()) || toolMarketConfigurationKey(key.String()) || supportCustomersConfigurationKey(key.String()) {
 			continue
 		}
 		switch key.String() {
@@ -175,6 +176,9 @@ func LoadConfig(path string) (GoConfig, error) {
 		if !allowed[key.String()] {
 			return cfg, errors.New("unknown extension TOML configuration field")
 		}
+	}
+	if err := cfg.GitStore.Validate(); err != nil {
+		return cfg, err
 	}
 	if err := cfg.GitForum.Validate(); err != nil {
 		return cfg, err

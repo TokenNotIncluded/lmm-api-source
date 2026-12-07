@@ -53,6 +53,7 @@ import { Route as StatusIndexRouteImport } from './routes/status/index'
 import { Route as StoreIndexRouteImport } from './routes/store/index'
 import { Route as StoreCartRouteImport } from './routes/store/cart'
 import { Route as StoreFavoritesRouteImport } from './routes/store/favorites'
+import { Route as StoreGitRouteImport } from './routes/store/git'
 import { Route as StoreManageRouteImport } from './routes/store/manage'
 import { Route as StoreOrdersRouteImport } from './routes/store/orders'
 import { Route as StoreReviewRouteImport } from './routes/store/review'
@@ -334,6 +335,11 @@ const StoreCartRoute = StoreCartRouteImport.update({
 const StoreFavoritesRoute = StoreFavoritesRouteImport.update({
   id: '/favorites',
   path: '/favorites',
+  getParentRoute: () => StoreRoute,
+} as any)
+const StoreGitRoute = StoreGitRouteImport.update({
+  id: '/git',
+  path: '/git',
   getParentRoute: () => StoreRoute,
 } as any)
 const StoreManageRoute = StoreManageRouteImport.update({
@@ -728,6 +734,7 @@ export interface FileRoutesByFullPath {
   '/oauth/$provider': typeof OauthProviderRoute
   '/store/cart': typeof StoreCartRoute
   '/store/favorites': typeof StoreFavoritesRoute
+  '/store/git': typeof StoreGitRoute
   '/store/manage': typeof StoreManageRoute
   '/store/orders': typeof StoreOrdersRoute
   '/store/review': typeof StoreReviewRoute
@@ -833,6 +840,7 @@ export interface FileRoutesByTo {
   '/oauth/$provider': typeof OauthProviderRoute
   '/store/cart': typeof StoreCartRoute
   '/store/favorites': typeof StoreFavoritesRoute
+  '/store/git': typeof StoreGitRoute
   '/store/manage': typeof StoreManageRoute
   '/store/orders': typeof StoreOrdersRoute
   '/store/review': typeof StoreReviewRoute
@@ -943,6 +951,7 @@ export interface FileRoutesById {
   '/oauth/$provider': typeof OauthProviderRoute
   '/store/cart': typeof StoreCartRoute
   '/store/favorites': typeof StoreFavoritesRoute
+  '/store/git': typeof StoreGitRoute
   '/store/manage': typeof StoreManageRoute
   '/store/orders': typeof StoreOrdersRoute
   '/store/review': typeof StoreReviewRoute
@@ -1052,6 +1061,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/store/cart'
     | '/store/favorites'
+    | '/store/git'
     | '/store/manage'
     | '/store/orders'
     | '/store/review'
@@ -1157,6 +1167,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/store/cart'
     | '/store/favorites'
+    | '/store/git'
     | '/store/manage'
     | '/store/orders'
     | '/store/review'
@@ -1266,6 +1277,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/store/cart'
     | '/store/favorites'
+    | '/store/git'
     | '/store/manage'
     | '/store/orders'
     | '/store/review'
@@ -1688,6 +1700,13 @@ declare module '@tanstack/react-router' {
       path: '/favorites'
       fullPath: '/store/favorites'
       preLoaderRoute: typeof StoreFavoritesRouteImport
+      parentRoute: typeof StoreRoute
+    }
+    '/store/git': {
+      id: '/store/git'
+      path: '/git'
+      fullPath: '/store/git'
+      preLoaderRoute: typeof StoreGitRouteImport
       parentRoute: typeof StoreRoute
     }
     '/store/manage': {
@@ -2311,6 +2330,7 @@ const AuthenticatedRouteRouteWithChildren =
 interface StoreRouteChildren {
   StoreCartRoute: typeof StoreCartRoute
   StoreFavoritesRoute: typeof StoreFavoritesRoute
+  StoreGitRoute: typeof StoreGitRoute
   StoreManageRoute: typeof StoreManageRoute
   StoreOrdersRoute: typeof StoreOrdersRoute
   StoreReviewRoute: typeof StoreReviewRoute
@@ -2325,6 +2345,7 @@ interface StoreRouteChildren {
 const StoreRouteChildren: StoreRouteChildren = {
   StoreCartRoute: StoreCartRoute,
   StoreFavoritesRoute: StoreFavoritesRoute,
+  StoreGitRoute: StoreGitRoute,
   StoreManageRoute: StoreManageRoute,
   StoreOrdersRoute: StoreOrdersRoute,
   StoreReviewRoute: StoreReviewRoute,

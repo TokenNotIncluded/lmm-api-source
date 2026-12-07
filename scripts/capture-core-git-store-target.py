@@ -115,7 +115,9 @@ def main() -> None:
     if args.verify:
         run(cargo, "test", "--locked", "--lib", "commerce::git_store::")
         run(cargo, "test", "--locked", "--lib", "core_schema::upgrade::git_store::tests::")
-        run(cargo, "test", "--locked", "--test", "git_store", "--test", "fresh_schema", "--test", "schema_manifest_cli")
+        run(cargo, "test", "--locked", "--lib", "core_schema::upgrade::registry::tests::")
+        run(cargo, "test", "--locked", "--test", "git_store", "--test", "fresh_schema", "--test", "schema_manifest_cli",
+            "--test", "git_store_upgrade", "--test", "route_affinity_capacity_upgrade")
         run(cargo, "test", "--locked", "--lib", "ssmcp_relay::tests::")
         run(cargo, "test", "--locked", "--test", "commerce")
     print(json.dumps({"component_count":93,"manifest_sha256":manifest_hash,

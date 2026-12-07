@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { registerGitStoreTranslations } from '@/features/gitstore/i18n'
 
 export function StoreNavigation({
   path,
@@ -12,13 +13,15 @@ export function StoreNavigation({
   path: string
   canReview: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  registerGitStoreTranslations(i18n)
   const [open, setOpen] = useState(false)
   const panelId = useId()
   return (
     <nav aria-label={t('Store navigation')} className='flex flex-col gap-2'>
       <div className='flex items-center gap-1 sm:gap-2'>
         {[
+          ['/store/git', 'Git Store'],
           ['/store', 'Shop'],
           ['/store/cart', 'Shopping cart'],
           ['/store/orders', 'My orders'],

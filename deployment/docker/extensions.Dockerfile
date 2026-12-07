@@ -20,7 +20,8 @@ RUN set -eux; \
     apt-get -o Acquire::Check-Valid-Until=false update; \
     apt-get install --no-install-recommends -y \
       ca-certificates=20250419~deb12u1 \
-      curl=7.88.1-10+deb12u15; \
+      curl=7.88.1-10+deb12u15 \
+      git; \
     rm -rf /var/lib/apt/lists/*
 COPY --from=build /lmm-extensions /usr/bin/lmm-extensions
 COPY LICENSE NOTICE THIRD-PARTY-LICENSES.md /usr/share/licenses/lmm/

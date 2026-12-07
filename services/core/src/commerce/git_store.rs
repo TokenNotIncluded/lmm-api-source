@@ -372,7 +372,10 @@ impl GitStore {
         .await?;
         let buyer = native(&mut tx, personal(order.buyer_id), true).await?;
         let seller = native(&mut tx, personal(order.seller_id), true).await?;
-        let q = sqlx::query("SELECT * FROM core_gitstore.quotes WHERE id=$1 AND expires_at>extract(epoch FROM clock_timestamp())::bigint FOR SHARE")
+        // Quotes are immutable, including against deletion. The order advisory
+        // lock serializes acceptance; mutable merchant authority has its own
+        // locks. A plain SELECT needs no quote UPDATE rights.
+        let q = sqlx::query("SELECT * FROM core_gitstore.quotes WHERE id=$1 AND expires_at>extract(epoch FROM clock_timestamp())::bigint")
             .bind(&order.quote_reference).fetch_optional(&mut *tx).await?.ok_or(Error::Conflict)?;
         let Json(basis): Json<QuoteBasis> = q.try_get("basis")?;
         if basis != order.basis()?

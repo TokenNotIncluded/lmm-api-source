@@ -339,5 +339,90 @@ class NativeManagementRoutes(unittest.TestCase):
                 self.assertEqual(self.request(method, path)[0], expected)
 
 
+
+    def test_gitstore_routes_preserve_identity_and_do_not_capture_core(self):
+        item = 'a' * 64
+        file = 'b' * 64
+        routes = (
+            ('GET', '/api/gitstore/config?seller_id=17', None),
+            ('GET', '/api/gitstore/products?own=true&after=fixture', None),
+            ('POST', '/api/gitstore/products', '{"title":"fixture"}'),
+            ('POST', '/api/gitstore/files?filename=fixture.txt&content_type=text/plain', 'private file'),
+            ('POST', f'/api/gitstore/products/{item}/stock', '{"items":["private stock"]}'),
+            ('POST', f'/api/gitstore/products/{item}/vouchers', '{"count":1}'),
+            ('GET', f'/api/gitstore/products/{item}/quote?quantity=1&payment_method=balance', None),
+            ('POST', '/api/gitstore/redeem', '{"code":"private voucher"}'),
+            ('GET', '/api/gitstore/orders', None),
+            ('POST', '/api/gitstore/orders', '{"request_key":"fixture"}'),
+            ('GET', '/api/gitstore/orders/lookup?request_key=fixture&kind=order', None),
+            ('GET', f'/api/gitstore/orders/{item}', None),
+            ('POST', f'/api/gitstore/orders/{item}/retry', '{}'),
+            ('GET', f'/api/gitstore/orders/{item}/files/{file}', None),
+            ('GET', '/api/git-store/merchant/payment', None),
+            ('PUT', '/api/git-store/merchant/payment', '{"enabled":false}'),
+            ('GET', '/api/git-store/payment/epay/notify?out_trade_no=fixture&sign=fixture', None),
+            ('POST', '/api/git-store/payment/epay/notify', 'out_trade_no=fixture&sign=fixture'),
+        )
+        for method, path, body in routes:
+            with self.subTest(method=method, path=path):
+                status, raw = self.request(method, path, body)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(raw), {
+                    'backend': 'go', 'method': method, 'path': path,
+                    'authorization': 'Bearer synthetic-native-route-session',
+                    'body': body or '', 'policy_path': path.split('?')[0],
+                })
+        status, raw = self.request('POST', '/api/git-store/payment/epay/notify', 'sign=fixture', headers={})
+        self.assertEqual(status, 200)
+        self.assertIsNone(json.loads(raw)['authorization'])
+        before = len(self.go.calls), len(self.core.calls)
+        for method, path, expected in (
+            ('POST', '/api/gitstore/config', 405),
+            ('GET', '/api/gitstore/files', 405),
+            ('PUT', '/api/gitstore/orders', 405),
+            ('GET', '/api/gitstore/redeem', 405),
+            ('POST', '/api/git-store/merchant/payment', 405),
+            ('PUT', '/api/git-store/payment/epay/notify', 405),
+            ('OPTIONS', '/api/gitstore/products', 418),
+            ('GET', '/api/gitstore/unknown', 404),
+            ('GET', '/api/gitstore/orders/not-an-id', 404),
+            ('GET', f'/api/gitstore/orders/{item}/files/not-an-id', 404),
+            ('GET', '/api/git-store/unknown', 404),
+            ('GET', '/api/gitstore-archive/products', 418),
+            ('GET', '/api/git-store-archive/merchant/payment', 418),
+        ):
+            with self.subTest(method=method, path=path):
+                self.assertEqual(self.request(method, path)[0], expected)
+        self.assertEqual((len(self.go.calls), len(self.core.calls)), before)
+
+    def test_gitstore_private_upload_has_its_own_bounded_body_limit(self):
+        body = 'x' * (17 * 1024 * 1024)
+        status, raw = self.request('POST', '/api/gitstore/files?filename=fixture.txt', body)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)['body'], body)
+        before = len(self.go.calls)
+        connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        try:
+            connection.putrequest('POST', '/api/gitstore/files')
+            connection.putheader('Content-Length', str(64 * 1024 * 1024 + 1))
+            connection.endheaders()
+            self.assertEqual(connection.getresponse().status, 413)
+        finally:
+            connection.close()
+        self.assertEqual(len(self.go.calls), before)
+
+
+    def test_gitstore_stock_json_can_wrap_the_one_mib_inventory_limit(self):
+        body = json.dumps({
+            'items': ['x' * 32760 + f'{index:08d}' for index in range(32)],
+            'request_key': 'synthetic-stock-upload',
+        })
+        self.assertGreater(len(body), 1024 * 1024)
+        self.assertLess(len(body), 2 * 1024 * 1024)
+        status, raw = self.request('POST', '/api/gitstore/products/' + 'a' * 64 + '/stock', body)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)['body'], body)
+
+
 if __name__ == '__main__':
     unittest.main()

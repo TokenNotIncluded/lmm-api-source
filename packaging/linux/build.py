@@ -333,6 +333,8 @@ def prepare(root: Path, archive: Path, expected_hash: str, revision: str,
             add(f"/usr/lib/sysusers.d/{name}.conf", accounts)
             add(f"/usr/share/doc/{name}/rpc.service.conf.example", template(root, f"rpc-{component}.systemd", values))
     deps = dependencies(reports, fmt, package["service"], bool(package["binaries"]))
+    if component == "extensions":
+        deps = sorted(set(deps) | {"git"})
     info = {"schema_version": 1, "package": name, "component": component,
             "version": manifest["version"], "release": release, "format": fmt, "arch": arch,
             "native_version": pkg_version, "native_release": pkg_release,

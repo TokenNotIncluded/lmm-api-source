@@ -20,6 +20,8 @@ import (
 // API while sharing its admission/drain lifecycle. It never upgrades the host
 // credential into user authority.
 type AdditionalServices struct {
+	GitStore              http.Handler
+	GitStorePayments      http.Handler
 	DevRel                http.Handler
 	GitForum              http.Handler
 	SSMCPStore            SSMCPStoreService
@@ -63,6 +65,12 @@ func Mount(host *modules.Host, auth *Authenticator, catalogue StoreService, supp
 	var paymentCheckout PaymentCheckoutService
 	var paymentPortal PaymentPortal
 	if len(optional) == 1 {
+		if additional.GitStore != nil {
+			routes.forPlugins("gitstore").Handle("/api/gitstore/", http.StripPrefix("/api/gitstore", additional.GitStore))
+		}
+		if additional.GitStorePayments != nil {
+			routes.forPlugins("gitstore").Handle("/api/git-store/", http.StripPrefix("/api/git-store", additional.GitStorePayments))
+		}
 		if additional.GitForum != nil {
 			routes.forPlugins("gitforum").Handle("/api/gitforum/", http.StripPrefix("/api/gitforum", additional.GitForum))
 		}

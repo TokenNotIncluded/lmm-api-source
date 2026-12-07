@@ -606,3 +606,78 @@ async fn immutable_facts_and_frozen_capture_are_enforced_in_the_database(pool: P
     balanced(&f).await;
     f.runtime.cleanup().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn shared_wallet_parties_are_merged_without_duplicate_net_or_fee(pool: PgPool) {
+    let f = fixture(pool, 1000, 0, 500).await;
+    let mut self_order = draft("balance", 200);
+    self_order.seller_id = 7;
+    let quote = f.store.quote(&f.buyer, &wire(&self_order)).await.unwrap();
+    self_order.id = format!("{:064x}", 20);
+    self_order.created_at = 1;
+    self_order.quote_reference = quote.reference;
+    self_order.fee_amount = quote.fee_amount;
+    self_order.seller_amount = quote.seller_amount;
+    let paid = f
+        .store
+        .authorize(&f.buyer, &wire(&self_order))
+        .await
+        .unwrap();
+    complete(&f, &self_order, &paid).await;
+    assert_eq!(balance(&f, f.buyer_account).await, (990, 0));
+    assert_eq!(balance(&f, f.platform_account).await, (10, 0));
+    let mut platform_sale = draft("balance", 200);
+    platform_sale.seller_id = 11;
+    let quote = f
+        .store
+        .quote(&f.buyer, &wire(&platform_sale))
+        .await
+        .unwrap();
+    platform_sale.id = format!("{:064x}", 21);
+    platform_sale.created_at = 1;
+    platform_sale.quote_reference = quote.reference;
+    platform_sale.fee_amount = quote.fee_amount;
+    platform_sale.seller_amount = quote.seller_amount;
+    let paid = f
+        .store
+        .authorize(&f.buyer, &wire(&platform_sale))
+        .await
+        .unwrap();
+    complete(&f, &platform_sale, &paid).await;
+    assert_eq!(balance(&f, f.buyer_account).await, (790, 0));
+    assert_eq!(balance(&f, f.platform_account).await, (210, 0));
+    assert_eq!(balance(&f, f.seller_account).await, (0, 0));
+    balanced(&f).await;
+    f.runtime.cleanup().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn zero_fee_external_order_requires_provider_proof_and_mints_no_wallet_principal(
+    pool: PgPool,
+) {
+    let f = fixture(pool, 0, 0, 0).await;
+    let mut input = merchant(0);
+    input["accepted_fee_basis_points"] = json!(0);
+    f.store
+        .configure_merchant(&f.seller, &serde_json::to_vec(&input).unwrap())
+        .await
+        .unwrap();
+    let order = quoted(&f, 22, "seller_epay", 1).await;
+    let pending = f.store.authorize(&f.buyer, &wire(&order)).await.unwrap();
+    assert_eq!(pending.outcome, "pending");
+    assert_eq!(posts(&f).await, 0);
+    let (body, signature) = signed(&order.id, "zero-fee-provider-payment", 1, KEY);
+    let paid = f
+        .store
+        .admit_epay(&order.id, &body, &signature)
+        .await
+        .unwrap();
+    let receipt = complete(&f, &order, &paid).await;
+    assert!(receipt.reference.starts_with("gitstore:zero-fee:"));
+    assert_eq!(receipt, complete(&f, &order, &paid).await);
+    for account in [f.buyer_account, f.seller_account, f.platform_account] {
+        assert_eq!(balance(&f, account).await, (0, 0));
+    }
+    assert_eq!(posts(&f).await, 0);
+    f.runtime.cleanup().await;
+}

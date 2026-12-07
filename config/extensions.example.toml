@@ -84,3 +84,15 @@ max_in_flight = 16
 # [devrel]
 # site_url = "https://lightjunction.github.io/devrel/"
 # repository = "https://github.com/LIghtJUNction/devrel"
+
+# Optional independent GitStore. Add "gitstore" to host.modules and enable
+# host.web_compat. Initialize the bare repository once with the GitStore CLI;
+# ordinary Extensions startup never initializes repositories or creates keys.
+# Core identity.age_master_key_file supplies each authenticated buyer's recipient.
+# Paid orders also require the independent Core [git_store] funding service.
+# Omit core_token_file for vouchers/free delivery without a funding adapter.
+# [gitstore]
+# repository_path = "/var/lib/lmm/gitstore.git"
+# identity_file = "/etc/lmm.conf.d/secrets/extensions/gitstore-identity"
+# core_token_file = "/etc/lmm.conf.d/secrets/extensions/gitstore-core-token"
+# max_file_bytes = 16777216

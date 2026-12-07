@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
+	github.com/LIghtJUNction/gitstore v0.1.0
 	github.com/LIghtJUNction/gitforum v0.1.1-0.20261207205518-46455a76335d
 	github.com/expr-lang/expr v1.18.1
 	github.com/lib/pq v1.12.3
@@ -18,6 +19,8 @@ require (
 )
 
 require (
+	filippo.io/age v1.4.0 // indirect
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect

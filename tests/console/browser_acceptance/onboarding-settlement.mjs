@@ -2,6 +2,8 @@
 // Invoked by the SQLx fixture. Business requests always go to its real Core listener.
 import assert from 'node:assert/strict'
 import { runAccountBrowser } from './identity-account.mjs'
+import { runGitStoreBrowser } from './gitstore.mjs'
+import { gitStoreRouteMethods, isGitStorePath } from './gitstore-routes.mjs'
 import { captureConsolePages } from './core-page-captures.mjs'
 import { capturePaidLogViews } from './usage-log-captures.mjs'
 import { checkTerminalLog, exerciseTerminal } from './terminal-acceptance.mjs'
@@ -34,7 +36,10 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const front = http.createServer(async (req, res) => {
   const url = new URL(req.url, web)
   if (/^\/(api|core|v1|health)(\/|$)/.test(url.pathname)) {
-    const owner = extensionRoutes.has(url.pathname) ? extensions : core
+    const gitStoreMethods = gitStoreRouteMethods(url.pathname)
+    if (isGitStorePath(url.pathname) && !gitStoreMethods) { res.writeHead(404); res.end(); return }
+    if (gitStoreMethods && !gitStoreMethods.includes(req.method)) { res.writeHead(405); res.end(); return }
+    const owner = extensionRoutes.has(url.pathname) || gitStoreMethods ? extensions : core
     const upstream = http.request(new URL(url.pathname + url.search, owner), {
       method: req.method, headers: req.headers,
     }, reply => {
@@ -432,7 +437,11 @@ async function settle(browser) {
 await new Promise((ok, fail) => front.once('error', fail).listen(41781, '127.0.0.1', ok))
 let browser
 try {
-  if (scenario.bindingProvider) {
+  if (scenario.gitstore) {
+    browser = await chromium.launch({ headless: true })
+    const proof = await runGitStoreBrowser(browser, session, request, web, scenario.gitstore)
+    process.stdout.write(JSON.stringify({ gitstore: proof }))
+  } else if (scenario.bindingProvider) {
     const proof = await runAccountBrowser(chromium, session, request, web, scenario)
     process.stdout.write(JSON.stringify(proof))
   } else {

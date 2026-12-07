@@ -6,6 +6,8 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 #[path = "common/affinity_capacity_fixture.rs"]
 mod fixture;
+#[path = "common/git_store_predecessor.rs"]
+mod git_store_predecessor;
 #[path = "../src/hex_codec.rs"]
 mod hex_codec;
 use fixture::{catalog, engine_offline_boundary, quote, snapshot};
@@ -97,6 +99,7 @@ async fn upgrade_from_core91(pool: PgPool, policy: Option<Option<bool>>, expecte
         .unwrap();
     core_schema::init(&owner_pool).await.unwrap();
     let mut tx = owner_pool.begin().await.unwrap();
+    git_store_predecessor::restore_core92(&mut tx).await;
     // Synthetic fixture only: authenticate the complete reconstructed Core91
     // catalog against its frozen target before invoking the public upgrader.
     sqlx::raw_sql(
@@ -279,7 +282,15 @@ async fn upgrade_from_core91(pool: PgPool, policy: Option<Option<bool>>, expecte
         .connect_with(installed.options([("role", request.roles.owner.as_str())]))
         .await
         .unwrap();
-    core_schema::check(&owner_pool).await.unwrap();
+    // This procedure still targets its frozen Core92 catalog. Current Core93
+    // startup correctly requires the separate Git store suffix afterwards.
+    assert!(core_schema::check(&owner_pool).await.is_err());
+    let mut current = owner_pool.acquire().await.unwrap();
+    assert_eq!(
+        hex_codec::encode(fixture::catalog(&mut current).await),
+        target["catalog_sha256"]
+    );
+    drop(current);
     let survivors: Vec<String> = sqlx::query_scalar(
         "SELECT encode(key_sha256,'hex') FROM core_channels.affinity_cache ORDER BY key_sha256",
     )

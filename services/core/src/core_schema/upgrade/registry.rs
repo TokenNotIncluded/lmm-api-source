@@ -352,6 +352,7 @@ mod tests {
             (request_operations::PROCEDURE, request_operations::validate),
             (coinbase_payments::PROCEDURE, coinbase_payments::validate),
             (completion::PROCEDURE, completion::validate),
+            (git_store::PROCEDURE, git_store::validate),
             (account_appeals::PROCEDURE, account_appeals::validate),
             (channel_accounting::PROCEDURE, channel_accounting::validate),
             (channel_projection::PROCEDURE, channel_projection::validate),
@@ -689,6 +690,8 @@ mod tests {
                         trust_policy::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-commerce-display-rate-v1" =>
                         commerce_display_rate::authorize_target as fn() -> Result<(), UpgradeError>,
+                    "core-git-store-v1" =>
+                        git_store::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-subscription-epay-v1" =>
                         subscription_epay::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-59-to-62-v1" =>
@@ -735,6 +738,7 @@ mod tests {
     fn suffix_grant_receipt_and_fault_defaults_are_explicit() {
         let granted = [
             "core-commerce-display-rate-v1",
+            "core-git-store-v1",
             "core-subscription-epay-v1",
             "core-59-to-62-v1",
             "core-payment-discounts-v1",
