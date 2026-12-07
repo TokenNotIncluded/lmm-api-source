@@ -759,6 +759,7 @@ async fn restricted_role_checks_without_disabled_module_grants(pool: PgPool) {
             wallet: false,
             bounties: false,
             community: false,
+            ssmcp_relay: false,
         },
     )
     .await
