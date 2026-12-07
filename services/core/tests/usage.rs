@@ -5,6 +5,10 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
+use lmm_core::billing as fixture_billing;
+#[path = "common/historical_charging.rs"]
+mod historical_charging;
+
 use lmm_core::{
     accounts::{Account, AccountKind},
     billing::{
@@ -825,8 +829,29 @@ async fn subscription_consumption_is_not_personal_wallet_spending(pool: PgPool) 
         .await
         .unwrap();
     sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=$1").bind(f.account).execute(&mut *tx).await.unwrap();
-    sqlx::query("INSERT INTO core_charging.subscriptions(account_id,grant_reference,period,anchor,seconds,ends_at,limit_credits,models,groups) VALUES($1,'usage-fixture-grant','custom',0,86400,253402300799,100,ARRAY['test-model'],ARRAY['default'])").bind(f.account).execute(&mut *tx).await.unwrap();
+    let subscription: i64 = sqlx::query_scalar("INSERT INTO core_charging.subscriptions(account_id,grant_reference,period,anchor,seconds,ends_at,limit_credits,models,groups) VALUES($1,'usage-fixture-grant','custom',0,86400,253402300799,100,ARRAY['test-model'],ARRAY['default']) RETURNING id").bind(f.account).fetch_one(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
+    assert_eq!(
+        f.charging
+            .reserve(&key.secret, &spec("retired-new-subscription"), &WORKER)
+            .await,
+        Err(lmm_core::billing::charging::Error::NoFunds)
+    );
+    assert!(
+        f.charging
+            .resolve("retired-new-subscription")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    historical_charging::seed_reserved_subscription(
+        &pool,
+        &key.secret,
+        &spec("subscription"),
+        &WORKER,
+        subscription,
+    )
+    .await;
     settled(&f, &key.secret, "subscription", Outcome::Completed).await;
     f.charging
         .refund(

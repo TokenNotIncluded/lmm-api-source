@@ -168,6 +168,7 @@ fn decrypt(key: &[u8], id: i64, user: i64, encrypted: &[u8]) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| IdentityError::Storage)
 }
 struct IssuedDashboardKey {
+    #[cfg(test)]
     credential_id: i64,
     secret: zeroize::Zeroizing<String>,
     projection: Value,
@@ -517,6 +518,7 @@ impl IdentityStore {
         let row = owned_key(&mut *c, actor.user_id, id, false).await?;
         let result = projection(&mut *c, &row).await?;
         Ok(IssuedDashboardKey {
+            #[cfg(test)]
             credential_id: id,
             secret: issued,
             projection: result,
@@ -543,6 +545,7 @@ impl IdentityStore {
         tx.commit().await?;
         Ok(result)
     }
+    #[cfg(test)]
     pub(crate) async fn ensure_drawing_key(
         &self,
         secret: &str,
@@ -567,6 +570,7 @@ impl IdentityStore {
         Err(IdentityError::Conflict)
     }
 
+    #[cfg(test)]
     async fn ensure_drawing_key_once(&self, secret: &str, operation_id: &str) -> Result<Value> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")

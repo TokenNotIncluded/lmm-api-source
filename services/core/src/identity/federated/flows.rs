@@ -61,7 +61,6 @@ pub(crate) struct ConsumedFlow {
     verifier: Option<String>,
     owner: Option<FlowOwner>,
     accepted_legal: bool,
-    affiliate: String,
 }
 
 pub(crate) struct FederatedExchange {
@@ -239,7 +238,6 @@ impl IdentityStore {
             verifier: row.try_get("pkce_verifier")?,
             owner: owner.cloned(),
             accepted_legal: row.try_get("accepted_legal")?,
-            affiliate: row.try_get("affiliate")?,
         })
     }
 

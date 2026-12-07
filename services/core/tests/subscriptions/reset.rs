@@ -188,6 +188,8 @@ async fn reset_voucher_generation_replay_inflight_and_late_refund_preserve_money
     );
     let charging = Charging::new(role.pool.clone(), Arc::new(TransactionalLedger));
     let first = request("reset-before-generation", 40);
+    historical_charging::seed_reserved_subscription(&pool, &key.secret, &first, &[11; 32], ids[0])
+        .await;
     let reserved = charging
         .reserve(&key.secret, &first, &[11; 32])
         .await
@@ -261,6 +263,14 @@ async fn reset_voucher_generation_replay_inflight_and_late_refund_preserve_money
         Err(Error::Used)
     );
     let second = request("reset-after-generation", 40);
+    historical_charging::seed_reserved_subscription(
+        &pool,
+        &key.secret,
+        &second,
+        &[11; 32],
+        active_id,
+    )
+    .await;
     charging
         .reserve(&key.secret, &second, &[11; 32])
         .await
@@ -344,6 +354,14 @@ async fn reset_voucher_generation_replay_inflight_and_late_refund_preserve_money
         .await
         .unwrap();
     let third = request("reset-after-preview", 40);
+    historical_charging::seed_reserved_subscription(
+        &pool,
+        &key.secret,
+        &third,
+        &[11; 32],
+        active_id,
+    )
+    .await;
     charging
         .reserve(&key.secret, &third, &[11; 32])
         .await
@@ -472,7 +490,7 @@ async fn reset_bearer_future_rights_explicit_basis_and_expiry_are_exact(pool: Pg
 }
 
 #[sqlx::test(migrations = false)]
-async fn reset_code_http_one_owner_original_response_and_saved_retry(pool: PgPool) {
+async fn retired_reset_http_is_closed_and_historical_code_replay_keeps_one_owner(pool: PgPool) {
     let f = fixture(&pool, true).await;
     let role = runtime::RuntimeRole::create(&pool).await;
     role.optional("core_charging").await;
@@ -499,83 +517,111 @@ async fn reset_code_http_one_owner_original_response_and_saved_retry(pool: PgPoo
             .unwrap()
     });
     let client = reqwest::Client::new();
-    let body = json!({"operation_key":"reset_http_claim_request","code":code});
+    // Every former entry point stays closed, including to an administrator.
+    // Only the isolated retained store below exercises historical rights.
+    let before_money = money(&pool).await;
+    let before_authority: Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object(\
+         'codes',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY digest),'[]') FROM core_subscriptions.reset_codes c),\
+         'vouchers',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM core_subscriptions.reset_vouchers v),\
+         'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM core_subscriptions.reset_events e),\
+         'redemptions',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY voucher_id),'[]') FROM core_subscriptions.reset_voucher_redemptions r),\
+         'commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY actor_user_id,operation_key),'[]') FROM core_subscriptions.commands c))",
+    ).fetch_one(&pool).await.unwrap();
+    for secret in [
+        None,
+        Some(f.user.as_str()),
+        Some(f.other.as_str()),
+        Some(f.admin.as_str()),
+    ] {
+        for (method, path, body) in [
+            (
+                reqwest::Method::POST,
+                "/core/v1/promotions/redemptions",
+                json!({"operation_key":"reset_http_claim_request","code":code}),
+            ),
+            (
+                reqwest::Method::GET,
+                "/api/subscription/self/reset-vouchers",
+                json!({}),
+            ),
+            (
+                reqwest::Method::POST,
+                "/api/subscription/root/reset/preview",
+                json!({"mode":"hard","targets":[]}),
+            ),
+            (
+                reqwest::Method::POST,
+                "/api/subscription/self/reset-vouchers/1/redeem",
+                json!({}),
+            ),
+        ] {
+            let mut request = client
+                .request(method, format!("{origin}{path}"))
+                .json(&body);
+            if let Some(secret) = secret {
+                request = request.bearer_auth(secret);
+            }
+            assert_eq!(
+                request.send().await.unwrap().status(),
+                reqwest::StatusCode::NOT_FOUND
+            );
+        }
+    }
+    let after_authority: Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object(\
+         'codes',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY digest),'[]') FROM core_subscriptions.reset_codes c),\
+         'vouchers',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY id),'[]') FROM core_subscriptions.reset_vouchers v),\
+         'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY id),'[]') FROM core_subscriptions.reset_events e),\
+         'redemptions',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY voucher_id),'[]') FROM core_subscriptions.reset_voucher_redemptions r),\
+         'commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY actor_user_id,operation_key),'[]') FROM core_subscriptions.commands c))",
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(before_authority, after_authority);
+    assert_eq!(before_money, money(&pool).await);
+
     let (one, two) = tokio::join!(
-        client
-            .post(format!("{origin}/core/v1/promotions/redemptions"))
-            .bearer_auth(&f.user)
-            .json(&body)
-            .send(),
-        client
-            .post(format!("{origin}/core/v1/promotions/redemptions"))
-            .bearer_auth(&f.other)
-            .json(&body)
-            .send()
+        store.try_redeem_reset_code(&f.user, code_request(code, "reset_http_claim_request")),
+        store.try_redeem_reset_code(&f.other, code_request(code, "reset_http_claim_request")),
     );
-    let one = one.unwrap();
-    let two = two.unwrap();
-    assert_ne!(one.status().is_success(), two.status().is_success());
-    let (winner, loser, response) = if one.status().is_success() {
-        (&f.user, &f.other, one)
-    } else {
-        (&f.other, &f.user, two)
+    let (winner, loser, result, rejected) = match (one, two) {
+        (Ok(Some(result)), Err(rejected)) => (&f.user, &f.other, result, rejected),
+        (Err(rejected), Ok(Some(result))) => (&f.other, &f.user, result, rejected),
+        results => panic!("exactly one historical reset owner must commit: {results:?}"),
     };
-    let result: Value = response.json().await.unwrap();
+    // A simultaneous SERIALIZABLE loser may need a fresh snapshot. Its saved
+    // retry below must resolve to Conflict without creating a second voucher.
+    assert!(matches!(rejected, Error::Conflict | Error::Unavailable));
     assert_eq!(result.as_object().unwrap().len(), 4);
     assert_eq!(result["reward_type"], "reset_voucher");
-    let retried: Value = client
-        .post(format!("{origin}/core/v1/promotions/redemptions"))
-        .bearer_auth(winner)
-        .json(&body)
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(retried, result);
-    let losing = client
-        .post(format!("{origin}/core/v1/promotions/redemptions"))
-        .bearer_auth(loser)
-        .json(&body)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(losing.status(), reqwest::StatusCode::CONFLICT);
-    let list: Value = client
-        .get(format!("{origin}/api/subscription/self/reset-vouchers"))
-        .bearer_auth(winner)
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(list["success"], true);
-    assert_eq!(list["data"].as_array().unwrap().len(), 1);
-    assert_eq!(list["data"][0]["status"], "available");
-    let root = client
-        .post(format!("{origin}/api/subscription/root/reset/preview"))
-        .bearer_auth(winner)
-        .json(&json!({"mode":"hard","targets":[]}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(root.status(), reqwest::StatusCode::FORBIDDEN);
-    let no_active = client
-        .post(format!(
-            "{origin}/api/subscription/self/reset-vouchers/{}/redeem",
-            result["reset_voucher_id"].as_i64().unwrap()
-        ))
-        .bearer_auth(winner)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(no_active.status(), reqwest::StatusCode::CONFLICT);
+    assert_eq!(
+        store
+            .try_redeem_reset_code(winner, code_request(code, "reset_http_claim_request"))
+            .await
+            .unwrap(),
+        Some(result.clone())
+    );
+    assert_eq!(
+        store
+            .try_redeem_reset_code(loser, code_request(code, "reset_http_claim_request"))
+            .await,
+        Err(Error::Conflict)
+    );
+    let list = store.reset_vouchers(winner).await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["status"], "available");
+    assert_eq!(
+        store
+            .preview_reset(winner, preview(plan.id, "hard", None))
+            .await,
+        Err(Error::Forbidden)
+    );
+    assert_eq!(
+        store
+            .redeem_reset_voucher(winner, result["reset_voucher_id"].as_i64().unwrap())
+            .await,
+        Err(Error::Conflict)
+    );
+    assert_eq!(before_money, money(&pool).await);
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM core_subscriptions.reset_vouchers")
             .fetch_one(&pool)

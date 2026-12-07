@@ -314,10 +314,27 @@ async fn policy_gate_is_authoritative_and_does_not_hide_completed_receipts(pool:
 }
 
 #[sqlx::test(migrations = false)]
-async fn affiliate_code_and_registration_are_persistent_and_atomic(pool: PgPool) {
+async fn retired_invitations_preserve_claims_and_registration_creates_no_binding(pool: PgPool) {
     let f = fixture(&pool, 0, 1_000_000).await;
-    let app = router(f.store.clone(), "https://affiliate.test".into(), false).unwrap();
-    let mut codes = Vec::new();
+    let owner: i64 = sqlx::query_scalar(
+        "SELECT user_id FROM core_identity.user_profiles WHERE username='affiliate_owner'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let historical_code = "a".repeat(32);
+    sqlx::query("INSERT INTO core_identity.affiliate_codes(code,user_id) VALUES($1,$2)")
+        .bind(&historical_code)
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let app = router(f.store.clone(), "https://affiliate.test".into(), false)
+        .unwrap()
+        .merge(crate::legacy_auth::router(
+            IdentityStore::from_pool(pool.clone()).with_registration_enabled(true),
+            crate::legacy_auth::LegacyAuthConfig::new("https://affiliate.test", &[43; 32]).unwrap(),
+        ));
     for _ in 0..2 {
         let response = app
             .clone()
@@ -330,14 +347,55 @@ async fn affiliate_code_and_registration_are_persistent_and_atomic(pool: PgPool)
             )
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 4096).await.unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        codes.push(value["data"].as_str().unwrap().to_owned());
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
-    assert_eq!(codes[0], codes[1]);
+    for (username, code) in [
+        ("referred", historical_code.as_str()),
+        ("invalid_referral", "not-an-invitation"),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/api/user/register")
+                    .method("POST")
+                    .header("origin", "https://affiliate.test")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "username": username,
+                            "password": "synthetic password",
+                            "aff_code": code,
+                            "accepted_legal": true
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let value: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(value["success"], true);
+    }
+    let registrations: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM core_identity.user_profiles WHERE username IN ('referred','invalid_referral')),(SELECT count(*) FROM core_identity.affiliate_registrations),(SELECT count(*) FROM core_identity.affiliate_codes)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(registrations, (2, 0, 1));
+    let mut connection = pool.acquire().await.unwrap();
+    assert_eq!(
+        existing_invitation_code(&mut connection, owner)
+            .await
+            .unwrap(),
+        Some(historical_code)
+    );
+    drop(connection);
+
     let response = app
-        .clone()
         .oneshot(
             HttpRequest::builder()
                 .uri("/core/v1/affiliate/preview")
@@ -356,46 +414,15 @@ async fn affiliate_code_and_registration_are_persistent_and_atomic(pool: PgPool)
     assert_eq!(value["amount"], 500000);
     assert!(value["id"].as_i64().unwrap() > 0);
     assert_eq!(value["csrf"].as_str().unwrap().len(), 64);
-
-    let input = BrowserRegistration {
-        username: "referred",
-        password: "synthetic password",
-        email: "",
-    };
-    f.browser
-        .register_with_affiliate(&input, &codes[0])
+    assert_eq!(journals(&pool).await, 0, "registration cannot mint funds");
+    let balance = Ledger::from_pool(pool.clone())
+        .balance(f.account)
         .await
         .unwrap();
-    let owner: i64 =
-        sqlx::query_scalar("SELECT user_id FROM core_identity.affiliate_codes WHERE code=$1")
-            .bind(&codes[0])
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    let bound: i64 = sqlx::query_scalar("SELECT inviter_id FROM core_identity.affiliate_registrations r JOIN core_identity.user_profiles p ON p.user_id=r.user_id WHERE p.username='referred'")
-        .fetch_one(&pool).await.unwrap();
-    assert_eq!(owner, bound);
-    let invalid = BrowserRegistration {
-        username: "invalid_referral",
-        ..input
-    };
-    assert!(
-        f.browser
-            .register_with_affiliate(&invalid, &"0".repeat(32))
-            .await
-            .is_err()
+    assert_eq!(
+        (balance.available_units, balance.affiliate_units),
+        (0, 1_000_000)
     );
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT FROM core_identity.user_profiles WHERE username='invalid_referral')",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert!(
-        !exists,
-        "invalid referral must roll back the identity transaction"
-    );
-    assert_eq!(journals(&pool).await, 0, "binding cannot mint funds");
 }
 
 #[path = "legacy_alias_tests.rs"]

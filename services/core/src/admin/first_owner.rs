@@ -89,6 +89,7 @@ const SEEDED: &[(&str, &str)] = &[
     ("core_request_limits", "auto_policy"),
     ("core_promotions", "secrets"),
     ("core_channels", "projection_state"),
+    ("core_channels", "affinity_writes"),
     ("core_gift", "risk_key"),
     ("core_gift", "policy"),
     ("core_tool_market", "credit_policy"),
@@ -191,6 +192,7 @@ async fn lock_fresh_database(connection: &mut PgConnection) -> io::Result<()> {
         -- Fresh init has no charging requests; all projection data/dirty rows
         -- remain subject to the non-seeded empty-table guard above.
         AND (SELECT count(*)=1 AND bool_and(singleton AND ready) FROM core_channels.projection_state)
+        AND (SELECT count(*)=1 AND bool_and(singleton) FROM core_channels.affinity_writes)
         AND (SELECT count(*)=1 AND bool_and(singleton AND octet_length(secret)=32) FROM core_gift.risk_key)
         AND (SELECT count(*)=1 AND bool_and(singleton AND NOT enabled AND exclusive_cap=0) FROM core_gift.policy)
         AND (SELECT count(*)=1 AND bool_and(singleton AND version=1 AND platform_account_id IS NULL AND platform_user_id IS NULL AND NOT enabled AND updated_by IS NULL AND updated_at=0 AND fee_bps=0) FROM core_tool_market.credit_policy)
@@ -458,6 +460,7 @@ mod tests {
                 ],
             ),
             ("core_channels.projection_state", vec!["ready=false"]),
+            ("core_channels.affinity_writes", vec![]),
             (
                 "core_weekly.weekly_discount_policy",
                 vec!["enabled=true", "maximum_percent=11"],

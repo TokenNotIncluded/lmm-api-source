@@ -13,8 +13,9 @@ use lmm_core::{
     internal_rpc::pb,
     payments::{Channel, Error, PaymentsStore},
 };
+use prost::Message;
 use serde_json::{Value, json};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -193,6 +194,99 @@ async fn credit(f: &Fixture, intent: &pb::PaymentIntent, key: &str) -> pb::Payme
                 None,
             )),
         ))
+        .await
+        .unwrap()
+}
+
+// Only the isolated schema owner may install a synthetic pre-retirement proof.
+// New admission still verifies its signature and binding, then replays the frozen
+// receipt without changing its historical eligibility. No immutable row is edited.
+async fn preserve_historical_proof(
+    owner_pool: &PgPool,
+    intent: &pb::PaymentIntent,
+    evidence: &pb::ProviderEvidence,
+) {
+    let owns_schema: bool = sqlx::query_scalar(
+        "SELECT current_user=pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='core_payments'",
+    )
+    .fetch_one(owner_pool)
+    .await
+    .unwrap();
+    assert!(
+        owns_schema,
+        "historical fixture requires the isolated owner"
+    );
+    let channel_id: i64 =
+        sqlx::query_scalar("SELECT channel_id FROM core_payments.intents WHERE id=$1")
+            .bind(intent.intent_id)
+            .fetch_one(owner_pool)
+            .await
+            .unwrap();
+    let payment = evidence.payment.as_ref().unwrap();
+    assert_eq!(payment.provider, "stripe");
+    assert_eq!(payment.environment, "test");
+    let digest = Sha256::digest(&evidence.signed_payload).to_vec();
+    let key = serde_json::to_vec(&json!([
+        channel_id,
+        intent.intent_id,
+        evidence.provider_event_id,
+        digest
+    ]))
+    .unwrap();
+    let mut proof_id = String::from("proof_");
+    use std::fmt::Write;
+    for byte in Sha256::digest(key) {
+        write!(&mut proof_id, "{byte:02x}").unwrap();
+    }
+    let receipt = pb::ProviderProofReceipt {
+        proof_id,
+        intent_id: intent.intent_id,
+        provider_event_id: evidence.provider_event_id.clone(),
+        payload_sha256: digest.clone(),
+        payment: evidence.payment.clone(),
+        accepted_unix_seconds: 1_700_000_000,
+    };
+    let facts = json!({
+        "event_id": evidence.provider_event_id,
+        "transaction": payment.transaction,
+        "kind": "Credit",
+        "amount_minor": intent.amount_minor,
+        "refund_id": null,
+        "hold_receipt_id": null,
+        "dispatch_key": null,
+        "referral_cash_eligible": true
+    });
+    sqlx::query(
+        "INSERT INTO core_payments.accepted_proofs(id,channel_id,event_id,intent_id,payload_hash,signed_payload,signature,verified_facts,receipt_wire,accepted_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,to_timestamp(1700000000))",
+    )
+    .bind(&receipt.proof_id)
+    .bind(channel_id)
+    .bind(&evidence.provider_event_id)
+    .bind(intent.intent_id)
+    .bind(digest)
+    .bind(&evidence.signed_payload)
+    .bind(&evidence.signature)
+    .bind(facts)
+    .bind(receipt.encode_to_vec())
+    .execute(owner_pool)
+    .await
+    .unwrap();
+}
+
+async fn historical_credit(
+    owner_pool: &PgPool,
+    f: &Fixture,
+    intent: &pb::PaymentIntent,
+    key: &str,
+) -> pb::PaymentReceipt {
+    let evidence = proof(event(
+        intent,
+        &format!("evt_credit_{}", intent.intent_id),
+        None,
+    ));
+    preserve_historical_proof(owner_pool, intent, &evidence).await;
+    f.store
+        .credit(credit_request(intent, key, evidence))
         .await
         .unwrap()
 }
@@ -500,12 +594,47 @@ async fn refund(f: &Fixture, intent: &pb::PaymentIntent, key: &str, amount: i64)
         .await
         .unwrap();
 }
+#[sqlx::test]
+async fn new_payment_proofs_never_award_referrals_even_on_replay(pool: PgPool) {
+    let (f, account) = referral(&pool).await;
+    let first = prepare(&f, "retired-referral-first", 1000).await;
+    let receipt = credit(&f, &first, "retired-referral-credit").await;
+    let replay = credit(&f, &first, "retired-referral-credit").await;
+    assert_eq!(receipt.receipt_id, replay.receipt_id);
+    let second = prepare(&f, "retired-referral-second", 2000).await;
+    credit(&f, &second, "retired-referral-later").await;
+    assert_eq!(affiliate(&f, account).await, 0);
+    assert_eq!(
+        f.ledger.balance(f.account).await.unwrap().available_units,
+        first.credit_units + second.credit_units
+    );
+    let source: Option<String> =
+        sqlx::query_scalar("SELECT first_source FROM core_referrals.contracts WHERE id=1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(source.is_none());
+    let proofs: (i64, i64) = sqlx::query_as(
+        "SELECT count(*),count(*) FILTER (WHERE verified_facts->'referral_cash_eligible' IS DISTINCT FROM 'false'::jsonb) FROM core_payments.accepted_proofs",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(proofs, (2, 0));
+    let awards: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM core_referrals.events WHERE kind='first_top_up'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(awards, 0);
+}
+
 #[tokio::test]
-async fn payment_tail_claim_debt_ban_refund_restore_and_replay() {
+async fn historical_payment_claim_debt_ban_refund_restore_and_replay() {
     let (postgres, pool) = ModerationPostgres::start().await;
     let (f, account) = referral(&pool).await;
     let intent = prepare(&f, "referral-prepare-0001", 1000).await;
-    credit(&f, &intent, "referral-credit-00001").await;
+    historical_credit(&pool, &f, &intent, "referral-credit-00001").await;
     assert_eq!(affiliate(&f, account).await, 1000000); // no registration reissue
     credit(&f, &intent, "referral-credit-00001").await;
     f.store
@@ -562,12 +691,12 @@ async fn payment_tail_claim_debt_ban_refund_restore_and_replay() {
     postgres.finish();
 }
 #[sqlx::test]
-async fn low_first_payment_cannot_reopen_on_later_cash(pool: PgPool) {
+async fn historical_low_first_payment_cannot_reopen_on_later_cash(pool: PgPool) {
     let (f, account) = referral(&pool).await;
     let first = prepare(&f, "referral-low-first-001", 999).await;
-    credit(&f, &first, "referral-low-credit-01").await;
+    historical_credit(&pool, &f, &first, "referral-low-credit-01").await;
     let second = prepare(&f, "referral-second-00001", 2000).await;
-    credit(&f, &second, "referral-second-credit").await;
+    historical_credit(&pool, &f, &second, "referral-second-credit").await;
     assert_eq!(affiliate(&f, account).await, 0);
     let stage: String = sqlx::query_scalar("SELECT stage FROM core_referrals.contracts WHERE id=1")
         .fetch_one(&pool)
@@ -576,19 +705,15 @@ async fn low_first_payment_cannot_reopen_on_later_cash(pool: PgPool) {
     assert_eq!(stage, "first_top_up_ineligible");
 }
 #[sqlx::test]
-async fn award_failure_rolls_back_payer_credit_and_marker(pool: PgPool) {
+async fn historical_award_failure_rolls_back_payer_credit_and_marker(pool: PgPool) {
     let (f, account) = referral(&pool).await;
     f.ledger.open_wallet(f.account).await.unwrap();
     let intent = prepare(&f, "referral-rollback-001", 1000).await;
+    let evidence = proof(event(&intent, "evt_rollback", None));
+    preserve_historical_proof(&pool, &intent, &evidence).await;
+    let request = credit_request(&intent, "referral-fail-credit01", evidence);
     sqlx::raw_sql("CREATE FUNCTION core_referrals.synthetic_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic ledger failure'; END $$; CREATE TRIGGER synthetic_failure BEFORE INSERT ON core_referrals.events FOR EACH ROW EXECUTE FUNCTION core_referrals.synthetic_fail();").execute(&pool).await.unwrap();
-    let result = f
-        .store
-        .credit(credit_request(
-            &intent,
-            "referral-fail-credit01",
-            proof(event(&intent, "evt_rollback", None)),
-        ))
-        .await;
+    let result = f.store.credit(request.clone()).await;
     assert!(result.is_err());
     assert_eq!(affiliate(&f, account).await, 0);
     assert_eq!(
@@ -602,19 +727,19 @@ async fn award_failure_rolls_back_payer_credit_and_marker(pool: PgPool) {
             .unwrap();
     assert!(source.is_none());
     sqlx::raw_sql("DROP TRIGGER synthetic_failure ON core_referrals.events; DROP FUNCTION core_referrals.synthetic_fail();").execute(&pool).await.unwrap();
-    credit(&f, &intent, "referral-fail-credit01").await;
+    f.store.credit(request).await.unwrap();
     assert_eq!(affiliate(&f, account).await, 1000000);
 }
 
 #[sqlx::test]
-async fn max_cap_snapshot_and_pair_email_eligibility_use_real_payments(pool: PgPool) {
+async fn historical_cap_and_pair_email_eligibility_use_frozen_payment_proofs(pool: PgPool) {
     let (f, account) = referral(&pool).await;
     sqlx::query("UPDATE core_referrals.contracts SET max_reward_credit=350000 WHERE id=1")
         .execute(&pool)
         .await
         .unwrap();
     let intent = prepare(&f, "referral-cap-prepare01", 1000).await;
-    credit(&f, &intent, "referral-cap-credit001").await;
+    historical_credit(&pool, &f, &intent, "referral-cap-credit001").await;
     assert_eq!(affiliate(&f, account).await, 250000);
     // A separate imported pending contract with the same inviter and email.
     let issued = f.identity.bootstrap_user(104, 0).await.unwrap();
@@ -636,7 +761,7 @@ async fn max_cap_snapshot_and_pair_email_eligibility_use_real_payments(pool: PgP
         account: a,
     };
     let intent = prepare(&other, "referral-email-prepare", 1000).await;
-    credit(&other, &intent, "referral-email-credit1").await;
+    historical_credit(&pool, &other, &intent, "referral-email-credit1").await;
     assert_eq!(affiliate(&f, account).await, 250000);
     let stage: String = sqlx::query_scalar("SELECT stage FROM core_referrals.contracts WHERE id=2")
         .fetch_one(&pool)
@@ -646,10 +771,11 @@ async fn max_cap_snapshot_and_pair_email_eligibility_use_real_payments(pool: PgP
 }
 
 #[sqlx::test]
-async fn concurrent_retry_and_reconstructed_store_never_duplicate_tail(pool: PgPool) {
+async fn historical_concurrent_retry_and_reconstructed_store_never_duplicate_tail(pool: PgPool) {
     let (f, account) = referral(&pool).await;
     let intent = prepare(&f, "referral-race-prepare1", 1000).await;
     let mut evidence = proof(event(&intent, "evt_race", None));
+    preserve_historical_proof(&pool, &intent, &evidence).await;
     let accepted = f
         .store
         .accept_proof(pb::AcceptProviderProofRequest {
@@ -688,10 +814,10 @@ async fn concurrent_retry_and_reconstructed_store_never_duplicate_tail(pool: PgP
 }
 
 #[sqlx::test]
-async fn full_refund_after_claim_leaves_debt_and_future_award_offsets_it(pool: PgPool) {
+async fn historical_refund_after_claim_leaves_debt_and_preserved_award_offsets_it(pool: PgPool) {
     let (f, account) = referral(&pool).await;
     let intent = prepare(&f, "referral-debt-prepare1", 1000).await;
-    credit(&f, &intent, "referral-debt-credit01").await;
+    historical_credit(&pool, &f, &intent, "referral-debt-credit01").await;
     f.ledger
         .execute(&ledger::Request {
             scope: "synthetic-claim".into(),
@@ -725,7 +851,7 @@ async fn full_refund_after_claim_leaves_debt_and_future_award_offsets_it(pool: P
         account: a,
     };
     let intent = prepare(&other, "referral-offset-prepare", 1000).await;
-    credit(&other, &intent, "referral-offset-credit").await;
+    historical_credit(&pool, &other, &intent, "referral-offset-credit").await;
     assert_eq!(affiliate(&f, account).await, -100000);
     let rejected = f
         .ledger
@@ -748,7 +874,9 @@ async fn full_refund_after_claim_leaves_debt_and_future_award_offsets_it(pool: P
 mod runtime;
 
 #[sqlx::test]
-async fn restricted_runtime_credits_via_core_without_referral_post_authority(pool: PgPool) {
+async fn restricted_runtime_replays_historical_credit_without_referral_post_authority(
+    pool: PgPool,
+) {
     let (f, account) = referral(&pool).await;
     let intent = prepare(&f, "referral-runtime-prepare", 1000).await;
     let role = runtime::RuntimeRole::create(&pool).await;
@@ -768,10 +896,12 @@ async fn restricted_runtime_credits_via_core_without_referral_post_authority(poo
             )
             .unwrap(),
         );
+        let evidence = proof(event(&intent, "evt_runtime_credit", None));
+        preserve_historical_proof(&pool, &intent, &evidence).await;
         store
             .accept_proof(pb::AcceptProviderProofRequest {
                 intent_id: intent.intent_id,
-                evidence: Some(proof(event(&intent, "evt_runtime_credit", None))),
+                evidence: Some(evidence.clone()),
             })
             .await
             .unwrap();
@@ -804,11 +934,7 @@ async fn restricted_runtime_credits_via_core_without_referral_post_authority(poo
             "referral payment lacks matching Core proof and credit"
         );
         store
-            .credit(credit_request(
-                &intent,
-                "referral-runtime-credit",
-                proof(event(&intent, "evt_runtime_credit", None)),
-            ))
+            .credit(credit_request(&intent, "referral-runtime-credit", evidence))
             .await
             .unwrap();
     }

@@ -10,7 +10,6 @@ pub(crate) const STATUS_TOOL_SCHEMA: &str =
     r#"{"additionalProperties":false,"properties":{},"type":"object"}"#;
 
 pub(crate) mod agent;
-mod intent;
 
 pub(super) fn week_start(stamp: i64) -> i64 {
     (stamp - 345_600).div_euclid(604_800) * 604_800 + 345_600
@@ -21,20 +20,6 @@ pub(super) async fn now(c: &mut PgConnection) -> Result<i64, Error> {
             .fetch_one(c)
             .await?,
     )
-}
-pub(super) async fn lock_owner(c: &mut PgConnection, user: i64) -> Result<(), Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('lmm.weekly.'||$1::text,0))")
-        .bind(user)
-        .execute(c)
-        .await?;
-    Ok(())
-}
-pub(super) async fn policy(c: &mut PgConnection) -> Result<(bool, i16), Error> {
-    Ok(sqlx::query_as(
-        "SELECT enabled,maximum_percent FROM core_weekly.lock_weekly_discount_policy()",
-    )
-    .fetch_one(c)
-    .await?)
 }
 pub(super) fn projection(row: &PgRow) -> Result<Value, Error> {
     let id: String = row.try_get("id")?;

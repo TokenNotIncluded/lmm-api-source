@@ -896,11 +896,9 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn password_registration_requires_both_switches() {
-        let pool = PgPoolOptions::new()
-            .connect_lazy("postgres://user:password@localhost/database")
-            .unwrap();
+    #[sqlx::test(migrations = false)]
+    async fn password_registration_requires_both_switches(pool: PgPool) {
+        crate::core_schema::init(&pool).await.unwrap();
         let store = IdentityStore::from_pool(pool)
             .with_registration_enabled(true)
             .with_password_register_enabled(false);
@@ -933,6 +931,82 @@ mod tests {
                 ))
             ));
         }
+    }
+    #[sqlx::test(migrations = false)]
+    async fn password_registration_reloads_persisted_switches_before_creating_accounts(
+        pool: PgPool,
+    ) {
+        crate::core_schema::init(&pool).await.unwrap();
+        let store = IdentityStore::from_pool(pool.clone())
+            .with_registration_enabled(true)
+            .with_password_register_enabled(true)
+            .with_registration_email_verification(true);
+        for (enabled, email) in [(false, true), (true, false)] {
+            sqlx::query("SELECT core_console.write_registration_policy($1)")
+                .bind(serde_json::json!({
+                    "enabled": enabled,
+                    "email": email,
+                    "oauth": true,
+                    "disabled_methods": [],
+                }))
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert!(matches!(
+                store
+                    .register(&LoginRequest {
+                        login_name: "persisted-blocked".into(),
+                        password: "test-only passphrase".into(),
+                    })
+                    .await,
+                Err(IdentityError::Forbidden)
+            ));
+            let browser =
+                super::super::browser::BrowserAuth::new(store.clone(), &[43; 32]).unwrap();
+            assert!(matches!(
+                browser
+                    .register(&super::super::browser::BrowserRegistration {
+                        username: "persisted-blocked",
+                        password: "test-only pass",
+                        email: "",
+                    })
+                    .await,
+                Err(super::super::browser::BrowserAuthError::Identity(
+                    IdentityError::Forbidden
+                ))
+            ));
+        }
+        sqlx::query("SELECT core_console.write_registration_policy($1)")
+            .bind(serde_json::json!({
+                "enabled": true,
+                "email": true,
+                "oauth": false,
+                "disabled_methods": [],
+            }))
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(
+            store
+                .clone()
+                .with_registration_enabled(false)
+                .with_password_register_enabled(false)
+                .preflight_password_registration()
+                .await
+                .is_ok()
+        );
+        assert!(matches!(
+            store
+                .with_registration_email_verification(false)
+                .preflight_password_registration()
+                .await,
+            Err(IdentityError::Forbidden)
+        ));
+        let users: i64 = sqlx::query_scalar("SELECT count(*) FROM core_identity.users")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(users, 0);
     }
     // @context-fold begin registration-email-password-test
     #[sqlx::test(migrations = false)]

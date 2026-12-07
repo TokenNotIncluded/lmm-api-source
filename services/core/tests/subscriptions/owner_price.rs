@@ -13,7 +13,7 @@ use std::{
 };
 
 #[sqlx::test(migrations = false)]
-async fn owner_price_cli_uses_real_set_role_and_exact_existing_plan(pool: PgPool) {
+async fn retired_owner_price_cli_is_closed_and_historical_owner_price_replays(pool: PgPool) {
     let suffix = format!("{:016x}", rand::random::<u64>());
     let owner = format!("price_owner_{suffix}");
     let installer = format!("price_installer_{suffix}");
@@ -175,7 +175,7 @@ async fn owner_price_cli_uses_real_set_role_and_exact_existing_plan(pool: PgPool
         Err(Error::Forbidden)
     );
     runtime_pool.close().await;
-    // Publication remains possible while the imported publisher is dormant.
+    // The retained owner receipt path does not require a live user credential.
     sqlx::query("UPDATE core_identity.users SET active=false WHERE id=8301")
         .execute(&owner_pool)
         .await
@@ -213,31 +213,50 @@ async fn owner_price_cli_uses_real_set_role_and_exact_existing_plan(pool: PgPool
     );
     let cfgfile = write("owner.toml", config.as_bytes());
     let command = || {
-        let mut child = Command::new(core_binary_input::path())
+        Command::new(core_binary_input::path())
             .args([
                 "--config",
                 cfgfile.to_str().unwrap(),
                 "publish-subscription-pancake-price",
             ])
-            .stdin(Stdio::piped())
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        use std::io::Write;
-        child.stdin.take().unwrap().write_all(&serde_json::to_vec(&serde_json::json!({"operation_key":request.operation_key,"expected_plan":request.expected_plan,"price":request.price})).unwrap()).unwrap();
-        child.wait_with_output().unwrap()
+            .output()
+            .unwrap()
     };
+    let before_cli: serde_json::Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object(\
+         'external',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY plan_id,plan_revision),'[]') FROM core_subscriptions.external_prices p),\
+         'pancake',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY plan_id,plan_revision),'[]') FROM core_subscriptions.pancake_prices p),\
+         'commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY actor_user_id,operation_key),'[]') FROM core_subscriptions.commands c))",
+    ).fetch_one(&owner_pool).await.unwrap();
     for _ in 0..2 {
         let output = command();
         assert!(
-            output.status.success(),
-            "owner CLI failed: {}",
-            String::from_utf8_lossy(&output.stderr)
+            !output.status.success(),
+            "retired owner CLI must be rejected"
         );
-        let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(reply["status"], "published");
-        assert_eq!(reply["price"]["checkout_language"], "");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Usage: lmm-core"));
+        assert!(output.stdout.is_empty());
+    }
+    let after_cli: serde_json::Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object(\
+         'external',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY plan_id,plan_revision),'[]') FROM core_subscriptions.external_prices p),\
+         'pancake',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY plan_id,plan_revision),'[]') FROM core_subscriptions.pancake_prices p),\
+         'commands',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY actor_user_id,operation_key),'[]') FROM core_subscriptions.commands c))",
+    ).fetch_one(&owner_pool).await.unwrap();
+    assert_eq!(before_cli, after_cli);
+    // Isolated historical publication retains exact plan/owner checks and
+    // replay semantics without making the retired command available.
+    for _ in 0..2 {
+        let reply = f
+            .store
+            .publish_pancake_price_as_owner(&payments, &request)
+            .await
+            .unwrap();
+        assert_eq!(reply, price);
+        assert_eq!(reply.checkout_language, "");
     }
     wrong = request.clone();
     wrong.price.amount_minor = "991".into();

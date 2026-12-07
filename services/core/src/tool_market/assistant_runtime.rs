@@ -86,6 +86,7 @@ pub struct AssistantCatalogueReceipt {
     pub checked_at_unix: i64,
 }
 impl CreditStore {
+    #[cfg(test)]
     pub(crate) fn with_assistant_runtime(mut self, runtime: AssistantMarketRuntime) -> Self {
         self.assistant_runtime = Some(runtime);
         self

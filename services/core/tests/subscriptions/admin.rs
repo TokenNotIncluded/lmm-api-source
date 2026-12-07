@@ -182,6 +182,8 @@ async fn invalidation_stops_new_holds_and_renewal_but_existing_requests_can_fini
     };
     let worker = [32; 32];
     let settle_id = request.id.clone();
+    historical_charging::seed_reserved_subscription(&pool, &key.secret, &request, &worker, id)
+        .await;
     let charge = charging
         .reserve(&key.secret, &request, &worker)
         .await
@@ -191,6 +193,8 @@ async fn invalidation_stops_new_holds_and_renewal_but_existing_requests_can_fini
     request.id = "before-invalidation-release".into();
     request.fingerprint = [33; 32];
     let release_id = request.id.clone();
+    historical_charging::seed_reserved_subscription(&pool, &key.secret, &request, &worker, id)
+        .await;
     charging
         .reserve(&key.secret, &request, &worker)
         .await

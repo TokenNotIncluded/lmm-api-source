@@ -312,7 +312,7 @@ async fn lifetime_uses_all_stored_facts_while_window_excludes_inheritance(pool: 
 }
 
 #[sqlx::test(migrations = false)]
-async fn actual_fallback_refund_and_subscription_are_one_logical_charge(pool: PgPool) {
+async fn actual_fallback_refunds_use_wallet_and_retired_subscription_only_is_denied(pool: PgPool) {
     let supplier = model_fixture::Provider::start(true).await;
     let f = Fixture::new(pool, &supplier.endpoint, 1_000_000, false).await;
     let (status, first) = f.call("wallet", false).await;
@@ -337,10 +337,10 @@ async fn actual_fallback_refund_and_subscription_are_one_logical_charge(pool: Pg
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=$1")
+    sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_first' WHERE account_id=$1")
         .bind(f.account).execute(&mut *tx).await.unwrap();
-    // The common fixture issues a wallet_only personal Key. Inherit the real
-    // account policy for the second Native admission instead of overriding it.
+    // Retired subscription-first preferences select the authorized wallet.
+    // Inherit that account setting instead of the fixture's wallet_only key.
     sqlx::query(
         "UPDATE core_identity.credentials SET personal_billing_preference=NULL WHERE id=$1",
     )
@@ -351,10 +351,10 @@ async fn actual_fallback_refund_and_subscription_are_one_logical_charge(pool: Pg
     let subscription: i64 = sqlx::query_scalar("INSERT INTO core_charging.subscriptions(account_id,grant_reference,period,anchor,seconds,ends_at,limit_credits,models,groups) VALUES($1,'channel-usage-subscription','custom',0,86400,253402300799,10000,ARRAY['local-model'],ARRAY['allowed']) RETURNING id")
         .bind(f.account).fetch_one(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
-    let (status, second) = f.call("subscription", false).await;
+    let (status, second) = f.call("retired-subscription-first-wallet", false).await;
     assert_eq!(status, StatusCode::OK);
     f.charging
-        .refund(&second, "refund", 10, "synthetic subscription adjustment")
+        .refund(&second, "refund", 10, "synthetic wallet adjustment")
         .await
         .unwrap();
     let (source, reserved): (Option<i64>, i64) = sqlx::query_as(
@@ -364,10 +364,18 @@ async fn actual_fallback_refund_and_subscription_are_one_logical_charge(pool: Pg
     .fetch_one(&f.owner)
     .await
     .unwrap();
-    assert_eq!(source, Some(subscription));
-    assert!(
-        reserved <= 10_000,
-        "the finite subscription must cover the full reservation"
+    assert_eq!(source, None);
+    assert!(reserved > 0 && reserved <= 10_000);
+    let subscription_requests: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core_charging.requests WHERE source_subscription_id=$1",
+    )
+    .bind(subscription)
+    .fetch_one(&f.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        subscription_requests, 0,
+        "new traffic must not consume the retired grant"
     );
     // Inherited display counters must not inflate actual window consumption.
     f.register_identities().await;
@@ -456,6 +464,32 @@ async fn actual_fallback_refund_and_subscription_are_one_logical_charge(pool: Pg
     let after: Value = sqlx::query_scalar("SELECT jsonb_agg(to_jsonb(b) ORDER BY ledger_account_id) FROM core_billing.balance_state b")
         .fetch_one(&f.owner).await.unwrap();
     assert_eq!(before, after);
+    let before_denial: Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object(\
+         'requests',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM core_charging.requests r),\
+         'commands',(SELECT jsonb_agg(to_jsonb(c) ORDER BY operation_id) FROM core_charging.ledger_commands c),\
+         'balances',(SELECT jsonb_agg(to_jsonb(b) ORDER BY ledger_account_id) FROM core_billing.balance_state b),\
+         'journals',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM core_billing.ledger_journals j))",
+    ).fetch_one(&f.owner).await.unwrap();
+    let mut policy = f.owner.begin().await.unwrap();
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+        .execute(&mut *policy)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE core_billing.account_policies SET preference='subscription_only' WHERE account_id=$1")
+        .bind(f.account).execute(&mut *policy).await.unwrap();
+    policy.commit().await.unwrap();
+    let denied = f.call("retired-subscription-only-denied", false).await;
+    assert_eq!(denied.0, StatusCode::PAYMENT_REQUIRED);
+    assert!(f.charging.resolve(&denied.1).await.unwrap().is_none());
+    let after_denial: Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object(\
+         'requests',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM core_charging.requests r),\
+         'commands',(SELECT jsonb_agg(to_jsonb(c) ORDER BY operation_id) FROM core_charging.ledger_commands c),\
+         'balances',(SELECT jsonb_agg(to_jsonb(b) ORDER BY ledger_account_id) FROM core_billing.balance_state b),\
+         'journals',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM core_billing.ledger_journals j))",
+    ).fetch_one(&f.owner).await.unwrap();
+    assert_eq!(before_denial, after_denial);
     sqlx::query("UPDATE core_channels.identities SET history_ambiguous=TRUE WHERE id=2")
         .execute(&f.owner)
         .await

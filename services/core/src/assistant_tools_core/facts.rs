@@ -73,11 +73,6 @@ impl BusinessFactsStore {
         }
         super::admin_skills::read(&self.pool, session, target).await
     }
-    pub(crate) async fn enable_invitation_facts(&mut self) -> Result<(), Error> {
-        super::invitations::check_ready(&self.pool).await?;
-        self.invitation_facts = true;
-        Ok(())
-    }
     pub(crate) fn invitation_facts_available(&self) -> bool {
         self.invitation_facts
     }

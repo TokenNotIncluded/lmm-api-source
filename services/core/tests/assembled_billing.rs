@@ -1,5 +1,9 @@
 //! Actual charging + actual PostgreSQL ledger, not a simulated funds adapter.
 //! These tests do not by themselves enable the public model gateway.
+use lmm_core::billing as fixture_billing;
+#[path = "common/historical_charging.rs"]
+mod historical_charging;
+
 use lmm_core::{
     accounts::{Account, AccountKind},
     billing::{
@@ -705,6 +709,14 @@ async fn subscription_receipts_never_debit_wallet_cash(pool: PgPool) {
         .bind(account).fetch_one(&mut *seed).await.unwrap();
     seed.commit().await.unwrap();
     let spec = request("subscription-funded", 100);
+    // Retirement rejects new subscription-only charges, even with wallet cash.
+    assert_eq!(
+        charging.reserve(&key, &spec, &WORKER).await,
+        Err(Error::NoFunds)
+    );
+    assert!(charging.resolve(&spec.id).await.unwrap().is_none());
+    historical_charging::seed_reserved_subscription(&pool, &key, &spec, &WORKER, subscription)
+        .await;
     let charge = charging.reserve(&key, &spec, &WORKER).await.unwrap();
     assert!(matches!(charge.source, Source::Subscription { id, .. } if id == subscription));
     charging.start(&spec.id, &WORKER).await.unwrap();

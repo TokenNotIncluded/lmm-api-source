@@ -1,5 +1,9 @@
 //! Synthetic users and PostgreSQL; real Core wallet, subscription grants and
 //! charging are used. No external payment provider or production funds.
+use lmm_core::billing as fixture_billing;
+#[path = "common/historical_charging.rs"]
+mod historical_charging;
+
 use lmm_core::{
     accounts::{Account, AccountKind},
     billing::{
@@ -403,6 +407,14 @@ async fn real_charging_reservations_and_usage_block_refund_and_revoked_actors_ca
         maximum_seconds: 3600,
     };
     let worker = [11; 32];
+    historical_charging::seed_reserved_subscription(
+        &pool,
+        &key.secret,
+        &request,
+        &worker,
+        receipt.subscription_id.unwrap(),
+    )
+    .await;
     let reserved = charging
         .reserve(&key.secret, &request, &worker)
         .await

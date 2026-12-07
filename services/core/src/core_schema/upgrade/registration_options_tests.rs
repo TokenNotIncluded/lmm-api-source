@@ -135,7 +135,7 @@ async fn registration_policy_upgrade_from_core90(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(
-        hex(&fingerprint(&definitions(&mut connection).await.unwrap())),
+        hex(fingerprint(&definitions(&mut connection).await.unwrap())),
         serde_json::from_str::<serde_json::Value>(TARGET).unwrap()["catalog_sha256"]
             .as_str()
             .unwrap()

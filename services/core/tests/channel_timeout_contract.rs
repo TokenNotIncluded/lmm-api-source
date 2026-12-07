@@ -75,7 +75,7 @@ async fn channel_timeout_contract_exposes_actual_limit_without_rewriting_existin
     let configuration = success(&app, "GET", CONFIGURATION, &admin, Value::Null).await;
     assert_eq!(
         configuration["model_limits"],
-        json!({ "total_timeout_ms": 45_000 })
+        json!({ "total_timeout_ms": 45_000, "default_target_timeout_ms": 45_000 })
     );
     assert_eq!(
         configuration["routing"]["routes"][0]["targets"][0]["timeout_ms"],
@@ -107,7 +107,7 @@ async fn channel_timeout_contract_preview_publish_and_batch_share_the_required_m
     let configuration = success(&initial, "GET", CONFIGURATION, &admin, Value::Null).await;
     assert_eq!(
         configuration["model_limits"],
-        json!({ "total_timeout_ms": 500 })
+        json!({ "total_timeout_ms": 500, "default_target_timeout_ms": 500 })
     );
     let mut input = proposed(&configuration, 500);
     let preview = success(&initial, "POST", PREVIEW, &admin, input.clone()).await;
