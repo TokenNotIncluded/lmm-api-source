@@ -284,6 +284,21 @@ afterEach(async () => {
 })
 after(() => dom.happyDOM.abort())
 
+test('the relay catalogue sends only supported pagination parameters', async () => {
+  const signal = new AbortController().signal
+  const requests = mockRequests(() => page([product]))
+  const products = await catalogueApi.relayProducts(2, signal)
+  assert.equal(products.items[0]?.id, product.id)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].url, '/api/ssmcp/store/products')
+  const config = requests[0].config as {
+    params: Record<string, number>
+    signal: AbortSignal
+  }
+  assert.deepEqual(config.params, { offset: 24, limit: 24 })
+  assert.equal(config.signal, signal)
+})
+
 test('relay traffic shows a region denial instead of a generic access message', async () => {
   owner(7)
   mockRequests((request) => {

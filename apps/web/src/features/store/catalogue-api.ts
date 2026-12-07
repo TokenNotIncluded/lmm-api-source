@@ -192,6 +192,14 @@ export const catalogueApi = {
         ),
       (data) => data.items
     ),
+  relayProducts: (page: number, signal?: AbortSignal) =>
+    unwrap<StorePage<StoreCatalogueProduct>>(
+      api.get('/api/ssmcp/store/products', {
+        ...options(),
+        signal,
+        params: { offset: (page - 1) * 24, limit: 24 },
+      })
+    ),
   product: (id: string, signal?: AbortSignal) =>
     storeSocialProductResponse(
       () =>

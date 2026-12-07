@@ -254,12 +254,8 @@ afterEach(() => {
 
 after(() => domWindow.close())
 
-test('preserves the configured site identity and footer', async () => {
-  const rendered = await renderHome(null, {
-    systemName: 'Community API',
-    footerHtml: '<strong>Operator footer</strong>',
-    includeSharedFooter: true,
-  })
+test('preserves the configured site identity', async () => {
+  const rendered = await renderHome(null, { systemName: 'Community API' })
   try {
     assert.equal(document.title, 'Community API')
     assert.equal(
@@ -268,74 +264,26 @@ test('preserves the configured site identity and footer', async () => {
         ?.getAttribute('aria-label'),
       'Explore Community API'
     )
-    const footer = rendered.container.querySelector(
-      '.lmm-home-footer .custom-footer'
-    )
-    assert.equal(footer?.textContent, 'Operator footer')
-    assert.equal(rendered.container.querySelector('.lmm-home-footer img'), null)
-    assert.equal(
-      rendered.container.querySelectorAll('footer .lmm-brand-icon').length,
-      1
-    )
   } finally {
     await unmountHome(rendered)
   }
 })
 
 for (const reduced of [false, true]) {
-  test(`the global homepage keeps its showcase and connection guide with reduced motion ${reduced}`, async () => {
+  test(`the global homepage only renders the particle showcase with reduced motion ${reduced}`, async () => {
     reducedMotion = reduced
     const rendered = await renderHome(null)
     try {
       const home = rendered.container.querySelector('.lmm-home')
       assert.ok(home)
-      assert.equal(home.querySelectorAll('h1').length, 1)
-      assert.equal(
-        home.querySelector('#lmm-home-title')?.textContent,
-        'AI tools. One community hub.'
+      assert.deepEqual(
+        Array.from(home.children, (element) => element.className),
+        ['lmm-cinema']
       )
-      assert.equal(
-        home.querySelector('#lmm-connect-title')?.textContent,
-        'Connect in three steps'
-      )
-      assert.match(home.textContent ?? '', /Frontier AI Technology Watch/)
       assert.equal(home.querySelectorAll('[data-cinema-panel]').length, 5)
+      assert.ok(home.querySelector('[data-film]'))
       assert.ok(home.querySelector('[data-motion-toggle]'))
-      assert.ok(home.querySelector('.lmm-provider-list'))
-      for (const path of [
-        '/ssmcp',
-        '/store',
-        '/pricing',
-        '/developers',
-        '/ai-directory',
-      ]) {
-        const link: HTMLAnchorElement | null =
-          home.querySelector<HTMLAnchorElement>(`a[href="${path}"]`)
-        assert.ok(link, path)
-        assert.ok(link.textContent?.trim(), path)
-      }
-      assert.ok(home.querySelector('.lmm-home-footer'))
-      for (const selector of [
-        'a[href="/tool-market"]',
-        'a[href="/about"]',
-        '.lmm-assistant-section',
-        '.lmm-webmcp-note',
-        '.home-directory-link',
-      ]) {
-        assert.equal(home.querySelector(selector), null, selector)
-      }
-      const apiKeyChoice = Array.from(
-        home.querySelectorAll<HTMLButtonElement>('button')
-      ).find((button) =>
-        button.textContent?.includes('Other clients / API key')
-      )
-      assert.ok(apiKeyChoice)
-      await act(async () => {
-        apiKeyChoice.click()
-        await flushEffects()
-      })
-      assert.ok(home.querySelector('.forge-home-code-card'))
-      assert.ok(home.querySelector('[data-story]'))
+      assert.equal(home.querySelector('a[href="#lmm-connect-title"]'), null)
     } finally {
       await unmountHome(rendered)
     }
@@ -351,7 +299,7 @@ for (const language of ['zh-CN', 'zh-TW']) {
         rendered.container.querySelector('#lmm-home-title')?.textContent,
         'AI tools. One community hub.'
       )
-      assert.ok(rendered.container.querySelector('#lmm-connect-title'))
+      assert.equal(rendered.container.querySelector('#lmm-connect-title'), null)
     } finally {
       await unmountHome(rendered)
       await i18n.changeLanguage('en')

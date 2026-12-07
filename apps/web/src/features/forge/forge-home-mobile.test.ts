@@ -45,9 +45,9 @@ test('reduced motion disables animation, transitions and transformed surfaces', 
   assert.match(reducedMotion, /transform: none !important/)
 })
 
-test('the global homepage restores the model mesh and omits the retired assistant', () => {
-  assert.match(landingSource, /lmm-mesh-section/)
-  assert.doesNotMatch(landingSource, /lmm-assistant-section/)
-  assert.doesNotMatch(source, /forge-home-message/)
-  assert.match(source, /pricingHref=/)
+test('the global homepage omits the content below the particle showcase', () => {
+  assert.doesNotMatch(
+    landingSource,
+    /lmm-(mesh-section|connect|explore|resources|home-footer|core-continue)/
+  )
 })

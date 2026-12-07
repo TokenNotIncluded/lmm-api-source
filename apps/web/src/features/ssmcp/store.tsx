@@ -49,7 +49,7 @@ export function RelayStore() {
   const [page, setPage] = useState(1)
   const products = useQuery({
     queryKey: ['store', 'relay-catalogue', viewer, page],
-    queryFn: ({ signal }) => catalogueApi.products({ page }, signal),
+    queryFn: ({ signal }) => catalogueApi.relayProducts(page, signal),
     retry: false,
   })
   return (

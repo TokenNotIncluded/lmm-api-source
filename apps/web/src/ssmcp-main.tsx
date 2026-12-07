@@ -13,11 +13,13 @@ import {
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { AuthBootstrapPending } from '@/components/auth-bootstrap-pending'
 import { AuthCookieRecovery } from '@/components/auth-cookie-recovery'
 import { PageLoadingState } from '@/components/loading-state'
+import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { DirectionProvider } from '@/context/direction-provider'
 import { ThemeProvider } from '@/context/theme-provider'
@@ -159,6 +161,19 @@ const authRoutes = [
     component: ResetPasswordConfirm,
   }),
 ]
+function RelayAccountHome() {
+  const { t } = useTranslation()
+  return (
+    <RelayHome
+      headerAction={
+        <Button variant='outline' render={<a href='/store/payment' />}>
+          {t('Top up')}
+        </Button>
+      }
+    />
+  )
+}
+
 const router = createRouter({
   defaultPendingComponent: PageLoadingState,
   defaultPendingMinMs: 0,
@@ -174,7 +189,7 @@ const router = createRouter({
       createRoute({
         getParentRoute: () => protectedRoute,
         path: '/ssmcp',
-        component: () => <RelayHome />,
+        component: RelayAccountHome,
       }),
       createRoute({
         getParentRoute: () => protectedRoute,
