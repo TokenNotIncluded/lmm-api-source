@@ -5068,6 +5068,7 @@
     "Format: APIKey|SecretKey": "格式：APIKey|SecretKey",
     "Format: APPID|APISecret|APIKey": "格式：APPID|APISecret|APIKey",
     "Format: TokenHub API Key, or legacy AppId|SecretId|SecretKey": "格式：TokenHub API Key，或舊版 AppId|SecretId|SecretKey",
+    "Forum": "論壇",
     "Forward requests directly to upstream providers without any post-processing.": "將請求直接轉發給上游供應商，不進行任何後處理。",
     "Forward the request body unchanged": "原樣轉送請求主體",
     "Frames per second": "幀率",

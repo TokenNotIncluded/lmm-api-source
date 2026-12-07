@@ -21,7 +21,10 @@ const operation = '91da3543-31d9-4c83-a9f3-8f218d1fca45'
 
 describe('GitForum write intent', () => {
   test('only valid explicit comment and like links select a post action', () => {
-    assert.deepEqual(parseForumSearch({}), { action: 'post' })
+    const newPost = parseForumSearch({})
+    assert.deepEqual(newPost, { action: 'post' })
+    assert.deepEqual(parseForumSearch(newPost), newPost)
+    assert.deepEqual(parseForumSearch({ action: 'post' }), newPost)
     assert.deepEqual(parseForumSearch({ post, action: 'comment' }), {
       post,
       action: 'comment',
@@ -33,6 +36,7 @@ describe('GitForum write intent', () => {
     for (const input of [
       { post },
       { action: 'like' },
+      { post, action: 'post' },
       { post: '../settings', action: 'comment' },
       { post, action: 'delete' },
       { post: [post], action: 'comment' },

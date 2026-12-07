@@ -35,8 +35,12 @@ export function failedForumAttempt(
 }
 
 export function parseForumSearch(search: Record<string, unknown>): ForumSearch {
-  if (search.post === undefined && search.action === undefined)
+  if (
+    search.post === undefined &&
+    (search.action === undefined || search.action === 'post')
+  ) {
     return { action: 'post' }
+  }
   if (
     typeof search.post === 'string' &&
     POST_ID.test(search.post) &&

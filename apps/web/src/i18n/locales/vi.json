@@ -5068,6 +5068,7 @@
     "Format: APIKey|SecretKey": "Định dạng: APIKey|SecretKey",
     "Format: APPID|APISecret|APIKey": "Định dạng: APPID|APISecret|APIKey",
     "Format: TokenHub API Key, or legacy AppId|SecretId|SecretKey": "Định dạng: TokenHub API Key, hoặc định dạng cũ AppId|SecretId|SecretKey",
+    "Forum": "Diễn đàn",
     "Forward requests directly to upstream providers without any post-processing.": "Chuyển tiếp các yêu cầu trực tiếp đến các nhà cung cấp ngược dòng mà không cần xử lý hậu kỳ nào.",
     "Forward the request body unchanged": "Chuyển tiếp nguyên nội dung yêu cầu",
     "Frames per second": "Khung hình / giây",

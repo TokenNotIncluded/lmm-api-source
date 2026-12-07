@@ -53,6 +53,17 @@ describe('console navigation organization', () => {
     assert.deepEqual(result[1].items, [drawing])
   })
 
+  test('shows the forum writer directly in the console sidebar', () => {
+    const forum: NavLink = { title: 'Forum', url: '/forum/write' }
+    const result = organizeConsoleNavigation(
+      [...groups, { id: 'forge', title: 'Ecosystem', items: [forum] }],
+      'Console'
+    )
+    assert.equal(result[0].id, 'console-primary')
+    assert.equal(result[0].items.at(-1), forum)
+    assert.equal(findConsoleNavItem(result, '/forum/write?action=post'), forum)
+  })
+
   test('does not restore role- or module-filtered destinations', () => {
     const result = organizeConsoleNavigation(
       [{ id: 'general', title: 'AI', items: [drawing] }],

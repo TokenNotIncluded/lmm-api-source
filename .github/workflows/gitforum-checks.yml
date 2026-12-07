@@ -44,7 +44,7 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Verify submission retries and seven-language resources
         working-directory: apps/web
-        run: bun test --preload ./scripts/test-preload.mjs src/features/gitforum/model.test.ts src/features/gitforum/i18n.test.ts
+        run: bun test --preload ./scripts/test-preload.mjs src/features/gitforum/model.test.ts src/features/gitforum/i18n.test.ts src/hooks/use-sidebar-data.test.ts src/components/layout/lib/console-navigation.test.ts
       - name: Build production Web and generate its route tree
         run: bun run build:web
       - name: Verify generated routes and Web types

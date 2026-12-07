@@ -5068,6 +5068,7 @@
     "Format: APIKey|SecretKey": "形式: APIKey|SecretKey",
     "Format: APPID|APISecret|APIKey": "形式: APPID|APISecret|APIKey",
     "Format: TokenHub API Key, or legacy AppId|SecretId|SecretKey": "形式: TokenHub API Key、または旧形式の AppId|SecretId|SecretKey",
+    "Forum": "フォーラム",
     "Forward requests directly to upstream providers without any post-processing.": "ポストプロセスなしで、リクエストをアップストリームプロバイダーに直接転送します。",
     "Forward the request body unchanged": "リクエスト本文をそのまま転送",
     "Frames per second": "フレームレート",

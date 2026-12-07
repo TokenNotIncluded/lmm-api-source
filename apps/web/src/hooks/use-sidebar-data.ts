@@ -30,6 +30,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Medal,
+  MessageSquare,
   PhoneCall,
   Radio,
   Rss,
@@ -129,6 +130,7 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
         items: [
           { title: t('Shop'), url: '/store', icon: StoreIcon },
           { title: t('AI directory'), url: '/ai-directory', icon: Globe2 },
+          { title: t('Forum'), url: '/forum/write', icon: MessageSquare },
           { title: 'RSS', url: '/rss', icon: Rss },
           { title: t('Scripts'), url: '/scripts', icon: FileText },
         ],

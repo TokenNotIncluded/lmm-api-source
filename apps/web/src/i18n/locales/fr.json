@@ -5068,6 +5068,7 @@
     "Format: APIKey|SecretKey": "Format : APIKey|SecretKey",
     "Format: APPID|APISecret|APIKey": "Format : APPID|APISecret|APIKey",
     "Format: TokenHub API Key, or legacy AppId|SecretId|SecretKey": "Format : TokenHub API Key, ou l'ancien format AppId|SecretId|SecretKey",
+    "Forum": "Forum",
     "Forward requests directly to upstream providers without any post-processing.": "Transférer les requêtes directement aux fournisseurs amont sans aucun post-traitement.",
     "Forward the request body unchanged": "Transférer le corps sans modification",
     "Frames per second": "Images par seconde",
