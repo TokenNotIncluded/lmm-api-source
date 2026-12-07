@@ -24,6 +24,7 @@
 | 模型计费与用量 | [供应商计费与原生用量](model-billing.md)、[路由计费合同](../services/core/src/routing/README.md) |
 | 请求限制与模型目录 | [限速与 Auto](request-limits.md)、[按次计费与原生模型](text-request-and-native-models.md) |
 | 支付、金额与历史 | [支付网关](payment-gateways.md)、[金额合同](payment-money-contract.md)、[钱包历史导入](wallet-history.md)、[财务期初导入](legacy-financial-opening.md) |
+| Git 商店与自动发货 | [GitStore 集成](gitstore.md)、[Core 资金与商家收款](core-git-store.md) |
 | 商店与历史集成 | [商店模块](../services/extensions/internal/modules/store/README.md)、[Extore 归档](extore.md) |
 | 扩展、助手与工具 | [扩展宿主](../services/extensions/README.md)、[助手模块](../services/extensions/internal/modules/assistant/README.md) |
 | 滥用防护与管理 | [Abuse controls](abuse-controls.md)、[签到防自动化](checkin-anti-automation.md)、[管理客户端](admin-cli.md)、[Core 运维](core-operations.md) |
