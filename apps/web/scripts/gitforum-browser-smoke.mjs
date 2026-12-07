@@ -49,6 +49,10 @@ try {
         return send(bundle)
       case '/api/user/self':
         return send(bundle.user)
+      case '/api/user/self/announcements':
+        return send([])
+      case '/api/user/self/handle':
+        return send({ handle: bundle.user.username, needs_setup: false, next_change_at: null })
       case '/api/notice':
         return send('')
       case '/api/gitforum/context':
