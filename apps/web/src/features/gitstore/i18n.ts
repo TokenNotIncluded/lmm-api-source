@@ -86,7 +86,20 @@ export const gitStoreTranslations = {
     "Enter a whole number of credits.": "Enter a whole number of credits.",
     "Choose an available payment method for a paid product.": "Choose an available payment method for a paid product.",
     "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.": "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.",
-    "Check delivery steps, text length, and file size before publishing.": "Check delivery steps, text length, and file size before publishing."
+    "Check delivery steps, text length, and file size before publishing.": "Check delivery steps, text length, and file size before publishing.",
+    "Add stock": "Add stock",
+    "Stock added": "Stock added",
+    "New unique codes": "New unique codes",
+    "Refresh stock": "Refresh stock",
+    "Remaining stock: {{count}}": "Remaining stock: {{count}}",
+    "No stock limit": "No stock limit",
+    "This product is sold out. Ask the seller to add stock.": "This product is sold out. Ask the seller to add stock.",
+    "This voucher has expired. Ask the seller for a new one.": "This voucher has expired. Ask the seller for a new one.",
+    "This voucher was revoked. Contact the seller.": "This voucher was revoked. Contact the seller.",
+    "Payment was rejected. Check your balance or payment method before trying again.": "Payment was rejected. Check your balance or payment method before trying again.",
+    "Payments are unavailable. Try again later.": "Payments are unavailable. Try again later.",
+    "Check My orders for an existing delivery, or ask the seller to check this voucher.": "Check My orders for an existing delivery, or ask the seller to check this voucher.",
+    "Some codes may already exist. Refresh the stock and use only new codes.": "Some codes may already exist. Refresh the stock and use only new codes."
   },
   "zh-CN": {
     "A secret is configured. Leave this empty to keep it.": "已配置密钥。留空可保留现有密钥。",
@@ -172,7 +185,20 @@ export const gitStoreTranslations = {
     "Enter a whole number of credits.": "请输入整数积分。",
     "Choose an available payment method for a paid product.": "请为付费商品选择可用的付款方式。",
     "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.": "最多添加 1,000 个不重复的码，每个最多 32 KB，总共不超过 1 MB。",
-    "Check delivery steps, text length, and file size before publishing.": "发布前请检查交付步骤、文本长度和文件大小。"
+    "Check delivery steps, text length, and file size before publishing.": "发布前请检查交付步骤、文本长度和文件大小。",
+    "Add stock": "补充库存",
+    "Stock added": "库存已补充",
+    "New unique codes": "新增卡密",
+    "Refresh stock": "刷新库存",
+    "Remaining stock: {{count}}": "剩余库存：{{count}}",
+    "No stock limit": "不限库存",
+    "This product is sold out. Ask the seller to add stock.": "商品已售罄，请联系商家补货。",
+    "This voucher has expired. Ask the seller for a new one.": "兑换券已过期，请向商家申请新的兑换券。",
+    "This voucher was revoked. Contact the seller.": "兑换券已撤销，请联系商家。",
+    "Payment was rejected. Check your balance or payment method before trying again.": "付款被拒绝，请检查余额或支付方式后重试。",
+    "Payments are unavailable. Try again later.": "支付暂不可用，请稍后再试。",
+    "Check My orders for an existing delivery, or ask the seller to check this voucher.": "请先在“我的订单”中查看已有交付，或联系商家核对兑换券。",
+    "Some codes may already exist. Refresh the stock and use only new codes.": "部分卡密可能已入库，请刷新库存并仅添加新的卡密。"
   },
   "zh-TW": {
     "A secret is configured. Leave this empty to keep it.": "已設定密鑰。留空可保留現有密鑰。",
@@ -258,7 +284,20 @@ export const gitStoreTranslations = {
     "Enter a whole number of credits.": "請輸入整數點數。",
     "Choose an available payment method for a paid product.": "請為付費商品選擇可用的付款方式。",
     "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.": "最多新增 1,000 個不重複的碼，每個最多 32 KB，總共不超過 1 MB。",
-    "Check delivery steps, text length, and file size before publishing.": "發布前請檢查交付步驟、文字長度與檔案大小。"
+    "Check delivery steps, text length, and file size before publishing.": "發布前請檢查交付步驟、文字長度與檔案大小。",
+    "Add stock": "補充庫存",
+    "Stock added": "庫存已補充",
+    "New unique codes": "新增唯一序號",
+    "Refresh stock": "重新整理庫存",
+    "Remaining stock: {{count}}": "剩餘庫存：{{count}}",
+    "No stock limit": "不限庫存",
+    "This product is sold out. Ask the seller to add stock.": "商品已售罄，請聯絡商家補貨。",
+    "This voucher has expired. Ask the seller for a new one.": "兌換券已過期，請向商家申請新的兌換券。",
+    "This voucher was revoked. Contact the seller.": "兌換券已撤銷，請聯絡商家。",
+    "Payment was rejected. Check your balance or payment method before trying again.": "付款遭拒，請檢查餘額或付款方式後重試。",
+    "Payments are unavailable. Try again later.": "付款暫不可用，請稍後再試。",
+    "Check My orders for an existing delivery, or ask the seller to check this voucher.": "請先在「我的訂單」中查看既有交付，或聯絡商家核對兌換券。",
+    "Some codes may already exist. Refresh the stock and use only new codes.": "部分序號可能已入庫，請重新整理庫存並僅加入新的序號。"
   },
   "fr": {
     "A secret is configured. Leave this empty to keep it.": "Un secret est configuré. Laissez ce champ vide pour le conserver.",
@@ -344,7 +383,20 @@ export const gitStoreTranslations = {
     "Enter a whole number of credits.": "Saisissez un nombre entier de crédits.",
     "Choose an available payment method for a paid product.": "Choisissez un moyen de paiement disponible pour ce produit payant.",
     "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.": "Ajoutez au plus 1 000 codes distincts, limités à 32 Ko chacun et 1 Mo au total.",
-    "Check delivery steps, text length, and file size before publishing.": "Vérifiez les étapes, la longueur du texte et la taille des fichiers avant de publier."
+    "Check delivery steps, text length, and file size before publishing.": "Vérifiez les étapes, la longueur du texte et la taille des fichiers avant de publier.",
+    "Add stock": "Ajouter du stock",
+    "Stock added": "Stock ajouté",
+    "New unique codes": "Nouveaux codes uniques",
+    "Refresh stock": "Actualiser le stock",
+    "Remaining stock: {{count}}": "Stock restant : {{count}}",
+    "No stock limit": "Stock illimité",
+    "This product is sold out. Ask the seller to add stock.": "Ce produit est épuisé. Demandez au vendeur de le réapprovisionner.",
+    "This voucher has expired. Ask the seller for a new one.": "Ce bon a expiré. Demandez-en un nouveau au vendeur.",
+    "This voucher was revoked. Contact the seller.": "Ce bon a été révoqué. Contactez le vendeur.",
+    "Payment was rejected. Check your balance or payment method before trying again.": "Le paiement a été refusé. Vérifiez votre solde ou votre moyen de paiement avant de réessayer.",
+    "Payments are unavailable. Try again later.": "Les paiements sont indisponibles. Réessayez plus tard.",
+    "Check My orders for an existing delivery, or ask the seller to check this voucher.": "Consultez Mes commandes pour retrouver une livraison, ou demandez au vendeur de vérifier ce bon.",
+    "Some codes may already exist. Refresh the stock and use only new codes.": "Certains codes existent peut-être déjà. Actualisez le stock et utilisez uniquement de nouveaux codes."
   },
   "ja": {
     "A secret is configured. Leave this empty to keep it.": "シークレットは設定済みです。変更しない場合は空欄にしてください。",
@@ -430,7 +482,20 @@ export const gitStoreTranslations = {
     "Enter a whole number of credits.": "整数のクレジット数を入力してください。",
     "Choose an available payment method for a paid product.": "有料商品には利用可能な支払い方法を選択してください。",
     "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.": "最大1,000個の重複しないコードを入力してください。1個32 KB、合計1 MBが上限です。",
-    "Check delivery steps, text length, and file size before publishing.": "公開前に納品手順、テキストの長さ、ファイルサイズを確認してください。"
+    "Check delivery steps, text length, and file size before publishing.": "公開前に納品手順、テキストの長さ、ファイルサイズを確認してください。",
+    "Add stock": "在庫を追加",
+    "Stock added": "在庫を追加しました",
+    "New unique codes": "新しい固有コード",
+    "Refresh stock": "在庫を更新",
+    "Remaining stock: {{count}}": "残り在庫：{{count}}",
+    "No stock limit": "在庫数の制限なし",
+    "This product is sold out. Ask the seller to add stock.": "この商品は売り切れです。販売者に補充を依頼してください。",
+    "This voucher has expired. Ask the seller for a new one.": "この引換券は期限切れです。販売者に新しい引換券を依頼してください。",
+    "This voucher was revoked. Contact the seller.": "この引換券は無効化されています。販売者にお問い合わせください。",
+    "Payment was rejected. Check your balance or payment method before trying again.": "支払いが拒否されました。残高または支払い方法を確認してから再試行してください。",
+    "Payments are unavailable. Try again later.": "現在、支払いを利用できません。しばらくしてから再試行してください。",
+    "Check My orders for an existing delivery, or ask the seller to check this voucher.": "「注文履歴」で受け取り済みの商品を確認するか、販売者に引換券の確認を依頼してください。",
+    "Some codes may already exist. Refresh the stock and use only new codes.": "一部のコードは登録済みの可能性があります。在庫を更新し、新しいコードのみを追加してください。"
   },
   "ru": {
     "A secret is configured. Leave this empty to keep it.": "Секрет настроен. Оставьте поле пустым, чтобы сохранить его.",
@@ -516,7 +581,20 @@ export const gitStoreTranslations = {
     "Enter a whole number of credits.": "Введите целое число кредитов.",
     "Choose an available payment method for a paid product.": "Выберите доступный способ оплаты для платного товара.",
     "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.": "Добавьте до 1 000 разных кодов: не более 32 КБ каждый и 1 МБ всего.",
-    "Check delivery steps, text length, and file size before publishing.": "Перед публикацией проверьте этапы доставки, длину текста и размер файлов."
+    "Check delivery steps, text length, and file size before publishing.": "Перед публикацией проверьте этапы доставки, длину текста и размер файлов.",
+    "Add stock": "Добавить запас",
+    "Stock added": "Запас пополнен",
+    "New unique codes": "Новые уникальные коды",
+    "Refresh stock": "Обновить запас",
+    "Remaining stock: {{count}}": "Осталось: {{count}}",
+    "No stock limit": "Без ограничения запаса",
+    "This product is sold out. Ask the seller to add stock.": "Товар закончился. Попросите продавца пополнить запас.",
+    "This voucher has expired. Ask the seller for a new one.": "Срок действия ваучера истёк. Попросите у продавца новый.",
+    "This voucher was revoked. Contact the seller.": "Ваучер отозван. Свяжитесь с продавцом.",
+    "Payment was rejected. Check your balance or payment method before trying again.": "Платёж отклонён. Проверьте баланс или способ оплаты перед повторной попыткой.",
+    "Payments are unavailable. Try again later.": "Платежи недоступны. Повторите попытку позже.",
+    "Check My orders for an existing delivery, or ask the seller to check this voucher.": "Проверьте существующую выдачу в разделе «Мои заказы» или попросите продавца проверить ваучер.",
+    "Some codes may already exist. Refresh the stock and use only new codes.": "Некоторые коды уже могут существовать. Обновите запас и используйте только новые коды."
   },
   "vi": {
     "A secret is configured. Leave this empty to keep it.": "Đã cấu hình khóa bí mật. Để trống để giữ khóa hiện tại.",
@@ -602,7 +680,20 @@ export const gitStoreTranslations = {
     "Enter a whole number of credits.": "Nhập số tín dụng nguyên.",
     "Choose an available payment method for a paid product.": "Chọn phương thức thanh toán khả dụng cho sản phẩm có phí.",
     "Add up to 1,000 unique codes, with at most 32 KB per code and 1 MB in total.": "Thêm tối đa 1.000 mã khác nhau, mỗi mã tối đa 32 KB và tổng cộng không quá 1 MB.",
-    "Check delivery steps, text length, and file size before publishing.": "Kiểm tra các bước giao hàng, độ dài văn bản và dung lượng tệp trước khi đăng."
+    "Check delivery steps, text length, and file size before publishing.": "Kiểm tra các bước giao hàng, độ dài văn bản và dung lượng tệp trước khi đăng.",
+    "Add stock": "Bổ sung kho",
+    "Stock added": "Đã bổ sung kho",
+    "New unique codes": "Mã duy nhất mới",
+    "Refresh stock": "Làm mới kho",
+    "Remaining stock: {{count}}": "Tồn kho còn lại: {{count}}",
+    "No stock limit": "Không giới hạn tồn kho",
+    "This product is sold out. Ask the seller to add stock.": "Sản phẩm đã hết hàng. Hãy yêu cầu người bán bổ sung kho.",
+    "This voucher has expired. Ask the seller for a new one.": "Phiếu đổi đã hết hạn. Hãy yêu cầu người bán cấp phiếu mới.",
+    "This voucher was revoked. Contact the seller.": "Phiếu đổi đã bị thu hồi. Hãy liên hệ người bán.",
+    "Payment was rejected. Check your balance or payment method before trying again.": "Thanh toán bị từ chối. Hãy kiểm tra số dư hoặc phương thức thanh toán trước khi thử lại.",
+    "Payments are unavailable. Try again later.": "Hiện chưa thể thanh toán. Vui lòng thử lại sau.",
+    "Check My orders for an existing delivery, or ask the seller to check this voucher.": "Kiểm tra hàng đã nhận trong Đơn hàng của tôi, hoặc nhờ người bán kiểm tra phiếu đổi này.",
+    "Some codes may already exist. Refresh the stock and use only new codes.": "Một số mã có thể đã tồn tại. Hãy làm mới kho và chỉ thêm mã mới."
   }
 } as const
 

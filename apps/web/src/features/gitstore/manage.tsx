@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { gitStoreApi, isDefiniteFailure } from './api'
 import { creditAmount, requestKey, stockItems, utf8Bytes } from './request-state'
 import { Amount, CopyValue, GitStoreInputError, RequestError } from './shared'
+import { GitStoreStock } from './stock'
 import type { AuthScope, GitStoreConfig, Product, ProductRecord, ProductInput, VoucherBatch, WorkflowStep } from './types'
 
 type DraftStep = { id: string; type: WorkflowStep['type']; text: string; file: File | null }
@@ -153,10 +154,13 @@ export function GitStoreManage({ scope, config, active }: { scope: AuthScope; co
       {plan.current && !busy && <p role='status' className='text-muted-foreground text-sm'>{t('Your draft is preserved. Resume saving to finish publishing.')}</p>}
       <Button type='submit' disabled={busy || !config}>{t(busy ? 'Saving...' : plan.current ? 'Resume saving' : 'Publish product')}</Button>
     </form>
-    <section className='space-y-5'>
-      <h2 className='text-lg font-semibold'>{t('My products')}</h2>
+    <section className='space-y-5' aria-labelledby='gitstore-products-heading'>
+      <div className='flex flex-wrap items-center justify-between gap-3'><h2 id='gitstore-products-heading' className='text-lg font-semibold'>{t('My products')}</h2><Button type='button' variant='ghost' disabled={products.isFetching} onClick={() => void products.refetch()}>{t('Refresh stock')}</Button></div>
       <RequestError error={products.error} />
-      <div className='divide-y'>{items.map((product) => <div key={product.id} className='flex flex-wrap items-center justify-between gap-3 py-4'><div className='space-y-1'><p className='font-medium'>{product.title}</p><p className='text-muted-foreground text-xs'>{t(product.published ? 'Published' : 'Draft')}</p></div><Amount value={product.price} /></div>)}</div>
+      <div className='divide-y'>{items.map((product) => <article key={product.id} className='space-y-4 py-5'>
+        <div className='flex flex-wrap items-center justify-between gap-3'><div className='min-w-0 space-y-1'><h3 className='break-words font-medium'>{product.title}</h3><p className='text-muted-foreground text-xs'>{t(product.published ? 'Published' : 'Draft')}</p><p className='text-muted-foreground text-sm'>{t(product.available < 0 ? 'No stock limit' : 'Remaining stock: {{count}}', { count: product.available })}</p></div><Amount value={product.price} /></div>
+        {product.available >= 0 && <GitStoreStock scope={scope} productId={product.id} />}
+      </article>)}</div>
       {products.hasNextPage && <Button variant='outline' disabled={products.isFetchingNextPage} onClick={() => void products.fetchNextPage()}>{t('Load more')}</Button>}
       {items.length > 0 && <VoucherIssuer scope={scope} products={items} />}
     </section>

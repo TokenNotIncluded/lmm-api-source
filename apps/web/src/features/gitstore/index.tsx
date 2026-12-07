@@ -82,7 +82,7 @@ export function GitStoreWorkspace({ scope }: { scope: AuthScope }) {
       received(result)
     } catch (failure) {
       if (isDefiniteFailure(failure)) remember(null)
-      setRequestError(failure)
+      if (value.kind === 'order') setRequestError(failure)
       throw failure
     } finally { running.current = false; setBusy(false) }
   }
@@ -191,7 +191,7 @@ function RedeemVoucher({ pending, busy, submit }: { pending: PendingRequest | nu
   return <form onSubmit={(event) => void redeem(event)} className='max-w-xl space-y-5 py-3'>
     <div className='space-y-2'><Label htmlFor='gitstore-voucher'>{t('Voucher code')}</Label><Input id='gitstore-voucher' autoComplete='off' spellCheck={false} value={code} disabled={busy || pending?.kind === 'order'} onChange={(event) => setCode(event.target.value)} /></div>
     <p className='text-muted-foreground text-sm'>{t(pending?.kind === 'redeem' ? 'Enter the same voucher code to resume the original request.' : 'Redeem once, then collect the same delivery again from My orders.')}</p>
-    <RequestError error={error} />
+    <RequestError error={error} operation='redeem' />
     <Button type='submit' disabled={busy || !code.trim() || pending?.kind === 'order'}>{t(busy ? 'Submitting...' : pending?.kind === 'redeem' ? 'Resume original request' : 'Redeem and collect')}</Button>
   </form>
 }

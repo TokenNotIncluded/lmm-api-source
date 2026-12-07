@@ -29,6 +29,20 @@ async function capture(page, name) {
   await page.screenshot({ path: file, fullPage: true })
   return file
 }
+async function captureResponsive(page, name) {
+  const original = page.viewportSize()
+  const files = []
+  try {
+    for (const [width, height, suffix] of [[1280, 900, 'desktop'], [390, 844, 'mobile']]) {
+      await page.setViewportSize({ width, height })
+      files.push(await capture(page, `${name}-${suffix}`))
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${name}-${suffix} must fit its viewport`)
+    }
+  } finally {
+    if (original) await page.setViewportSize(original)
+  }
+  return files
+}
 async function checkDownloadedFile(page, expected) {
   const event = page.waitForEvent('download')
   await page.getByRole('dialog').getByRole('button', { name: 'Download file', exact: true }).click()
@@ -147,6 +161,7 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
     await sellerPage.getByRole('button', { name: 'Add delivery step', exact: true }).click()
     await sellerPage.getByLabel('Step 3', { exact: true }).selectOption('unique_stock')
     await sellerPage.getByLabel('Unique codes', { exact: true }).fill(stock.join('\n'))
+    screenshots.push(...await captureResponsive(sellerPage, 'merchant-editor'))
     const publication = businessResponse(sellerPage, '/api/gitstore/products', 'POST', (request) => request.postDataJSON().published === true)
     await sellerPage.getByRole('button', { name: 'Publish product', exact: true }).click()
     const product = await jsonResponse(await publication, [200, 201])
@@ -208,6 +223,7 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
     assert.deepEqual(quote.fee, { amount: 10, unit: 'credits' })
     assert.deepEqual(quote.seller_net, { amount: 190, unit: 'credits' })
     assert.equal(buyerPosts, 0)
+    screenshots.push(...await captureResponsive(page, 'checkout'))
     const purchased = businessResponse(page, '/api/gitstore/orders')
     await dialog.getByRole('button', { name: 'Confirm purchase', exact: true }).evaluate((button) => { button.click(); button.click() })
     let paidOrder = await jsonResponse(await purchased, [200, 201, 202])
@@ -228,6 +244,7 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
     if (!await dialog.getByText(text, { exact: true }).isVisible()) await dialog.getByRole('button', { name: 'Refresh status', exact: true }).click()
     await dialog.getByText(text, { exact: true }).waitFor()
     assert.equal(await checkDownloadedFile(page, file), fileHash)
+    screenshots.push(...await captureResponsive(page, 'delivery'))
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     assert.equal(buyerPosts, 1)
 
@@ -324,19 +341,52 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
     const voucherAgain = await request(page, customer.identity, `/api/gitstore/orders/${voucherOrder.id}`)
     assert.deepEqual(voucherAgain.json.data.parts, voucherOrder.parts)
     // A distinct request key cannot consume the same voucher a second time.
-    const replay = await request(page, customer.identity, '/api/gitstore/redeem', { code: voucher, request_key: 'duplicate-voucher-' + nonce }, 'POST', 409)
-    assert.equal(replay.json.success, false)
+    await page.getByRole('tab', { name: 'Redeem voucher', exact: true }).click()
+    await page.getByLabel('Voucher code', { exact: true }).fill(voucher)
+    const replayEvent = businessResponse(page, '/api/gitstore/redeem')
+    await page.getByRole('button', { name: 'Redeem and collect', exact: true }).click()
+    const replay = await replayEvent
+    assert.equal(replay.status(), 409)
+    assert.equal((await replay.json()).success, false)
+    await page.getByRole('alert').filter({ hasText: 'Check My orders for an existing delivery, or ask the seller to check this voucher.' }).waitFor()
     assert.equal(voucherPosts, 2)
     const remaining = await request(sellerPage, merchant.identity, '/api/gitstore/products?own=true')
     const expectedRemaining = epay ? 0 : 1
     assert.equal(remaining.json.data.items.find((item) => item.id === product.id).available, expectedRemaining)
+    const ownProducts = sellerPage.getByRole('region', { name: 'My products', exact: true })
+    await ownProducts.getByRole('button', { name: 'Refresh stock', exact: true }).click()
+    const ownedProduct = ownProducts.locator('article').filter({ has: sellerPage.getByRole('heading', { name: title, exact: true }) })
+    await ownedProduct.getByText(`Remaining stock: ${expectedRemaining}`, { exact: true }).waitFor()
+    let stockPosts = 0
+    sellerPage.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === `/api/gitstore/products/${product.id}/stock`) stockPosts++
+    })
+    await ownedProduct.getByRole('button', { name: 'Add stock', exact: true }).click()
+    await ownedProduct.getByLabel('New unique codes', { exact: true }).fill('restock-' + nonce)
+    const replenished = businessResponse(sellerPage, `/api/gitstore/products/${product.id}/stock`)
+    await ownedProduct.getByRole('button', { name: 'Add stock', exact: true }).evaluate((button) => { button.click(); button.click() })
+    await jsonResponse(await replenished, [200, 201])
+    await ownedProduct.getByText(`Remaining stock: ${expectedRemaining + 1}`, { exact: true }).waitFor()
+    assert.equal(stockPosts, 1)
+    const afterRestock = await request(sellerPage, merchant.identity, `/api/gitstore/products/${product.id}`)
+    assert.equal(afterRestock.json.data.available, expectedRemaining + 1)
+    screenshots.push(...await captureResponsive(sellerPage, 'merchant-stock'))
+    await ownedProduct.getByRole('button', { name: 'Add stock', exact: true }).click()
+    await ownedProduct.getByLabel('New unique codes', { exact: true }).fill(stock[0])
+    const duplicateStockEvent = businessResponse(sellerPage, `/api/gitstore/products/${product.id}/stock`)
+    await ownedProduct.getByRole('button', { name: 'Add stock', exact: true }).click()
+    const duplicateStock = await duplicateStockEvent
+    assert.equal(duplicateStock.status(), 409)
+    assert.equal((await duplicateStock.json()).success, false)
+    await ownedProduct.getByRole('alert').filter({ hasText: 'Some codes may already exist. Refresh the stock and use only new codes.' }).waitFor()
+    assert.equal(await ownedProduct.getByLabel('New unique codes', { exact: true }).inputValue(), stock[0])
+    assert.equal(stockPosts, 2)
+    const afterDuplicate = await request(sellerPage, merchant.identity, `/api/gitstore/products/${product.id}`)
+    assert.equal(afterDuplicate.json.data.available, expectedRemaining + 1)
     await page.getByRole('tab', { name: 'My orders', exact: true }).click()
     await page.getByRole('button', { name: 'Refresh status', exact: true }).click()
     await page.getByRole('button', { name: 'View delivery', exact: true }).first().waitFor()
-    screenshots.push(await capture(page, 'orders-desktop'))
-    await page.setViewportSize({ width: 390, height: 844 })
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
-    screenshots.push(await capture(page, 'orders-mobile'))
+    screenshots.push(...await captureResponsive(page, 'orders'))
     assert.equal(await page.getByRole('link', { name: 'Previous shop orders', exact: true }).getAttribute('href'), '/store/orders')
     assert.doesNotMatch(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage })), /Private text delivery|voucher-[a-z0-9]|balance-[a-z0-9]|AGE-SECRET-KEY-/i)
     assert.deepEqual(errors, [])
@@ -344,9 +394,10 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
       product_id: product.id, buyer_id: buyer.user_id, seller_id: seller.user_id, platform_user_id,
       voucher_order_id: voucherOrder.id, balance_order_id: paidOrder.id,
       total: price_credits, fee_amount: paidOrder.fee_amount, seller_amount: paidOrder.seller_amount,
-      redeem_repeat_status: replay.status, delivery_repeat_equal: true, file_sha256: fileHash,
+      redeem_repeat_status: replay.status(), delivery_repeat_equal: true, file_sha256: fileHash,
       financial_post_count: buyerPosts, voucher_post_count: voucherPosts - 1,
-      rejected_repeat_post_count: 1, remaining_stock: expectedRemaining, screenshots,
+      rejected_repeat_post_count: 1, remaining_stock: expectedRemaining + 1, screenshots,
+      restock_post_count: stockPosts, duplicate_stock_status: duplicateStock.status(),
       ...(epay ? { external_order_id: externalOrder.id, external_provider_minor: externalProviderMinor, external_callback_repeat_success: externalCallbackRepeatSuccess, merchant_configuration_put_count: merchantConfigurationPuts, provider_evidence: 'synthetic signed EPay provider in a disposable test; no real payment was collected' } : {}),
     }
   } finally {

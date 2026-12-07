@@ -14,14 +14,28 @@ export function Amount({ value }: { value: Money | undefined }) {
 }
 export class GitStoreInputError extends Error {}
 
-export function RequestError({ error }: { error: unknown }) {
+const failureMessages: Record<string, string> = {
+  gitstore_sold_out: 'This product is sold out. Ask the seller to add stock.',
+  gitstore_voucher_expired: 'This voucher has expired. Ask the seller for a new one.',
+  gitstore_voucher_revoked: 'This voucher was revoked. Contact the seller.',
+  gitstore_payment_rejected: 'Payment was rejected. Check your balance or payment method before trying again.',
+  gitstore_payments_unavailable: 'Payments are unavailable. Try again later.',
+}
+
+export function RequestError({ error, operation }: { error: unknown; operation?: 'redeem' | 'stock' }) {
   const { t } = useTranslation()
   if (!error) return null
-  const message = error instanceof GitStoreInputError ? error.message : error instanceof GitStoreError && error.status === 409
+  const code = error instanceof GitStoreError ? error.code : undefined
+  const conflict = code === 'gitstore_conflict' && operation === 'redeem'
+    ? 'Check My orders for an existing delivery, or ask the seller to check this voucher.'
+    : code === 'gitstore_conflict' && operation === 'stock'
+      ? 'Some codes may already exist. Refresh the stock and use only new codes.'
+      : undefined
+  const message = error instanceof GitStoreInputError ? error.message : conflict ?? failureMessages[code ?? ''] ?? (error instanceof GitStoreError && error.status === 409
     ? 'The price or request state changed. Refresh before starting again.'
     : error instanceof GitStoreError && error.status === 503
       ? 'Git Store is not available yet. Existing shop orders remain accessible.'
-      : 'The request could not be completed. Your input is preserved.'
+      : 'The request could not be completed. Your input is preserved.')
   return <p role='alert' className='text-destructive text-sm'>{t(message)}</p>
 }
 export function OrderState({ state }: { state: Order['state'] }) {
