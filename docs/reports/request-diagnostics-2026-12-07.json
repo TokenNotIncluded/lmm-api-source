@@ -1,0 +1,185 @@
+{
+  "date": "2026-12-07",
+  "timezone": "Asia/Taipei",
+  "status": "source-validated-deployment-blocked",
+  "source_revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
+  "changes": [
+    "Preserve upstream HTTP failures alongside disconnected or cancelled result states.",
+    "Exercise desktop, mobile and detail views without changing receipt or settlement truth.",
+    "Guard retired assistant tests by file existence and retain tool-market validation.",
+    "Run usage-log diagnosis and receipt regressions in main and scoped checks."
+  ],
+  "github_ci": {
+    "url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47839404461",
+    "run_id": 47839404461,
+    "conclusion": "success",
+    "jobs": {
+      "quick": 146698779755,
+      "web_errors": 146699250652,
+      "relay_lifecycle": 146699250844
+    },
+    "web_tests": {
+      "http_client": 23,
+      "toast": 6,
+      "native_details": 12,
+      "receipt_state": 6,
+      "passed": 47,
+      "failed": 0
+    },
+    "web_typecheck": "passed"
+  },
+  "red_green": {
+    "baseline_implementation_revision": "7aab84f559724dc7188ff36c89ed65ae0c19bd25",
+    "test_revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
+    "expected_failures": 4,
+    "observed_failures": 4,
+    "cases": [
+      "lists 429 disconnected",
+      "shows 429 disconnected",
+      "lists 502 disconnected",
+      "shows 502 disconnected"
+    ],
+    "fixed_native_details_passed": 12,
+    "temporary_baseline_restored": true
+  },
+  "cloud_validation": {
+    "environment": "cloud sandbox",
+    "bun": "1.3.14",
+    "dependency_install": "bun install --frozen-lockfile",
+    "workflow": ".github/workflows/web-scoped-preview.yml",
+    "verify_tool_market": true,
+    "verify_overview": false,
+    "tests_passed": 379,
+    "tests_failed": 0,
+    "typecheck_attempts": [
+      {
+        "exit_code": 137,
+        "signal": "SIGKILL",
+        "conclusion": "did not complete"
+      },
+      {
+        "exit_code": 137,
+        "signal": "SIGKILL",
+        "GOMAXPROCS": 2,
+        "conclusion": "did not complete"
+      }
+    ],
+    "typecheck_gate": "Successful GitHub Actions job on the same source revision.",
+    "build_web_exit": 0,
+    "build_editions": [
+      "full",
+      "ssmcp"
+    ],
+    "bundle_check_exit": 0,
+    "initial_bundle_gzip_bytes": 512732,
+    "initial_bundle_limit_bytes": 786432,
+    "build_environment": {
+      "VITE_REACT_APP_VERSION": "0.1.0-preview",
+      "GOMAXPROCS": 2,
+      "RAYON_NUM_THREADS": 2,
+      "NODE_OPTIONS": "--max-old-space-size=3072"
+    },
+    "existing_test_warnings": [
+      "KaTeX quirks-mode warning in the DOM fixture.",
+      "React act warnings in existing component fixtures."
+    ]
+  },
+  "artifact": {
+    "source_revision": "6effeee05f341b9eae982473afc5c9035ccf277d",
+    "version": "0.1.0-preview",
+    "component": "web",
+    "environment": "cloud sandbox",
+    "archive_name": "lmm-web-0.1.0-preview-any.tar.gz",
+    "archive_sha256": "9ed286092f7af61b7be6a633581fd41a6a4766c17a4a1e1179665945b28e50c0",
+    "archive_bytes": 12373471,
+    "manifest_files": 535,
+    "manifest_verified": true,
+    "source_archive_files_checked": 5747,
+    "changed_tracked_inputs": [],
+    "deployed": false,
+    "full_index_scripts": [
+      "/extore-callback.js",
+      "/static/js/vendor-ui-primitives.fc6cb8728e.js",
+      "/static/js/vendor-tanstack.7af0da7df3.js",
+      "/static/js/lib-react.dbfc8958bf.js",
+      "/static/js/xqi.ba91f0490c.js",
+      "/static/js/index.ef695ba6a3.js"
+    ],
+    "cn_index_scripts": [
+      "/ssmcp-assets/static/js/lib-react.e8d7e9bdeb.js",
+      "/ssmcp-assets/static/js/vendor-ui-primitives.8ce1a5487a.js",
+      "/ssmcp-assets/static/js/vendor-tanstack.9787ea904e.js",
+      "/ssmcp-assets/static/js/u.d312a96845.js",
+      "/ssmcp-assets/static/js/index.1055122786.js"
+    ]
+  },
+  "public_browser_observation": {
+    "origin": "https://api.lmm.best",
+    "paths": [
+      "/",
+      "/sign-in?redirect=%2Fdashboard"
+    ],
+    "observed_global_entry": "/static/js/index.05597bfaa7.js",
+    "production_revision_from_existing_receipt": "0ce5fce5ea2a8ebcaf63b9cefbf749bd664fbaee",
+    "page_rendered": true,
+    "observed_site_javascript_errors": 0,
+    "extension_console_errors": 3,
+    "authenticated": false,
+    "covers_new_build": false
+  },
+  "production": {
+    "deployed": false,
+    "ssmcp_error_code": -32603,
+    "ssmcp_error": "Internal error",
+    "services_last_observed_active": [
+      "lmm-core.service",
+      "lmm-extensions.service",
+      "lmm-core-shared.service",
+      "nginx.service"
+    ],
+    "unknown_patch_delivery_requires_local_diff_review": true,
+    "pending": [
+      "Restore the existing SSMCP/p2mcp connection.",
+      "Inspect the original session and local source changes before reconciling main.",
+      "Verify the current installed baseline, then activate the Web artifact and read back both editions.",
+      "Investigate the observed native.api.lmm.best root HTTP 503."
+    ],
+    "production_database_connected": false,
+    "production_orders_created": false,
+    "real_paid_inference_calls": 0
+  },
+  "log_sha256": {
+    "diagnostic-red.log": "79cb6f9a61a33811d4fed0c458b88a410b16160c62e708212e232b4b5d6f4ab4",
+    "scoped-web-build.log": "3722bcd8eea03739e98d24412df692cb32a4f10d73af4006351df4ba785e4b93",
+    "typecheck-limited.log": "65c4c1180a84d7bcd1055c3b250835ec6a119b78f36ce2c7570763cd977c5181",
+    "build-web.log": "d08328bfbd0a962b4f3f24c2aef491d6c35087c9daa9683abf41d9c86e651d39",
+    "bundle-budget.log": "5069d793cbff03137b260d34ce868196c15664c11597abc4ce55dc87cc5d95c2",
+    "package-verify.log": "d3e61466520dec48444e78858c4d1dbf247436b7f848b49fed56598c0a5aa9b7"
+  },
+  "source_compatibility": {
+    "installed_scoped_revision": "0ce5fce5ea2a8ebcaf63b9cefbf749bd664fbaee",
+    "installed_build_url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47826534211",
+    "installed_base": "0c6ac00b743fce36b4d8b511013cd634af11d2c4",
+    "patch_range": "2d7378743eaa7e045e0cf28ca0b193e1be339e36..7aab84f559724dc7188ff36c89ed65ae0c19bd25",
+    "scope": "apps/web",
+    "base_and_patch_start_web_tree": "6d1fa6c2516577f9308acc864287b5b43091e310",
+    "installed_web_tree": "2597be2651fd6e0eac786e0a6ec9bd6f7c010317",
+    "reconstructed_scoped_root_tree": "5922b3dbeffd34d9c03536fd60b859f9de864f2c",
+    "reconstructed_tree_matches_build_log": true,
+    "web_files_changed_since_installed": [
+      "apps/web/src/features/usage-logs/lib/failure-facts.ts",
+      "apps/web/src/features/usage-logs/components/__tests__/native-details.test.tsx"
+    ],
+    "dependency_and_build_inputs_unchanged": [
+      "bun.lock",
+      "package.json",
+      "apps/web/package.json",
+      "apps/web/rsbuild.config.ts",
+      "justfile",
+      "scripts/",
+      "apps/web/scripts/"
+    ],
+    "method": "Reconstruct the recorded scoped tree from readable Git tree objects and compare its digest with the installed build log. The ephemeral scoped commit itself is no longer readable through the GitHub commit API.",
+    "requires_current_installed_readback_before_activation": true
+  }
+}

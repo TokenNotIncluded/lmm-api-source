@@ -2,6 +2,22 @@
 
 ## 当前状态
 
+### 请求诊断与预览检查修复（2026-12-07，台北时间）
+
+修复 [`6effeee0`](https://github.com/TokenNotIncluded/lmm-api-source/commit/6effeee05f341b9eae982473afc5c9035ccf277d) 已推送 `main` 并完成下列云端验证，生产部署仍待连接恢复。上游返回 429 或其他 HTTP 错误后，连接取消曾覆盖原来的错误摘要；现在桌面列表、手机列表和详情同时保留上游错误与取消原因。最终用量回执缺失、正在核对和等待回执继续分别显示，资金与结算状态沿用原始记录。
+
+预览工作流仅在已退役的助手测试文件仍存在时执行它们；工具市场检查保持启用。用量日志目录现会触发主线 Web 检查，预览与主线均执行请求诊断和回执状态回归。
+
+| 验证范围 | 实际结果 |
+| --- | --- |
+| [同一提交的 GitHub CI](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47839404461) | 快速检查、Web 错误处理与 Go 生命周期任务全部成功。Web HTTP 客户端 23 项、通知 6 项、原生详情 12 项、回执状态 6 项通过，共 47 项；类型检查通过。 |
+| 缺陷复现 | 在固定源码中临时恢复旧摘要实现，429／502 后取消的列表和详情共 4 项按预期失败；恢复修复版后，12 项原生详情测试通过。 |
+| 云端定向预览 | `verify_tool_market=true`、`verify_overview=false`，执行实际工作流中的适用测试，共 379 项通过、0 项失败。两次额外类型检查进程被 `SIGKILL` 终止，未记为通过；类型检查证据来自上方 GitHub CI。 |
+| 双版本构建与封装 | 全球版与大陆版构建通过，首屏 gzip 为 512,732 字节，低于 786,432 字节预算。6effeee0 的 5,747 个归档源码文件在构建前后相同；发布包 535 个文件通过 manifest 校验。 |
+| 公开入口只读检查 | 当前已部署版本的首页和登录入口正常显示，未观察到站点自身的 JavaScript 异常；3 条控制台错误来自浏览器扩展。该检查没有覆盖尚未部署的修复版本。 |
+
+构建产物来自云端沙箱，固定源码为 `6effeee0`，尚未安装到生产。最后确认的现网 Web 为 `0ce5fce5`；两个 SSMCP 入口均返回 `-32603 Internal error`，恢复连接后仍须核对原会话的未提交修改、安装基线，再切换并回读新版本。另一次对 `native.api.lmm.best` 根路径的只读请求返回 503，原因尚待确认。没有连接生产数据库、创建生产订单或发起真实付费模型调用。详细身份、失败记录和验证范围见[本轮验证记录](reports/request-diagnostics-2026-12-07.json)。
+
 ### 全球首页恢复、LMM 中继边界与 429 修复（2026-12-07，台北时间）
 
 本轮已提交、推送并部署。Web 使用 [`4895d15a`](https://github.com/TokenNotIncluded/lmm-api-source/commit/4895d15abbd4e150e26a6a8791309c94549a5794)；Core 在现网已验证基线上加入 [`d03c3140`](https://github.com/TokenNotIncluded/lmm-api-source/commit/d03c31408160b83cf1ab07fc553b2650589f6e46)，部署的 scoped revision 为 `35ee48dce1e67f5281c95c78e6b32afcf3405555`。主站和备用 Web、主站 Core 与备用共享 Core 均已回读实际版本。Extensions 保持原部署。
