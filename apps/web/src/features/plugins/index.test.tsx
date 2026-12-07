@@ -937,10 +937,7 @@ test('one missing review endpoint is visible on both market cards after the pane
     )
   }
   await act(async () => button('Close', container).click())
-  assert.match(
-    container.querySelector('[data-plugin="toolmarket"]')?.textContent ?? '',
-    /Routes enabled/
-  )
+  assert.equal(container.querySelector('[data-plugin="toolmarket"]'), null)
   assert.match(
     container.querySelector('[data-plugin="store"]')?.textContent ?? '',
     /Settings endpoint not found/

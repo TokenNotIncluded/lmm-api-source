@@ -278,7 +278,7 @@ function PluginInventory({
   )
   const visible = extensions.filter(
     (plugin) =>
-      plugin.name !== 'toolmarket' &&
+      (plugin.name !== 'toolmarket' || activePanel === 'toolmarket') &&
       [plugin.name, ...Object.values(pluginPresentation(plugin.name, t))]
         .join(' ')
         .toLocaleLowerCase()
