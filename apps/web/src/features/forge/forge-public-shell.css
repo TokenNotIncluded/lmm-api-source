@@ -710,3 +710,43 @@ body:not(:has(.lmm-home)) .forge-public-header {
     transition-duration: 0.01ms !important;
   }
 }
+
+.forge-surface[data-home='true'] {
+  --background: var(--forge-paper-light);
+  --foreground: var(--forge-ink-light);
+  --card: var(--forge-card-light);
+  --card-foreground: var(--forge-ink-light);
+  --popover: var(--forge-paper-light);
+  --popover-foreground: var(--forge-ink-light);
+  --primary: var(--forge-ink-light);
+  --primary-foreground: var(--forge-paper-light);
+  --secondary: var(--forge-secondary-light);
+  --secondary-foreground: var(--forge-ink-light);
+  --muted: var(--forge-muted-light);
+  --muted-foreground: var(--forge-muted-ink-light);
+  --accent: var(--forge-cactus-light);
+  --accent-foreground: var(--forge-ink-light);
+  --border: color-mix(in oklch, var(--forge-ink-light) 10%, transparent);
+  --input: color-mix(in oklch, var(--forge-ink-light) 24%, transparent);
+  --ring: var(--forge-ink-light);
+}
+
+.dark .forge-surface[data-home='true'] {
+  --background: var(--forge-surface-dark);
+  --foreground: var(--forge-foreground-dark);
+  --card: var(--forge-card-dark);
+  --card-foreground: var(--forge-foreground-dark);
+  --popover: var(--forge-card-dark);
+  --popover-foreground: var(--forge-foreground-dark);
+  --primary: var(--forge-foreground-dark);
+  --primary-foreground: var(--forge-surface-dark);
+  --secondary: var(--forge-secondary-dark);
+  --secondary-foreground: var(--forge-foreground-dark);
+  --muted: var(--forge-muted-dark);
+  --muted-foreground: var(--forge-muted-ink-dark);
+  --accent: var(--forge-stage-dark);
+  --accent-foreground: var(--forge-foreground-dark);
+  --border: color-mix(in oklch, var(--forge-foreground-dark) 12%, transparent);
+  --input: color-mix(in oklch, var(--forge-foreground-dark) 26%, transparent);
+  --ring: var(--forge-foreground-dark);
+}

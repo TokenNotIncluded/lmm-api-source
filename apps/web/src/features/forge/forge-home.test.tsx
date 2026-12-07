@@ -264,7 +264,7 @@ test('preserves the configured site identity and footer', async () => {
     assert.equal(document.title, 'Community API')
     assert.equal(
       rendered.container
-        .querySelector('.lmm-home-links')
+        .querySelector('.lmm-core-steps')
         ?.getAttribute('aria-label'),
       'Explore Community API'
     )
@@ -283,52 +283,77 @@ test('preserves the configured site identity and footer', async () => {
 })
 
 for (const reduced of [false, true]) {
-  test(`the static homepage exposes direct destinations with reduced motion ${reduced}`, async () => {
+  test(`the global homepage keeps its showcase and connection guide with reduced motion ${reduced}`, async () => {
     reducedMotion = reduced
     const rendered = await renderHome(null)
     try {
       const home = rendered.container.querySelector('.lmm-home')
       assert.ok(home)
       assert.equal(home.querySelectorAll('h1').length, 1)
-      assert.equal(home.querySelector('#lmm-home-title')?.textContent, 'ssmcpd')
-      assert.equal(home.querySelector('h2'), null)
-      assert.equal(home.querySelectorAll('a[href="/ssmcp"]').length, 1)
+      assert.equal(
+        home.querySelector('#lmm-home-title')?.textContent,
+        'AI tools. One community hub.'
+      )
+      assert.equal(
+        home.querySelector('#lmm-connect-title')?.textContent,
+        'Connect in three steps'
+      )
+      assert.match(home.textContent ?? '', /Frontier AI Technology Watch/)
+      assert.equal(home.querySelectorAll('[data-cinema-panel]').length, 5)
+      assert.ok(home.querySelector('[data-motion-toggle]'))
+      assert.ok(home.querySelector('.lmm-provider-list'))
       for (const path of [
+        '/ssmcp',
         '/store',
         '/pricing',
         '/developers',
         '/ai-directory',
       ]) {
-        const link: HTMLAnchorElement | null =
-          home.querySelector<HTMLAnchorElement>(
-            `.lmm-home-links a[href="${path}"]`
-          )
+        const link = home.querySelector<HTMLAnchorElement>(`a[href="${path}"]`)
         assert.ok(link, path)
-        assert.equal(link.tabIndex, 0, path)
         assert.ok(link.textContent?.trim(), path)
       }
       assert.ok(home.querySelector('.lmm-home-footer'))
       for (const selector of [
-        'canvas',
-        '[data-cinema-panel]',
-        '[data-cinema-jump]',
-        '[data-motion-toggle]',
-        '#lmm-connect-title',
-        '#lmm-explore-title',
-        '.lmm-resources',
-        '.lmm-provider-list',
+        'a[href="/tool-market"]',
+        'a[href="/about"]',
+        '.lmm-assistant-section',
         '.lmm-webmcp-note',
-        '.forge-home-code-card',
-        '[data-story]',
+        '.home-directory-link',
       ]) {
         assert.equal(home.querySelector(selector), null, selector)
       }
-      assert.equal(
-        rendered.container.querySelector('.home-directory-link'),
-        null
+      const apiKeyChoice = Array.from(
+        home.querySelectorAll<HTMLButtonElement>('button')
+      ).find((button) =>
+        button.textContent?.includes('Other clients / API key')
       )
+      assert.ok(apiKeyChoice)
+      await act(async () => {
+        apiKeyChoice.click()
+        await flushEffects()
+      })
+      assert.ok(home.querySelector('.forge-home-code-card'))
+      assert.ok(home.querySelector('[data-story]'))
     } finally {
       await unmountHome(rendered)
+    }
+  })
+}
+
+for (const language of ['zh-CN', 'zh-TW']) {
+  test(`Chinese locale ${language} keeps the global homepage edition`, async () => {
+    await i18n.changeLanguage(language)
+    const rendered = await renderHome(null)
+    try {
+      assert.equal(
+        rendered.container.querySelector('#lmm-home-title')?.textContent,
+        'AI tools. One community hub.'
+      )
+      assert.ok(rendered.container.querySelector('#lmm-connect-title'))
+    } finally {
+      await unmountHome(rendered)
+      await i18n.changeLanguage('en')
     }
   })
 }
@@ -393,9 +418,7 @@ describe('ForgeHome configured destinations', () => {
       })
       try {
         const pricing = Array.from(
-          rendered.container.querySelectorAll<HTMLAnchorElement>(
-            '.lmm-home-links a'
-          )
+          rendered.container.querySelectorAll<HTMLAnchorElement>('.lmm-home a')
         ).find((link) => link.textContent?.includes('View pricing'))
         assert.ok(pricing)
         assert.equal(

@@ -4,7 +4,6 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { z } from 'zod'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Button } from '@/components/ui/button'
@@ -17,16 +16,10 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 
+import { discoveryPath, isLocalRelayMetadata } from './relay-metadata'
 import { RelayTraffic } from './traffic'
 
-const endpoint = 'https://api.lmm.best/mcp'
 const projectUrl = 'https://github.com/LIghtJUNction/ssmcp'
-const mountBrowserUrl = 'https://ssmcp.lmm.best/account/mounts'
-const discoveryPath = '/.well-known/oauth-protected-resource/mcp'
-const relayMetadata = z.object({
-  resource: z.literal(endpoint),
-  authorization_servers: z.array(z.string()).nonempty(),
-})
 const installers = `${projectUrl}/releases/latest/download`
 const installUnix = `curl -fsSL ${installers}/install.sh | sh -s -- --version latest --dir "$HOME/.local/opt/ssmcp/bin" && export PATH="$HOME/.local/opt/ssmcp/bin:$PATH"`
 const installWindows = String.raw`$bin = Join-Path $HOME 'ssmcp\bin'; & ([scriptblock]::Create((irm '${installers}/install.ps1'))) -Version latest -InstallDir $bin -NoModifyPath; $env:Path = "$bin;$env:Path"`
@@ -87,8 +80,10 @@ export function SsmcpPage({
   signInRedirect?: string
 }) {
   const { t } = useTranslation()
+  const origin = window.location.origin
+  const endpoint = new URL('/mcp', origin).href
   const relay = useQuery({
-    queryKey: ['ssmcp-relay-discovery'],
+    queryKey: ['ssmcp-relay-discovery', endpoint],
     retry: false,
     queryFn: async ({ signal }) => {
       const response = await fetch(discoveryPath, {
@@ -103,10 +98,7 @@ export function SsmcpPage({
       ) {
         return false
       }
-      const metadata = relayMetadata.parse(await response.json())
-      return metadata.authorization_servers.every(
-        (issuer) => new URL(issuer).origin === new URL(endpoint).origin
-      )
+      return isLocalRelayMetadata(await response.json(), origin)
     },
   })
   return (
@@ -146,19 +138,6 @@ export function SsmcpPage({
                 }
               >
                 {t('View SSMCP on GitHub')}
-                <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
-              </Button>
-              <Button
-                variant='outline'
-                render={
-                  <a
-                    href={mountBrowserUrl}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                  />
-                }
-              >
-                {t('Browse mounts')}
                 <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
               </Button>
             </div>

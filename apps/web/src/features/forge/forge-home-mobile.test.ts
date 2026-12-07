@@ -28,13 +28,10 @@ test('homepage does not load optional GPU ornament runtimes or announce a rotati
   assert.doesNotMatch(source, /HOME_MODEL_NAMES|HOME_MODEL_ROTATION_MS/)
 })
 
-test('the static homepage has no canvas runtime, scroll runway or gesture dependency', () => {
-  assert.doesNotMatch(source, /home-motion|mountHomeMotion|rootRef/)
-  assert.doesNotMatch(
-    landingSource,
-    /<canvas|data-cinema|data-motion|homepage-canvas/
-  )
-  assert.doesNotMatch(css, /@font-face|position: sticky|height: 420svh/)
+test('the global homepage restores the motion lifecycle without the retired directory gesture', () => {
+  assert.match(source, /home-motion|mountHomeMotion|rootRef/)
+  assert.match(landingSource, /data-cinema/)
+  assert.doesNotMatch(source, /home-directory-gesture|home-directory-link/)
 })
 
 test('reduced motion disables animation, transitions and transformed surfaces', () => {
@@ -48,7 +45,9 @@ test('reduced motion disables animation, transitions and transformed surfaces', 
   assert.match(reducedMotion, /transform: none !important/)
 })
 
-test('the homepage omits both retired sections', () => {
-  assert.doesNotMatch(landingSource, /lmm-mesh-section|lmm-assistant-section/)
-  assert.doesNotMatch(source, /forge-home-message|pricingHref=/)
+test('the global homepage restores the model mesh and omits the retired assistant', () => {
+  assert.match(landingSource, /lmm-mesh-section/)
+  assert.doesNotMatch(landingSource, /lmm-assistant-section/)
+  assert.doesNotMatch(source, /forge-home-message/)
+  assert.match(source, /pricingHref=/)
 })

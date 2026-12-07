@@ -302,3 +302,46 @@ test('changing accounts aborts an open detail read and discards the old receipt'
     api.defaults.adapter = adapter
   }
 })
+
+for (const [statusCode, result, summary] of [
+  [429, 'error', 'Rate limit (429)'],
+  [null, 'disconnected', 'Disconnected or cancelled'],
+] as const) {
+  test(`shows ${result} diagnostics while preserving unknown settlement`, async () => {
+    const adapter = api.defaults.adapter
+    api.defaults.adapter = async (config) => ({
+      config,
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+      data: {
+        success: true,
+        data: {
+          ...currentLog,
+          type: 5,
+          billing_basis: 'incomplete',
+          state: 'reconcile',
+          outcome: null,
+          request_result: result,
+          settlement_status: 'pending',
+          provider_http_status: statusCode,
+          status_code: statusCode,
+          content: 'Model request reconcile; no final usage receipt',
+        },
+      },
+    })
+    const cleanup = await mount()
+    try {
+      await settle(() => document.body.textContent?.includes(summary) === true)
+      const details = document.body.textContent ?? ''
+      assert.ok(details.includes(summary))
+      assert.match(details, /Final usage receipt unavailable/)
+      assert.match(details, /Reconciling/)
+      assert.match(details, /Awaiting usage receipt/)
+      assert.doesNotMatch(details, /Model request reconcile/)
+    } finally {
+      await cleanup()
+      api.defaults.adapter = adapter
+    }
+  })
+}

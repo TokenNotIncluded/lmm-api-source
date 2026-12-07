@@ -74,6 +74,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { readNativeUsageRequest } from '../../api'
 import type { UsageLog } from '../../data/schema'
 import {
+  requestFailureSummary,
   routeProtocolDirection,
   safeConversionChain,
   safeRequestPath,
@@ -644,7 +645,12 @@ function DetailsDialogContent(props: DetailsDialogProps) {
     receipt?.status === 'in_progress'
       ? ''
       : missingFinalUsageReceipt(props.log, other)
-        ? t('Final usage receipt unavailable')
+        ? [
+            requestFailureSummary(props.log, other, props.isAdmin ?? false, t),
+            t('Final usage receipt unavailable'),
+          ]
+            .filter(Boolean)
+            .join(' · ')
         : props.log.type === 5
           ? safeLogDiagnostic(props.log.content ?? '')
           : (props.log.content ?? '')

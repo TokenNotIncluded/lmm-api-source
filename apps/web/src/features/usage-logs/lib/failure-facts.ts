@@ -1,6 +1,11 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import type { UsageLog } from '../data/schema'
 import type { LogOtherData } from '../types'
+import {
+  nativeRequestStates,
+  requestResultLabels,
+  usageLogStatusCode,
+} from './receipt-state'
 import { safeLogDiagnostic } from './recovery'
 
 // Arbitrary provider prose may contain prompts, URLs or credentials even after
@@ -166,5 +171,26 @@ export function failureFacts(
       previous && attempt && retryFailure
         ? `${previous.attempt} → ${attempt.attempt} · ${retryFailure}`
         : undefined,
+  }
+}
+
+export function requestFailureSummary(
+  log: UsageLog,
+  other: LogOtherData | null,
+  isAdmin: boolean,
+  t: (key: string) => string
+): string | undefined {
+  const states = nativeRequestStates(log, other)
+  if (states?.inProgress) return
+  if (states?.result === 'disconnected') {
+    return t(requestResultLabels.disconnected)
+  }
+  const status = usageLogStatusCode(log, other)
+  if (status === 429) return t('Rate limit (429)')
+  if (status !== undefined && status >= 400) {
+    return `${t('Upstream error')} · HTTP ${status}`
+  }
+  if (states?.result === 'error' || log.type === 5) {
+    return failureFacts(log, other, isAdmin).code ?? t('Error')
   }
 }

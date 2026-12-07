@@ -16,29 +16,50 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
+import { BrandLogo } from '@/components/brand-logo'
 import { HtmlContent } from '@/components/html-content'
+import { Button } from '@/components/ui/button'
+import type { ConnectionMethod } from '@/features/onboarding/next-step'
 import { RepositoryLink } from '@/features/repositories/repository-link'
 import type { HeaderNavModules } from '@/lib/header-nav-config'
+
+import { HtmlCanvasMesh } from './html-canvas-mesh'
+
+import './homepage-canvas.css'
 
 type TFunction = {
   (key: string): string
   (key: string, options: Record<string, unknown>): string
 }
 
+const homeClaudeUrl = new URL('./assets/claude-mark.svg', import.meta.url).href
+
 type HomeLandingProps = {
+  rootRef: Ref<HTMLElement>
   brandName: string
+  brandLogo: string
   footerHtml?: string
+  apiBaseUrl: string | null
+  pricingHref: string | null
   navigation: Pick<HeaderNavModules, 'developers' | 'directory'>
   t: TFunction
   toolMarketAction: ReactNode
   primaryAction: ReactNode
   storeAction: ReactNode
   pricingAction: ReactNode
+  topUpAction?: ReactNode
+  oauthClients: ReactNode
+  code: ReactNode
+  explore: ReactNode
+  scripts: ReactNode
+  purchase: ReactNode
+  connectionMethod: ConnectionMethod
+  onConnectionMethodChange: (method: ConnectionMethod) => void
 }
 
-function Arrow() {
+function Arrow({ diagonal = false }: { diagonal?: boolean }) {
   return (
     <svg
       viewBox='0 0 24 24'
@@ -47,53 +68,434 @@ function Arrow() {
       strokeWidth='1.5'
       aria-hidden='true'
     >
-      <path d='M4 12h16m-6-6 6 6-6 6' />
+      {diagonal ? (
+        <path d='M5 19 19 5M5 5h14v14' />
+      ) : (
+        <path d='M4 12h16m-6-6 6 6-6 6' />
+      )}
     </svg>
   )
 }
 
+const STEPS = [
+  [
+    'Download an AI app',
+    'Find official downloads and instructions for your device.',
+  ],
+  [
+    'Connect your API key',
+    'After access approval, create a key and configure your app.',
+  ],
+  [
+    'Send your first message',
+    'Choose a model, test the connection, and check your usage.',
+  ],
+] as const
+
+const OAUTH_STEPS = [
+  [
+    'Sign in and authorize',
+    'Use Pi or a client that supports LMM OAuth. No manual API key is needed.',
+  ],
+  [
+    'Choose a model',
+    'After access approval, choose a model available to your account.',
+  ],
+  [
+    'Send your first message',
+    'Choose a model, test the connection, and check your usage.',
+  ],
+] as const
+
 /** Presentation only. Account state and actions stay in ForgeHome. */
 export function HomeLanding({
+  rootRef,
   brandName,
+  brandLogo,
   footerHtml,
+  apiBaseUrl,
+  pricingHref,
   navigation,
   t,
   toolMarketAction,
   primaryAction,
   storeAction,
   pricingAction,
+  topUpAction,
+  oauthClients,
+  code,
+  explore,
+  scripts,
+  purchase,
+  connectionMethod,
+  onConnectionMethodChange,
 }: HomeLandingProps) {
+  const headline = t('AI tools. One community hub.')
+  const steps = connectionMethod === 'oauth' ? OAUTH_STEPS : STEPS
   return (
-    <main className='lmm-home'>
-      <section className='lmm-home-hero' aria-labelledby='lmm-home-title'>
-        <p className='lmm-home-brand'>{brandName}</p>
-        <h1 id='lmm-home-title'>{t('ssmcpd')}</h1>
-        <p className='lmm-intro-description'>{t('Mount your MCP resources')}</p>
-        <div className='lmm-intro-actions'>
-          {toolMarketAction}
-          {primaryAction}
+    <main
+      className='lmm-home lmm-home-canvas'
+      ref={rootRef}
+      data-motion='loading'
+      data-poster-direction='oriku-pointillist-sculpture'
+    >
+      <section
+        className='lmm-cinema'
+        data-cinema
+        aria-label={t('AI community hub')}
+      >
+        <div className='lmm-cinema-inner' data-cinema-inner>
+          <div className='lmm-poster-art' aria-hidden='true'>
+            <img
+              className='lmm-poster-fallback'
+              src={homeClaudeUrl}
+              alt=''
+              decoding='async'
+            />
+            <canvas data-film />
+          </div>
+          <button
+            className='lmm-motion-toggle'
+            type='button'
+            data-motion-toggle
+            aria-pressed='false'
+            aria-label={t('Pause')}
+          >
+            <span data-pause-icon>
+              <svg viewBox='0 0 20 20' aria-hidden='true'>
+                <path d='M7 5v10M13 5v10' />
+              </svg>
+            </span>
+            <span data-play-icon hidden>
+              <svg viewBox='0 0 20 20' aria-hidden='true'>
+                <path d='m7 4 9 6-9 6z' />
+              </svg>
+            </span>
+            <span data-pause-label>{t('Pause')}</span>
+            <span data-play-label hidden>
+              {t('Resume')}
+            </span>
+          </button>
+          <section
+            className='lmm-intro lmm-scene-panel'
+            data-cinema-panel='0'
+            data-active
+            aria-labelledby='lmm-home-title'
+          >
+            <h1 id='lmm-home-title'>{headline}</h1>
+            <p className='lmm-intro-description'>
+              {t(
+                'Discover MCP tools, AI models, clients, and community creations in one connected hub.'
+              )}
+            </p>
+            <div className='lmm-intro-actions'>
+              {toolMarketAction}
+              {primaryAction}
+              {pricingAction}
+            </div>
+          </section>
+
+          <ol
+            className='lmm-core-steps'
+            aria-label={t('Explore {{brand}}', { brand: brandName })}
+          >
+            {[
+              { label: 'Home', chapter: 0 },
+              { label: 'Tool market', chapter: 2 },
+              { label: 'Store', chapter: 1 },
+              { label: 'Ecosystem', chapter: 3 },
+              { label: 'Future', chapter: 4 },
+            ].map(({ label, chapter }) => (
+              <li
+                key={label}
+                data-cinema-step
+                data-active={chapter === 0 || undefined}
+              >
+                <button
+                  type='button'
+                  data-cinema-jump={chapter}
+                  aria-pressed={chapter === 0}
+                >
+                  {t(label)}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <a className='lmm-core-continue' href='#lmm-connect-title'>
+            {t('Continue')} <Arrow />
+          </a>
+
+          <section className='lmm-scene-panel' data-cinema-panel='1'>
+            <canvas
+              className='lmm-chapter-film'
+              data-chapter-film='1'
+              aria-hidden='true'
+            />
+            <h2>{t('A store for our community.')}</h2>
+            <p>
+              {t(
+                'Discover digital goods from community sellers. Browse, order, and collect in one place.'
+              )}
+            </p>
+            <div className='lmm-world-actions'>{storeAction}</div>
+          </section>
+          <section className='lmm-scene-panel' data-cinema-panel='2'>
+            <canvas
+              className='lmm-chapter-film'
+              data-chapter-film='2'
+              aria-hidden='true'
+            />
+            <h2>{t('Put more tools in your AI’s hands.')}</h2>
+            <p>
+              {t(
+                'Explore MCP tool services in the tool market. Connect the capabilities your next idea needs.'
+              )}
+            </p>
+            <a className='lmm-core-link lmm-world-primary' href='/ssmcp'>
+              {t('Open ssmcpd')} <Arrow />
+            </a>
+          </section>
+          <section className='lmm-scene-panel' data-cinema-panel='3'>
+            <canvas
+              className='lmm-chapter-film'
+              data-chapter-film='3'
+              aria-hidden='true'
+            />
+            <h2>{t('One ecosystem. Many ways in.')}</h2>
+            <p>
+              {t(
+                'Pi and dsh plugins, useful websites, and new connections. Find your place in the LMM ecosystem.'
+              )}
+            </p>
+            <div className='lmm-world-links'>
+              {navigation.developers && (
+                <a className='lmm-core-link' href='/developers'>
+                  {t('Explore plugins')} <Arrow />
+                </a>
+              )}
+              {navigation.directory && (
+                <a className='lmm-core-link' href='/ai-directory'>
+                  {t('AI directory')} <Arrow />
+                </a>
+              )}
+            </div>
+          </section>
+          <section className='lmm-scene-panel' data-cinema-panel='4'>
+            <canvas
+              className='lmm-chapter-film'
+              data-chapter-film='4'
+              aria-hidden='true'
+            />
+            <h2>{t('The next world is ours to build.')}</h2>
+            <p>
+              {t(
+                'An idea becomes a tool. A tool opens a new path. Bring your imagination, and help shape what comes next.'
+              )}
+            </p>
+            <RepositoryLink
+              kind='project'
+              className='lmm-core-link lmm-world-primary'
+            />
+          </section>
         </div>
-        <nav
-          className='lmm-home-links'
-          aria-label={t('Explore {{brand}}', { brand: brandName })}
-        >
-          {storeAction}
+      </section>
+      <section
+        className='lmm-section lmm-mesh-section'
+        aria-labelledby='lmm-mesh-title'
+      >
+        <div className='lmm-mesh-intro'>
+          <h2 id='lmm-mesh-title'>{t('Frontier AI Technology Watch')}</h2>
+          <p>
+            {t(
+              'Chat, reasoning, vision, and audio models behind one endpoint.'
+            )}
+          </p>
           {pricingAction}
+        </div>
+        <HtmlCanvasMesh
+          brandName={brandName}
+          brandLogo={brandLogo}
+          pricingHref={pricingHref}
+          guideHref={navigation.developers ? '/developers' : null}
+          t={t}
+        />
+      </section>
+
+      <section
+        className='lmm-section lmm-connect'
+        aria-labelledby='lmm-connect-title'
+      >
+        <div className='lmm-section-intro'>
+          <h2 id='lmm-connect-title'>{t('Connect in three steps')}</h2>
           {navigation.developers && (
             <a className='lmm-text-link' href='/developers'>
-              {t('Explore plugins')} <Arrow />
+              {t('Read the guide')}
+              <Arrow />
             </a>
           )}
-          {navigation.directory && (
-            <a className='lmm-text-link' href='/ai-directory'>
-              {t('AI directory')} <Arrow />
-            </a>
+        </div>
+        <div
+          className='lmm-connection-method'
+          role='group'
+          aria-label={t('Connection method')}
+        >
+          <Button
+            variant={connectionMethod === 'oauth' ? 'default' : 'outline'}
+            aria-pressed={connectionMethod === 'oauth'}
+            onClick={() => onConnectionMethodChange('oauth')}
+          >
+            LMM OAuth
+          </Button>
+          <Button
+            variant={connectionMethod === 'api-key' ? 'default' : 'outline'}
+            aria-pressed={connectionMethod === 'api-key'}
+            onClick={() => onConnectionMethodChange('api-key')}
+          >
+            {t('Other clients / API key')}
+          </Button>
+        </div>
+        <div className='lmm-story' data-story data-method={connectionMethod}>
+          <ol className='lmm-story-steps'>
+            {steps.map(([title, description], index) => (
+              <li
+                id={`lmm-step-${index + 1}`}
+                className='lmm-story-step'
+                data-story-step
+                key={title}
+              >
+                <div className='lmm-step-number' aria-hidden='true'>
+                  0{index + 1}
+                </div>
+                <div>
+                  <h3>{t(title)}</h3>
+                  <p>{t(description)}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {connectionMethod === 'api-key' ? (
+            <div className='lmm-story-preview'>
+              <nav className='lmm-story-controls' aria-label={t('Guide')}>
+                {steps.map(([title], index) => (
+                  <a
+                    key={title}
+                    href={`#lmm-step-${index + 1}`}
+                    data-step-link={index}
+                    aria-label={t(title)}
+                  >
+                    0{index + 1}
+                  </a>
+                ))}
+                <i aria-hidden='true' />
+              </nav>
+              <div className='lmm-code-surface lmm-story-panels'>
+                <div
+                  className='lmm-story-panel lmm-model-panel'
+                  data-story-panel='0'
+                >
+                  <h3>{t('API Endpoints')}</h3>
+                  <div className='lmm-protocol-row'>
+                    <span>C</span>
+                    <div>
+                      Chat Completions<small>/v1/chat/completions</small>
+                    </div>
+                    <Arrow diagonal />
+                  </div>
+                  <div className='lmm-protocol-row'>
+                    <span>A</span>
+                    <div>
+                      Claude Messages<small>/v1/messages</small>
+                    </div>
+                    <Arrow diagonal />
+                  </div>
+                  <div className='lmm-protocol-row'>
+                    <span>G</span>
+                    <div>
+                      Gemini<small>/v1beta/models</small>
+                    </div>
+                    <Arrow diagonal />
+                  </div>
+                  <p className='lmm-panel-note'>
+                    {t('Point your client at this base URL.')}
+                  </p>
+                </div>
+                <div
+                  className='lmm-story-panel lmm-endpoint-panel'
+                  data-story-panel='1'
+                >
+                  <span className='lmm-endpoint-mark' aria-hidden='true'>
+                    <Arrow diagonal />
+                  </span>
+                  <h3>{t('One endpoint')}</h3>
+                  <code>{apiBaseUrl ?? t('API address unavailable')}</code>
+                  <p className='lmm-panel-note'>
+                    {t(
+                      'After access approval, create a key and configure your app.'
+                    )}
+                  </p>
+                </div>
+                <div className='lmm-story-panel' data-story-panel='2'>
+                  {code}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className='lmm-story-preview'>
+              <h3 className='mb-4 text-xl font-semibold'>
+                {t('Install a client')}
+              </h3>
+              {oauthClients}
+            </div>
           )}
-        </nav>
+        </div>
+      </section>
+
+      <section
+        className='lmm-section lmm-explore'
+        aria-labelledby='lmm-explore-title'
+      >
+        <div className='lmm-section-intro'>
+          <h2 id='lmm-explore-title'>
+            {t('Explore {{brand}}', { brand: brandName })}
+          </h2>
+        </div>
+        <div className='lmm-destinations'>{explore}</div>
+      </section>
+      <section
+        className='lmm-section lmm-resources'
+        aria-label={t('Account and access')}
+      >
+        {scripts && (
+          <details>
+            <summary>
+              {t('Scripts')}
+              <Arrow diagonal />
+            </summary>
+            <div className='lmm-resource-body'>{scripts}</div>
+          </details>
+        )}
+        <details>
+          <summary>
+            {t('Account and access')}
+            <Arrow diagonal />
+          </summary>
+          <div className='lmm-resource-body'>
+            {topUpAction && (
+              <div className='lmm-resource-actions'>{topUpAction}</div>
+            )}
+            {purchase}
+          </div>
+        </details>
       </section>
       <footer className='lmm-home-footer'>
         <div>
           <RepositoryLink kind='project' className='lmm-home-repository' />
+          {navigation.developers && (
+            <a className='lmm-text-link' href='/developers'>
+              {t('Read the guide')}
+              <Arrow />
+            </a>
+          )}
         </div>
         {footerHtml && (
           <HtmlContent

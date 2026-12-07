@@ -1,0 +1,250 @@
+/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
+.lmm-mesh-figure {
+  --mesh-signal: var(--info);
+  --mesh-line: color-mix(in oklch, var(--foreground) 36%, transparent);
+  --mesh-surface: var(--background);
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.lmm-mesh-stage {
+  position: relative;
+  height: clamp(16rem, 27vw, 22rem);
+  isolation: isolate;
+}
+
+.lmm-mesh-stage > canvas,
+.lmm-mesh-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lmm-mesh-scene {
+  position: relative;
+  overflow: hidden;
+  color: var(--foreground);
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.lmm-mesh-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  opacity: 0.85;
+  transition: opacity 160ms ease;
+}
+
+.lmm-mesh-stage[data-pointer] .lmm-mesh-wires {
+  opacity: 1;
+}
+
+.lmm-mesh-wires path {
+  stroke: var(--mesh-line);
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.lmm-mesh-wires .lmm-mesh-signal {
+  stroke: var(--mesh-signal);
+  stroke-width: 2;
+  stroke-dasharray: 5 95;
+  stroke-dashoffset: -48;
+}
+
+.lmm-mesh-stage[data-renderer='dom'][data-paused='false'] .lmm-mesh-signal {
+  animation: lmm-mesh-request-flow 3.2s linear infinite;
+}
+
+@keyframes lmm-mesh-request-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+.lmm-mesh-node {
+  position: absolute;
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+  width: min(26%, 8.5rem);
+  min-height: 3.25rem;
+  padding: 0.8rem;
+  transform: translate(-50%, -50%);
+  color: var(--foreground);
+  background: var(--mesh-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-decoration: none;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: background-color 160ms ease;
+}
+
+.lmm-mesh-node > svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--mesh-signal);
+}
+
+.lmm-mesh-node > span:last-child {
+  overflow-wrap: anywhere;
+}
+
+.lmm-mesh-node:hover,
+.lmm-mesh-node:focus-visible {
+  background: var(--accent);
+  border-color: var(--mesh-signal);
+}
+
+.lmm-mesh-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(26%, 7rem);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  padding: 0.8rem 0.25rem;
+  border: 1px solid var(--mesh-line);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  text-decoration: none;
+  background: var(--mesh-surface);
+}
+
+.lmm-mesh-core:is(:hover, :focus-visible) {
+  border-color: var(--mesh-signal);
+}
+
+.lmm-mesh-core-caption {
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.lmm-mesh-brand {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3rem;
+  height: 3rem;
+  transform: translate(-50%, -75%);
+  color: var(--foreground);
+  pointer-events: none;
+}
+
+.lmm-mesh-brand > .lmm-brand-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.lmm-mesh-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3rem;
+  font-family: var(--font-mono), monospace;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.lmm-mesh-caption button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 0.6rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font-size: inherit;
+}
+
+.lmm-mesh-caption button:hover {
+  color: var(--foreground);
+}
+
+.lmm-mesh-caption button svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  .lmm-mesh-stage {
+    height: 17rem;
+  }
+
+  .lmm-mesh-node {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 0.4rem;
+    min-height: 4rem;
+    padding: 0.65rem 0.3rem;
+    font-size: 0.8rem;
+    text-align: center;
+  }
+
+  .lmm-mesh-core {
+    min-height: 5rem;
+    padding: 0.4rem 0.2rem;
+    gap: 0.3rem;
+  }
+
+  .lmm-mesh-core-caption {
+    font-size: 0.67rem;
+  }
+
+  .lmm-mesh-brand {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lmm-mesh-node,
+  .lmm-mesh-wires {
+    transition: none;
+  }
+
+  .lmm-mesh-caption button {
+    display: none;
+  }
+}
+
+.lmm-mesh-stage[data-paused='true'] .lmm-mesh-node,
+.lmm-mesh-stage[data-paused='true'] .lmm-mesh-wires {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .lmm-mesh-node,
+  .lmm-mesh-core {
+    border-color: CanvasText;
+  }
+
+  .lmm-mesh-wires path {
+    stroke: CanvasText;
+  }
+}

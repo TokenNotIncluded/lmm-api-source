@@ -316,6 +316,19 @@ jobs:
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/system-settings/billing/native-pricing-section.test.tsx ./src/features/channels/components/dialogs/native-key-manage-dialog.test.tsx ./src/lib/server-error-message.test.ts)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/usage-logs/lib/receipt-state.test.ts)
           (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 ./src/features/usage-logs/components/__tests__/native-details.test.tsx)
+          for test in \
+            ./src/features/ssmcp/relay-metadata.test.ts \
+            ./src/features/forge/forge-home.test.tsx \
+            ./src/features/forge/forge-home-mobile.test.ts \
+            ./src/features/home/home-motion-lifecycle.test.ts \
+            ./src/features/home/html-canvas-mesh.test.tsx \
+            ./src/features/home/home-code-examples.test.tsx \
+            ./src/features/home/home-poster.test.ts \
+            ./src/features/home/home-sculptures.test.ts \
+            ./src/features/home/sculptures/marks.test.ts
+          do
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test")
+          done
           if [[ -f apps/web/src/lib/auth-read-recovery.test.ts ]]; then
             (cd apps/web && bun test --preload ./scripts/test-preload.mjs ./src/lib/auth-read-recovery.test.ts)
           fi

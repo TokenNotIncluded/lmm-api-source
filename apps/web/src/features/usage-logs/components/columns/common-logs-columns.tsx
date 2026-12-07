@@ -46,6 +46,7 @@ import { cn } from '@/lib/utils'
 
 import { LOG_TYPE_ALL_VALUE } from '../../constants'
 import type { UsageLog } from '../../data/schema'
+import { requestFailureSummary } from '../../lib/failure-facts'
 import {
   formatModelName,
   getTieredBillingSummary,
@@ -855,7 +856,12 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
           receipt?.status === 'in_progress'
             ? undefined
             : missingFinalUsageReceipt(log, other)
-              ? t('Final usage receipt unavailable')
+              ? [
+                  requestFailureSummary(log, other, isAdmin, t),
+                  t('Final usage receipt unavailable'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
               : log.content
         let primaryTextClass = 'text-foreground'
         if (primary?.muted) {
