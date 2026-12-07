@@ -2,6 +2,31 @@
 
 ## 当前状态
 
+### Core 初始化、历史账务与退役回归修复（2026-12-08，台北时间）
+
+本轮修复已推送至主线，完整验证绑定源码 [`3f6c3294`](https://github.com/TokenNotIncluded/lmm-api-source/commit/3f6c3294b348f9f42e0d8948098ff0c856be7cf9)。首位 owner 初始化现在识别 Core92 新增的亲和写入种子行，并继续拒绝缺失、被修改或已有业务数据的数据库。注册回归改用隔离数据库，验证重新加载后的持久注册策略优先于启动默认值；注册与邮件开关、实际邮件验证能力仍是创建账户的必要条件。
+
+Core92 的可选中继组件已补齐当前 billing、billing + profile、billing + Store、billing + profile + Store 四种安装组合受认可的完整结构指纹。摘要来自固定源码在隔离 PostgreSQL 18.6 中执行正式目录查询的结果；组件清单、原始收据和已升级 Store 的严格匹配规则保持有效。四种组合均在可选 SQL 安装后检查 readiness。profile 回归另行验证未知列被拒绝、Core／OAuth 收据不变及移除该列后恢复；纯 billing 回归也保留未知列拒绝断言。
+
+删除已无生产调用方的邀请激活、周决策执行及其专用解析代码；保留仍被密钥创建使用的 `credential_id`，绘图专用辅助函数仅在测试中编译。退役入口测试使用当前生产路由工厂组合，覆盖 7 条退役兑换／订阅重置路径与 4 种身份的 28 个请求，并逐次核对余额及相关订阅、计费、审计快照未变化；这项组合测试不等同于完整主程序 HTTP 验收。历史订阅和返佣测试以隔离数据库中的历史预留请求及已接受付款证明夹具重建历史状态，后续结算、退款和重放调用实际业务实现。
+
+真实 Core 主进程另行验证：保留内部配置工厂的 8 个用例；公开进程在没有 `core_assistant.agent_turns` 插入权限时可以就绪，认证后的 UDS 返回 `identity.read` 和 `teams.read`，不含 `assistant.*`。撤销 `core_identity.users` 的 SELECT，并确认表级及列级读取权限均不存在后，权限检查和进程启动均必须以 `MissingPrivileges` 拒绝；合成上游调用数始终为零，stderr 不得包含所检查的数据库 URL 与四项凭据值。
+
+| 验证范围 | 实际结果 |
+| --- | --- |
+| [主线快速检查](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47891549547) | success。 |
+| [完整 Core 组合验证](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47891549402) | 整体为 `success`。8 个 Rust 分片、全目标 Clippy、Go 合同与竞态检查、PostgreSQL、原生 protobuf 容器与审核基线的财务导入全部通过。 |
+| [Core 协议与恢复](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47891549402/job/146883099337) | 主库 1283 项通过、15 项原有忽略；重复事件 acknowledgement 回归另执行 10 次并通过。Go 合同与竞态、Store/support PostgreSQL、跨语言 fixture 事件进程恢复及服务边界检查通过。 |
+| 初始化与身份 | schema／身份 341 项通过、16 项原有忽略，两个注册策略用例和四个管理员用量用例均通过；主程序目标 18 项通过（含首位 owner 的 6 项边界检查），首位 owner 集成 7/7 通过。 |
+| 请求错误与用量回执 | 模型分片 432 项通过、1 项原有子进程入口忽略；Responses 分片 105 项通过、4 项原有子进程入口忽略。429／Retry-After、未知回执保留预留金额与重启后不重复派发用例通过。 |
+| 历史资金与中继 | 拼装账务 21/21、中继 commerce 32/32、OAuth 17/17 通过；历史推荐回归 9 项通过、1 项原有忽略。四种安装组合的 readiness、实际字节计费、退款与重放均通过；订阅 13/13 通过，含 28 个退役入口请求及历史争用、重放和退款尾段。 |
+| [合成支付进程](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47891549402/job/146883099526) | integration-1 负责的独立支付进程验收输出 `PASS`；其他分片按分工跳过该步骤。 |
+| [实际进程与退役边界](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47891549402/job/146883100076) | integration-4 的 40 个目标共 202 项通过、14 项原有忽略。8 个内部配置用例、两次实际 main 正向启动与身份权限撤销后的拒绝均有具名通过记录。 |
+
+早期验证的失败记录保留：[首次编译](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47870549121)、[退役回归对齐](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47873214418)、[可选结构与实际进程](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47882352278)。最终版本保留资金断言与精确结构匹配，本轮没有新增 `ignore`；最终执行结果以上表固定版本为准。可选浏览器任务按默认配置跳过，本轮没有 Web 修改。
+
+本次新增的只读日志窗口为台北时间 02:32–02:55，主节点检查 13 条记录、备用节点 0 条；未达到 2,000 条截断上限，未发现新的模型失败、结算失败或其他 ERROR／WARN／panic 标记。本轮只提交源码和开发验证，没有部署 Core、连接生产数据库或发起实付与真实付费模型调用；原持续日志排错目标保持 `active`，历史未知用量继续等待权威回执。
+
 ### 请求诊断修复与退役入口清理（2026-12-07，台北时间）
 
 修复 [`6effeee0`](https://github.com/TokenNotIncluded/lmm-api-source/commit/6effeee05f341b9eae982473afc5c9035ccf277d) 已推送并部署。上游返回 429 或其他 HTTP 错误后，连接取消曾覆盖原来的错误摘要；现在桌面列表、手机列表和详情同时保留上游错误与取消原因。最终用量回执缺失、正在核对和等待回执继续分别显示，资金与结算状态沿用原始记录。
