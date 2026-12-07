@@ -127,6 +127,14 @@ export function SsmcpPage({
               {t('Mount your MCP resources')}
             </p>
             <div className='flex flex-wrap items-center gap-2'>
+              {relay.data === true && (
+                <Button
+                  variant='outline'
+                  render={<a href='/ssmcp/mounts' />}
+                >
+                  {t('Browse mounts')}
+                </Button>
+              )}
               <Button
                 variant='outline'
                 render={
