@@ -28,7 +28,7 @@ export function GitStorePage() {
   const bootstrap = useAuthStore((state) => state.auth.bootstrapState)
   if (!user || !session) {
     if (bootstrap !== 'complete') return <StoreAuthenticationLoading />
-    return <div className='space-y-5 py-10'><h1 className='text-2xl font-semibold'>{t('Git Store')}</h1><p className='text-muted-foreground'>{t('Sign in to buy, redeem, or manage digital products.')}</p><Button render={<a href='/sign-in?redirect=%2Fstore%2Fgit' />}>{t('Sign in')}</Button></div>
+    return <div className='space-y-5 py-10'><h1 className='text-2xl font-semibold'>{t('Git Store')}</h1><p className='text-muted-foreground'>{t('Sign in to buy, redeem, or manage digital products.')}</p><Button role='link' render={<a href='/sign-in?redirect=%2Fstore%2Fgit' />}>{t('Sign in')}</Button></div>
   }
   return <GitStoreWorkspace key={`${user.id}:${session.sid}`} scope={{ userId: user.id, sessionId: session.sid }} />
 }
@@ -119,7 +119,7 @@ export function GitStoreWorkspace({ scope }: { scope: AuthScope }) {
   return <div className='space-y-8 pb-12'>
     <header className='flex flex-wrap items-start justify-between gap-5 pt-3'>
       <div className='max-w-2xl space-y-2'><h1 className='text-2xl font-semibold tracking-tight sm:text-3xl'>{t('Git Store')}</h1><p className='text-muted-foreground text-sm'>{t('Buy, redeem, and collect your digital goods.')}</p></div>
-      <Button variant='ghost' render={<a href='/store/orders' />}>{t('Previous shop orders')}</Button>
+      <Button role='link' variant='ghost' render={<a href='/store/orders' />}>{t('Previous shop orders')}</Button>
     </header>
     <RequestError error={requestError} />
     {pending && <section className='bg-muted/50 space-y-4 rounded-2xl p-5' aria-label={t('Pending request')}>

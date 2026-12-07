@@ -72,7 +72,7 @@ export function GitStoreDelivery({ scope, initial, onClose }: { scope: AuthScope
           </section>)}
         </div> : order.state === 'pending_payment' && <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>{t('Payment is pending. This page checks the existing order without creating another charge.')}</p>
-          {checkout && <Button render={<a href={checkout} target='_blank' rel='noopener noreferrer' />}>{t('Continue to payment')}</Button>}
+          {checkout && <Button role='link' render={<a href={checkout} target='_blank' rel='noopener noreferrer' />}>{t('Continue to payment')}</Button>}
           {confirmResume ? <div className='space-y-3'>
             <p className='text-sm'>{t('Resume the original payment for this order?')}</p>
             <div className='flex flex-wrap gap-2'>
