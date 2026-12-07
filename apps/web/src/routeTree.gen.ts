@@ -69,6 +69,7 @@ import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authentic
 import { Route as AuthenticatedCompanyIndexRouteImport } from './routes/_authenticated/company/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
+import { Route as AuthenticatedDevrelIndexRouteImport } from './routes/_authenticated/devrel/index'
 import { Route as AuthenticatedEmailActivationsIndexRouteImport } from './routes/_authenticated/email-activations/index'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedForumIndexRouteImport } from './routes/_authenticated/forum/index'
@@ -422,6 +423,12 @@ const AuthenticatedDashboardSectionRoute =
     path: '/dashboard/$section',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedDevrelIndexRoute =
+  AuthenticatedDevrelIndexRouteImport.update({
+    id: '/devrel/',
+    path: '/devrel/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedEmailActivationsIndexRoute =
   AuthenticatedEmailActivationsIndexRouteImport.update({
     id: '/email-activations/',
@@ -759,6 +766,7 @@ export interface FileRoutesByFullPath {
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/company/': typeof AuthenticatedCompanyIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/devrel/': typeof AuthenticatedDevrelIndexRoute
   '/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
   '/forum/': typeof AuthenticatedForumIndexRoute
   '/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
@@ -863,6 +871,7 @@ export interface FileRoutesByTo {
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/company': typeof AuthenticatedCompanyIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
+  '/devrel': typeof AuthenticatedDevrelIndexRoute
   '/email-activations': typeof AuthenticatedEmailActivationsIndexRoute
   '/forum': typeof AuthenticatedForumIndexRoute
   '/getting-started': typeof AuthenticatedGettingStartedIndexRoute
@@ -972,6 +981,7 @@ export interface FileRoutesById {
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/company/': typeof AuthenticatedCompanyIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/_authenticated/devrel/': typeof AuthenticatedDevrelIndexRoute
   '/_authenticated/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
   '/_authenticated/forum/': typeof AuthenticatedForumIndexRoute
   '/_authenticated/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
@@ -1080,6 +1090,7 @@ export interface FileRouteTypes {
     | '/channels/'
     | '/company/'
     | '/dashboard/'
+    | '/devrel/'
     | '/email-activations/'
     | '/forum/'
     | '/getting-started/'
@@ -1184,6 +1195,7 @@ export interface FileRouteTypes {
     | '/channels'
     | '/company'
     | '/dashboard'
+    | '/devrel'
     | '/email-activations'
     | '/forum'
     | '/getting-started'
@@ -1292,6 +1304,7 @@ export interface FileRouteTypes {
     | '/_authenticated/channels/'
     | '/_authenticated/company/'
     | '/_authenticated/dashboard/'
+    | '/_authenticated/devrel/'
     | '/_authenticated/email-activations/'
     | '/_authenticated/forum/'
     | '/_authenticated/getting-started/'
@@ -1789,6 +1802,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardSectionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/devrel/': {
+      id: '/_authenticated/devrel/'
+      path: '/devrel'
+      fullPath: '/devrel/'
+      preLoaderRoute: typeof AuthenticatedDevrelIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/email-activations/': {
       id: '/_authenticated/email-activations/'
       path: '/email-activations'
@@ -2218,6 +2238,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedCompanyIndexRoute: typeof AuthenticatedCompanyIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
+  AuthenticatedDevrelIndexRoute: typeof AuthenticatedDevrelIndexRoute
   AuthenticatedEmailActivationsIndexRoute: typeof AuthenticatedEmailActivationsIndexRoute
   AuthenticatedForumIndexRoute: typeof AuthenticatedForumIndexRoute
   AuthenticatedGettingStartedIndexRoute: typeof AuthenticatedGettingStartedIndexRoute
@@ -2258,6 +2279,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedCompanyIndexRoute: AuthenticatedCompanyIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
+  AuthenticatedDevrelIndexRoute: AuthenticatedDevrelIndexRoute,
   AuthenticatedEmailActivationsIndexRoute:
     AuthenticatedEmailActivationsIndexRoute,
   AuthenticatedForumIndexRoute: AuthenticatedForumIndexRoute,

@@ -19,6 +19,7 @@ import (
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/assistant_services"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/checkins"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/community"
+	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/devrel"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/herosms"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/marketreview"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/operations"
@@ -31,6 +32,7 @@ import (
 )
 
 type Config struct {
+	DevRel                        DevRelConfig
 	GitForum                      GitForumConfig
 	PluginEnabled                 func(string) bool
 	SSMCPRelay                    SSMCPRelayConfig
@@ -93,6 +95,7 @@ type Config struct {
 }
 
 type Runtime struct {
+	DevRel                      *devrel.Module
 	GitForum                    *gitforum.Repository
 	SSMCPRelay                  *ssmcprelay.Service
 	Checkins                    *checkins.Service
@@ -223,6 +226,9 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		return nil, err
 	}
 	cfg.Selected = selection
+	if err := validateDevRelSelection(cfg); err != nil {
+		return nil, err
+	}
 	if err := validateGitForumSelection(cfg); err != nil {
 		return nil, err
 	}
@@ -316,6 +322,9 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		return nil, err
 	}
 	if err := r.composeGitForum(cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
+		return nil, err
+	}
+	if err := r.composeDevRel(cfg); err != nil {
 		return nil, err
 	}
 	if selected["toolmarket"] {

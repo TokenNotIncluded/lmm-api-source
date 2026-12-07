@@ -1,0 +1,121 @@
+name: DevRel integration checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: devrel-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  extensions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOWORK: 'off'
+      DEVREL_FIXTURE_DIRECTORY: ${{ runner.temp }}/devrel-producer-fixture
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: LIghtJUNction/devrel
+          ref: 2d41f81cf491b65054812d601abda5f4112fa9ee
+          path: out/devrel-producer
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate a real publication with the pinned Node producer
+        run: node out/devrel-producer/scripts/fixture.mjs "$DEVREL_FIXTURE_DIRECTORY"
+      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: services/extensions/go.sum
+      - name: Verify sparse search, raw metrics, cursors and dataset failures
+        working-directory: services/extensions
+        run: go test -mod=readonly -race -count=1 -v ./internal/modules/devrel
+      - name: Verify configuration and compiled plugin registration
+        working-directory: services/extensions
+        run: go test -mod=readonly -race -count=1 -v -run 'DevRel|RegisteredModule|SelectModules' ./internal/composition ./internal/app ./internal/webcompat
+      - name: Build the actual Extensions program
+        working-directory: services/extensions
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p ../../out/extensions
+          go build -mod=readonly -trimpath -o ../../out/extensions/lmm-extensions ./cmd/extensions
+      - name: Package the verified program
+        run: |
+          python3 scripts/build-distribution.py build --component extensions --version 0.1.0-devrel --revision "$GITHUB_SHA" --platform linux-amd64 --input out/extensions
+          for archive in out/distributions/*.tar.gz; do
+            python3 scripts/build-distribution.py verify "$archive" --revision "$GITHUB_SHA"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: devrel-extensions-${{ github.sha }}
+          path: out/distributions/*
+          if-no-files-found: error
+          retention-days: 7
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.14'
+      - name: Check documentation consistency
+        run: python3 -B scripts/check-docs-brand.py --docs-only
+      - name: Install locked Web dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify URL state, API errors and all seven languages
+        working-directory: apps/web
+        run: bun test --preload ./scripts/test-preload.mjs src/features/devrel/model.test.ts src/features/devrel/i18n.test.ts src/hooks/use-sidebar-data.test.ts src/components/layout/lib/console-navigation.test.ts
+      - name: Build the Web and its generated routes
+        run: bun run build:web
+      - name: Check Web types
+        run: |
+          git diff --exit-code -- apps/web/src/routeTree.gen.ts
+          bun run typecheck:web
+      - name: Exercise URL filters, profiles, pagination and responsive layouts
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/devrel-browser/node_modules/playwright/index.mjs
+          ARTIFACT_DIR: ${{ runner.temp }}/devrel-browser-results
+        run: |
+          npm install --prefix "$RUNNER_TEMP/devrel-browser" --no-package-lock --ignore-scripts playwright@1.56.1
+          node "$RUNNER_TEMP/devrel-browser/node_modules/playwright/cli.js" install chromium
+          bun run --filter @lmm/web preview --host 127.0.0.1 --port 4174 > "$RUNNER_TEMP/devrel-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/devrel -o /dev/null
+          node apps/web/scripts/devrel-browser-smoke.mjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: devrel-browser-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/devrel-browser-results
+            ${{ runner.temp }}/devrel-preview.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Package the actual Web output
+        run: |
+          mkdir -p out/web
+          cp -a apps/web/dist/. out/web/
+          python3 scripts/build-distribution.py build --component web --version 0.1.0-devrel --revision "$GITHUB_SHA" --platform any --input out/web
+          for archive in out/distributions/*.tar.gz; do
+            python3 scripts/build-distribution.py verify "$archive" --revision "$GITHUB_SHA"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: devrel-web-${{ github.sha }}
+          path: |
+            out/distributions/*
+            apps/web/src/routeTree.gen.ts
+          if-no-files-found: error
+          retention-days: 7
+

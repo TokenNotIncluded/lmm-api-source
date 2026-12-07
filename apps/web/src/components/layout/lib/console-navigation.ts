@@ -32,6 +32,7 @@ const PRIMARY_URLS = [
   '/usage-logs/common',
   '/wallet',
   '/forum',
+  '/devrel',
 ] as const
 
 const MANAGEMENT_URLS = [

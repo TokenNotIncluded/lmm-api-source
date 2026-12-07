@@ -78,3 +78,9 @@ max_in_flight = 16
 # Both files are independently provisioned, service-owned 0600 regular files.
 # The author key contains exactly 32 raw random bytes; keep it stable and backed up.
 # Scope the fine-grained GitHub token to this repo, Contents: read and write.
+
+# DevRel reads the independent public JSON index; no GitHub token or DB required.
+# Select "devrel" in host.modules and set host.web_compat = true.
+# [devrel]
+# site_url = "https://lightjunction.github.io/devrel/"
+# repository = "https://github.com/LIghtJUNction/devrel"

@@ -131,6 +131,7 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
           { title: t('Shop'), url: '/store', icon: StoreIcon },
           { title: t('AI directory'), url: '/ai-directory', icon: Globe2 },
           { title: t('Forum'), url: '/forum', icon: MessageSquare },
+          { title: 'DevRel', url: '/devrel', icon: Users },
           { title: 'RSS', url: '/rss', icon: Rss },
           { title: t('Scripts'), url: '/scripts', icon: FileText },
         ],

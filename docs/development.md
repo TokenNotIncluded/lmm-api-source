@@ -1,6 +1,6 @@
 # 开发与测试
 
-[工作指南](agent-workflows.md) · [架构](core-migration.md) · [配置路径](filesystem-layout.md)
+[工作指南](agent-workflows.md) · [架构](core-migration.md) · [配置路径](filesystem-layout.md) · [DevRel 目录](devrel.md)
 
 开发按组件准备工具和隔离环境。以下初始化示例只用于全新隔离库；已有站点使用其
 经过审核的升级或迁移流程。
