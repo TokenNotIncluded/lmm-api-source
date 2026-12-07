@@ -2,6 +2,27 @@
 
 ## 当前状态
 
+### 全球首页恢复、LMM 中继边界与 429 修复（2026-12-07，台北时间）
+
+本轮已提交、推送并部署。Web 使用 [`4895d15a`](https://github.com/TokenNotIncluded/lmm-api-source/commit/4895d15abbd4e150e26a6a8791309c94549a5794)；Core 在现网已验证基线上加入 [`d03c3140`](https://github.com/TokenNotIncluded/lmm-api-source/commit/d03c31408160b83cf1ab07fc553b2650589f6e46)，部署的 scoped revision 为 `35ee48dce1e67f5281c95c78e6b32afcf3405555`。主站和备用 Web、主站 Core 与备用共享 Core 均已回读实际版本。Extensions 保持原部署。
+
+全球首页恢复原有五段展示、模型网格、OAuth／API key 接入步骤和客户端说明；沿用当前账号入口、注册能力、价格页权限及明暗顶栏。CN 继续使用独立构建入口。全球页面不再采用 CN／SSMCP 的简化首页；简体和繁体语言不会切换站点版本。恢复中同时修正章节按钮高亮、hero 离屏后的接入步骤更新，以及浅色主题深色卡片的文字继承。
+
+LMM 的 `/ssmcp` 删除了误指向独立站的挂载浏览入口，MCP 地址和发现文档按当前 origin 绑定；资源地址或授权服务器来自其他站点时不启用。线上发现文档已回读为 `https://api.lmm.best/mcp`，授权服务器同属 LMM。新的同站挂载浏览页面由另一个正在进行的任务补齐，本轮未把尚未上线的页面当作已有功能，也没有覆盖其进行中的源码。
+
+应用日志确认上游返回过 429，部分请求随后取消，且没有最终用量回执。Core 现在保留上游 429 与有效 `Retry-After` 的剩余等待时间；日志列表和详情同时显示限流／取消原因与回执状态。没有把 429 当作未受理证明，没有自动重放这类未知请求，也没有将未知费用改写成零或已结算。
+
+| 验证范围 | 实际结果 |
+| --- | --- |
+| 官方云端构建 | [Web](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47802636076) 与 [Core](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47797127967) 成功；Web 类型检查、定向回归、双版本构建与首屏预算通过。 |
+| Core 回归 | 四协议 429／等待时间、缺失或过期等待时间，以及 PostgreSQL 中保留预留金额且不重放的三个新增用例均实际匹配并通过。 |
+| 独立 Chromium 验收 | `57bd50f5` 上 13 个功能场景通过，覆盖桌面／手机、明暗、减少动画、全局与 CN、同源发现；无意外页面错误或横向溢出。该版发现的浅色卡片问题未被视为通过。 |
+| 最终视觉修正 | `4895d15a` 仅增加一条局部前景色声明；4 个定向场景与截图复验通过，对比度从 1.08:1 提升到 16.13:1。未声称在该提交重跑完整 13 场景。 |
+| 线上切换与恢复证据 | 两节点 Web 各 9 项文档／新旧资源回读通过；运行中 Core 可执行文件摘要与制品一致，readiness 为 ready。新旧 schema manifest 相同，配置摘要不变，旧槽及前一代静态资源保留。 |
+| 清理 | 两节点移除本任务已完成验证的临时归档，共 99,525,212 字节；保留已安装版本、回滚槽和文本验收记录。 |
+
+完整版本、构建身份、浏览器失败与修复、线上回读摘要见[本轮验收记录](reports/global-home-receipts-2026-12-07.json)。浏览器后台为本地只读 fixture；没有执行生产注册、支付或真实付费模型调用。供应商限额及历史未知用量仍以供应商实际回执为准。本节取代下方较早发布记录中对全球首页精简状态的描述。
+
 ### 产品入口与流量购买精简（2026-12-07，台北时间）
 
 本轮已部署。Web 使用 [`3e19ff86`](https://github.com/TokenNotIncluded/lmm-api-source/commit/3e19ff86b396ed588c8713939677a20e252ce45d)，Extensions 使用 [`96740252`](https://github.com/TokenNotIncluded/lmm-api-source/commit/96740252358634aa213af20143f869efeab14169)；两者的 Extensions 源码目录一致。主站已切换，边缘节点的备用 Web 目录也已按 manifest 验证并更新，公开请求继续转发到主站。本轮未部署 Core，保留同一主分支中的并行 Core 工作。

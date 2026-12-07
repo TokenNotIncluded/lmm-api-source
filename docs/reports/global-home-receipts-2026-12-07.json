@@ -1,0 +1,399 @@
+{
+  "date": "2026-12-07",
+  "timezone": "Asia/Taipei",
+  "status": "deployed-and-verified",
+  "source_web": "4895d15abbd4e150e26a6a8791309c94549a5794",
+  "source_core_patch": "d03c31408160b83cf1ab07fc553b2650589f6e46",
+  "core_scoped": {
+    "installed_base": "9cc3859c7e0a5e6335880eff1db1c034246c6ffc",
+    "commits": [
+      "be4f317953d4cda2933596982e7b9f6f7f2c41e8",
+      "0fbd0bb1e39911f2e8b3cce2fd61e8b9391603a1",
+      "d03c31408160b83cf1ab07fc553b2650589f6e46"
+    ],
+    "source_tree": "bfbbfce491a73ac5650d1c6b68541a893c61df4e",
+    "patch_commit": "d03c31408160b83cf1ab07fc553b2650589f6e46",
+    "deployed_revision": "35ee48dce1e67f5281c95c78e6b32afcf3405555"
+  },
+  "web_actions_run": 47802636076,
+  "core_actions_run": 47797127967,
+  "web_artifact": {
+    "id": 16052975029,
+    "sha256": "d950482f88e655e6ee5d6337e808348c2529e7f334c57002af5c72e141b201d8"
+  },
+  "core_artifact": {
+    "id": 16049759214,
+    "sha256": "8c1139eceabd7313a311f8dd1feb5ae021b453991e30d29b6098c301113882ed"
+  },
+  "browser_reviews": [
+    {
+      "sha": "57bd50f53d2553769d2fb4fe46ac68689b7307a3",
+      "acceptance_passed": false,
+      "automated_functional_cases": {
+        "passed": 13,
+        "total": 13
+      },
+      "contrast_cases": {
+        "passed": 2,
+        "total": 4
+      },
+      "browser": "Chromium Headless Shell 151.0.7922.34",
+      "playwright": "1.62.0",
+      "only_read_only_fixtures": true,
+      "real_service_requests": 0,
+      "unexpected_page_errors": 0,
+      "unexpected_console_errors": 0,
+      "blocked_external_requests": 0,
+      "independent_ssmcp_links_or_requests": 0,
+      "horizontal_overflow_detected": false,
+      "verified": [
+        "5 global home scenes and chapter button mapping",
+        "desktop 1440x900 / mobile 390x844, light/dark, normal/reduced motion",
+        "mesh diagram and three-step API guide render",
+        "desktop normal-motion guide 0->1->2->1 with hero fully offscreen",
+        "no hero canvas painting during offscreen guide steps",
+        "mobile/reduced-motion useful stable guide panel 2",
+        "CN root goes to sign-in with /ssmcp return route when anonymous",
+        "CN root goes to /ssmcp with synthetic existing session",
+        "full and CN MCP addresses use current origin",
+        "foreign authorization server metadata leaves MCP disabled",
+        "no obsolete /about or /tool-market links and no disabled signup links"
+      ],
+      "visual_review": {
+        "screenshots_inspected": [
+          "full-desktop-light-motion-hero.png",
+          "full-desktop-light-motion-chapter-1.png",
+          "full-desktop-light-motion-chapter-2.png",
+          "full-desktop-light-motion-chapter-3.png",
+          "full-desktop-light-motion-chapter-4.png",
+          "full-desktop-light-motion-mesh.png",
+          "full-desktop-light-motion-guide-0.png",
+          "full-desktop-light-motion-guide-2.png",
+          "full-mobile-light-motion-hero.png",
+          "full-mobile-light-motion-guide.png",
+          "full-desktop-dark-motion-guide.png",
+          "full-mobile-dark-reduced-hero.png",
+          "full-ssmcp-valid-relay.png",
+          "full-ssmcp-foreign-metadata-relay.png",
+          "cn-existing-session-mobile-relay.png"
+        ],
+        "blocking_findings": [
+          {
+            "id": "home-light-guide-text-contrast",
+            "scope": "desktop and mobile light theme, all inherited guide card text",
+            "actual_foreground": "rgb(20,20,19)",
+            "actual_background": "rgb(26,29,27)",
+            "contrast": 1.084518567805137,
+            "dark_contrast": 16.134092398240472,
+            "cause": "The .lmm-home-canvas .lmm-code-surface rule changes --foreground but does not set color; inherited computed color remains light-page near-black.",
+            "minimal_fix": ".lmm-home-canvas .lmm-code-surface { color: var(--foreground); }",
+            "screenshot": "full-desktop-light-motion-guide-2.png"
+          }
+        ]
+      },
+      "limitations": [
+        "Local built artifact and synthetic read-only HTTP fixtures; no production backend/auth handshake validation.",
+        "Software/headless Chromium only, not hardware GPU or Safari."
+      ]
+    },
+    {
+      "sha": "4895d15abbd4e150e26a6a8791309c94549a5794",
+      "scope": "Targeted follow-up for the home guide foreground CSS fix only",
+      "targeted_acceptance_passed": true,
+      "targeted_cases_passed": 4,
+      "targeted_cases_total": 4,
+      "full_13_case_matrix_rerun_on_this_sha": false,
+      "baseline_full_matrix": {
+        "sha": "57bd50f53d2553769d2fb4fe46ac68689b7307a3",
+        "passed": 13,
+        "total": 13
+      },
+      "resolved_finding": "home-light-guide-text-contrast",
+      "light_contrast_before": 1.084518567805137,
+      "all_four_contrast_after": 16.134092398240472,
+      "foreground_after": "rgb(250,249,245)",
+      "background_after": "rgb(26,29,27)",
+      "visual_review": {
+        "passed": true,
+        "screenshots_actually_inspected": [
+          "guide-contrast-desktop-light.png",
+          "guide-contrast-desktop-dark.png",
+          "guide-contrast-mobile-light.png",
+          "guide-contrast-mobile-dark.png"
+        ],
+        "observations": "Desktop/mobile, light/dark code text is clearly visible; no new visual issue in the four code-card captures."
+      },
+      "browser": "151.0.7922.34",
+      "playwright": "1.62.0",
+      "fixture_only": true,
+      "production_backend_validated": false
+    }
+  ],
+  "production": {
+    "ArchDmit": {
+      "core": {
+        "unit": "lmm-core.service",
+        "revision": "35ee48dce1e67f5281c95c78e6b32afcf3405555",
+        "baseline": "86ce0d2e4556f83963b2587dbb826159a50a6519",
+        "executable_sha256": "dc3c5e16ac67c4e1ed346a482424fca7f01dbdc930f36b18cbfa9556be82e313",
+        "archive_sha256": "53ffdd43684aca6e39d6856b397a85048be60e9f2c8f014f4c7c92df5c5a9018",
+        "schema_sha256": "cf1ffb1b83ad0d8a51f60b2639c2869f2b91cf9dfa4eee8e5bada9c054e085df",
+        "config_unchanged": true,
+        "previous_slot_preserved": true,
+        "finished_unix": 1796640150
+      },
+      "web": {
+        "revision": "4895d15abbd4e150e26a6a8791309c94549a5794",
+        "previous": "/srv/lmm-shadow/slots/.web-generation-3e19ff86b3",
+        "candidate": "/srv/lmm-shadow/slots/.web-generation-4895d15abb",
+        "state": "active",
+        "checks": [
+          {
+            "path": "/static/js/index.77979174ec.js",
+            "status": 200,
+            "sha256": "db3df2a44df49414809be298632a10d9e18273e5d761c0330e119e1f51d438cd",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp-assets/static/js/index.dec93c286e.js",
+            "status": 200,
+            "sha256": "1ecff22106aa030f010819a2f020a7b31309d3a0a7e38e5916e13814f3bb7dc9",
+            "attempts": 1
+          },
+          {
+            "path": "/static/js/index.2cb9d3e1d9.js",
+            "status": 200,
+            "sha256": "464c44b9a2566c6c9c3f66b0360a76deafb9d4bb6daf5c0c4eec6c78bfa6b367",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp-assets/static/js/index.61945685f9.js",
+            "status": 200,
+            "sha256": "000f3478105cfc070e07681dab27f338e8409d446709687a46dc11d10602c90e",
+            "attempts": 1
+          },
+          {
+            "path": "/",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/sign-in",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/store",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/store/orders",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          }
+        ],
+        "service_states": {
+          "lmm-core.service": "active",
+          "lmm-extensions.service": "active",
+          "nginx.service": "active"
+        },
+        "full_index_sha256": "bf54e797de985c3b6789d64bd0b778cee669e9509c8bb3cf7eb171cb8a525e35",
+        "ssmcp_index_sha256": "1872f1d53927a354dd8779dced6082513c7a3d4dc07ac3b8b7b2fe37bd378699",
+        "full_rendered_index_sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+        "ssmcp_rendered_index_sha256": "f2d9ae940c9a1ac78d82bab9fefa2a8aa18e3144e8522a85d7faeb768164fc4e",
+        "finished_unix": 1796640444
+      },
+      "final": {
+        "host": "ArchDmit",
+        "edition": {
+          "edition": "full",
+          "ssmcp_available": true
+        },
+        "mcp_metadata": {
+          "authorization_servers": [
+            "https://api.lmm.best/ssmcp"
+          ],
+          "bearer_methods_supported": [
+            "header"
+          ],
+          "resource": "https://api.lmm.best/mcp",
+          "scopes_supported": [
+            "mcp"
+          ]
+        },
+        "core_binary_sha256": "dc3c5e16ac67c4e1ed346a482424fca7f01dbdc930f36b18cbfa9556be82e313",
+        "web_revision": "4895d15abbd4e150e26a6a8791309c94549a5794",
+        "previous_slots_preserved": true,
+        "removed_staging_archives": [
+          {
+            "archive": "deploy/.global-home-receipts-web-57bd50f53d/lmm-web-0.1.0-preview-any.tar.gz",
+            "bytes": 12391945
+          },
+          {
+            "archive": "deploy/.global-home-receipts-web-4895d15abb/lmm-web-0.1.0-preview-any.tar.gz",
+            "bytes": 12391901
+          },
+          {
+            "archive": "deploy/.global-home-receipts-core-35ee48dce1/lmm-core-0.1.0-preview-linux-amd64.tar.gz",
+            "bytes": 24978760
+          }
+        ]
+      }
+    },
+    "DmitUbuntu": {
+      "core": {
+        "unit": "lmm-core-shared.service",
+        "revision": "35ee48dce1e67f5281c95c78e6b32afcf3405555",
+        "baseline": "86ce0d2e4556f83963b2587dbb826159a50a6519",
+        "executable_sha256": "dc3c5e16ac67c4e1ed346a482424fca7f01dbdc930f36b18cbfa9556be82e313",
+        "archive_sha256": "53ffdd43684aca6e39d6856b397a85048be60e9f2c8f014f4c7c92df5c5a9018",
+        "schema_sha256": "cf1ffb1b83ad0d8a51f60b2639c2869f2b91cf9dfa4eee8e5bada9c054e085df",
+        "config_unchanged": true,
+        "previous_slot_preserved": true,
+        "finished_unix": 1796640146
+      },
+      "web": {
+        "revision": "4895d15abbd4e150e26a6a8791309c94549a5794",
+        "previous": "/srv/lmm-shadow/slots/.web-generation-3e19ff86b3",
+        "candidate": "/srv/lmm-shadow/slots/.web-generation-4895d15abb",
+        "state": "active",
+        "checks": [
+          {
+            "path": "/static/js/index.77979174ec.js",
+            "status": 200,
+            "sha256": "db3df2a44df49414809be298632a10d9e18273e5d761c0330e119e1f51d438cd",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp-assets/static/js/index.dec93c286e.js",
+            "status": 200,
+            "sha256": "1ecff22106aa030f010819a2f020a7b31309d3a0a7e38e5916e13814f3bb7dc9",
+            "attempts": 1
+          },
+          {
+            "path": "/static/js/index.2cb9d3e1d9.js",
+            "status": 200,
+            "sha256": "464c44b9a2566c6c9c3f66b0360a76deafb9d4bb6daf5c0c4eec6c78bfa6b367",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp-assets/static/js/index.61945685f9.js",
+            "status": 200,
+            "sha256": "000f3478105cfc070e07681dab27f338e8409d446709687a46dc11d10602c90e",
+            "attempts": 1
+          },
+          {
+            "path": "/",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/sign-in",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/ssmcp",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/store",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          },
+          {
+            "path": "/store/orders",
+            "status": 200,
+            "sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+            "attempts": 1
+          }
+        ],
+        "service_states": {
+          "lmm-core.service": "active",
+          "lmm-extensions.service": "active",
+          "nginx.service": "active"
+        },
+        "full_index_sha256": "bf54e797de985c3b6789d64bd0b778cee669e9509c8bb3cf7eb171cb8a525e35",
+        "ssmcp_index_sha256": "1872f1d53927a354dd8779dced6082513c7a3d4dc07ac3b8b7b2fe37bd378699",
+        "full_rendered_index_sha256": "d68bf3a798c2ba6fddf29b9b36609e3041d6694c83b12ff5820bc83244424665",
+        "ssmcp_rendered_index_sha256": "f2d9ae940c9a1ac78d82bab9fefa2a8aa18e3144e8522a85d7faeb768164fc4e",
+        "finished_unix": 1796640446
+      },
+      "final": {
+        "host": "DmitUbuntu",
+        "edition": {
+          "edition": "full",
+          "ssmcp_available": true
+        },
+        "mcp_metadata": {
+          "authorization_servers": [
+            "https://api.lmm.best/ssmcp"
+          ],
+          "bearer_methods_supported": [
+            "header"
+          ],
+          "resource": "https://api.lmm.best/mcp",
+          "scopes_supported": [
+            "mcp"
+          ]
+        },
+        "core_binary_sha256": "dc3c5e16ac67c4e1ed346a482424fca7f01dbdc930f36b18cbfa9556be82e313",
+        "web_revision": "4895d15abbd4e150e26a6a8791309c94549a5794",
+        "previous_slots_preserved": true,
+        "removed_staging_archives": [
+          {
+            "archive": "deploy/.global-home-receipts-web-57bd50f53d/lmm-web-0.1.0-preview-any.tar.gz",
+            "bytes": 12391945
+          },
+          {
+            "archive": "deploy/.global-home-receipts-web-4895d15abb/lmm-web-0.1.0-preview-any.tar.gz",
+            "bytes": 12391901
+          },
+          {
+            "archive": "deploy/.global-home-receipts-core-35ee48dce1/lmm-core-0.1.0-preview-linux-amd64.tar.gz",
+            "bytes": 24978760
+          }
+        ]
+      }
+    }
+  },
+  "earlier_build_attempts": [
+    {
+      "run": 47797450268,
+      "source": "7e60b340df16510beb7418ed3b29e3a3b8c1290c",
+      "outcome": "runner shutdown during homepage tests; no deploy"
+    },
+    {
+      "run": 47798680002,
+      "source": "6a056a674b75995254cd2626b28c730e54002a7a",
+      "outcome": "typecheck failed on a test-local inference; fixed by explicit DOM type; no deploy"
+    },
+    {
+      "run": 47799346185,
+      "source": "57bd50f53d2553769d2fb4fe46ac68689b7307a3",
+      "outcome": "CI passed, browser contrast rejected; no deploy; fixed in final Web"
+    }
+  ],
+  "limits": [
+    "No production registration, payment, or paid model invocation was executed.",
+    "No database migration or historical receipt rewrite was performed.",
+    "The same-origin mount browser is a separately coordinated ongoing task; its separate commit 0c6ac00b was preserved, but was not part of the Web archive deployed by this task.",
+    "CN routing was exercised using its built entry and local read-only fixtures; public readback at deployment nodes reported full edition."
+  ]
+}
