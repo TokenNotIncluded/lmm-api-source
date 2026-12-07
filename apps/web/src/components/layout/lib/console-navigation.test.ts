@@ -53,8 +53,8 @@ describe('console navigation organization', () => {
     assert.deepEqual(result[1].items, [drawing])
   })
 
-  test('shows the forum writer directly in the console sidebar', () => {
-    const forum: NavLink = { title: 'Forum', url: '/forum/write' }
+  test('shows the forum directly in the console sidebar', () => {
+    const forum: NavLink = { title: 'Forum', url: '/forum' }
     const result = organizeConsoleNavigation(
       [...groups, { id: 'forge', title: 'Ecosystem', items: [forum] }],
       'Console'

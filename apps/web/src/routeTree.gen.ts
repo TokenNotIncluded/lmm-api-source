@@ -71,6 +71,7 @@ import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedEmailActivationsIndexRouteImport } from './routes/_authenticated/email-activations/index'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthenticatedForumIndexRouteImport } from './routes/_authenticated/forum/index'
 import { Route as AuthenticatedForumWriteRouteImport } from './routes/_authenticated/forum/write'
 import { Route as AuthenticatedGettingStartedIndexRouteImport } from './routes/_authenticated/getting-started/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
@@ -433,6 +434,11 @@ const AuthenticatedErrorsErrorRoute =
     path: '/errors/$error',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedForumIndexRoute = AuthenticatedForumIndexRouteImport.update({
+  id: '/forum/',
+  path: '/forum/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedForumWriteRoute = AuthenticatedForumWriteRouteImport.update({
   id: '/forum/write',
   path: '/forum/write',
@@ -754,6 +760,7 @@ export interface FileRoutesByFullPath {
   '/company/': typeof AuthenticatedCompanyIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
+  '/forum/': typeof AuthenticatedForumIndexRoute
   '/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
@@ -857,6 +864,7 @@ export interface FileRoutesByTo {
   '/company': typeof AuthenticatedCompanyIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/email-activations': typeof AuthenticatedEmailActivationsIndexRoute
+  '/forum': typeof AuthenticatedForumIndexRoute
   '/getting-started': typeof AuthenticatedGettingStartedIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
@@ -965,6 +973,7 @@ export interface FileRoutesById {
   '/_authenticated/company/': typeof AuthenticatedCompanyIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/email-activations/': typeof AuthenticatedEmailActivationsIndexRoute
+  '/_authenticated/forum/': typeof AuthenticatedForumIndexRoute
   '/_authenticated/getting-started/': typeof AuthenticatedGettingStartedIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
@@ -1072,6 +1081,7 @@ export interface FileRouteTypes {
     | '/company/'
     | '/dashboard/'
     | '/email-activations/'
+    | '/forum/'
     | '/getting-started/'
     | '/keys/'
     | '/models/'
@@ -1175,6 +1185,7 @@ export interface FileRouteTypes {
     | '/company'
     | '/dashboard'
     | '/email-activations'
+    | '/forum'
     | '/getting-started'
     | '/keys'
     | '/models'
@@ -1282,6 +1293,7 @@ export interface FileRouteTypes {
     | '/_authenticated/company/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/email-activations/'
+    | '/_authenticated/forum/'
     | '/_authenticated/getting-started/'
     | '/_authenticated/keys/'
     | '/_authenticated/models/'
@@ -1791,6 +1803,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/forum/': {
+      id: '/_authenticated/forum/'
+      path: '/forum'
+      fullPath: '/forum/'
+      preLoaderRoute: typeof AuthenticatedForumIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/forum/write': {
       id: '/_authenticated/forum/write'
       path: '/forum/write'
@@ -2200,6 +2219,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCompanyIndexRoute: typeof AuthenticatedCompanyIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedEmailActivationsIndexRoute: typeof AuthenticatedEmailActivationsIndexRoute
+  AuthenticatedForumIndexRoute: typeof AuthenticatedForumIndexRoute
   AuthenticatedGettingStartedIndexRoute: typeof AuthenticatedGettingStartedIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
@@ -2240,6 +2260,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
   AuthenticatedEmailActivationsIndexRoute:
     AuthenticatedEmailActivationsIndexRoute,
+  AuthenticatedForumIndexRoute: AuthenticatedForumIndexRoute,
   AuthenticatedGettingStartedIndexRoute: AuthenticatedGettingStartedIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
