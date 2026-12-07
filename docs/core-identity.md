@@ -73,6 +73,32 @@ Web 接口为 `POST /api/identity/email/verification/request`、`POST /api/ident
 
 验证码请求的统一接纳响应不泄露账号资格或承诺投递。消费证明、账号修改及必要通知在同一事务提交。重置链接为配置站点的 `/user/reset#email=...&token=...`，保留原证明和有效期；Web 在启动前清除 URL 证明。worker 退出时停止新领取并等待当前发送。SMTP 最终 250 仅记录 `accepted_by_smtp`；丢失回执保持 UNKNOWN，不自动重发为成功。
 
+## 平台托管的 age 身份
+
+Core 为所有现有和新用户按不可变的用户 ID 派生稳定的原生 age X25519 身份。平台持有根密钥和派生私钥，用户只能获得公开的 `age1…` recipient；个人公钥不是登录凭据，也不授予账户、订单或解密权限。这里提供的是公钥目录能力，不包含文件加解密或私钥导出接口。原生 X25519 recipient 的公钥计算与 Bech32 编码遵循 [age v1.1.0 规范](https://c2sp.org/age@v1.1.0#the-x25519-recipient-type)，不声称具备其另列的后量子 recipient 能力。
+
+在现有 `[identity]` 表中添加独立私密路径，并保留原有数据库和 Web 配置：
+
+```toml
+[identity]
+age_master_key_file = "/etc/lmm.conf.d/secrets/core/age-master-key"
+```
+
+操作者一次性生成随机、非全零的原始 32 字节文件，不使用口令、十六进制、Base64 或带换行文本，也不复用 Web refresh、API Key 加密或其他凭据。沿用 Core 的绝对路径、普通文件、无软链接和 Unix `0400`/`0600` 校验；容器显式只读挂载该文件。Core 不生成、不补写、不覆盖根密钥，秘密不进入 Git、配置正文、URL、日志或 HTTP 响应。
+
+派生输入固定为 HKDF-SHA256 的根密钥、域 `lmm-core-user-age-x25519-v1` 和 8 字节大端正整数用户 ID，再由固定的 `x25519-dalek` 计算公钥、`bech32` 编码 recipient。改用户名、邮箱、密码、角色或刷新会话都不改变公钥。现有与新用户使用同一派生规则，不向生产数据库回填公私钥，不需要 schema 升级；停用用户或停用个人账户不再通过公开目录返回公钥，但不会销毁原身份。
+
+根密钥、派生域和用户 ID 映射必须一起长期保留并备份。任意更换根密钥或域会改变全部用户公钥，原加密数据需要原根密钥才能恢复；当前没有密钥轮换、重新加密或自动根密钥指纹校验。错误但格式合法的根密钥仍会产生另一组合法公钥，因此部署校验应与已留存的公开 recipient 对照。平台托管也意味着持有根密钥的运营方能恢复所有派生私钥，根密钥丢失或泄露影响所有用户。
+
+| 入口 | 访问条件 | 返回范围 |
+| --- | --- | --- |
+| `GET /api/user/self` | 原有有效浏览器会话与 MFA 检查 | 配置启用时在 `data` 中增加 `age_public_key`；未配置时省略该字段，其他本人资料规则不变 |
+| `GET /api/user/age-public-key/{id}` | 公开读取，用户与个人账户都必须有效 | `data` 仅含 `user_id` 和 `age_public_key`，不带昵称、邮箱、账户状态或其他资料 |
+
+公开入口对不存在、非正数或停用用户返回 `404 AGE_PUBLIC_KEY_NOT_FOUND`；根密钥未配置或存储暂不可用时返回 `503 AGE_PUBLIC_KEY_UNAVAILABLE`。响应沿用 `success`/`data` 包装和 `Cache-Control: no-store`。原有本人接口仍拒绝匿名请求和以 API Key 代替浏览器会话；不存在私钥 HTTP 导出入口。持有公钥的人可以准备发给该身份的密文，实际解密操作仍须由以后独立的业务授权实现。
+
+定向测试位于 `identity/age_keys.rs`、`config/age_config_tests.rs` 和 `tests/identity_age_keys.rs`，覆盖规范公钥向量、重开稳定性、用户/根密钥隔离、无效 ID、私密文件权限、公开 DTO 字段、用户/账户停用和本人接口权限。新增测试须在云端隔离 PostgreSQL 验收；源码增加测试本身不代表发布验收通过。
+
 ## 外部登录与配置
 
 ### Google 内置登录预设

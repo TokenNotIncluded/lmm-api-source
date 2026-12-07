@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { AccountHandleEditor } from '../account-handle'
+import { ProfileAgePublicKey } from '../age-public-key'
 import {
   currentProfileIdentity,
   saveProfileDisplayName,
@@ -176,6 +177,13 @@ export function ProfileIdentityCard({
             </Button>
           </div>
         </form>
+      )}
+      {!loading && profile?.id === userId && profile.age_public_key && (
+        <ProfileAgePublicKey
+          key={`${userId}:${sessionId}:${profile.age_public_key}`}
+          ownerId={profile.id}
+          publicKey={profile.age_public_key}
+        />
       )}
       {!loading && (
         <AccountHandleEditor

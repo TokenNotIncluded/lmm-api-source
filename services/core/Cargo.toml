@@ -30,6 +30,8 @@ aes-gcm = { version = "=0.11.1", default-features = false, features = ["aes", "a
 argon2 = "=0.6.0"
 base64 = "=0.23.1"
 bcrypt = "=0.19.3"
+# MIT, age recipient encoding only; no private-key serialization.
+bech32 = { version = "=0.12.0", default-features = false, features = ["alloc"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 hkdf = "=0.13.0"
 hmac = "=0.13.0"
@@ -78,6 +80,8 @@ prost = "=0.14.6"
 subtle = "=2.6.1"
 totp-rs = { version = "=6.0.0", default-features = false, features = ["std", "otpauth", "zeroize"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+# BSD-3-Clause; native age X25519 public keys, with secret drop zeroization.
+x25519-dalek = { version = "=3.0.0", default-features = false, features = ["static_secrets", "zeroize"] }
 webauthn-rs = { version = "=0.5.5", default-features = false, features = ["danger-allow-state-serialisation", "conditional-ui"] }
 webauthn-rs-core = "=0.5.5"
 # Static Mozilla PSL (ICANN and private suffixes); no runtime network updates.

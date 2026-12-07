@@ -3,6 +3,8 @@
 //! own transaction before taking funds. Model routes remain unavailable.
 pub mod admin_approval;
 pub mod admin_users;
+mod age_keys;
+pub use age_keys::{AgePublicKey, AgePublicKeyError};
 pub(crate) mod permissions;
 pub mod personal_token;
 pub(crate) use permissions::authorize_admin_read_snapshot;
@@ -158,6 +160,7 @@ pub struct IdentityStore {
     financial_profile_enabled: bool,
     account_links_enabled: bool,
     api_key_encryption_key: Option<std::sync::Arc<[u8]>>,
+    age_master_key: Option<std::sync::Arc<age_keys::AgeMasterKey>>,
     mfa_keys: Option<std::sync::Arc<mfa::MfaKeyring>>,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -496,6 +499,7 @@ impl IdentityStore {
             financial_profile_enabled: false,
             account_links_enabled: false,
             api_key_encryption_key: None,
+            age_master_key: None,
             mfa_keys: None,
         }
     }

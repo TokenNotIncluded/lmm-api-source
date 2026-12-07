@@ -548,8 +548,11 @@ impl BrowserAuth {
         if !valid {
             return Err(IdentityError::Forbidden.into());
         }
-        let user =
+        let mut user =
             user_projection(&mut tx, actor.user_id, self.store.financial_profile_enabled).await?;
+        if let Some(public_key) = self.store.configured_age_public_key(actor.user_id)? {
+            user["age_public_key"] = json!(public_key);
+        }
         tx.commit().await?;
         Ok(user)
     }

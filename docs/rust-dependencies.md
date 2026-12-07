@@ -1,8 +1,16 @@
 # Rust Core 依赖审查
 
-hyper、ipnet、psl、sha2、sysinfo、toml 和 zstd 的固定版本于 2026-12-02 更新。此前 zconv 更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken 更新于 2026-11-17，maxminddb 新增审查于同日，其余用途审查沿用 2026-11-13 的记录。范围为 `services/core/Cargo.toml` 的运行、构建及开发直接依赖；当前清单共有 67 个不同 crate、69 条声明（SQLx、TOML 同时用于运行和测试）。版本以当前 [Cargo.lock](../services/core/Cargo.lock) 为准，本轮构建与回归结果见[新架构进度](progress.md)。本页不代表传递依赖全量审计、安全漏洞扫描或性能测试。
+hyper、ipnet、psl、sha2、sysinfo、toml 和 zstd 的固定版本于 2026-12-02 更新。此前 zconv 更新于 2026-11-15；sysinfo、rand、psl 和 jsonwebtoken 更新于 2026-11-17，maxminddb 新增审查于同日，其余用途审查沿用 2026-11-13 的记录。范围为 `services/core/Cargo.toml` 的运行、构建及开发直接依赖；当前清单共有 69 个不同 crate、71 条声明（SQLx、TOML 同时用于运行和测试）。版本以当前 [Cargo.lock](../services/core/Cargo.lock) 为准，本轮构建与回归结果见[新架构进度](progress.md)。本页不代表传递依赖全量审计、安全漏洞扫描或性能测试。
 
 按用户决定，结合所属领域的成熟度判断，不设固定星数线。表中星数来自 GitHub REST `GET /repos/{owner}/{repo}`，属于上游仓库，不是单个 crate；下载数来自 crates.io `GET /api/v1/crates/{name}`，只作采用程度参考，不证明正确性。未发现这些上游被标为 archived。采用度数据采样于 2026-11-12；新增 webpki-root-certs 采样于 2026-11-13。稳定版本按注册表更新，受兼容约束的例外单列。
+
+## 平台托管 age 公钥
+
+2026-12-08 核对了本轮新增的 `bech32 = 0.12.0` 和 `x25519-dalek = 3.0.0`。前者的上游 [Cargo.toml](https://github.com/rust-bitcoin/rust-bech32/blob/master/Cargo.toml) 声明 MIT；后者的固定版本 [Cargo.toml](https://github.com/dalek-cryptography/curve25519-dalek/blob/x25519-3.0.0/x25519-dalek/Cargo.toml) 声明 BSD-3-Clause。GitHub REST 同日返回 [rust-bech32](https://github.com/rust-bitcoin/rust-bech32) 103 星、[curve25519-dalek 主库](https://github.com/dalek-cryptography/curve25519-dalek) 1222 星；这些是仓库采用度快照，不是密码学安全证明，下载数本轮未采集。
+
+`bech32` 仅启用 `alloc`，编码 [age 原生 X25519 recipient](https://c2sp.org/age@v1.1.0#the-x25519-recipient-type) 所需的原始 Bech32 校验和与 `age` HRP，既不采用 Bech32m，也不序列化私钥。`x25519-dalek` 禁用默认 feature，只启用 `static_secrets` 与 `zeroize`，由上游实现 X25519 公钥计算；未启用 `serde`、随机生成或预计算表 feature。3.0.0 的 [`StaticSecret`](https://docs.rs/x25519-dalek/3.0.0/x25519_dalek/struct.StaticSecret.html) 在 `zeroize` feature 下提供 `ZeroizeOnDrop`，不应误包进要求 `Zeroize` 的 `Zeroizing<StaticSecret>`。
+
+用户私钥派生复用现有 `hkdf 0.13.0`、`sha2 0.11.3` 和 `zeroize 1.9.2`；Core 自有的根密钥缓冲区与派生字节由 `Zeroizing` 管理，私钥只在 `StaticSecret` 的局部生命周期内使用，不进入 DTO、日志或 HTTP。这里只增加稳定身份和公钥目录，不手写椭圆曲线、Bech32、age 文件加密或协议解密。确切依赖闭包以生成后的 Cargo.lock 为准，编译和隔离数据库测试仍须对应云端验收。
 
 ## 编码与文件锁
 

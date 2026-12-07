@@ -22,7 +22,7 @@ use axum::{
     Json, Router,
     body::Bytes,
     extract::{
-        ConnectInfo, DefaultBodyLimit, Query, Request, State,
+        ConnectInfo, DefaultBodyLimit, Path, Query, Request, State,
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
@@ -206,6 +206,7 @@ fn build_router(
         .merge(account_lifecycle::routes())
         .merge(account_appeals::routes())
         .merge(account_links::routes())
+        .route("/api/user/age-public-key/{id}", get(age_public_key))
         .route("/api/user/register", post(register))
         .route("/api/user/login", post(login))
         .route("/api/user/login/2fa", post(complete_mfa_login))
@@ -750,6 +751,32 @@ async fn logout(State(state): State<AuthState>, headers: HeaderMap) -> Response 
         Err(error) => auth_failure(error),
     }
 }
+async fn age_public_key(State(state): State<AuthState>, Path(id): Path<String>) -> Response {
+    use crate::identity::AgePublicKeyError;
+    let result = match id.parse::<i64>() {
+        Ok(user_id) if user_id > 0 => state.store.age_public_key(user_id).await,
+        _ => Err(AgePublicKeyError::NotFound),
+    };
+    match result {
+        Ok(public) => success(Some(json!(public))),
+        Err(AgePublicKeyError::NotFound) => failure(
+            StatusCode::NOT_FOUND,
+            "AGE_PUBLIC_KEY_NOT_FOUND",
+            "Public key is not available for this user",
+        ),
+        Err(AgePublicKeyError::Unavailable) => failure(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "AGE_PUBLIC_KEY_UNAVAILABLE",
+            "Public key service is not configured",
+        ),
+        Err(AgePublicKeyError::Storage) => failure(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "AGE_PUBLIC_KEY_UNAVAILABLE",
+            "Public key service is temporarily unavailable",
+        ),
+    }
+}
+
 async fn current_user(State(state): State<AuthState>, headers: HeaderMap) -> Response {
     let result = async {
         state

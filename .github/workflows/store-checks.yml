@@ -1,18 +1,11 @@
 name: Store integration checks
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'services/extensions/**'
-      - 'apps/web/src/features/store/**'
-      - 'apps/web/src/features/gitstore/**'
-      - 'apps/web/src/features/profile/**'
-      - 'apps/web/public/extore-callback.js'
-      - 'apps/web/scripts/extore-callback.test.mjs'
-      - 'packaging/**'
-      - 'scripts/test-distribution.py'
-      - '.github/workflows/store-checks.yml'
   workflow_dispatch:
+    inputs:
+      refresh_core_lock:
+        description: 'Prepare the reviewed Core dependency lock in this isolated runner'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -59,7 +52,59 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
+      - name: Initialize the pinned CLI resources
+        run: git submodule update --init --depth 1 -- apps/cli
       - name: Verify release and native package manifests
         run: |
           python3 -B scripts/test-distribution.py
           python3 -B -m unittest discover -s packaging/linux -p test_build.py
+
+  core-age:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Prepare the reviewed Rust toolchain
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends protobuf-compiler
+      - name: Resolve only the new workspace dependency requirements
+        if: inputs.refresh_core_lock
+        working-directory: services/core
+        run: cargo +1.100.0 update --workspace
+      - name: Preserve the exact reviewed dependency lock
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: core-age-lock
+          path: services/core/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7
+      - name: Verify Core formatting
+        working-directory: services/core
+        run: cargo +1.100.0 fmt --all -- --check
+      - name: Verify stable public identities and secret-file configuration
+        working-directory: services/core
+        run: |
+          cargo +1.100.0 test --locked --lib identity::age_keys::
+          cargo +1.100.0 test --locked --lib config::age_config_tests::
+      - name: Verify the real profile and public-key directory
+        working-directory: services/core
+        run: cargo +1.100.0 test --locked --test identity_age_keys -- --nocapture

@@ -257,3 +257,57 @@ test('identity form rejects names above the byte limit and keeps the draft on se
     host.remove()
   }
 })
+
+test('age public key is visible and copyable only for the current profile', async () => {
+  login()
+  api.defaults.adapter = async (config) => ({
+    config, status: 404, statusText: 'Not Found', headers: {}, data: null,
+  })
+  const publicKey = 'age1syntheticpublicrecipient'
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  const copied: string[] = []
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (value: string) => { copied.push(value) } },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const queryClient = new QueryClient()
+  const withKey = { ...profile, age_public_key: publicKey, age_private_key: 'never-render-this-private-value' }
+  async function render(value: UserProfile) {
+    await act(async () => root.render(
+      <QueryClientProvider client={queryClient}>
+        <I18nextProvider i18n={i18n}>
+          <ProfileIdentityCard profile={value} loading={false} onProfileUpdate={() => {}} />
+        </I18nextProvider>
+      </QueryClientProvider>
+    ))
+  }
+  try {
+    await render(withKey)
+    assert.equal(host.querySelector<HTMLInputElement>('#profile-age-public-key')?.value, publicKey)
+    assert.doesNotMatch(host.innerHTML, /never-render-this-private-value/)
+    const copy = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Copy public key')
+    assert.ok(copy)
+    await act(async () => copy.click())
+    assert.deepEqual(copied, [publicKey])
+    assert.match(host.textContent ?? '', /Public key copied/)
+    await render({ ...withKey, id: profile.id + 1 })
+    assert.equal(host.querySelector('#profile-age-public-key'), null)
+    await render(profile)
+    assert.equal(host.querySelector('#profile-age-public-key'), null)
+    await render(withKey)
+    await act(async () => {
+      const auth = useAuthStore.getState().auth
+      auth.setUser({ ...profile, id: profile.id + 1 })
+    })
+    assert.equal(host.querySelector('#profile-age-public-key'), null)
+  } finally {
+    await act(async () => root.unmount())
+    queryClient.clear()
+    host.remove()
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})

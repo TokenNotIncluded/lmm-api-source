@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod age_config_tests;
+#[cfg(test)]
 mod checkin_rewards_tests;
 mod email_config;
 mod hero_sms_config;
@@ -48,7 +50,10 @@ pub fn initialize(path: Option<&Path>) -> io::Result<()> {
     // Offline commands enforce the same file permissions as service startup.
     for (name, path) in &values {
         if name.ends_with("_FILE") {
-            if name.ends_with("_CONFIG_FILE") {
+            if *name == "LMM_CORE_AGE_MASTER_KEY_FILE" {
+                // Even this preliminary permission check must wipe its copy.
+                drop(zeroize::Zeroizing::new(private_file(Path::new(path), 32)?));
+            } else if name.ends_with("_CONFIG_FILE") {
                 configuration_file(Path::new(path), 16 * 1024 * 1024)?;
             } else {
                 private_file(Path::new(path), 16 * 1024)?;
@@ -154,6 +159,7 @@ struct IdentityFile {
     email_domain_whitelist: Option<Vec<String>>,
     password_slots: u32,
     api_key_encryption_key_file: Option<PathBuf>,
+    age_master_key_file: Option<PathBuf>,
     mfa: Option<MfaFile>,
     oauth2: Option<OAuth2File>,
     web: Option<WebFile>,
@@ -180,6 +186,7 @@ impl Default for IdentityFile {
             email_domain_whitelist: None,
             password_slots: one(),
             api_key_encryption_key_file: None,
+            age_master_key_file: None,
             mfa: None,
             oauth2: None,
             web: None,
@@ -469,6 +476,7 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
                 .as_ref()
                 .is_some_and(|auth| auth.enabled || auth.keyring_file.is_some())
             || file.identity.api_key_encryption_key_file.is_some()
+            || file.identity.age_master_key_file.is_some()
             || file.identity.mfa.is_some()
             || file.identity.email_config_file.is_some()
             || file.identity.oauth2.is_some()
@@ -598,6 +606,9 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
     }
     if let Some(path) = file.identity.api_key_encryption_key_file {
         paths.push(("LMM_CORE_API_KEY_ENCRYPTION_KEY_FILE", path));
+    }
+    if let Some(path) = file.identity.age_master_key_file {
+        paths.push(("LMM_CORE_AGE_MASTER_KEY_FILE", path));
     }
     if let Some(mfa) = file.identity.mfa {
         paths.push(("LMM_CORE_MFA_KEYRING_FILE", mfa.keyring_file));
@@ -1246,6 +1257,11 @@ pub fn identity_auth(
             .with_api_key_encryption_key(&private_file(Path::new(&path), 32)?)
             .map_err(|_| invalid_config("invalid API key encryption key"))?;
     }
+    if let Some(path) = setting_os("LMM_CORE_AGE_MASTER_KEY_FILE") {
+        store = store
+            .with_age_master_key(private_file(Path::new(&path), 32)?)
+            .map_err(|_| invalid_config("invalid age master key"))?;
+    }
     if let Some(path) = setting_os("LMM_CORE_MFA_KEYRING_FILE") {
         let ring: MfaKeyringFile = parse_document(&private_file(Path::new(&path), 16 * 1024)?)?;
         if ring.version != 1 || ring.keys.is_empty() || ring.keys.len() > 8 {
@@ -1399,6 +1415,7 @@ pub fn identity_database_required() -> io::Result<bool> {
     Ok(bool_setting("LMM_CORE_REGISTRATION_ENABLED")?
         || email_configured
         || setting_os("LMM_CORE_API_KEY_ENCRYPTION_KEY_FILE").is_some()
+        || setting_os("LMM_CORE_AGE_MASTER_KEY_FILE").is_some()
         || setting_os("LMM_CORE_MFA_KEYRING_FILE").is_some()
         || setting_os("LMM_CORE_GOOGLE_CLIENT_ID").is_some()
         || setting_os("LMM_CORE_GOOGLE_CLIENT_SECRET").is_some()

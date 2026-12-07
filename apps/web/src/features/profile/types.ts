@@ -92,6 +92,8 @@ export interface ProfileAggregateSettings {
 export interface UserProfile extends WalletProjectionUser {
   /** User ID */
   id: number
+  /** Public age recipient; the private key stays in Core. */
+  age_public_key?: string
   /** Username */
   username: string
   /** Display name */

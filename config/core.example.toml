@@ -34,6 +34,10 @@ password_slots = 1
 # Optional recoverable API Key encryption: a stable, independently generated
 # exact 32-byte raw key. Never regenerate it on startup or use the Web key.
 # api_key_encryption_key_file = "/etc/lmm.conf.d/secrets/core/api-key-encryption-key"
+# Platform-custodied age identity for every existing/new user. Provision one
+# independent, random, nonzero 32-byte raw key (0400/0600), and back it up.
+# Never regenerate or replace it on startup: all public keys depend on it.
+# age_master_key_file = "/etc/lmm.conf.d/secrets/core/age-master-key"
 
 [console]
 enabled = false
