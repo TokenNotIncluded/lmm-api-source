@@ -41,7 +41,7 @@ author_key_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-author-key"
 
 公开阅读由 [GitHub Pages](https://lightjunction.github.io/gitforum/) 提供。Pages 的 `write_url` 必须指向实际启用插件的 LMM 地址；静态站只传递帖子 UUID 与操作名称，不接收登录凭据。GitHub 仓库 Pages 发布源设为 GitHub Actions。
 
-写入回执确认 Git 已接受记录，`published:false` 表示该接口不确认页面部署。页面等待 Pages 工作流完成后更新；部署失败时 Git 中的记录仍然存在。静态站 `build.json` 记录已构建的提交 SHA，可与 GitHub 工作流核对。
+写入回执确认 Git 已接受记录，`published:false` 表示该接口不确认页面部署。每 15 分钟有一次 Pages 定时检查，合并发布期间积累的提交。GitHub 调度与构建可能增加等待时间。部署失败时 Git 中的记录仍然存在。Git 提交作者和提交者使用 GitForum 署名，GitHub 写入认证仍使用所配置的凭据。静态站 `build.json` 记录已构建的提交 SHA，可与 GitHub 工作流核对。
 
 客户端为帖子和评论生成一次 UUID。超时或提交结果未知时会冻结原内容，允许复制和显式重试同一提交；后端读取 GitHub 内容后判断是否已成功，避免重复帖子。后续重试遇到限流仍保留原提交。点赞使用明确的 `liked:true/false`，重试不会反向切换。切换账号或登录会话时，旧草稿与迟到响应不进入新会话。
 
