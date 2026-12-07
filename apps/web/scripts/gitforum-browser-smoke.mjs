@@ -71,9 +71,23 @@ try {
   })
 
   const page = await context.newPage()
+  const browserErrors = []
+  const requests = []
+  page.on('pageerror', (error) => browserErrors.push(error.message))
+  page.on('response', (response) => {
+    const url = new URL(response.url())
+    if (url.pathname.startsWith('/api/') || url.origin === pages || response.status() >= 400) {
+      requests.push([url.pathname, response.status()])
+    }
+  })
   page.setDefaultTimeout(15_000)
   await page.goto(origin + '/forum')
-  await page.getByRole('link', { name: /An example discussion/ }).click()
+  try {
+    await page.getByRole('link', { name: /An example discussion/ }).click()
+  } catch (error) {
+    console.error({ url: page.url(), browserErrors, requests, text: (await page.locator('body').innerText()).slice(0, 1400) })
+    throw error
+  }
   await page.getByText('Rendered Markdown', { exact: true }).waitFor()
   const thread = page.url()
   assert.match(thread, /\bpost=/)
