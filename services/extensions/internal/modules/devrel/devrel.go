@@ -31,7 +31,7 @@ var (
 	errMissing        = errors.New("DevRel snapshot file is unavailable")
 	errChanged        = errors.New("DevRel index has changed")
 	repositoryPattern = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	loginPattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$`)
+	loginPattern      = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,38}(\[bot\])?$`)
 )
 
 type Counts struct {
@@ -462,7 +462,7 @@ func (q query) matches(record Record) bool {
 	if u.ID <= q.After || record.Meta.Status == "unavailable" ||
 		(q.Profile != "" && record.Meta.Status != q.Profile) ||
 		(q.Type != "" && u.Type != q.Type) ||
-		(q.Login != "" && normalize(u.Login) != normalize(q.Login)) ||
+		(q.Login != "" && !strings.Contains(normalize(u.Login), normalize(q.Login))) ||
 		!strings.Contains(normalize(value(u.Company)), normalize(q.Company)) ||
 		!strings.Contains(normalize(value(u.Location)), normalize(q.Location)) ||
 		!inRange(u.Followers, q.MinFollowers, q.MaxFollowers) || !inRange(u.PublicRepos, q.MinRepos, q.MaxRepos) {

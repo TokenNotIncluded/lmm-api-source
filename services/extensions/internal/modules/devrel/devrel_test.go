@@ -345,3 +345,14 @@ func TestDevRelDetailRecoversAfterPagesPublication(t *testing.T) {
 		t.Fatalf("detail did not recover: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestDevRelLegacyLoginAndSubstringFilter(t *testing.T) {
+	record := fixtureRecord(121, "up_the_irons", "Legacy account", "", numberPointer(0), "ready")
+	m, _, _, _ := fixture(t, []Record{record})
+	for _, login := range []string{"up_the_irons", "_the_"} {
+		status, result, _ := call(t, m, "/search?login="+url.QueryEscape(login))
+		if status != 200 || len(result.Users) != 1 || result.Users[0].GitHub.Login != "up_the_irons" {
+			t.Fatalf("legacy login rejected or altered: status=%d result=%+v", status, result)
+		}
+	}
+}

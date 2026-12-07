@@ -232,7 +232,7 @@ try {
     await page.getByLabel('Created on or after', { exact: true }).fill('2020-01-01')
     await page.getByLabel('Created on or before', { exact: true }).fill('2026-12-08')
     await page.getByLabel('Profile metadata', { exact: true }).selectOption('ready')
-    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await page.locator('form').getByRole('button', { name: 'Search', exact: true }).click()
     await waitForProfile('Advanced Filter Result')
     const expected = {
       q: 'Rust', login: 'filtered', company: 'Acme Dev', location: 'Tokyo', type: 'Organization',
@@ -271,14 +271,21 @@ try {
     assert.deepEqual(canonicalSearch(page.url()), canonicalSearch(secondUrl))
   })
 
-  await step('profile dialog exposes source JSON and closes without losing filters or batch', async () => {
+  await step('profile dialog preserves submitted filters, batch, and an unsubmitted company draft', async () => {
     const directoryUrl = page.url()
+    const companyInput = page.getByLabel('Company', { exact: true })
+    if (!(await companyInput.isVisible())) {
+      await page.locator('summary').filter({ hasText: 'Advanced filters' }).click()
+    }
+    await companyInput.fill('Unsubmitted Company Draft')
     await page.getByRole('button', { name: /Second Batch Result/ }).click()
     const dialog = page.getByRole('dialog')
     await dialog.waitFor()
     await dialog.getByRole('heading', { name: 'Second Batch Result', exact: true }).waitFor()
     assert.equal(new URL(page.url()).searchParams.get('user'), '25')
     assert.equal(new URL(page.url()).searchParams.get('after'), '20')
+    assert.equal(new URL(page.url()).searchParams.get('company'), 'Acme Dev')
+    assert.equal(await companyInput.inputValue(), 'Unsubmitted Company Draft')
     await dialog.getByText('Original JSON', { exact: true }).click()
     const raw = JSON.parse(await dialog.locator('pre').innerText())
     assert.equal(raw.github.id, 25)
@@ -287,6 +294,7 @@ try {
     await dialog.getByRole('button', { name: 'Close profile', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     assert.deepEqual(canonicalSearch(page.url()), canonicalSearch(directoryUrl))
+    assert.equal(await companyInput.inputValue(), 'Unsubmitted Company Draft')
     await waitForProfile('Second Batch Result')
   })
 
@@ -353,7 +361,7 @@ try {
           document.documentElement.classList.toggle('light', value === 'light')
           document.documentElement.style.colorScheme = value
         }, theme)
-        assert.ok(await page.getByRole('button', { name: 'Search', exact: true }).isVisible())
+        assert.ok(await page.locator('form').getByRole('button', { name: 'Search', exact: true }).isVisible())
         const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
         assert.equal(hasHorizontalOverflow, false, `${size}/${theme}: horizontal page overflow`)
         await page.screenshot({ path: path.join(artifactDir, `devrel-${size}-${theme}.png`), fullPage: true, animations: 'disabled' })

@@ -274,18 +274,22 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 		}
 		return r, nil
 	}
-	if cfg.Socket == "" || cfg.TokenFile == "" {
-		return nil, errors.New("selected modules require core RPC configuration")
+	var token []byte
+	var err error
+	if slices.ContainsFunc(cfg.Selected, func(name string) bool { return name != "devrel" }) {
+		if cfg.Socket == "" || cfg.TokenFile == "" {
+			return nil, errors.New("selected modules require core RPC configuration")
+		}
+		token, err = coreclient.ReadTokenFile(cfg.TokenFile)
+		if err != nil {
+			return nil, err
+		}
+		r.Client, err = coreclient.New(cfg.Socket, token)
+		if err != nil {
+			return nil, err
+		}
+		r.close = append(r.close, r.Client.Close)
 	}
-	token, err := coreclient.ReadTokenFile(cfg.TokenFile)
-	if err != nil {
-		return nil, err
-	}
-	r.Client, err = coreclient.New(cfg.Socket, token)
-	if err != nil {
-		return nil, err
-	}
-	r.close = append(r.close, r.Client.Close)
 	selected := map[string]bool{}
 	for _, name := range cfg.Selected {
 		selected[name] = true

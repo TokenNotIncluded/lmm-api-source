@@ -18,6 +18,7 @@ import {
 import { registerDevRelTranslations, type DevRelMessages } from './i18n'
 import {
   devRelDraft,
+  devRelFilterKey,
   devRelFilters,
   devRelPageCursor,
   formatDevRelMetric,
@@ -218,6 +219,7 @@ export function DevRelDirectory({ search }: { search: DevRelSearch }) {
   const [snapshotNotice, setSnapshotNotice] = useState(false)
   const handledSnapshot = useRef<unknown>(null)
   const filters = devRelFilters(search)
+  const appliedFilterKey = devRelFilterKey(search)
   const urlIssue = validateDevRelSearch(search)
   const pageCursor = devRelPageCursor(search)
   const query = useQuery({
@@ -240,9 +242,9 @@ export function DevRelDirectory({ search }: { search: DevRelSearch }) {
   })
 
   useEffect(() => {
-    setDraft(devRelDraft(search))
+    setDraft(devRelDraft(parseDevRelSearch(JSON.parse(appliedFilterKey))))
     setFormIssue(undefined)
-  }, [search])
+  }, [appliedFilterKey])
 
   useEffect(() => {
     if (!isDevRelSnapshotChanged(query.error) || handledSnapshot.current === query.error) return
@@ -409,4 +411,3 @@ export function DevRelDirectory({ search }: { search: DevRelSearch }) {
     </main>
   )
 }
-
