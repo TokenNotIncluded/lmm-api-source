@@ -1,4 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
+import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -242,14 +243,12 @@ function ForumComposer({
       aria-labelledby='gitforum-title'
     >
       <header className='space-y-3'>
-        {context && (
-          <a
-            href={forumPostLink(context.site_url)}
-            className='text-muted-foreground text-sm underline-offset-4 hover:underline'
-          >
-            {t('Read forum')}
-          </a>
-        )}
+        <Link
+          to='/forum'
+          className='text-muted-foreground text-sm underline-offset-4 hover:underline'
+        >
+          {t('Read forum')}
+        </Link>
         <h1
           id='gitforum-title'
           className='text-3xl font-semibold tracking-tight'

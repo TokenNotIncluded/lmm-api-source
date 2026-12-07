@@ -83,7 +83,7 @@ describe('authenticated sidebar discovery', () => {
       /\/guide|Task Logs|\/usage-logs\/(?:task|drawing)/
     )
     assert.match(section('forge', 'personal'), /url: '\/scripts'/)
-    assert.match(section('forge', 'personal'), /url: '\/forum\/write'/)
+    assert.match(section('forge', 'personal'), /url: '\/forum'/)
     assert.match(section('personal', 'services'), /url: '\/wallet'/)
     assert.doesNotMatch(
       section('personal', 'services'),
