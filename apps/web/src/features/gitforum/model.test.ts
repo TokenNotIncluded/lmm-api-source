@@ -11,6 +11,7 @@ import {
   httpsLink,
   inForumScope,
   MAX_BODY_BYTES,
+  parseForumEmbedAction,
   parseForumSearch,
   type ForumScope,
   type ForumAttempt,
@@ -42,6 +43,14 @@ describe('GitForum write intent', () => {
       { post: [post], action: 'comment' },
     ])
       assert.equal(parseForumSearch(input).invalid, true)
+  })
+
+  test('accepts only addressed messages with a valid action and destination', () => {
+    const message = { type: 'gitforum:action', capability: 'mount-id', action: 'like', post }
+    assert.deepEqual(parseForumEmbedAction(message, 'mount-id'), { action: 'like', post })
+    assert.equal(parseForumEmbedAction(message, 'another-mount'), undefined)
+    assert.equal(parseForumEmbedAction({ ...message, post: '../settings' }, 'mount-id'), undefined)
+    assert.equal(parseForumEmbedAction({ ...message, action: undefined }, 'mount-id'), undefined)
   })
 
   test('retrying a comment retains its operation and original body', () => {

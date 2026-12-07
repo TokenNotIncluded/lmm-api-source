@@ -32,7 +32,13 @@ import {
 
 type Failure = ReturnType<typeof forumFailure>
 
-export function GitForumWriter({ search }: { search: ForumSearch }) {
+export function GitForumWriter({
+  search,
+  embedded = false,
+}: {
+  search: ForumSearch
+  embedded?: boolean
+}) {
   registerGitForumTranslations()
   const { t } = useTranslation()
   const userId = useAuthStore((state) => state.auth.user?.id)
@@ -57,6 +63,7 @@ export function GitForumWriter({ search }: { search: ForumSearch }) {
       key={`${userId}:${sessionId}:${search.action}:${search.post ?? ''}`}
       scope={{ userId, sessionId }}
       search={search}
+      embedded={embedded}
     />
   )
 }
@@ -64,9 +71,11 @@ export function GitForumWriter({ search }: { search: ForumSearch }) {
 function ForumComposer({
   scope,
   search,
+  embedded,
 }: {
   scope: ForumScope
   search: ForumSearch
+  embedded: boolean
 }) {
   const { t } = useTranslation()
   const { userId, sessionId } = scope
@@ -243,12 +252,14 @@ function ForumComposer({
       aria-labelledby='gitforum-title'
     >
       <header className='space-y-3'>
-        <Link
-          to='/forum'
-          className='text-muted-foreground text-sm underline-offset-4 hover:underline'
-        >
-          {t('Read forum')}
-        </Link>
+        {!embedded && (
+          <Link
+            to='/forum'
+            className='text-muted-foreground text-sm underline-offset-4 hover:underline'
+          >
+            {t('Read forum')}
+          </Link>
+        )}
         <h1
           id='gitforum-title'
           className='text-3xl font-semibold tracking-tight'
@@ -306,7 +317,7 @@ function ForumComposer({
                 {t('View commit')}
               </a>
             )}
-            {postLink && (
+            {!embedded && postLink && (
               <a className='underline underline-offset-4' href={postLink}>
                 {t('Read post')}
               </a>

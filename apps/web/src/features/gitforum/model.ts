@@ -51,6 +51,21 @@ export function parseForumSearch(search: Record<string, unknown>): ForumSearch {
   return { action: 'post', invalid: true }
 }
 
+export function parseForumEmbedAction(
+  value: unknown,
+  capability: string,
+): ForumSearch | undefined {
+  if (!value || typeof value !== 'object') return
+  const message = value as Record<string, unknown>
+  if (
+    message.type !== 'gitforum:action' ||
+    message.capability !== capability ||
+    message.action === undefined
+  ) return
+  const intent = parseForumSearch({ action: message.action, post: message.post })
+  if (!intent.invalid) return intent
+}
+
 export function httpsLink(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 4096) return undefined
   try {
