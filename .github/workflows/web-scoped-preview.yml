@@ -236,6 +236,9 @@ jobs:
           printf '%s\n' "$SOURCE_REVISION" > "$RUNNER_TEMP/motion-design-results/revision.txt"
           npm install --prefix "$RUNNER_TEMP/motion-design-browser" --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
           node "$RUNNER_TEMP/motion-design-browser/node_modules/playwright/cli.js" install chromium
+          sudo --preserve-env=GITHUB_ACTIONS python3 -B scripts/prepare-ci-apt.py
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends fonts-noto-cjk
           bun run --filter @lmm/web preview --host 127.0.0.1 --port 4175 > "$RUNNER_TEMP/motion-design-results/preview.log" 2>&1 &
           preview_pid=$!
           LMM_ENABLE_PERSONA_DEBUG=1 bun run --filter @lmm/web dev --host 127.0.0.1 --port 4174 > "$RUNNER_TEMP/motion-design-results/components.log" 2>&1 &

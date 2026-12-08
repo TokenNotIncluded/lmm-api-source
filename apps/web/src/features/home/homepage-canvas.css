@@ -26,6 +26,9 @@
 .lmm-home[data-motion='static'] :is(.lmm-motion-toggle, .lmm-core-steps) {
   display: none;
 }
+.lmm-home :is(a, button) {
+  scroll-margin-block: calc(var(--public-header-height, 4rem) + 1rem) 1rem;
+}
 .lmm-home :is(a, button):focus-visible {
   outline: 2px solid var(--poster-ink);
   outline-offset: 5px;

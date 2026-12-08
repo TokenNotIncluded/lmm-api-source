@@ -142,14 +142,31 @@ async function assertTarget(locator, label) {
       box.x + box.width / 2,
       box.y + box.height / 2
     )
+    const describe = (node) =>
+      node && {
+        tag: node.tagName.toLowerCase(),
+        class: node.getAttribute('class'),
+      }
     return {
+      x: box.x,
+      y: box.y,
       width: box.width,
       height: box.height,
+      element: describe(element),
+      hit: describe(hit),
+      scrollMarginBlockStart: getComputedStyle(element).scrollMarginBlockStart,
+      headerBottom:
+        document.querySelector('.forge-public-header')?.getBoundingClientRect()
+          .bottom ?? null,
       unobstructed: hit === element || element.contains(hit),
     }
   })
-  assert.ok(target.width >= 44 && target.height >= 44, `${label}: small target`)
-  assert.ok(target.unobstructed, `${label}: target is covered`)
+  const details = JSON.stringify(target)
+  assert.ok(
+    target.width >= 44 && target.height >= 44,
+    `${label}: small target ${details}`
+  )
+  assert.ok(target.unobstructed, `${label}: target is covered ${details}`)
 }
 
 async function chapterState(home, chapter, immersive) {
