@@ -1071,6 +1071,16 @@ const debugAdapter: AxiosAdapter = async (config) => {
   if (method === 'GET' && path === '/api/user/self') {
     return response(config, envelope(activeUser()))
   }
+  if (method === 'GET' && path === '/api/user/self/handle') {
+    return response(
+      config,
+      envelope({
+        handle: activeUser().username,
+        needs_setup: false,
+        next_change_at: null,
+      })
+    )
+  }
   if (
     path === '/api/user/self/profile-share' &&
     ['GET', 'POST', 'DELETE'].includes(method)
