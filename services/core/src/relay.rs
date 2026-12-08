@@ -886,6 +886,7 @@ impl Worker {
         }
         // Error diagnostics must not add a full generation wait to a known 429.
         // This deadline covers the whole body, including a slow trickle.
+        let diagnostic_budget = self.inner.limits.read_timeout.min(Duration::from_secs(1));
         let read_body = async {
             let mut data = Vec::new();
             loop {
@@ -913,12 +914,9 @@ impl Worker {
             }
         };
         let observed = if status == 429 {
-            timeout(
-                self.inner.limits.read_timeout.min(Duration::from_secs(1)),
-                read_body,
-            )
-            .await
-            .unwrap_or(Err(RelayError::Timeout(Phase::Read)))
+            timeout(diagnostic_budget, read_body)
+                .await
+                .unwrap_or(Err(RelayError::Timeout(Phase::Read)))
         } else {
             read_body.await
         };
