@@ -398,6 +398,32 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
     screenshots.push(...await captureResponsive(page, 'orders'))
     assert.equal(await page.getByRole('link', { name: 'Previous shop orders', exact: true }).getAttribute('href'), '/store/orders')
     assert.doesNotMatch(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage })), /Private text delivery|voucher-[a-z0-9]|balance-[a-z0-9]|AGE-SECRET-KEY-/i)
+    const profileResponse = businessResponse(page, '/api/user/self', 'GET')
+    await page.goto(new URL('/profile?tab=account', web).href)
+    const profile = await jsonResponse(await profileResponse)
+    assert.equal(profile.id, buyer.user_id)
+    assert.equal(profile.age_public_key, buyerSelf.json.data.age_public_key)
+    assert.match(profile.age_public_key, /^age1[0-9a-z]+$/)
+    assert.equal(Object.hasOwn(profile, 'age_private_key'), false)
+    assert.doesNotMatch(JSON.stringify(profile), /AGE-SECRET-KEY-/i)
+    const publicKey = page.getByLabel('age public key', { exact: true })
+    await publicKey.waitFor()
+    assert.equal(await publicKey.inputValue(), profile.age_public_key)
+    assert.equal(await publicKey.evaluate((element) => element.readOnly), true)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(web).origin })
+    await page.bringToFront()
+    assert.equal(await page.evaluate(() => window.isSecureContext && typeof navigator.clipboard?.readText === 'function' && typeof navigator.clipboard?.writeText === 'function'), true)
+    await page.evaluate(() => navigator.clipboard.writeText(''))
+    await page.getByRole('button', { name: 'Copy public key', exact: true }).click()
+    await page.getByRole('status').filter({ hasText: 'Public key copied' }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), profile.age_public_key)
+    const publicProfile = await page.evaluate(() => ({
+      text: document.body.innerText,
+      inputs: [...document.querySelectorAll('input, textarea')].map((element) => element.value),
+    }))
+    assert.doesNotMatch(JSON.stringify(publicProfile), /AGE-SECRET-KEY-|age_private_key/i)
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage })), /AGE-SECRET-KEY-/i)
+    screenshots.push(...await captureResponsive(page, 'profile-age'))
     assert.deepEqual(errors, [])
     return {
       product_id: product.id, buyer_id: buyer.user_id, seller_id: seller.user_id, platform_user_id,
@@ -407,6 +433,7 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
       financial_post_count: buyerPosts, voucher_post_count: voucherPosts - 1,
       rejected_repeat_post_count: 1, remaining_stock: expectedRemaining + 1, screenshots,
       restock_post_count: stockPosts, duplicate_stock_status: duplicateStock.status(),
+      profile_age: { owner_id: profile.id, public_key_visible: true, clipboard_equal: true, private_key_absent: true },
       ...(epay ? { external_order_id: externalOrder.id, external_provider_minor: externalProviderMinor, external_callback_repeat_success: externalCallbackRepeatSuccess, merchant_configuration_put_count: merchantConfigurationPuts, provider_evidence: 'synthetic signed EPay provider in a disposable test; no real payment was collected' } : {}),
     }
   } finally {
