@@ -231,7 +231,9 @@ export function ModelPlazaPanel() {
               <Box className='text-primary size-4' />
               {t('Models and pricing')}
             </SheetTitle>
-            <SheetDescription>{t('Search models')}</SheetDescription>
+            <SheetDescription className='sr-only'>
+              {t('Search models')}
+            </SheetDescription>
           </SheetHeader>
 
           <div className='flex min-h-0 flex-1 flex-col'>
@@ -241,9 +243,7 @@ export function ModelPlazaPanel() {
                 <Input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t(
-                    'Search model name, provider, endpoint, or tag...'
-                  )}
+                  placeholder={t('Search models')}
                   className='h-10 pl-9'
                   autoFocus
                 />

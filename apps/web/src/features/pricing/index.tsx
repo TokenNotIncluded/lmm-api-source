@@ -300,9 +300,7 @@ export function Pricing() {
                     value={searchInput}
                     onChange={setSearchInput}
                     onClear={clearSearch}
-                    placeholder={t(
-                      'Search model name, provider, endpoint, or tag...'
-                    )}
+                    placeholder={t('Search models')}
                     className='w-full'
                   />
                   <PricingToolbar

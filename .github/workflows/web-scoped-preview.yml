@@ -257,10 +257,15 @@ jobs:
             CONSOLE_REVIEW_ROUTES="/dashboard/overview,/pricing,/system-settings/site/system-info" \
             node apps/web/scripts/console-page-review.mjs
           pages_status=$?
+          CONSOLE_REVIEW_OUTPUT="$RUNNER_TEMP/motion-design-results/pricing-populated" \
+            CONSOLE_REVIEW_ROUTES="/pricing" CONSOLE_REVIEW_PRICING="populated" \
+            node apps/web/scripts/console-page-review.mjs
+          pricing_status=$?
           set -e
           test "$home_status" -eq 0
           test "$components_status" -eq 0
           test "$pages_status" -eq 0
+          test "$pricing_status" -eq 0
       - name: Preserve homepage and shared component browser evidence
         if: always() && inputs.component == 'web' && inputs.verify_design
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

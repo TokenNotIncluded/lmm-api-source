@@ -25,6 +25,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { adminReviewFixture } from './admin-review-fixtures'
 import { nativeWalletReviewFixture } from './native-wallet-review-fixtures'
+import { createPricingReviewFixture } from './pricing-review-fixtures'
 import { createTeamBudgetReviewFixture } from './team-budget-review-fixtures'
 import { DEBUG_WALLET_TOPUP_INFO } from './wallet-review-fixtures'
 
@@ -799,6 +800,7 @@ export function consolePageFixture(
 }
 
 export function withConsolePageFixtures(fallback: AxiosAdapter): AxiosAdapter {
+  const pricingReview = createPricingReviewFixture()
   const teamBudgetReview = createTeamBudgetReviewFixture()
   const neutralReviewIdentity =
     ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) &&
@@ -834,6 +836,8 @@ export function withConsolePageFixtures(fallback: AxiosAdapter): AxiosAdapter {
         }
       }
     }
+    const pricing = pricingReview(config)
+    if (pricing !== undefined) return pricing
     const teamBudget = teamBudgetReview(config)
     if (teamBudget !== undefined) return teamBudget
     const data = consolePageFixture(config)

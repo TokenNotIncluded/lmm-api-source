@@ -40,8 +40,9 @@ export function RepositoryLink({
       href={repositoryUrl(kind)}
       target='_blank'
       rel='noopener noreferrer'
+      title={t('View source on GitHub')}
       className={cn(
-        'group inline-flex min-h-10 max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-current/20 px-3 py-2 text-sm transition-colors hover:bg-current/5 focus-visible:outline-2 focus-visible:outline-offset-4',
+        'group inline-flex min-h-10 max-w-full flex-nowrap items-center gap-x-3 gap-y-1 rounded-md border border-current/20 px-3 py-2 text-sm transition-colors hover:bg-current/5 focus-visible:outline-2 focus-visible:outline-offset-4',
         className
       )}
     >
@@ -49,9 +50,9 @@ export function RepositoryLink({
         className='size-4 shrink-0 transition-transform group-hover:-translate-y-0.5 motion-reduce:transform-none'
         aria-hidden='true'
       />
-      <span>{t('View source on GitHub')}</span>
+      <span>{t('GitHub')}</span>
       <span
-        className='inline-flex items-center gap-1.5 border-l border-current/20 pl-3 tabular-nums'
+        className='inline-flex shrink-0 items-center gap-1.5 border-l border-current/20 pl-3 tabular-nums'
         title={
           stars.data === undefined
             ? t('Star count unavailable')

@@ -97,6 +97,13 @@ for (const category of [
   }
 }
 const requestedRoutes = process.env.CONSOLE_REVIEW_ROUTES?.split(',')
+const populatedPricing = process.env.CONSOLE_REVIEW_PRICING === 'populated'
+assert.ok(!process.env.CONSOLE_REVIEW_PRICING || populatedPricing)
+assert.ok(
+  !populatedPricing ||
+    (requestedRoutes?.length === 1 && requestedRoutes[0] === '/pricing'),
+  'Populated pricing review must select only /pricing'
+)
 if (requestedRoutes) {
   const knownRoutes = new Set([...userRoutes, ...adminRoutes])
   assert.ok(
@@ -248,7 +255,7 @@ try {
       }
     })
     await page.goto(
-      `${origin}${routes[0]}?debug_persona=${persona}&console_review=1`,
+      `${origin}${routes[0]}?debug_persona=${persona}&console_review=1${populatedPricing ? '&pricing_review=populated' : ''}`,
       { waitUntil: 'domcontentloaded', timeout: 30_000 }
     )
     // Cold development bundles can need more time to load the debug entry.
@@ -264,6 +271,20 @@ try {
           window.dispatchEvent(new PopStateEvent('popstate'))
         }, destination)
         await settle(page)
+        if (populatedPricing) {
+          for (const model of [
+            'gpt-5-mini',
+            'claude-haiku-4-5-20251001',
+            'google/gemma-4-31b-it:free',
+          ]) {
+            await page.getByText(model, { exact: true }).first().waitFor()
+          }
+          for (const vendor of ['OpenAI', 'Anthropic', 'Google']) {
+            await page
+              .getByRole('button', { name: new RegExp(`^${vendor}\\b`) })
+              .waitFor()
+          }
+        }
         await snapshot(page, persona, destination, errors)
         await page.evaluate(() =>
           document.documentElement.classList.add('dark')
