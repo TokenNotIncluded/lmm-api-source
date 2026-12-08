@@ -1,0 +1,319 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-09",
+  "timezone": "Asia/Taipei",
+  "goal": "Apply Motion Skills aesthetics to simplify the LMM API frontend and remove redundant explanatory copy.",
+  "implementation": {
+    "branch": "main",
+    "initial_revision": "ec1f3ee6fab71706bd032535a24b3f2b4076bae2",
+    "commits": [
+      "70080ba8573eec803b17b5ec25014c2f68794069",
+      "c337cabcd6bd1e03f9e2fca4de0ef3cc101e25d9",
+      "37a9551711a670fa858ccb80089b0a53d6817953",
+      "88c34e4ce479b5a7e67f135d951e4eebbe1ad9b9"
+    ],
+    "final_revision": "88c34e4ce479b5a7e67f135d951e4eebbe1ad9b9",
+    "changed_areas": [
+      "Homepage copy, compact spacing and heading transitions",
+      "Console overview greeting, wallet and summary hierarchy",
+      "Pricing header, vendor labels and search",
+      "System information helper text and accessible descriptions"
+    ],
+    "new_worktrees_or_branches": false
+  },
+  "build": {
+    "installed_base": "1b07ef7896ac229d338b723f7de34366ce54561a",
+    "previous_installed_revision": "b53f5bb152e14e44ec50dd5ef9ba1c36c7fa4fb2",
+    "scoped_revision": "31d8b6a2f8afc34c4a460b55fafe9cd8d251db99",
+    "scoped_tree": "f6c24bf991913e72a2194cccac4cb7799ec81965",
+    "changed_paths_scope": "apps/web/",
+    "changed_web_paths": 30,
+    "run_id": 48120493874,
+    "run_url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/48120493874"
+  },
+  "review": {
+    "first_run": {
+      "run_id": 48116908023,
+      "result": "failed",
+      "homepage_scenarios": 34,
+      "shared_control_views": 20,
+      "reason": "Overview review fixture lacked GET /api/user/self/handle",
+      "affected_states": 8
+    },
+    "cancelled_runs": [
+      48118224206,
+      48118876669
+    ],
+    "fixes": [
+      "Restored two screen-reader-only field descriptions to keep aria-describedby targets valid",
+      "Added explicit local account-handle response",
+      "Shortened GitHub label and kept the CTA on one line",
+      "Reused concise Search models translations",
+      "Added an opt-in populated pricing fixture and separate browser evidence"
+    ],
+    "pricing_fixture": "Local synthetic prices; invocation_authorized=false; runtime availability remains unknown",
+    "live_authenticated_pages": "Not exercised in the production browser; console and pricing verified using isolated synthetic sessions",
+    "final_visual_result": "accepted",
+    "final_visual_checks": [
+      "320px GitHub CTA stays on one line",
+      "Search placeholder fits the 390px view",
+      "Normal overview wallet and usage hierarchy is visible",
+      "Three vendors and model prices are visible",
+      "USD and the selected token unit are retained"
+    ],
+    "theme_capture_limit": "The final console and pricing snapshots with and without the -dark suffix both rendered dark. They establish final dark-theme visual coverage; filenames are not evidence of a fresh final light-theme review. Earlier light pricing/settings views were inspected.",
+    "motion_review_limit": "Selected static chapter screenshots and one transition sample were inspected; continuous playback of every animation frame was not manually reviewed."
+  },
+  "translations": {
+    "locales": [
+      "en",
+      "zh-CN",
+      "zh-TW",
+      "fr",
+      "ja",
+      "ru",
+      "vi"
+    ],
+    "missing_keys": 0,
+    "extra_keys": 0,
+    "existing_untranslated_entries": "Unchanged outside the edited copy"
+  },
+  "validation": {
+    "conclusion": "success",
+    "main_quick_checks": {
+      "run_id": 48120488698,
+      "url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/48120488698",
+      "conclusion": "success"
+    },
+    "test_executions": 320,
+    "failed_test_executions": 0,
+    "test_batches": 29,
+    "typecheck": "passed",
+    "web_editions_built": [
+      "full",
+      "ssmcp"
+    ],
+    "bundle": {
+      "initial_gzip_bytes": 530162,
+      "limit_bytes": 786432
+    },
+    "browser": {
+      "home_scenarios": 34,
+      "shared_control_views": 20,
+      "console_route_states": 16,
+      "populated_pricing_states": 4
+    },
+    "artifact_id": 16195531944,
+    "artifact_url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/48120493874/artifacts/16195531944",
+    "artifact_sha256": "58df1d0dd24a4682c6768f0110484bea821453f58951b5f780ca75c793754ed9"
+  },
+  "artifact": {
+    "archive": "lmm-web-0.1.0-preview-any.tar.gz",
+    "archive_sha256": "eab48f97c4b299cf670bf08744808c34d40db4cc65fcba512670f5a284c03bca",
+    "archive_bytes": 12366439,
+    "artifact_zip_sha256": "85a73f6f11c71aae161fc24c08ed1c46824398cde88e5162bdd550f633b6cbbf",
+    "manifest_files_sha256": "de8b842a63359f8896736c5c0e769d185584997d670c669a9cb3b64ce57f1e7d",
+    "revision": "31d8b6a2f8afc34c4a460b55fafe9cd8d251db99",
+    "version": "0.1.0-preview",
+    "manifest_files": 542,
+    "artifact_id": 16194942644,
+    "artifact_files": [
+      "lmm-web-0.1.0-preview-any.tar.gz",
+      "lmm-web-0.1.0-preview-any.tar.gz.sha256",
+      "source-commit.txt",
+      "web-source-commits.txt"
+    ]
+  },
+  "live_browser": {
+    "url": "https://api.lmm.best/",
+    "entry_script": "/static/js/index.59ef9e6e9f.js",
+    "intro_explanatory_paragraph_absent": true,
+    "repeated_home_feature_list_absent": true,
+    "final_github_label": "GitHub",
+    "chapter_navigation": "Home to Future and back verified",
+    "pause_resume": "verified; restored to running",
+    "site_script_errors_observed": 0,
+    "extension_origin_log_entries": 4,
+    "authenticated_production_pages_tested": false
+  },
+  "recorded_at": "2026-12-09T01:55:18.557018+08:00",
+  "deployment": {
+    "ArchDmit": {
+      "state": "active",
+      "revision": "31d8b6a2f8afc34c4a460b55fafe9cd8d251db99",
+      "previous_revision": "b53f5bb152e14e44ec50dd5ef9ba1c36c7fa4fb2",
+      "candidate": "/srv/lmm-shadow/slots/.web-generation-31d8b6a2f8",
+      "manifest_files": 542,
+      "checks": [
+        {
+          "path": "/static/js/index.f2fb486071.js",
+          "status": 200,
+          "sha256": "8455c70c735230b319e0f6684240a842574798834fce5daad7e9a33543931345",
+          "attempts": 1
+        },
+        {
+          "path": "/ssmcp-assets/static/js/index.aa349bec73.js",
+          "status": 200,
+          "sha256": "984f32c115ed1a01745a8c6d457403b8a03de214798187bbae5d99ae6d36a2a4",
+          "attempts": 1
+        },
+        {
+          "path": "/static/js/index.59ef9e6e9f.js",
+          "status": 200,
+          "sha256": "883f925512b3146f00efc76f417b97e8cc547ba5d97fef94fde477d6928638d8",
+          "attempts": 1
+        },
+        {
+          "path": "/ssmcp-assets/static/js/index.0b2d2c9b1f.js",
+          "status": 200,
+          "sha256": "290ce494e8cda38e3b8438c34d535445fc5af26aad51e0aa89d1a7c154ae9271",
+          "attempts": 1
+        },
+        {
+          "path": "/",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/sign-in",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/ssmcp",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/store",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/store/orders",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        }
+      ],
+      "edition_observed": "full",
+      "backend_processes_unchanged": true,
+      "nginx_configuration_unchanged": true,
+      "retention": {
+        "revision": "b53f5bb152e14e44ec50dd5ef9ba1c36c7fa4fb2",
+        "available": 499,
+        "added": 55,
+        "removed": 295,
+        "managed": 499
+      },
+      "activated_at": "2026-12-09T01:50:31+08:00",
+      "cleanup": {
+        "revision": "31d8b6a2f8afc34c4a460b55fafe9cd8d251db99",
+        "active_slot": "/srv/lmm-shadow/slots/.web-generation-31d8b6a2f8",
+        "removed": [
+          {
+            "name": "artifact.zip",
+            "bytes": 12364548
+          },
+          {
+            "name": "lmm-web-0.1.0-preview-any.tar.gz",
+            "bytes": 12366439
+          }
+        ],
+        "removed_bytes": 24730987,
+        "finished_unix": 1796752458
+      }
+    },
+    "DmitUbuntu": {
+      "state": "active",
+      "revision": "31d8b6a2f8afc34c4a460b55fafe9cd8d251db99",
+      "previous_revision": "b53f5bb152e14e44ec50dd5ef9ba1c36c7fa4fb2",
+      "candidate": "/srv/lmm-shadow/slots/.web-generation-31d8b6a2f8",
+      "manifest_files": 542,
+      "checks": [
+        {
+          "path": "/static/js/index.f2fb486071.js",
+          "status": 200,
+          "sha256": "8455c70c735230b319e0f6684240a842574798834fce5daad7e9a33543931345",
+          "attempts": 1
+        },
+        {
+          "path": "/ssmcp-assets/static/js/index.aa349bec73.js",
+          "status": 200,
+          "sha256": "984f32c115ed1a01745a8c6d457403b8a03de214798187bbae5d99ae6d36a2a4",
+          "attempts": 1
+        },
+        {
+          "path": "/static/js/index.59ef9e6e9f.js",
+          "status": 200,
+          "sha256": "883f925512b3146f00efc76f417b97e8cc547ba5d97fef94fde477d6928638d8",
+          "attempts": 1
+        },
+        {
+          "path": "/ssmcp-assets/static/js/index.0b2d2c9b1f.js",
+          "status": 200,
+          "sha256": "290ce494e8cda38e3b8438c34d535445fc5af26aad51e0aa89d1a7c154ae9271",
+          "attempts": 1
+        },
+        {
+          "path": "/",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/sign-in",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/ssmcp",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/store",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        },
+        {
+          "path": "/store/orders",
+          "status": 200,
+          "sha256": "c61b9e8bdaf31b945211c4a472eb8a6007f88c49c10a866b341ad6547fb0a786",
+          "attempts": 1
+        }
+      ],
+      "edition_observed": "full",
+      "backend_processes_unchanged": true,
+      "nginx_configuration_unchanged": true,
+      "retention": {
+        "mode": "public-proxy-to-primary",
+        "local_slot": "standby"
+      },
+      "activated_at": "2026-12-09T01:50:45+08:00",
+      "cleanup": {
+        "revision": "31d8b6a2f8afc34c4a460b55fafe9cd8d251db99",
+        "active_slot": "/srv/lmm-shadow/slots/.web-generation-31d8b6a2f8",
+        "removed": [
+          {
+            "name": "artifact.zip",
+            "bytes": 12364548
+          },
+          {
+            "name": "lmm-web-0.1.0-preview-any.tar.gz",
+            "bytes": 12366439
+          }
+        ],
+        "removed_bytes": 24730987,
+        "finished_unix": 1796752458
+      }
+    }
+  }
+}
