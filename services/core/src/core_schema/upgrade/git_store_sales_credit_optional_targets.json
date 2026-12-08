@@ -1,18 +1,18 @@
 [
   {
     "predecessor_catalog_sha256": "33ea280a0eb5153d0f32a076465854977f9deef5d4c8c0669e1e58fbefcc19bc",
-    "catalog_sha256": null
+    "catalog_sha256": "df7ed2e14e90721c88a81ea9e21ed40dcd905826513df7f8776279c16e731b03"
   },
   {
     "predecessor_catalog_sha256": "1f9f13ecf3e68fc3a73b55f8265c056552bafb303b0b5df9e1f4fe66471f8637",
-    "catalog_sha256": null
+    "catalog_sha256": "607f7ce3d756d4377f15e51379a597a92f03536496736df714d880d67d281bc2"
   },
   {
     "predecessor_catalog_sha256": "87e864e8b6e6696ff0f39966ca723c785c3f2cc0be287dace28d034f545f6f1c",
-    "catalog_sha256": null
+    "catalog_sha256": "8e7acd4146cf7fa490f1ea428fa6f89abee8d1d1e9520d3b8c6893a1ba8b7cd6"
   },
   {
     "predecessor_catalog_sha256": "4de1c4373f9c54e1d0d8d86c37e40a537b89892877c2057903665d184337df91",
-    "catalog_sha256": null
+    "catalog_sha256": "aeeab2cbbe04357992aac030b2fae391c664b38ac2ecc761e4df0507b5b9ef3a"
   }
 ]

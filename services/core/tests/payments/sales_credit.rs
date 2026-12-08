@@ -322,7 +322,7 @@ async fn verified_external_refund_restores_cash_debt_without_spending_sales_cred
         [0, 700_000, 0, 0, -500_000]
     );
     // Ordinary top-ups still repay the original cash debt normally.
-    let ordinary = prepare(&f, "repay_cash_debt", 20).await;
+    let ordinary = prepare(&f, "repay_cash_debt_topup", 20).await;
     credit(&f, &ordinary, "repay_cash_debt_credit").await;
     assert_eq!(
         position(&pool, f.account).await,
