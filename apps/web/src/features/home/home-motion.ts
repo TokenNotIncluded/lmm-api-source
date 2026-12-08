@@ -117,7 +117,7 @@ export function mountHomeMotion(root: HTMLElement) {
   const readLayout = () => {
     const immersive =
       window.innerWidth > 900 &&
-      window.innerHeight > 600 &&
+      window.innerHeight > 760 &&
       !reduced.matches &&
       !!film &&
       supported
@@ -156,7 +156,7 @@ export function mountHomeMotion(root: HTMLElement) {
         )
       )
       const current =
-        window.innerWidth > 900 && window.innerHeight > 600 && layout && !paused
+        window.innerWidth > 900 && window.innerHeight > 760 && layout && !paused
           ? positions.indexOf(Math.min(...positions))
           : 2
       story.dataset.chapter = String(current)

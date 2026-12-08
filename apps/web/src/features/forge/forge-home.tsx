@@ -33,8 +33,6 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { ForgePublicShell } from './forge-public-shell'
 
-import './forge-home.css'
-
 export function ForgeHome() {
   const { t, i18n } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
@@ -72,7 +70,11 @@ export function ForgeHome() {
         navigation={navigation}
         t={t}
         toolMarketAction={
-          <Button size='lg' render={<Link to='/ssmcp' />}>
+          <Button
+            size='lg'
+            className='lmm-tools-action'
+            render={<Link to='/ssmcp' />}
+          >
             <Blocks data-icon='inline-start' aria-hidden='true' />
             {t('Open ssmcpd')}
             <ArrowRight data-icon='inline-end' aria-hidden='true' />

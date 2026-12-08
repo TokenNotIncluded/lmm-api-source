@@ -141,9 +141,17 @@ Review the saved screenshots as well as the measured results. Report each execut
 
 ## Motion & Interaction
 
-- [observed] Loading may use the shared skeleton shimmer; page and state transitions remain restrained.
-- [observed] Focus-visible controls expose a clear semantic ring, interactive elements expose pointer affordance, and fixed chrome accounts for safe areas.
-- [inferred confidence=high] Animate only named state changes with short opacity/transform transitions, preserve layout stability, and honor reduced motion. Never use motion to decorate financial or status changes.
+The homepage applies the owner's [Motion Skills collection](https://github.com/LIghtJUNction/motion-skills): Cinematic Point Cloud for the main geometry, Soft Type Reveals for headings, and Spatial Interface Motion for aligned planes and restrained overlays. The collection's recipes guide composition; the existing application owns rendering, navigation and accessible controls.
+
+- The homepage uses one neutral charcoal stage, measured typography, a primary account action, and secondary tool/pricing entrances. Its dedicated homepage-canvas.css owns the layout without importing the retired homepage cascade.
+- The opening orbit, sphere and three-plane field share 4,608 immutable sample identities. They precede the existing provider marks and four feature chapters. The renderer draws at most 4,800 samples in a compact canvas or 12,000 in a wide canvas. A flat ground and depth contrast replace the former halo; continuous morphs retain a quiet silhouette.
+- Desktop chapter navigation follows the same Home, Store, Tool market, Ecosystem and Future order as native scrolling. Small screens, windows no taller than 760px, reduced-motion preferences and an unavailable renderer use readable stacked sections. Pause, hidden-page and offscreen behavior remain owned by one animation loop.
+- A heading arrives within 420ms with 8px travel and brief blur that resolves to none. Operational pages keep working text sharp: 220ms opacity and small positional changes. Data rows appear together. Avoid whole-page filters, decorative table cascades and animation that delays a control.
+- Menus and popovers use 150ms, 4px travel and a 0.98 scale; sheets use 200ms and a 16px offset. Existing Base UI focus management, Escape handling and restoration stay authoritative. Reduced motion disables the associated animation.
+- Coarse pointers receive at least 44px button and tab targets. Hover, focus and pressed states remain distinct without changing surrounding layout. Inputs use the same short transition rhythm and retain readable mobile text.
+- Copy actions keep focus while pending, announce completion without exposing the copied value, and show a recoverable error when both clipboard paths fail. Fallback copying restores the original focus and text selection.
+
+These rules describe the implementation. Cloud browser evidence records the actual responsive and interaction checks for each delivered revision.
 
 ## Accessibility
 

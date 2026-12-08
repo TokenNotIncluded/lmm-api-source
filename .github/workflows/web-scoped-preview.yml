@@ -39,6 +39,10 @@ on:
         description: Run console overview display and data-state checks
         type: boolean
         default: false
+      verify_design:
+        description: Verify homepage motion and shared controls in desktop and mobile browsers
+        type: boolean
+        default: false
       verify_ssmcp_relay:
         description: Run the SSMCP wallet admission regression in isolated PostgreSQL
         type: boolean
@@ -48,7 +52,7 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.component == 'core' && 90 || 20 }}
+    timeout-minutes: ${{ inputs.component == 'core' && 90 || inputs.verify_design && 35 || 20 }}
     env:
       COMPONENT: ${{ inputs.component }}
     defaults:
@@ -205,6 +209,56 @@ jobs:
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
+      - name: Verify homepage and shared component regressions
+        if: inputs.component == 'web' && inputs.verify_design
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          for test in src/features/home/home-motion-lifecycle.test.ts \
+            src/features/home/home-poster.test.ts \
+            src/features/home/home-sculptures.test.ts \
+            src/features/forge/forge-home.test.tsx \
+            src/components/ui/ui-foundation.test.tsx \
+            ./src/components/copy-button.test.tsx \
+            ./src/lib/copy-to-clipboard.test.ts; do
+            bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
+          done
+      - name: Review homepage motion and shared controls in Chromium
+        if: inputs.component == 'web' && inputs.verify_design
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/motion-design-browser/node_modules/playwright/index.mjs
+          HOME_REVIEW_ORIGIN: http://127.0.0.1:4175
+          HOME_REVIEW_OUTPUT: ${{ runner.temp }}/motion-design-results/home
+          CONSOLE_REVIEW_OUTPUT: ${{ runner.temp }}/motion-design-results/components
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/motion-design-results"
+          printf '%s\n' "$SOURCE_REVISION" > "$RUNNER_TEMP/motion-design-results/revision.txt"
+          npm install --prefix "$RUNNER_TEMP/motion-design-browser" --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          node "$RUNNER_TEMP/motion-design-browser/node_modules/playwright/cli.js" install chromium
+          bun run --filter @lmm/web preview --host 127.0.0.1 --port 4175 > "$RUNNER_TEMP/motion-design-results/preview.log" 2>&1 &
+          preview_pid=$!
+          LMM_ENABLE_PERSONA_DEBUG=1 bun run --filter @lmm/web dev --host 127.0.0.1 --port 4174 > "$RUNNER_TEMP/motion-design-results/components.log" 2>&1 &
+          components_pid=$!
+          trap 'kill "$preview_pid" "$components_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4175/ -o /dev/null
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 'http://127.0.0.1:4174/?ui_review=1' -o /dev/null
+          set +e
+          node apps/web/scripts/home-design-review.mjs
+          home_status=$?
+          node apps/web/scripts/ui-foundation-review.mjs
+          components_status=$?
+          set -e
+          test "$home_status" -eq 0
+          test "$components_status" -eq 0
+      - name: Preserve homepage and shared component browser evidence
+        if: always() && inputs.component == 'web' && inputs.verify_design
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lmm-web-design-${{ env.SOURCE_REVISION }}
+          path: ${{ runner.temp }}/motion-design-results
+          if-no-files-found: warn
+          retention-days: 7
       - name: Verify browser drawing and automatic key issuance in PostgreSQL
         if: inputs.component == 'core'
         working-directory: services/core

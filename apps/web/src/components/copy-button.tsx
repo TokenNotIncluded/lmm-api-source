@@ -16,9 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Check, Copy } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Check, CircleAlert, Copy } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -54,39 +55,90 @@ export function CopyButton({
 }: CopyButtonProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
-  const isCopied = copiedText === value
+  const [copying, setCopying] = useState(false)
+  const [failedValue, setFailedValue] = useState<string | null>(null)
+  const isFailed = failedValue === value
+  const isCopied = !copying && !isFailed && copiedText === value
   const resolvedTooltip = tooltip ?? t('Copy to clipboard')
   const resolvedSuccessTooltip = successTooltip ?? t('Copied!')
-  const resolvedAriaLabel = ariaLabel ?? resolvedTooltip
+  const errorMessage = t('Failed to copy to clipboard')
+  const copyingLabel = t('Copying...')
+  const resolvedAriaLabel = copying
+    ? copyingLabel
+    : isFailed
+      ? errorMessage
+      : (ariaLabel ?? resolvedTooltip)
   const copiedAriaLabel = t('Copied')
+
+  const handleCopy = async () => {
+    if (copying || value.length === 0) return
+    setCopying(true)
+    setFailedValue(null)
+    try {
+      if (!(await copyToClipboard(value))) {
+        setFailedValue(value)
+        toast.error(errorMessage)
+      }
+    } finally {
+      setCopying(false)
+    }
+  }
 
   const button = (
     <Button
+      type='button'
       variant={variant}
       size={size}
       className={cn('shrink-0', className)}
-      onClick={() => copyToClipboard(value)}
+      onClick={handleCopy}
+      disabled={value.length === 0}
+      aria-disabled={copying || undefined}
+      aria-busy={copying || undefined}
       aria-label={isCopied ? copiedAriaLabel : resolvedAriaLabel}
     >
       {isCopied ? (
-        <Check className={cn('text-success', iconClassName)} />
+        <Check
+          aria-hidden='true'
+          className={cn('text-success', iconClassName)}
+        />
+      ) : isFailed ? (
+        <CircleAlert
+          aria-hidden='true'
+          className={cn('text-destructive', iconClassName)}
+        />
       ) : (
-        <Copy className={cn(iconClassName)} />
+        <Copy aria-hidden='true' className={cn(iconClassName)} />
       )}
       {children}
     </Button>
   )
 
-  if (tooltip || successTooltip) {
-    return (
-      <Tooltip>
-        <TooltipTrigger render={button} />
-        <TooltipContent>
-          <p>{isCopied ? resolvedSuccessTooltip : resolvedTooltip}</p>
-        </TooltipContent>
-      </Tooltip>
-    )
-  }
-
-  return button
+  return (
+    <>
+      {tooltip || successTooltip ? (
+        <Tooltip>
+          <TooltipTrigger render={button} />
+          <TooltipContent>
+            <p>
+              {isFailed
+                ? errorMessage
+                : isCopied
+                  ? resolvedSuccessTooltip
+                  : resolvedTooltip}
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        button
+      )}
+      <span
+        className='sr-only'
+        role='status'
+        aria-live='polite'
+        aria-atomic='true'
+      >
+        {copying ? copyingLabel : isCopied ? copiedAriaLabel : ''}
+      </span>
+    </>
+  )
 }

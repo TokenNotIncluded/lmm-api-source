@@ -72,8 +72,8 @@ export function createHomePoster(
   if (!context) return null
   let alive = true,
     ready = false
-  // Keep the fine-point lattice, sample budgets and brush springs.
-  const count = canvas.clientWidth < 680 ? 22000 : 60000
+  // Sparse, stable samples retain the silhouette without a dense moving texture.
+  const count = canvas.clientWidth < 680 ? 4800 : 12000
   const offsets = new Float32Array(count * 4)
   const scatter = Float32Array.from(
     { length: count * 2 },
@@ -89,56 +89,29 @@ export function createHomePoster(
     height = 0,
     ratio = 1
   let colors = new WeakMap<Point[], Paint>()
-  let palette = posterPalette([7, 7, 7])
+  let palette = posterPalette([23, 23, 23])
   let themeKey: string | undefined
   const refreshTheme = () => {
     const key = document.documentElement.className
     if (key === themeKey) return
     themeKey = key
     const style = getComputedStyle(canvas)
-    const color = hexColor(style.getPropertyValue('--poster-ground'), 0x070707)
+    const color = hexColor(style.getPropertyValue('--poster-ground'), 0x171717)
     palette = posterPalette([
       (color >>> 16) & 255,
       (color >>> 8) & 255,
       color & 255,
     ])
     colors = new WeakMap()
-    paintGround(hexColor(style.getPropertyValue('--poster-glow'), 0xd97757))
+    paintGround()
   }
-  /** A restrained halo and sparse print grid fade into the ground at the edges. */
-  const paintGround = (glow: number) => {
-    if (!ground) return
-    const tint = palette.coverage(
-      pack((glow >>> 16) & 255, (glow >>> 8) & 255, glow & 255),
-      1
-    )
-    const strength = palette.light ? 0.06 : 0.1
-    const cx = canvas.width / 2,
-      cy = canvas.height * 0.43,
-      reach = Math.min(canvas.width, canvas.height) * 0.72
-    const cell = Math.round(36 * ratio),
-      grid = width >= 320
-    const levels = Array.from({ length: 129 }, (_, i) =>
-      palette.coverage(tint, strength * (i / 128) ** 3)
-    )
-    const dot = palette.coverage(
-      palette.ink(palette.light ? [0, 0, 0] : [255, 255, 255]),
-      palette.light ? 0.035 : 0.03
-    )
-    for (let row = 0; row < canvas.height; row++) {
-      for (let col = 0; col < canvas.width; col++) {
-        const d = Math.hypot(col - cx, row - cy) / reach
-        const slot = row * canvas.width + col
-        ground[slot] =
-          grid && col % cell === cell >> 1 && row % cell === cell >> 1
-            ? dot
-            : levels[d < 1 ? Math.round((1 - d) * 128) : 0]
-      }
-    }
+  /** Geometry carries the depth; the stage stays flat and neutral. */
+  const paintGround = () => {
+    ground?.fill(palette.background)
   }
   const depthAlpha = (tone: number) =>
-    (palette.light ? 0.52 : 0.6) +
-    ((palette.light ? 0.48 : 0.4) * tone) / (TONES - 1)
+    (palette.light ? 0.45 : 0.2) +
+    ((palette.light ? 0.55 : 0.8) * tone) / (TONES - 1)
   const paintFor = (points: Point[]) => {
     let paint = colors.get(points)
     if (!paint) {
@@ -155,11 +128,11 @@ export function createHomePoster(
           )
         }
         // The nearest points catch a little light, like a print highlight.
-        const lift = palette.light ? 0 : 0.22
+        const lift = palette.light ? 0 : 0.08
         paint.tones[i * TONES + TONES - 1] = pack(
-          lerp(pixel & 255, 255, lift),
-          lerp((pixel >>> 8) & 255, 240, lift),
-          lerp((pixel >>> 16) & 255, 225, lift)
+          lerp(pixel & 255, 246, lift),
+          lerp((pixel >>> 8) & 255, 246, lift),
+          lerp((pixel >>> 16) & 255, 242, lift)
         )
         paint.trail[i] = palette.coverage(pixel, 0.14)
       }
@@ -245,9 +218,9 @@ export function createHomePoster(
       pixels.set(ground)
       depths.fill(-Infinity)
       // Leave room for dispersal in every direction, then return to the resting frame.
-      const scale = Math.min(w * 0.34, h * 0.35) * (1 - spread * 0.3),
+      const scale = Math.min(w * 0.34, h * 0.35) * (1 - spread * 0.08),
         centerX = w / 2,
-        centerY = h * (0.43 + spread * 0.07)
+        centerY = h * (0.48 + spread * 0.015)
       const stride = canvas.width,
         rows = canvas.height
       const brushX = pointer.x - pointer.previousX,
@@ -288,9 +261,9 @@ export function createHomePoster(
             blue += ((pixel >>> 16) & 255) * layer.weight
           }
         }
-        x += scatter[i * 2] * spread * 1.8
-        y += (scatter[i * 2 + 1] * 1.25 + 0.16) * spread
-        z += scatter[i * 2] * spread * 0.45
+        x += scatter[i * 2] * spread * 0.18
+        y += (scatter[i * 2 + 1] * 0.2 + 0.08) * spread
+        z += scatter[i * 2] * spread * 0.12
         const depth = Math.min(
           TONES - 1,
           Math.max(0, Math.round((z + 0.9) * 0.55 * (TONES - 1)))

@@ -297,7 +297,7 @@ for (const language of ['zh-CN', 'zh-TW']) {
     try {
       assert.equal(
         rendered.container.querySelector('#lmm-home-title')?.textContent,
-        'AI tools. One community hub.'
+        'Connect once. Start building.'
       )
       assert.equal(rendered.container.querySelector('#lmm-connect-title'), null)
     } finally {

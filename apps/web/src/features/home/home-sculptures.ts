@@ -25,6 +25,7 @@ import { pelicanBicycle } from './sculptures/future'
 import { smooth, type Sculpture } from './sculptures/geometry'
 import * as market from './sculptures/market'
 import * as marks from './sculptures/marks'
+import * as signal from './sculptures/signal'
 import {
   atomicExplosion,
   rotatingChair,
@@ -32,6 +33,7 @@ import {
 } from './sculptures/spectacle'
 const factories = {
   ...marks,
+  ...signal,
   ...market,
   ...abstract,
   ...cosmos,
@@ -44,9 +46,12 @@ const factories = {
 export type SculptureId = keyof typeof factories
 /** Add a factory and its ID here; page layout and pointer physics are independent. */
 
-// Editorial display order, not a model-quality score. Keep Ollama last.
+// A coherent opening field leads into the provider marks; Ollama stays last.
 export const HOME_SEQUENCES = [
   [
+    'signalOrbit',
+    'signalSphere',
+    'signalPanels',
     'claudeMark',
     'openaiMark',
     'grokMark',
@@ -66,7 +71,7 @@ export const HOME_SEQUENCES = [
 
 export const HOLD_SECONDS = 7.2
 
-export const MORPH_SECONDS = 2.4
+export const MORPH_SECONDS = 1.15
 
 export const SCENE_SECONDS = HOLD_SECONDS + MORPH_SECONDS
 

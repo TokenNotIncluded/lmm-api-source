@@ -20,48 +20,59 @@ For commercial licensing, please contact support@quantumnous.com
  * Fallback copy method using document.execCommand (works in HTTP)
  */
 function fallbackCopyToClipboard(text: string): boolean {
+  const previousFocus = document.activeElement
+  const selection = window.getSelection()
+  const previousRanges = selection
+    ? Array.from({ length: selection.rangeCount }, (_, index) =>
+        selection.getRangeAt(index).cloneRange()
+      )
+    : []
   const textArea = document.createElement('textarea')
   textArea.value = text
-
-  // Make the textarea out of viewport
   textArea.style.position = 'fixed'
   textArea.style.left = '-999999px'
   textArea.style.top = '-999999px'
   textArea.style.opacity = '0'
   textArea.setAttribute('readonly', '')
 
-  document.body.appendChild(textArea)
-
   try {
-    // Select the text
-    textArea.focus()
+    document.body.appendChild(textArea)
+    textArea.focus({ preventScroll: true })
     textArea.select()
 
-    // For iOS devices
+    // Retain the selection path used by iOS clipboard implementations.
     const range = document.createRange()
     range.selectNodeContents(textArea)
-    const selection = window.getSelection()
     if (selection) {
       selection.removeAllRanges()
       selection.addRange(range)
     }
     textArea.setSelectionRange(0, text.length)
 
-    // Execute copy command
-    const successful = document.execCommand('copy')
-    document.body.removeChild(textArea)
-    // Clear selection ranges for better UX
-    const selectionAfter = window.getSelection()
-    if (selectionAfter) {
-      selectionAfter.removeAllRanges()
-    }
-
-    return successful
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error('Fallback copy failed:', err)
-    document.body.removeChild(textArea)
+    return document.execCommand('copy')
+  } catch {
     return false
+  } finally {
+    textArea.remove()
+    if (
+      previousFocus instanceof HTMLElement &&
+      previousFocus.isConnected &&
+      !previousFocus.matches(':disabled') &&
+      !previousFocus.closest('[inert]')
+    ) {
+      previousFocus.focus({ preventScroll: true })
+    }
+    if (selection) {
+      selection.removeAllRanges()
+      for (const range of previousRanges) {
+        if (
+          range.startContainer.isConnected &&
+          range.endContainer.isConnected
+        ) {
+          selection.addRange(range)
+        }
+      }
+    }
   }
 }
 
@@ -90,10 +101,8 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(text)
       return true
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.warn('Clipboard API failed, trying fallback method:', error)
-      // Try fallback method
+    } catch {
+      // Clipboard permissions may require the synchronous fallback.
       return fallbackCopyToClipboard(text)
     }
   } else {

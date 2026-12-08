@@ -20,13 +20,16 @@ import {
 } from './sculptures/bicycle'
 import { palette, Shape, type Vec3 } from './sculptures/geometry'
 
-test('the first chapter contains only AI marks and later chapters are unchanged', () => {
+test('the opening motion field preserves the provider marks and later chapters', () => {
   assert.deepEqual(
     HOME_SEQUENCES.map((list) => list.length),
-    [10, 3, 6, 7, 4]
+    [13, 3, 6, 7, 4]
   )
-  assert.equal(new Set(HOME_SEQUENCES.flat()).size, 30)
+  assert.equal(new Set(HOME_SEQUENCES.flat()).size, 33)
   assert.deepEqual(HOME_SEQUENCES[0], [
+    'signalOrbit',
+    'signalSphere',
+    'signalPanels',
     'claudeMark',
     'openaiMark',
     'grokMark',
@@ -82,8 +85,8 @@ test('retired scenes are absent and scene clocks continue across morphs', () => 
   ]) {
     assert.equal(ids.has(id), false)
   }
-  assert.equal(HOME_SEQUENCES[0][0], 'claudeMark')
-  assert.equal(HOME_SEQUENCES[0][1], 'openaiMark')
+  assert.equal(HOME_SEQUENCES[0][0], 'signalOrbit')
+  assert.equal(HOME_SEQUENCES[0][1], 'signalSphere')
   assert.ok(ids.has('claudeMark') && ids.has('openaiMark'))
   for (const [chapter, list] of HOME_SEQUENCES.entries()) {
     for (let index = 1; index <= list.length; index++) {
@@ -294,7 +297,7 @@ test('AI marks and abstract scenes stay inside phone and desktop frames through 
           const z = rz * Math.cos(pitch) - v[1] * Math.sin(pitch)
           const perspective = 3.9 / (3.9 - z * 0.42)
           const px = width / 2 + x * scale * perspective
-          const py = height * 0.43 - y * scale * perspective
+          const py = height * 0.48 - y * scale * perspective
           assert.ok(
             px > 3 && px < width - 3 && py > 3 && py < height - 3,
             `${id}: ${px}, ${py}`

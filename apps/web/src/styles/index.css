@@ -162,6 +162,19 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
+/* Keep touch actions comfortable while desktop density stays compact. */
+@media (pointer: coarse) {
+  [data-slot='button'],
+  [data-slot='tabs-trigger'] {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+  [data-slot='tabs-list']:not([data-variant='navigation']) {
+    height: auto;
+    min-height: 3rem;
+  }
+}
+
 /* Vercel Geist-style skeleton shimmer */
 .skeleton-shimmer {
   background: linear-gradient(
@@ -386,19 +399,19 @@ For commercial licensing, please contact support@quantumnous.com
       filter: blur(0.5rem);
     }
     50% {
-      filter: blur(0);
+      filter: none;
     }
     100% {
       opacity: 1;
       transform: translateY(0);
-      filter: blur(0);
+      filter: none;
     }
   }
 
   @keyframes appear-zoom {
     0% {
       opacity: 0;
-      transform: scale(0.5);
+      transform: scale(0.98);
     }
     100% {
       opacity: 1;
@@ -449,7 +462,7 @@ For commercial licensing, please contact support@quantumnous.com
 @keyframes landing-fade-up {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -477,7 +490,7 @@ For commercial licensing, please contact support@quantumnous.com
 @keyframes landing-fade-left {
   from {
     opacity: 0;
-    transform: translateX(24px);
+    transform: translateX(10px);
   }
   to {
     opacity: 1;
@@ -487,7 +500,7 @@ For commercial licensing, please contact support@quantumnous.com
 @keyframes landing-fade-right {
   from {
     opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(-10px);
   }
   to {
     opacity: 1;

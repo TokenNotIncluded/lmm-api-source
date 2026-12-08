@@ -74,13 +74,13 @@ function fixture() {
   }
 }
 
-test('Claude renders offline and other chapters keep their own scene', () => {
+test('the motion field renders offline and other chapters keep their own scene', () => {
   const view = fixture()
   try {
     const { element, poster, pixels } = view.canvas()
     poster.draw(0, pointer, 0, true)
     assert.equal(element.dataset.ready, 'true')
-    assert.equal(element.dataset.sculpture, 'claudeMark')
+    assert.equal(element.dataset.sculpture, 'signalOrbit')
     assert.ok(pixels().some((n, i) => i % 4 !== 3 && n !== 7))
     poster.draw(4, pointer, 0, true)
     assert.equal(element.dataset.sculpture, 'pelicanBicycle')
@@ -95,15 +95,15 @@ test('page and mobile canvas clocks are independent and survive pause', () => {
     const first = view.canvas(),
       second = view.canvas()
     for (let i = 0; i < 122; i++) first.poster.draw(0, pointer, 0.08)
-    assert.equal(first.element.dataset.sculpture, 'openaiMark')
+    assert.equal(first.element.dataset.sculpture, 'signalSphere')
     second.poster.draw(0, pointer, 0, true)
-    assert.equal(second.element.dataset.sculpture, 'claudeMark')
+    assert.equal(second.element.dataset.sculpture, 'signalOrbit')
     for (let i = 0; i < 10; i++) first.poster.draw(0, pointer, 10, true)
-    assert.equal(first.element.dataset.sculpture, 'openaiMark')
+    assert.equal(first.element.dataset.sculpture, 'signalSphere')
     first.poster.draw(4, pointer, 0.08)
     assert.equal(first.element.dataset.sculpture, 'pelicanBicycle')
     first.poster.draw(0, pointer, 0, true)
-    assert.equal(first.element.dataset.sculpture, 'openaiMark')
+    assert.equal(first.element.dataset.sculpture, 'signalSphere')
   } finally {
     view.close()
   }

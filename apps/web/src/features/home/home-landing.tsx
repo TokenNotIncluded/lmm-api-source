@@ -28,7 +28,7 @@ type TFunction = {
   (key: string, options: Record<string, unknown>): string
 }
 
-const homeClaudeUrl = new URL('./assets/claude-mark.svg', import.meta.url).href
+const homeOrbitUrl = new URL('./assets/motion-orbit.svg', import.meta.url).href
 
 type HomeLandingProps = {
   rootRef: Ref<HTMLElement>
@@ -66,13 +66,13 @@ export function HomeLanding({
   storeAction,
   pricingAction,
 }: HomeLandingProps) {
-  const headline = t('AI tools. One community hub.')
+  const headline = t('Connect once. Start building.')
   return (
     <main
       className='lmm-home lmm-home-canvas'
       ref={rootRef}
       data-motion='loading'
-      data-poster-direction='oriku-pointillist-sculpture'
+      data-poster-direction='cinematic-point-cloud'
     >
       <section
         className='lmm-cinema'
@@ -83,7 +83,7 @@ export function HomeLanding({
           <div className='lmm-poster-art' aria-hidden='true'>
             <img
               className='lmm-poster-fallback'
-              src={homeClaudeUrl}
+              src={homeOrbitUrl}
               alt=''
               decoding='async'
             />
@@ -117,6 +117,14 @@ export function HomeLanding({
             data-active
             aria-labelledby='lmm-home-title'
           >
+            <p className='lmm-home-eyebrow'>
+              <span className='lmm-home-signal' aria-hidden='true' />
+              <span>{brandName}</span>
+              <span className='lmm-home-eyebrow-divider' aria-hidden='true'>
+                /
+              </span>
+              <span>{t('AI community hub')}</span>
+            </p>
             <h1 id='lmm-home-title'>{headline}</h1>
             <p className='lmm-intro-description'>
               {t(
@@ -124,10 +132,18 @@ export function HomeLanding({
               )}
             </p>
             <div className='lmm-intro-actions'>
-              {toolMarketAction}
               {primaryAction}
+              {toolMarketAction}
               {pricingAction}
             </div>
+            <ul
+              className='lmm-home-topics'
+              aria-label={t('Explore {{brand}}', { brand: brandName })}
+            >
+              <li>{t('Models and pricing')}</li>
+              <li>{t('Tool market')}</li>
+              <li>{t('Store')}</li>
+            </ul>
           </section>
 
           <ol
@@ -136,8 +152,8 @@ export function HomeLanding({
           >
             {[
               { label: 'Home', chapter: 0 },
-              { label: 'Tool market', chapter: 2 },
               { label: 'Store', chapter: 1 },
+              { label: 'Tool market', chapter: 2 },
               { label: 'Ecosystem', chapter: 3 },
               { label: 'Future', chapter: 4 },
             ].map(({ label, chapter }) => (
@@ -151,7 +167,10 @@ export function HomeLanding({
                   data-cinema-jump={chapter}
                   aria-pressed={chapter === 0}
                 >
-                  {t(label)}
+                  <span className='lmm-chapter-number' aria-hidden='true'>
+                    {String(chapter + 1).padStart(2, '0')}
+                  </span>
+                  <span>{t(label)}</span>
                 </button>
               </li>
             ))}
@@ -162,6 +181,10 @@ export function HomeLanding({
               data-chapter-film='1'
               aria-hidden='true'
             />
+            <p className='lmm-home-eyebrow'>
+              <span className='lmm-chapter-number'>02</span>
+              {t('Store')}
+            </p>
             <h2>{t('A store for our community.')}</h2>
             <p>
               {t(
@@ -176,6 +199,10 @@ export function HomeLanding({
               data-chapter-film='2'
               aria-hidden='true'
             />
+            <p className='lmm-home-eyebrow'>
+              <span className='lmm-chapter-number'>03</span>
+              {t('Tool market')}
+            </p>
             <h2>{t('Put more tools in your AI’s hands.')}</h2>
             <p>
               {t(
@@ -192,6 +219,10 @@ export function HomeLanding({
               data-chapter-film='3'
               aria-hidden='true'
             />
+            <p className='lmm-home-eyebrow'>
+              <span className='lmm-chapter-number'>04</span>
+              {t('Ecosystem')}
+            </p>
             <h2>{t('One ecosystem. Many ways in.')}</h2>
             <p>
               {t(
@@ -217,6 +248,10 @@ export function HomeLanding({
               data-chapter-film='4'
               aria-hidden='true'
             />
+            <p className='lmm-home-eyebrow'>
+              <span className='lmm-chapter-number'>05</span>
+              {t('Future')}
+            </p>
             <h2>{t('The next world is ours to build.')}</h2>
             <p>
               {t(
