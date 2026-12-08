@@ -20,7 +20,7 @@ Go 宿主从当前 `CoreControl.AuthorizeResponse` 取得账号与公钥，再�
 
 ## 用户公钥与平台托管
 
-Core 使用独立、稳定的根密钥和不可变用户 ID，为现有及新用户派生原生 X25519 age 身份。个人资料显示可复制的 `age_public_key`；公开目录只返回有效账号的用户 ID 与公钥。用户名、密码和会话更新不改变公钥。私钥由平台托管，用户界面与 HTTP 接口均不提供私钥导出，详见[身份托管合同](core-identity.md#平台托管的-age-身份)。
+Core 使用独立、稳定的根密钥和不可变用户 ID，为现有及新用户派生原生 X25519 age 身份。个人资料以只读、自动换行的文本框显示 `age_public_key`，手机上也能查看完整公钥；复制按钮保留原始完整值。公开目录只返回有效账号的用户 ID 与公钥。用户名、密码和会话更新不改变公钥。私钥由平台托管，用户界面与 HTTP 接口均不提供私钥导出，详见[身份托管合同](core-identity.md#平台托管的-age-身份)。
 
 发货使用另一份独立的 age 私钥。库存及上传文件先加密给平台；订单交付封装同时包含平台与原买家两个 recipient，并绑定订单、用户及文件元数据。历史订单保留创建时的公钥和交付密文。平台能够解开托管密文，返回内容仍须通过当前账号与订单归属检查；公开公钥本身不提供领取权限。
 
@@ -28,7 +28,9 @@ Core 使用独立、稳定的根密钥和不可变用户 ID，为现有及新用
 
 ## 商家上架与买家领取
 
-商家填写标题、整数 credits 价格和发货内容，选择 Core 实际提供的支付方式。文件先上传取得 `file_id`；有限库存商品先保存草稿，导入库存成功后再发布。创建、上传、导入和发布各保留自己的 `request_key`，中断后恢复原操作。普通有效账号管理自己的商品，不需要新增开发者资格审批。
+商家页首先显示自己的商品和库存。首次上架直接填写标题、整数 credits 价格和发货内容；已有商品时从发布入口展开表单，选择 Core 实际提供的支付方式。收起再展开会保留尚未发布的输入和文件选择；成功发布后表单收起，回到商品管理。文件先上传取得 `file_id`；有限库存商品先保存草稿，导入库存成功后再发布。创建、上传、导入和发布各保留自己的 `request_key`，中断后恢复原操作；待恢复的发布计划完成前不能收起表单。普通有效账号管理自己的商品，不需要新增开发者资格审批。
+
+“我的商品”显示已发布或草稿状态、价格和当前可交付数量，不限量商品单独标明。商家可以刷新库存，为已有的有限库存商品补货。补货响应未知时保留原商品、原内容与原请求标识，恢复时继续同一次操作；成功后重新查询库存。重复导入包含已售卡密在内的历史内容会整批拒绝，输入保留以便修正。
 
 发货流程由有界步骤组成，每购买一件按顺序执行一次：
 
@@ -43,6 +45,8 @@ Core 使用独立、稳定的根密钥和不可变用户 ID，为现有及新用
 买家先选择数量与服务端支付方式，读取报价并明确确认，再提交订单。报价展示 credits 总额、手续费和卖家所得；外部付款同时显示实际币种与最小货币单位金额。页面保存恢复所需的原请求标识，不持久保存兑换码、领取明文、私钥或商家支付秘密。响应丢失时先按原请求查询，付款状态未知时仅轮询原订单。
 
 “我的订单”提供文字复制和文件下载。文件下载重新核对当前用户、订单归属及订单内文件绑定；已交付但待分账确认的订单仍可领取原内容。下载不会再次消耗库存，也不会重新执行付款。
+
+售罄、兑换券过期或撤销、付款拒绝和支付暂不可用分别显示对应提示。兑换冲突引导买家先查看“我的订单”中的已有交付，或联系商家核对兑换券；页面保留未完成的输入。
 
 ## 兑换券与订单恢复
 
@@ -63,7 +67,13 @@ Core 使用独立、稳定的根密钥和不可变用户 ID，为现有及新用
 
 ## 付款与卖家所得
 
-Core 是唯一资金权威。`balance` 先预留买家全额，Git 持久提交交付后，Core 消费原预留，将净额记入卖家站内可消费钱包，将手续费记入平台账户。卖家所得不提供提现。钱包已有欠款时，继续遵循原账本的先偿债规则。
+Core 是唯一资金权威。`balance` 先预留买家全额，Git 持久提交交付后，Core 消费原预留，将净额记入卖家的销售消费余额 `sales_credit`，将手续费记入平台账户。销售收入只能用于站内消费，不能转账，也不能为原充值订单的现金退款提供资金。普通余额原有的转账和充值退款规则继续有效。
+
+Core94 将普通余额与销售收入分别记账。模型、订阅、商店、工具市场和悬赏的合资格消费先使用销售余额，再使用普通余额；预留分别进入 `sales_reserved` 与 `reserved`。取消、未消费部分和消费退款按原资金来源返回，不把销售余额退成普通余额。销售余额不自动偿还普通钱包债务，避免其被用于承接充值退款形成的债务。转账页面只展示并允许使用 `transferable_credits`，总可消费余额仍包含两种来源。
+
+消费支付给其他商家的受限部分继续保持受限。分账时，已使用的销售余额先覆盖手续费的对应部分，剩余部分进入卖家销售余额；买家、卖家或平台共用账户时也遵循同一规则。例如，普通余额支付 200、费率为 500 基点，卖家收到 190 销售余额，平台收到 10 普通余额；卖家随后用其中 10 支付另一笔订单的手续费时，平台收到的这 10 仍为销售余额。费率仅为测试示例。
+
+新增迁移保留既有金额、原始分录及幂等回执，不推测历史混合余额的来源。限制从 Core94 的新记账生效；已有 Core93 销售收入不会被追溯改类。具体分桶、部分退款、历史兼容和核验方法见 [Core 资金指南](core-git-store.md#consumption-only-sales-credit)。
 
 `seller_epay` 使用卖家配置的商户收款。卖家明确授权当前平台费率及单笔上限后，Core 在 checkout 前预留卖家的站内手续费；买家支付的外部本金进入该商户的支付渠道。Core 验证原签名、商户、交易号、支付方式和冻结的实际金额后才允许交付，随后只捕获原手续费预留。外部本金不会再次记为站内钱包充值。
 
@@ -126,7 +136,7 @@ Core 与 Go 的 GitStore 服务凭据是同一专用值的受限配置，与身�
 
 策略采用 [core-git-store.example.toml](../config/core-git-store.example.toml)，逐项提供 `version`、`platform_account`、`fee_basis_points`、`credential_key_file`、`epay_notify_url` 和 `epay_return_url`。**费率和平台收款账户没有生产默认值；缺少审核后的明确配置，不启用付款。** 测试中的 500 基点只属于测试策略。通知地址应为本部署的 `/api/git-store/payment/epay/notify`，回跳地址可指向 `/store/git`，二者由受信部署配置提供。
 
-Core93 使用显式离线升级流程 `core-git-store-v1`；元数据捕获、明确前驱、升级回执和最小运行权限见 [Core 资金指南](core-git-store.md#exact-schema-capture-and-upgrade) 与[离线升级流程](upgrade-offline.md)。age 公钥派生本身不向数据库回填私钥。停用新购买后仍需保留原订单的查询、已验证回调及合法结算恢复。
+Core92 先通过显式离线流程 `core-git-store-v1` 升至固定 Core93，再通过 `core-git-store-sales-credit-v1` 升至 Core94。已有 Core93 安装只执行后一阶段。元数据捕获、明确前驱、升级回执和最小运行权限见 [Core 资金指南](core-git-store.md#exact-schema-capture-and-upgrade) 与[离线升级流程](upgrade-offline.md)。age 公钥派生本身不向数据库回填私钥。停用新购买后仍需保留原订单的查询、已验证回调及合法结算恢复。
 
 升级已有安装前，保留原数据库、私有 Git 数据、密钥与配置的可恢复备份，核对目标版本和所需 schema，再执行对应的显式离线步骤。升级不重跑 `gitstore init`，不替换现有身份材料，也不依赖服务启动修复目录或迁移数据。当前二进制、依赖锁文件、数据库目录指纹和升级回执须能对应到同一组已验证输入。
 
@@ -144,6 +154,8 @@ Core93 使用显式离线升级流程 `core-git-store-v1`；元数据捕获、�
 
 商品与订单 API 要求当前用户认证，写入同时执行来源检查。支付通知以 Core 的供应商证明校验为入口，不能使用普通客户端提交的 receipt 替代。商家配置读取只返回公开参数和 `key_configured`，不返回秘密或掩码片段。
 
+`POST /products` 返回保存后的商品元数据。`GET /products` 与 `GET /products/{id}` 另外提供 `available`，表示当前可交付商品数量，`-1` 表示不限量。验收发布与补货时，使用实际查询结果核对持久商品和库存。
+
 ## 验证命令与验收条件
 
 以下命令在固定源码的 sandbox 或云端隔离 runner 执行。工具链读取各项目声明及 CI 固定配置；PostgreSQL 测试使用由 runner 提供的可丢弃 PostgreSQL 18 与 `DATABASE_URL`，不连接生产库。命令列表说明如何验证，实际执行结果在[项目进度](progress.md)绑定源码与回执。
@@ -160,7 +172,7 @@ LMM 的 `services/extensions` 目录：
 ```sh
 go test -mod=readonly -race -count=1 \
   ./internal/modules/gitstorefunds ./internal/webcompat \
-  ./internal/composition ./internal/coreclient
+  ./internal/modules/wallet ./internal/composition ./internal/coreclient
 ```
 
 LMM 的 `services/core` 目录，先准备真实隔离数据库与运行角色 fixture：
@@ -171,14 +183,20 @@ cargo test --locked --lib config::age_config_tests::
 cargo test --locked --lib commerce::git_store::
 cargo test --locked --test identity_age_keys --test git_store \
   --test git_store_upgrade -- --nocapture
+cargo test --locked --test commerce
+cargo test --locked --test payments sales_credit::
+cargo test --locked --test financial_profile --test wallet_projection \
+  --test admin_profile_independent
 ```
 
 元数据捕获仅在专用 GitHub-hosted job、回环 PostgreSQL 18 中执行。源码根目录下的命令使用一个尚不存在的输出目录；审阅产出的五种 catalog、manifest 和目标文件补丁后才接纳结果：
 
 ```sh
-python3 -B scripts/capture-core-git-store-target.py \
-  --output "$RUNNER_TEMP/core-git-store-capture" --verify
+python3 -B scripts/capture-core-git-store-sales-credit-target.py \
+  --output "$RUNNER_TEMP/core-git-store-sales-credit-capture" --verify
 ```
+
+场景还会打开真实资料页，将可见公钥与当前用户接口返回值比较，点击“复制公钥”，再读取浏览器剪贴板验证完整内容一致，并保存桌面和手机截图。接口、页面输入和浏览器存储均检查不含 age 私钥材料；该步骤不代表资料页其他独立模块均已验收。
 
 真实浏览器门禁先由云端 fixture 准备当前 Web 构建、Go 可执行文件、Chromium、私有 RPC socket、各自凭据文件及收据输出路径。在 `services/core` 执行已有精确 gate，并显式启用 GitStore 场景：
 
@@ -194,6 +212,7 @@ BROWSER_GIT_STORE=true cargo test --locked --lib \
 | 商家完整流程 | 浏览器上传二进制文件，创建文本／文件／唯一库存组合，导入后发布，并可恢复中断的原操作 |
 | 一次性兑换 | 同券并发仅一次分配；原请求重放返回原订单；换账号、新 key、过期和撤销被拒绝；缺货不消耗券 |
 | 余额购买 | 真实 Core／Go／PostgreSQL 确认原预留，交付后核对买家总额、卖家净额与平台手续费，重复完成不重复记账 |
+| 销售收入用途 | 独立核对普通／销售分录与两种预留；销售收入不可转账、不可补充值退款；混合消费、完整及部分退款、释放、共享账户分账均保持来源 |
 | 卖家自有支付 | UI 明确授权费率与上限，展示实际 CNY 报价；原签名、金额和商户验证；外部本金不重复入站内钱包 |
 | 恢复与容量 | 授权／交付／结算回执丢失、进程重启、确定拒绝及容量逼近时保留原订单、原授权与预留预算 |
 | 取货与隔离 | 原买家领取原文本及二进制文件，重复下载内容稳定；跨账号、伪造 recipient、伪造 paid 均拒绝 |

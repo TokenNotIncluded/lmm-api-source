@@ -1,5 +1,14 @@
 # Existing Core database: offline upgrade v3
 
+This page documents the frozen offline-v3 procedure for the Core26/27
+predecessors listed below. Its target fingerprints and examples apply only to
+that procedure. For the current GitStore Core94 schema, follow
+[Core GitStore upgrades](core-git-store.md): use the explicit `upgrade-db`
+command with procedure `core-git-store-v1` for Core92 → Core93, then
+`core-git-store-sales-credit-v1` for Core93 → Core94. A Core93 database needs
+the second operation before starting the current runtime. Bind each request
+to its reviewed predecessor and target; normal startup performs no upgrade.
+
 `lmm-core --config /absolute/operator.toml upgrade-offline` reads one private
 JSON request from stdin. It runs inside the existing Core program. Normal
 startup never initializes or upgrades a database.

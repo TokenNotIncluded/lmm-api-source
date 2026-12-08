@@ -2,7 +2,7 @@
 
 [文档目录](README.md) · [归档索引](archive.md) · [商店模块](../services/extensions/internal/modules/store/README.md)
 
-用户于 2026-12-08 决定归档 Extore，并开发新的 Git 商店后端，支持兑换码与自动兑换发货。Extore 的授权、导入、同步和原生插件不再作为当前功能装配；新商店的开发和验收另行记录，归档不代表替代系统已经完成。
+用户于 2026-12-08 决定归档 Extore，[GitHub 仓库](https://github.com/TokenNotIncluded/extore)已设为只读归档。Extore 的授权、导入、同步和原生插件已从当前功能装配中退役；替代后端的兑换码、文件与自动发货见 [GitStore 指南](gitstore.md)，实际完成证据见[项目进度](progress.md)。
 
 ## 当前行为
 
@@ -24,7 +24,7 @@ Extensions 不再读取 Extore 密封密钥或加载原生共享库。活动配�
 | Extore 固定依赖 | [cf3469dbe827afcfb2e3f054a63f7b9b7c40bc2b](https://github.com/TokenNotIncluded/extore/tree/cf3469dbe827afcfb2e3f054a63f7b9b7c40bc2b) · [原 pin](https://github.com/TokenNotIncluded/lmm-api-source/blob/568573e0be2104cf708657a13d1c543c2832305c/packaging/extore-plugin.json) |
 | 原生集成的旧验收代码 | [原测试](https://github.com/TokenNotIncluded/lmm-api-source/blob/568573e0be2104cf708657a13d1c543c2832305c/services/extensions/internal/modules/store/extore_native_integration_test.go) |
 
-这些材料只证明当时明确记录的范围。源码归档不代表 Extore 仓库已设为只读、远端服务已停止、上游授权已撤销或生产配置已修改。Extore 自身的 `main` 会自动部署；本项归档不向它推送，也不触发其部署。
+这些材料保留归档前的协议、原生插件与部署流程。GitHub 只读归档和 LMM 集成退役已有对应记录；远端旧服务停用、上游授权撤销与生产配置变更按各自执行回执核对。
 
 ## 归档验证
 
