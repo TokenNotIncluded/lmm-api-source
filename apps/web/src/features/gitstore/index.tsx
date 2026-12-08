@@ -135,8 +135,8 @@ export function GitStoreWorkspace({ scope }: { scope: AuthScope }) {
           : <Button variant='ghost' disabled={busy} onClick={() => setTab('redeem')}>{t('Continue redemption')}</Button>}
       </div>
     </section>}
-    <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className='space-y-7'>
-      <TabsList variant='line' className='flex w-full flex-wrap justify-start gap-4'>
+    <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className='gap-6'>
+      <TabsList variant='navigation' aria-label={t('Git Store')}>
         <TabsTrigger value='shop'>{t('Products')}</TabsTrigger>
         <TabsTrigger value='redeem'>{t('Redeem voucher')}</TabsTrigger>
         <TabsTrigger value='orders'>{t('My orders')}</TabsTrigger>

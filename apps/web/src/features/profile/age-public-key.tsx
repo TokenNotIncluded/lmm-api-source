@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { registerProfileAgeTranslations } from './age-i18n'
@@ -45,12 +45,13 @@ export function ProfileAgePublicKey({
         )}
       </p>
       <div className='flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center'>
-        <Input
+        <Textarea
           id='profile-age-public-key'
           value={publicKey}
           readOnly
+          rows={2}
           aria-describedby='profile-age-help'
-          className='min-w-0 flex-1 font-mono text-xs'
+          className='min-w-0 flex-1 break-all font-mono text-sm leading-relaxed'
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button type='button' variant='outline' onClick={() => void copy()}>

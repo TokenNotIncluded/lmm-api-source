@@ -37,6 +37,21 @@ async function captureResponsive(page, name) {
       await page.setViewportSize({ width, height })
       files.push(await capture(page, `${name}-${suffix}`))
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${name}-${suffix} must fit its viewport`)
+      const navigation = page.getByRole('tablist', { name: 'Git Store', exact: true })
+      if (await navigation.count()) {
+        const layout = await navigation.getByRole('tab', { selected: true }).evaluate((tab) => {
+          const list = tab.closest('[role="tablist"]').getBoundingClientRect()
+          const selected = tab.getBoundingClientRect()
+          const panel = document.getElementById(tab.getAttribute('aria-controls')).getBoundingClientRect()
+          return { top: list.top, bottom: list.bottom, selectedTop: selected.top, selectedBottom: selected.bottom, panelTop: panel.top }
+        })
+        assert.ok(layout.selectedTop >= layout.top - 1 && layout.selectedBottom <= layout.bottom + 1, `${name}-${suffix} active tab must stay inside its navigation row`)
+        assert.ok(layout.panelTop >= layout.bottom + 16, `${name}-${suffix} panel must leave space below its navigation`)
+      }
+      const publicKey = page.getByRole('textbox', { name: 'age public key', exact: true })
+      if (await publicKey.count()) {
+        assert.equal(await publicKey.evaluate((field) => field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1), true, `${name}-${suffix} public key must be fully visible without internal scrolling`)
+      }
       const dialogs = await page.getByRole('dialog').evaluateAll((elements) => elements.map((element) => {
         const bounds = element.getBoundingClientRect()
         return { left: bounds.left, right: bounds.right, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollLeft: element.scrollLeft }
@@ -158,7 +173,7 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
       sellerPaymentMethod = enabled.json.data.payment_methods.find((method) => method.id === 'seller_epay')
       assert.ok(sellerPaymentMethod)
       assert.equal(sellerPaymentMethod.kind, 'seller')
-      await sellerPage.getByRole('group', { name: 'Payment methods', exact: true }).getByRole('checkbox', { name: sellerPaymentMethod.label, exact: true }).check()
+      await sellerPage.getByRole('group', { name: 'Payment methods', exact: true }).getByRole('checkbox', { name: 'Seller payment provider', exact: true }).check()
     }
     await sellerPage.getByLabel('Title', { exact: true }).fill(title)
     await sellerPage.getByLabel('Price (whole credits)', { exact: true }).fill(String(price_credits))
@@ -185,6 +200,15 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
     assert.deepEqual(persistedProduct, product)
     assert.equal(available, stock.length)
     await sellerPage.getByText('Product published', { exact: true }).waitFor()
+    assert.equal(await sellerPage.getByLabel('Title', { exact: true }).isVisible(), false, 'Publishing must return to product management')
+    const editorToggle = sellerPage.getByRole('button', { name: 'Publish a product', exact: true })
+    await editorToggle.click()
+    await sellerPage.getByLabel('Title', { exact: true }).fill('Unpublished draft ' + nonce)
+    await editorToggle.click()
+    assert.equal(await sellerPage.getByLabel('Title', { exact: true }).isVisible(), false)
+    await editorToggle.click()
+    assert.equal(await sellerPage.getByLabel('Title', { exact: true }).inputValue(), 'Unpublished draft ' + nonce, 'Collapsing the editor must preserve the draft')
+    await editorToggle.click()
     await sellerPage.getByLabel('Product', { exact: true }).selectOption(product.id)
     const issued = businessResponse(sellerPage, `/api/gitstore/products/${product.id}/vouchers`)
     await sellerPage.getByRole('button', { name: 'Issue vouchers', exact: true }).click()
@@ -265,6 +289,7 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
       dialog = page.getByRole('dialog')
       // The actual server decides whether this seller's provider is available.
       await dialog.getByLabel('Payment method', { exact: true }).selectOption('seller_epay')
+      assert.equal(await dialog.getByLabel('Payment method', { exact: true }).locator('option:checked').textContent(), 'Seller payment provider')
       const externalQuoted = businessResponse(page, `/api/gitstore/products/${product.id}/quote`, 'GET')
       await dialog.getByRole('button', { name: 'Review total', exact: true }).click()
       const externalQuote = await jsonResponse(await externalQuoted)
@@ -288,6 +313,7 @@ export async function runGitStoreBrowser(browser, session, request, web, scenari
       assert.equal(externalOrder.product_id, product.id)
       assert.equal(externalOrder.buyer_id, buyer.user_id)
       assert.equal(externalOrder.parts.length, 0)
+      await page.getByRole('dialog').getByText('Seller payment provider', { exact: true }).waitFor()
       const checkout = new URL(externalOrder.checkout_url)
       assert.equal(checkout.origin, epay.endpoint)
       assert.equal(checkout.pathname, '/submit.php')

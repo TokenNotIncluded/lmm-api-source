@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 
 import { gitStoreApi } from './api'
 import { checkoutURL } from './request-state'
-import { Amount, CopyValue, OrderState, RequestError } from './shared'
+import { Amount, CopyValue, OrderState, PaymentMethod, RequestError } from './shared'
 import type { AuthScope, Delivery, FileRecord } from './types'
 
 export function GitStoreDelivery({ scope, initial, onClose }: { scope: AuthScope; initial: Delivery; onClose: () => void }) {
@@ -58,7 +58,7 @@ export function GitStoreDelivery({ scope, initial, onClose }: { scope: AuthScope
           <OrderState state={order.state} /><Amount value={order.total} />
         </div>
         <dl className='text-muted-foreground grid grid-cols-2 gap-x-4 gap-y-2 text-sm'>
-          <dt>{t('Payment method')}</dt><dd className='break-all text-end'>{order.payment_method === 'balance' ? t('Account balance') : order.method === 'voucher' ? t('Voucher') : order.payment_method}</dd>
+          <dt>{t('Payment method')}</dt><dd className='break-all text-end'><PaymentMethod value={order.method === 'voucher' ? 'voucher' : order.payment_method} /></dd>
           <dt>{t('Platform fee')}</dt><dd className='text-end'><Amount value={{ amount: order.fee_amount, unit: 'credits' }} /></dd>
           <dt>{t('Seller proceeds')}</dt><dd className='text-end'><Amount value={{ amount: order.seller_amount, unit: 'credits' }} /></dd>
         </dl>

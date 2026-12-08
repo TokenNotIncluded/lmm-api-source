@@ -14,6 +14,14 @@ export function Amount({ value }: { value: Money | undefined }) {
 }
 export class GitStoreInputError extends Error {}
 
+export function PaymentMethod({ value, label }: { value: string; label?: string }) {
+  const { t } = useTranslation()
+  if (value === 'balance') return <>{t('Account balance')}</>
+  if (value === 'seller_epay') return <>{t('Seller payment provider')}</>
+  if (value === 'voucher') return <>{t('Voucher')}</>
+  return <>{label ?? value}</>
+}
+
 const failureMessages: Record<string, string> = {
   gitstore_sold_out: 'This product is sold out. Ask the seller to add stock.',
   gitstore_voucher_expired: 'This voucher has expired. Ask the seller for a new one.',

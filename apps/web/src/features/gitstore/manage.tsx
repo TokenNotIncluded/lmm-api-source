@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 
 import { gitStoreApi, isDefiniteFailure } from './api'
 import { creditAmount, requestKey, stockItems, utf8Bytes } from './request-state'
-import { Amount, CopyValue, GitStoreInputError, RequestError } from './shared'
+import { Amount, CopyValue, GitStoreInputError, PaymentMethod, RequestError } from './shared'
 import { GitStoreStock } from './stock'
 import type { AuthScope, GitStoreConfig, Product, ProductRecord, ProductInput, VoucherBatch, WorkflowStep } from './types'
 
@@ -49,11 +49,13 @@ export function GitStoreManage({ scope, config, active }: { scope: AuthScope; co
   const [saved, setSaved] = useState(false)
   const [draftProductId, setDraftProductId] = useState<string | undefined>()
   const [existingStock, setExistingStock] = useState(false)
+  const [editorExpanded, setEditorExpanded] = useState<boolean | null>(null)
   const plan = useRef<SavePlan | null>(null)
   const activeSave = useRef(false)
   const methodOptions = config?.payment_methods ?? (config?.payments_available ? [{ id: 'balance', label: t('Account balance'), kind: 'balance' as const }] : [])
   const unique = steps.some((step) => step.type === 'unique_stock')
   const locked = busy || plan.current !== null
+  const editorOpen = editorExpanded ?? (items.length === 0)
   function updateStep(id: string, value: Partial<DraftStep>) {
     setSteps((current) => current.map((step) => step.id === id ? { ...step, ...value } : step))
     setSaved(false)
@@ -105,6 +107,7 @@ export function GitStoreManage({ scope, config, active }: { scope: AuthScope; co
       await gitStoreApi.saveProduct(scope, { ...current.input, id: current.product.id, steps: workflow, published: true, request_key: current.publishKey })
       plan.current = null
       setTitle(''); setDescription(''); setPrice('0'); setInventory(''); setSteps([emptyStep()]); setDraftProductId(undefined); setExistingStock(false); setSaved(true)
+      setEditorExpanded(false)
       void client.invalidateQueries({ queryKey: ['gitstore', scope.userId, scope.sessionId, 'products'] })
     } catch (failure) {
       setError(failure)
@@ -117,7 +120,23 @@ export function GitStoreManage({ scope, config, active }: { scope: AuthScope; co
     finally { activeSave.current = false; setBusy(false) }
   }
   return <div className='space-y-10'>
-    <form onSubmit={(event) => void save(event)} className='max-w-3xl space-y-6'>
+    <section className='space-y-5' aria-labelledby='gitstore-products-heading'>
+      <div className='flex flex-wrap items-center justify-between gap-3'>
+        <h2 id='gitstore-products-heading' className='text-lg font-semibold'>{t('My products')}</h2>
+        <div className='flex flex-wrap gap-2'>
+          <Button type='button' variant='outline' disabled={locked} aria-expanded={editorOpen} aria-controls='gitstore-product-editor' onClick={() => setEditorExpanded(!editorOpen)}>{t('Publish a product')}</Button>
+          <Button type='button' variant='ghost' disabled={products.isFetching} onClick={() => void products.refetch()}>{t('Refresh stock')}</Button>
+        </div>
+      </div>
+      <RequestError error={products.error} />
+      {saved && <p role='status' className='text-success text-sm'>{t('Product published')}</p>}
+      <div className='divide-y'>{items.map((product) => <article key={product.id} className='space-y-4 py-5'>
+        <div className='flex flex-wrap items-center justify-between gap-3'><div className='min-w-0 space-y-1'><h3 className='break-words font-medium'>{product.title}</h3><p className='text-muted-foreground text-xs'>{t(product.published ? 'Published' : 'Draft')}</p><p className='text-muted-foreground text-sm'>{t(product.available < 0 ? 'No stock limit' : 'Remaining stock: {{count}}', { count: product.available })}</p></div><Amount value={product.price} /></div>
+        {product.available >= 0 && <GitStoreStock scope={scope} productId={product.id} />}
+      </article>)}</div>
+      {products.hasNextPage && <Button variant='outline' disabled={products.isFetchingNextPage} onClick={() => void products.fetchNextPage()}>{t('Load more')}</Button>}
+    </section>
+    <form id='gitstore-product-editor' hidden={!editorOpen} onFocusCapture={() => setEditorExpanded(true)} onSubmit={(event) => void save(event)} className='max-w-3xl space-y-6'>
       <div className='space-y-1'><h2 className='text-lg font-semibold'>{t('Publish a product')}</h2><p className='text-muted-foreground text-sm'>{t('Add what the buyer receives, then publish. Delivery follows these steps in order.')}</p></div>
       <div className='grid gap-5 sm:grid-cols-2'>
         <div className='space-y-2'><Label htmlFor='gitstore-title'>{t('Title')}</Label><Input id='gitstore-title' required maxLength={200} value={title} disabled={locked} onChange={(event) => setTitle(event.target.value)} /></div>
@@ -126,7 +145,7 @@ export function GitStoreManage({ scope, config, active }: { scope: AuthScope; co
       </div>
       {methodOptions.length > 0 && <fieldset disabled={locked} className='space-y-3'>
         <legend className='mb-3 text-sm font-medium'>{t('Payment methods')}</legend>
-        <div className='flex flex-wrap gap-x-6 gap-y-3'>{methodOptions.map((method) => <label key={method.id} className='flex items-center gap-2 text-sm'><input type='checkbox' checked={methods.includes(method.id)} onChange={(event) => setMethods((current) => event.target.checked ? [...current, method.id] : current.filter((value) => value !== method.id))} />{method.kind === 'balance' ? t('Account balance') : method.label}</label>)}</div>
+        <div className='flex flex-wrap gap-x-6 gap-y-3'>{methodOptions.map((method) => <label key={method.id} className='flex items-center gap-2 text-sm'><input type='checkbox' checked={methods.includes(method.id)} onChange={(event) => setMethods((current) => event.target.checked ? [...current, method.id] : current.filter((value) => value !== method.id))} /><PaymentMethod value={method.id} label={method.label} /></label>)}</div>
       </fieldset>}
       <p className='text-muted-foreground text-sm'>{t('Balance sale proceeds are credited after fees and can only be spent on the platform. They cannot be transferred or withdrawn.')}</p>
       <div className='space-y-4'>
@@ -150,20 +169,10 @@ export function GitStoreManage({ scope, config, active }: { scope: AuthScope; co
         <Button type='button' variant='outline' disabled={locked || steps.length >= 16} onClick={() => setSteps((current) => [...current, emptyStep()])}>{t('Add delivery step')}</Button>
       </div>
       <RequestError error={error} />
-      {saved && <p role='status' className='text-success text-sm'>{t('Product published')}</p>}
       {plan.current && !busy && <p role='status' className='text-muted-foreground text-sm'>{t('Your draft is preserved. Resume saving to finish publishing.')}</p>}
       <Button type='submit' disabled={busy || !config}>{t(busy ? 'Saving...' : plan.current ? 'Resume saving' : 'Publish product')}</Button>
     </form>
-    <section className='space-y-5' aria-labelledby='gitstore-products-heading'>
-      <div className='flex flex-wrap items-center justify-between gap-3'><h2 id='gitstore-products-heading' className='text-lg font-semibold'>{t('My products')}</h2><Button type='button' variant='ghost' disabled={products.isFetching} onClick={() => void products.refetch()}>{t('Refresh stock')}</Button></div>
-      <RequestError error={products.error} />
-      <div className='divide-y'>{items.map((product) => <article key={product.id} className='space-y-4 py-5'>
-        <div className='flex flex-wrap items-center justify-between gap-3'><div className='min-w-0 space-y-1'><h3 className='break-words font-medium'>{product.title}</h3><p className='text-muted-foreground text-xs'>{t(product.published ? 'Published' : 'Draft')}</p><p className='text-muted-foreground text-sm'>{t(product.available < 0 ? 'No stock limit' : 'Remaining stock: {{count}}', { count: product.available })}</p></div><Amount value={product.price} /></div>
-        {product.available >= 0 && <GitStoreStock scope={scope} productId={product.id} />}
-      </article>)}</div>
-      {products.hasNextPage && <Button variant='outline' disabled={products.isFetchingNextPage} onClick={() => void products.fetchNextPage()}>{t('Load more')}</Button>}
-      {items.length > 0 && <VoucherIssuer scope={scope} products={items} />}
-    </section>
+    {items.length > 0 && <VoucherIssuer scope={scope} products={items} />}
   </div>
 }
 function VoucherIssuer({ scope, products }: { scope: AuthScope; products: Product[] }) {

@@ -11,7 +11,7 @@ import { useDeadlineClock } from '@/hooks/use-deadline-clock'
 
 import { gitStoreApi, isDefiniteFailure } from './api'
 import { currentQuote, requestKey } from './request-state'
-import { Amount, RequestError } from './shared'
+import { Amount, PaymentMethod, RequestError } from './shared'
 import type { AuthScope, OrderInput, Product, Quote } from './types'
 
 export function GitStoreCheckout({ scope, product, pending, submit, onClose }: {
@@ -76,7 +76,7 @@ export function GitStoreCheckout({ scope, product, pending, submit, onClose }: {
           <div className='space-y-2'>
             <Label htmlFor='gitstore-payment'>{t('Payment method')}</Label>
             <select id='gitstore-payment' className='border-input bg-background min-h-11 w-full rounded-md border px-3 text-sm' value={method} disabled={busy || pending} onChange={(event) => { setMethod(event.target.value); setQuote(null) }}>
-              {availableMethods.map((value) => <option key={value} value={value}>{value === 'balance' ? t('Account balance') : config.data?.payment_methods?.find((option) => option.id === value)?.label ?? t('Seller payment provider')}</option>)}
+              {availableMethods.map((value) => <option key={value} value={value}><PaymentMethod value={value} label={config.data?.payment_methods?.find((option) => option.id === value)?.label} /></option>)}
             </select>
           </div>
         </div>
