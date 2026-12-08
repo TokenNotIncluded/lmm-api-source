@@ -148,6 +148,7 @@ enum FailureReply {
     Rejected,
     RateLimited,
     RetryAfter,
+    OversizedRejection,
     ToolEvidence,
     NestedToolEvidence,
     Timeout,
@@ -177,6 +178,16 @@ impl FailedSupplier {
                 FailureReply::Rejected => (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"synthetic pre-acceptance rejection"}}))).into_response(),
                 FailureReply::RateLimited => (axum::http::StatusCode::TOO_MANY_REQUESTS, Json(json!({"error":{"message":"synthetic pre-acceptance rate limit"}}))).into_response(),
                 FailureReply::RetryAfter => (axum::http::StatusCode::TOO_MANY_REQUESTS, [("retry-after", "120")], Json(json!({"error":{"message":"synthetic pre-acceptance rate limit"}}))).into_response(),
+                FailureReply::OversizedRejection => {
+                    let chunks = [
+                        Ok::<_, std::io::Error>(axum::body::Bytes::from(vec![b'x'; 32_768])),
+                        Ok(axum::body::Bytes::from(vec![b'x'; 32_769])),
+                    ];
+                    (
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        axum::body::Body::from_stream(tokio_stream::iter(chunks)),
+                    ).into_response()
+                }
                 FailureReply::ToolEvidence => (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"synthetic failure after work"},"usage":{"prompt_tokens":1},"tool_calls":[{"id":"already-called"}]}))).into_response(),
                 FailureReply::NestedToolEvidence => (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"failed after work","metadata":{"tool_calls":[{"id":"already-called"}]}}}))).into_response(),
                 FailureReply::Timeout => { tokio::time::sleep(Duration::from_secs(5)).await; Json(json!({"error":{"message":"late"}})).into_response() },
@@ -662,6 +673,24 @@ async fn route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay(pool
     );
     assert_eq!(g.reconcile_completed_streams(10).await.unwrap(), 0);
     assert_balance(&f, 10_000_000 - charge.reserved, charge.reserved).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn route_failover_pg_oversized_503_keeps_original_status_without_replay(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let good = CompatibilityProvider::start().await;
+    let bad = FailedSupplier::start(FailureReply::OversizedRejection).await;
+    let g = failover_gateway(&f, &bad.base, &good.endpoint, true, false, false);
+    let (status, body, id) = call(&g, &f, "oversized-503", false, None).await;
+    assert_eq!(status, 502);
+    let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(error["error"]["code"], "upstream_error");
+    assert_eq!(error["error"]["message"], "upstream_error: HTTP 503");
+    let charge = receipt(&g, &id).await;
+    assert_eq!((charge.state.as_str(), charge.settled), ("reconcile", 0));
+    assert!(charge.reserved > 0);
+    assert_eq!(bad.hits.load(Ordering::SeqCst), 1);
+    assert!(good.bodies.lock().unwrap().is_empty());
 }
 
 async fn cross_group_case(pool: PgPool, flag: bool, granted: bool) {

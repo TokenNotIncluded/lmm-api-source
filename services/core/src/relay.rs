@@ -886,12 +886,7 @@ impl Worker {
         }
         // Error diagnostics must not add a full generation wait to a known 429.
         // This deadline covers the whole body, including a slow trickle.
-        let budget = if status == 429 {
-            self.inner.limits.read_timeout.min(Duration::from_secs(1))
-        } else {
-            self.inner.limits.read_timeout
-        };
-        let observed = timeout(budget, async {
+        let read_body = async {
             let mut data = Vec::new();
             loop {
                 let next = self
@@ -904,23 +899,41 @@ impl Worker {
                     })
                     .await?;
                 let Some(chunk) = next else {
-                    return Ok(data);
+                    return Ok(Some(data));
                 };
                 if data
                     .len()
                     .checked_add(chunk.len())
                     .is_none_or(|size| size > limit)
                 {
-                    return Err(RelayError::Limit("upstream error body"));
+                    return Ok(None);
                 }
                 self.count_input(&chunk)?;
                 data.extend_from_slice(&chunk);
             }
-        })
-        .await
-        .unwrap_or(Err(RelayError::Timeout(Phase::Read)));
+        };
+        let observed = if status == 429 {
+            timeout(
+                self.inner.limits.read_timeout.min(Duration::from_secs(1)),
+                read_body,
+            )
+            .await
+            .unwrap_or(Err(RelayError::Timeout(Phase::Read)))
+        } else {
+            read_body.await
+        };
         let data = match observed {
-            Ok(data) => data,
+            Ok(Some(data)) => data,
+            Ok(None) => {
+                self.record_rejection_observation(
+                    route,
+                    status,
+                    "body_too_large",
+                    rejection_status,
+                    false,
+                );
+                return Ok(false);
+            }
             Err(error) => {
                 let kind = match &error {
                     RelayError::Timeout(Phase::Read) => "body_timeout",

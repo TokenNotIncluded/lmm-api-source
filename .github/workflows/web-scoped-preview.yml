@@ -399,6 +399,7 @@ jobs:
             model_http::native::tests::upstream_rate_limit_preserves_protocol_and_retry_after \
             model_http::native::tests::upstream_rate_limit_does_not_invent_retry_after_or_change_other_statuses \
             model_http::selected_bound_tests::route_failover_tests::route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay \
+            model_http::selected_bound_tests::route_failover_tests::route_failover_pg_oversized_503_keeps_original_status_without_replay \
             model_http::image_execution::drawing_tests::image_drawing_real_cookie_confirmation_dispatch_and_context_receipt \
             model_http::image_execution::drawing_tests::browser_cookie_path_tests::image_drawing_http_cookie_jar_scopes_confirmation_without_bearer_or_money_dispatch \
             model_http::image_provider::tests::image_provider_response_format_omission_and_url_are_bound_before_dispatch \
