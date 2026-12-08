@@ -1,0 +1,192 @@
+{
+  "date": "2026-12-08",
+  "timezone": "Asia/Taipei",
+  "status": "deployed-supplier-rate-limit-unresolved",
+  "incident": {
+    "observed_upstream_http_status": 429,
+    "provider_error_type": "rate_limit_error",
+    "provider_message": "Upstream rate limit exceeded, please retry later",
+    "retry_after_present": false,
+    "credential_models_read_status": 200,
+    "probe": {
+      "kind": "invalid empty message list and max_tokens=0",
+      "response_status": 429,
+      "real_paid_inference_calls": 0
+    },
+    "journal_observation": {
+      "window_utc": [
+        "2026-12-08T01:45:00Z",
+        "2026-12-08T02:05:00Z"
+      ],
+      "upstream_id": 47,
+      "configured_protocol": "AnthropicMessages",
+      "upstream_status": 429,
+      "provider_complete": false,
+      "settlement": "Pending",
+      "emitted_bytes": 0
+    },
+    "interpretation": "The configured supplier returned a rate-limit-class error. Its exact cause and recovery time were not disclosed; the status does not prove quota exhaustion or zero usage."
+  },
+  "patch": {
+    "main_commit": "285c5718074ea7df8cdc37b3f7d41476f12e0d12",
+    "commits": [
+      "bfc48df86fd2b487e115add45182c34013f4c603",
+      "6ffd6ea6331a04bf9252974b4dd5545c54c50877",
+      "285c5718074ea7df8cdc37b3f7d41476f12e0d12"
+    ],
+    "changes": [
+      "Read bounded 429 error diagnostics even without a reviewed pre-acceptance contract; emit only fixed diagnostic labels.",
+      "Preserve observed 429 when its diagnostic body times out, is truncated, or exceeds the limit.",
+      "Stop pending Anthropic keepalive before reading a known non-200 response body.",
+      "Accept strict documented Anthropic error.details.error_code metadata without treating arbitrary provider text as log labels.",
+      "Keep non-429 body timeout and overflow semantics; retain reviewed-contract, settlement and replay requirements."
+    ]
+  },
+  "cloud_verification": {
+    "workflow_url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47975616874",
+    "run_id": 47975616874,
+    "job_id": 147172142373,
+    "verification_step": "success",
+    "package_step": "success",
+    "main_quick_checks": {
+      "run_id": 47975584109,
+      "conclusion": "success"
+    },
+    "cancelled_preliminary_run": 47974810470,
+    "static_review": "P2 compatibility regression and a borrow issue corrected before the qualified build; no remaining static blocker.",
+    "conclusion": "success",
+    "targeted_passed_tests": [
+      "relay::rejection::tests::anthropic_error_details_are_bounded_metadata",
+      "relay::rejection::tests::ambiguous_errors_never_authorize_redispatch",
+      "relay::rejection::tests::pure_provider_errors_remain_eligible_for_configured_failover",
+      "relay::rejection::tests::provider_text_never_becomes_a_diagnostic_label",
+      "unreviewed_rate_limit_is_observed_without_replay_or_zero_usage",
+      "rate_limit_body_failures_preserve_status_and_never_start_keepalive",
+      "http_statuses_and_redirects_are_never_retried_or_leaked",
+      "model_http::selected_bound_tests::route_failover_tests::route_failover_pg_oversized_503_keeps_original_status_without_replay",
+      "model_http::native::tests::upstream_rate_limit_preserves_protocol_and_retry_after",
+      "model_http::native::tests::upstream_rate_limit_does_not_invent_retry_after_or_change_other_statuses",
+      "model_http::selected_bound_tests::route_failover_tests::route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay"
+    ],
+    "targeted_passed_count": 11,
+    "test_count_note": "Unique test names; duplicate grep echoes are not additional executions."
+  },
+  "source_assembly": {
+    "installed_base": "9cc3859c7e0a5e6335880eff1db1c034246c6ffc",
+    "commits": [
+      "be4f317953d4cda2933596982e7b9f6f7f2c41e8",
+      "0fbd0bb1e39911f2e8b3cce2fd61e8b9391603a1",
+      "d03c31408160b83cf1ab07fc553b2650589f6e46",
+      "bfc48df86fd2b487e115add45182c34013f4c603",
+      "6ffd6ea6331a04bf9252974b4dd5545c54c50877",
+      "285c5718074ea7df8cdc37b3f7d41476f12e0d12"
+    ],
+    "source_tree": "32880fead4c1d5829e89127c2653ca6178acb621",
+    "source_revision": "9bf36ecb68fb07c797b2b26d75a8a81e12d0842d",
+    "hotfix_commit": "285c5718074ea7df8cdc37b3f7d41476f12e0d12",
+    "installed_revision": "35ee48dce1e67f5281c95c78e6b32afcf3405555",
+    "installed_source_tree": "bfbbfce491a73ac5650d1c6b68541a893c61df4e",
+    "scope": "services/core/",
+    "method": "Apply ordered reviewed Core diffs to the exact installed source tree; preserve the installed schema, dependency and toolchain inputs."
+  },
+  "deployment": {
+    "status": "deployed",
+    "sequence": [
+      "DmitUbuntu",
+      "ArchDmit"
+    ],
+    "nodes": {
+      "ArchDmit": {
+        "state": "active",
+        "revision": "9bf36ecb68fb07c797b2b26d75a8a81e12d0842d",
+        "pid": 2315335,
+        "executable_sha256": "76ac58fe11b79a58c9a59134185ab29dd1af83ccba4aaadb331d8329084fdb7a",
+        "archive_sha256": "7b4bfd71d23144925d4c90e8bde96f9eea99a0e425ad501a4eb728ab97bee272",
+        "config_sha256": "a7e48e36a2d9ea91ab6c64fb0e4ca967ce2cbe983d3bf376c02271692fc45575",
+        "schema_sha256": "cf1ffb1b83ad0d8a51f60b2639c2869f2b91cf9dfa4eee8e5bada9c054e085df",
+        "old_and_new_schema_manifests_equal": true,
+        "schema_manifest_component_count": 91,
+        "config_unchanged": true,
+        "old_slot_preserved": true,
+        "health": {
+          "live": "alive",
+          "ready": "ready",
+          "model-ready": "ready"
+        },
+        "upstream_health_checked": false,
+        "public_homepage_http_status": 200,
+        "automatic_restart_count": 0,
+        "activated_at_utc": "2026-12-08T03:25:44+00:00",
+        "final_readback_at_utc": "2026-12-08T03:27:59.241781+00:00",
+        "cleanup": {
+          "host": "ArchDmit",
+          "removed_staging_bytes": 24984008,
+          "installed_slot_preserved": true,
+          "rollback_slot_preserved": true,
+          "text_receipts_preserved": true
+        }
+      },
+      "DmitUbuntu": {
+        "state": "active",
+        "revision": "9bf36ecb68fb07c797b2b26d75a8a81e12d0842d",
+        "pid": 1499845,
+        "executable_sha256": "76ac58fe11b79a58c9a59134185ab29dd1af83ccba4aaadb331d8329084fdb7a",
+        "archive_sha256": "7b4bfd71d23144925d4c90e8bde96f9eea99a0e425ad501a4eb728ab97bee272",
+        "config_sha256": "28d659961d9d7ccc104bbc60f9f1876ead10f6ed04a66ce1fe5c497dbff48e4c",
+        "schema_sha256": "cf1ffb1b83ad0d8a51f60b2639c2869f2b91cf9dfa4eee8e5bada9c054e085df",
+        "old_and_new_schema_manifests_equal": true,
+        "schema_manifest_component_count": 91,
+        "config_unchanged": true,
+        "old_slot_preserved": true,
+        "health": {
+          "live": "alive",
+          "ready": "ready",
+          "model-ready": "ready"
+        },
+        "upstream_health_checked": false,
+        "public_homepage_http_status": 200,
+        "automatic_restart_count": 0,
+        "activated_at_utc": "2026-12-08T03:25:27+00:00",
+        "final_readback_at_utc": "2026-12-08T03:27:59.130406+00:00",
+        "cleanup": {
+          "host": "DmitUbuntu",
+          "removed_staging_bytes": 24984008,
+          "installed_slot_preserved": true,
+          "rollback_slot_preserved": true,
+          "text_receipts_preserved": true
+        }
+      }
+    },
+    "preparation_issue": "The staging verifier initially lacked packaging/distribution.json. The exact specification from the qualified source baseline was supplied, and all archive, installed-file and schema checks passed before any service was switched.",
+    "removed_staging_bytes": 49968016
+  },
+  "verification_limits": [
+    "No direct production database connection or migration.",
+    "No real paid inference test.",
+    "Historical unknown usage and held reservations are not resolved by this code patch.",
+    "Supplier recovery and any routing changes require their own observable evidence."
+  ],
+  "admin_access": {
+    "browser_origin": "https://api.lmm.best/",
+    "public_homepage_rendered": true,
+    "authenticated_admin_session": false,
+    "published_routing_changed": false,
+    "bootstrap_config_not_used_as_current_published_routing": true
+  },
+  "artifact": {
+    "id": 16131337309,
+    "name": "lmm-core-scoped-preview-9bf36ecb68fb07c797b2b26d75a8a81e12d0842d",
+    "zip_bytes": 24949101,
+    "zip_sha256": "6358f3b1756df775059ab3a9aa1d2ab87b5b3a2588e87b5a9c0956d164013744"
+  },
+  "supplier_final_probe": {
+    "checked_at_utc": "2026-12-08T03:28:00.996744+00:00",
+    "upstream_id": 47,
+    "http_status": 429,
+    "error_type": "rate_limit_error",
+    "known_rate_limit_message": true,
+    "retry_after_present": false,
+    "probe": "empty messages and max_tokens=0; no valid generation request"
+  },
+  "updated_at_utc": "2026-12-08T03:31:18.014915+00:00"
+}

@@ -2,6 +2,14 @@
 
 ## 当前状态
 
+### 上游 429 诊断与兼容补丁部署（2026-12-08，台北时间）
+
+本轮修复已推送并部署。主线修复绑定 [`285c5718`](https://github.com/TokenNotIncluded/lmm-api-source/commit/285c5718074ea7df8cdc37b3f7d41476f12e0d12)，在已安装源码上仅叠加审核过的 Core 改动；线上版本为 `9bf36ecb68fb07c797b2b26d75a8a81e12d0842d`。备用共享 Core 和主节点 Core 于 11:25 依次完成切换，11:27 的运行进程摘要与同一制品一致，live、ready、model-ready 均通过，公开首页返回 200，未发生自动重启。两节点的新旧 schema manifest 完全相同，配置摘要不变，旧版本保留；本次临时安装归档共清理 49,968,016 字节。
+
+Core 现在有界读取 429 的错误详情，只输出固定诊断类别；详情超时、连接截断或超长时仍保留已收到的 429。已知非 200 响应在读取详情前停止待发送的 Anthropic keepalive，严格接受文档化的错误详情字段，并保留非 429 原有读取行为。[云端构建](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/47975616874)中的解析器、真实 TCP、429／Retry-After 和 PostgreSQL 资金边界等 11 项直接相关用例均有具名通过记录，发布编译、打包校验与上传成功。未审核错误仍不能作为未受理、零用量或自动重放的证明。
+
+渠道 #47 的供应商返回 `429 / rate_limit_error`，错误说明为 `Upstream rate limit exceeded, please retry later`，没有 `Retry-After`；11:28 的非生成探测仍复现该响应。供应商没有说明具体限制条件，网关部署不代表其服务已经恢复。当前浏览器没有管理员登录状态，已发布路由未修改；仍需供应商恢复或可用且已授权的备用渠道。没有直接连接生产数据库、执行迁移或发起有效的付费推理请求，历史未知用量继续等待权威回执。来源身份、测试、部署与暂存校验修正见[本次事故记录](reports/upstream-rejection-2026-12-08.json)。
+
 ### Extore 归档与 GitStore 独立商店（2026-12-08，台北时间）
 
 [Extore 仓库](https://github.com/TokenNotIncluded/extore)已设为只读归档，活动集成退役，历史商品、库存、订单与收据保留。独立 [GitStore v0.1.0](https://github.com/LIghtJUNction/gitstore/releases/tag/v0.1.0) 已发布 Linux/macOS 的 amd64、arm64 包与校验文件，LMM 固定依赖该版本。当前实现包含每用户稳定的托管 age 身份、资料页公钥复制、文本／文件／唯一库存组合、一次性兑换券、自动交付、库存查询与补货，以及站内余额和卖家自有 EPay 收款。
