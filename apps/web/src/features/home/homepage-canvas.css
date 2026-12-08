@@ -164,12 +164,12 @@
   background: #dce0dc;
   color: var(--poster-primary-ink);
 }
-.lmm-home .lmm-intro-actions .lmm-tools-action {
+.lmm-home .lmm-intro-actions .lmm-account-action {
   border-color: #3c403e;
   background: transparent;
   color: var(--poster-ink);
 }
-.lmm-home .lmm-intro-actions .lmm-tools-action:hover {
+.lmm-home .lmm-intro-actions .lmm-account-action:hover {
   border-color: #646b66;
   background: #222523;
   color: var(--poster-ink);

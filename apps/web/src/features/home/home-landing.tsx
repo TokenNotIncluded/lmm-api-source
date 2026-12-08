@@ -132,8 +132,8 @@ export function HomeLanding({
               )}
             </p>
             <div className='lmm-intro-actions'>
-              {primaryAction}
               {toolMarketAction}
+              {primaryAction}
               {pricingAction}
             </div>
             <ul
