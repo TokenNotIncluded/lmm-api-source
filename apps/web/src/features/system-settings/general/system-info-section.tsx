@@ -166,6 +166,9 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                         <FormControl>
                           <Input placeholder='LMM API' {...field} />
                         </FormControl>
+                        <FormDescription className='sr-only'>
+                          {t('The name displayed across the application')}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -263,6 +266,9 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                           {...field}
                         />
                       </FormControl>
+                      <FormDescription className='sr-only'>
+                        {t('Footer text displayed at the bottom of pages')}
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
