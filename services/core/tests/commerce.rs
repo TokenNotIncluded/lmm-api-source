@@ -17,6 +17,9 @@ use sqlx::PgPool;
 #[path = "common/optional_catalog.rs"]
 mod optional_catalog;
 
+#[path = "commerce/sales_credit.rs"]
+mod sales_credit;
+
 fn hash(value: &serde_json::Value) -> String {
     Sha256::digest(serde_json::to_vec(value).unwrap())
         .iter()

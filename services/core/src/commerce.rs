@@ -379,14 +379,16 @@ impl CommerceStore {
                 }
                 Err(_) => return Err(Error::Storage),
             }
-            let _: Json<Wallet> = sqlx::query_scalar("SELECT core_billing.open_ledger_wallet($1)")
-                .bind(buyer)
-                .fetch_one(&mut *tx)
-                .await?;
-            let _: Json<Wallet> = sqlx::query_scalar("SELECT core_billing.open_ledger_wallet($1)")
-                .bind(seller)
-                .fetch_one(&mut *tx)
-                .await?;
+            for account in [buyer, seller]
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+            {
+                let _: Json<Wallet> =
+                    sqlx::query_scalar("SELECT core_billing.open_ledger_wallet($1)")
+                        .bind(account)
+                        .fetch_one(&mut *tx)
+                        .await?;
+            }
             Action::Reserve {
                 account_id: buyer,
                 amount_units: Credits::try_from(amount).map_err(|_| Error::Invalid)?,

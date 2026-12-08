@@ -467,9 +467,13 @@ impl BountyStore {
                 policy.try_get("fee_bps")?,
             )?;
             budget(&mut tx, cmd, &a, total, t).await?;
-            wallet(&mut tx, a.owner_account_id).await?;
             let fee_account: i64 = policy.try_get("fee_account_id")?;
-            wallet(&mut tx, fee_account).await?;
+            for account in [a.owner_account_id, fee_account]
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+            {
+                wallet(&mut tx, account).await?;
+            }
             let mut slots = Vec::new();
             for n in 0..cmd.reward_slots {
                 let hold = post(

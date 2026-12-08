@@ -60,7 +60,8 @@ const balance = {
   currency_unit: 'CREDIT',
   credits_per_usd: 500000,
   public_credits_per_usd_exact: '500000',
-  spendable_credits: 1000,
+  spendable_credits: 1750,
+  transferable_credits: 1000,
 }
 function login(userId = 52, sessionId = 'synthetic-transfer-session') {
   useAuthStore.getState().auth.setBundle({
@@ -333,6 +334,36 @@ test('unavailable transfer authority remains unavailable instead of exposing a z
   assert.match(document.body.textContent ?? '', /Unavailable/)
   assert.doesNotMatch(document.body.textContent ?? '', /0 Core credits/)
   assert.equal(button('Create transfer link').disabled, true)
+})
+
+test('sales credits remain spendable but cannot create a transfer link', async () => {
+  login()
+  let writes = 0
+  api.defaults.adapter = async (config) => {
+    if (config.method !== 'get') {
+      writes++
+      throw new Error('Sales credits cannot fund a transfer')
+    }
+    return {
+      config,
+      data: {
+        success: true,
+        data:
+          config.url === '/api/wallet/balance'
+            ? { ...balance, transferable_credits: 0 }
+            : [],
+      },
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+    }
+  }
+  await render()
+  assert.match(document.body.textContent ?? '', /Transferable balance/)
+  assert.match(document.body.textContent ?? '', /0 Core credits/)
+  await enter('1')
+  assert.equal(button('Create transfer link').disabled, true)
+  assert.equal(writes, 0)
 })
 
 test('history and balance failures stay separate and do not discard successful reads', async () => {

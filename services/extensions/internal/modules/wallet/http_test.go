@@ -86,6 +86,29 @@ func TestWebCreateAndCancelKeepCoreConfirmationAndIndependentWebOrigin(t *testin
 		t.Fatal(w.Code, v)
 	}
 }
+func TestWebBalanceKeepsSalesCreditsOutsideTransferableFunds(t *testing.T) {
+	s, _, _ := setup(t)
+	core := &CoreClient{hostToken: strings.Repeat("x", 32)}
+	core.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		body := `{"owner_user_id":52,"credits_per_usd":500000,"account_id":5,"available_units":1000,"spendable_units":1000,"sales_credit_units":875,"transferable_units":125,"debt_units":0,"affiliate_units":0,"reserved_units":0,"available_revision":1,"reserved_revision":1}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	})}
+	s.authority = core
+	h, e := NewHandler(s, verifiedTestSession, "https://web.example")
+	if e != nil {
+		t.Fatal(e)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, webRequest("GET", "/api/wallet/balance", "", "", true))
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	data := responseJSON(t, w)["data"].(map[string]any)
+	if data["spendable_credits"] != float64(1000) || data["transferable_credits"] != float64(125) {
+		t.Fatal(data)
+	}
+}
+
 func TestWebRefusesUntrustedIdentityOriginAndAmbiguousFinancialJSON(t *testing.T) {
 	s, c, _ := setup(t)
 	h, e := NewHandler(s, verifiedTestSession, "https://web.example")

@@ -34,6 +34,10 @@ pub struct FinancialProfile {
     /// Signed economic position; spendable funds and debt are also explicit.
     pub quota: i64,
     pub wallet_spendable_quota: i64,
+    /// Sales proceeds included in spendable quota, restricted to eligible consumption.
+    pub sales_credit_units: i64,
+    /// Ordinary wallet funds, excluding restricted sales proceeds.
+    pub transferable_units: i64,
     pub wallet_reserved_quota: i64,
     pub wallet_debt: i64,
     /// Preserve the legacy raw counter without valuing it at today's FX.
@@ -96,6 +100,10 @@ pub struct WalletProfile {
     pub financial_projection_available: bool,
     pub quota: i64,
     pub wallet_spendable_quota: i64,
+    /// Sales proceeds included in spendable quota, restricted to eligible consumption.
+    pub sales_credit_units: i64,
+    /// Ordinary wallet funds, excluding restricted sales proceeds.
+    pub transferable_units: i64,
     pub wallet_reserved_quota: i64,
     pub wallet_debt: i64,
     pub wallet_unit: &'static str,
@@ -127,15 +135,22 @@ WITH person AS (
  SELECT count(l.id)::bigint AS buckets,count(b.ledger_account_id)::bigint AS balances,
    count(DISTINCT l.bucket)::bigint AS distinct_buckets,
    count(*) FILTER(WHERE l.bucket IN ('wallet','reserved','debt','affiliate'))::bigint AS known_buckets,
+   count(*) FILTER(WHERE l.bucket='sales_credit')::bigint AS sales_credit_count,
+   count(*) FILTER(WHERE l.bucket='sales_reserved')::bigint AS sales_reserved_count,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='wallet'),0) AS wallet,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='reserved'),0) AS reserved,
+   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='sales_credit'),0) AS sales_credit,
+   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='sales_reserved'),0) AS sales_reserved,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='debt'),0) AS debt
  FROM person p JOIN core_billing.ledger_accounts l ON l.owner_account_id=p.personal_account_id
  LEFT JOIN core_billing.balance_state b ON b.ledger_account_id=l.id
 )
 SELECT p.native_zero_basis,b.buckets,b.balances,b.distinct_buckets,b.known_buckets,
+ b.sales_credit_count,b.sales_reserved_count,
  b.wallet::text AS wallet,b.reserved::text AS reserved,(-b.debt)::text AS debt,
- (b.wallet+b.debt)::text AS quota
+ b.sales_credit::text AS sales_credit,b.sales_reserved::text AS sales_reserved,
+ (b.wallet+b.sales_credit)::text AS spendable,(b.reserved+b.sales_reserved)::text AS reserved_total,
+ (b.wallet+b.sales_credit+b.debt)::text AS quota
 FROM person p CROSS JOIN balances b
 "#,
     )
@@ -150,10 +165,14 @@ FROM person p CROSS JOIN balances b
         {
             return Err(ProfileError::Unavailable);
         }
-    } else if buckets != 4
-        || ["balances", "distinct_buckets", "known_buckets"]
+    } else if !matches!(buckets, 4 | 6)
+        || ["balances", "distinct_buckets"]
             .into_iter()
-            .any(|name| row.try_get::<i64, _>(name).ok() != Some(4))
+            .any(|name| row.try_get::<i64, _>(name).ok() != Some(buckets))
+        || row.try_get::<i64, _>("known_buckets")? != 4
+        || ["sales_credit_count", "sales_reserved_count"]
+            .into_iter()
+            .any(|name| row.try_get::<i64, _>(name).ok() != Some((buckets - 4) / 2))
     {
         return Err(ProfileError::Storage);
     }
@@ -161,15 +180,19 @@ FROM person p CROSS JOIN balances b
         |name| -> Result<i64, ProfileError> { exact_number(&row.try_get::<String, _>(name)?) };
     let wallet = amount("wallet")?;
     let reserved = amount("reserved")?;
+    let sales_credit = amount("sales_credit")?;
+    let sales_reserved = amount("sales_reserved")?;
     let debt = amount("debt")?;
-    if wallet < 0 || reserved < 0 || debt < 0 {
+    if wallet < 0 || reserved < 0 || sales_credit < 0 || sales_reserved < 0 || debt < 0 {
         return Err(ProfileError::Storage);
     }
     Ok(WalletProfile {
         financial_projection_available: true,
         quota: amount("quota")?,
-        wallet_spendable_quota: wallet,
-        wallet_reserved_quota: reserved,
+        wallet_spendable_quota: amount("spendable")?,
+        sales_credit_units: sales_credit,
+        transferable_units: wallet,
+        wallet_reserved_quota: amount("reserved_total")?,
         wallet_debt: debt,
         wallet_unit: "core_credit",
         wallet_money_basis: "unknown",
@@ -258,8 +281,12 @@ WITH person AS (
    count(*) FILTER(WHERE l.bucket='reserved')::bigint AS reserved_count,
    count(*) FILTER(WHERE l.bucket='debt')::bigint AS debt_count,
    count(*) FILTER(WHERE l.bucket='affiliate')::bigint AS affiliate_count,
+   count(*) FILTER(WHERE l.bucket='sales_credit')::bigint AS sales_credit_count,
+   count(*) FILTER(WHERE l.bucket='sales_reserved')::bigint AS sales_reserved_count,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='wallet'),0) AS wallet,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='reserved'),0) AS reserved,
+   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='sales_credit'),0) AS sales_credit,
+   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='sales_reserved'),0) AS sales_reserved,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='debt'),0) AS debt,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='affiliate'),0) AS affiliate
  FROM person p JOIN core_billing.ledger_accounts l ON l.owner_account_id=p.personal_account_id
@@ -272,7 +299,10 @@ WITH person AS (
 SELECT p.native_zero_basis,COALESCE(o.present,FALSE) AS opening_present,
  COALESCE(o.valid,FALSE) AS opening_valid,
  b.bucket_count,b.balance_count,b.wallet_count,b.reserved_count,b.debt_count,b.affiliate_count,
- (b.wallet+b.debt)::text AS quota,b.wallet::text AS wallet,b.reserved::text AS reserved,
+ b.sales_credit_count,b.sales_reserved_count,
+ (b.wallet+b.sales_credit+b.debt)::text AS quota,b.wallet::text AS wallet,b.reserved::text AS reserved,
+ b.sales_credit::text AS sales_credit,b.sales_reserved::text AS sales_reserved,
+ (b.wallet+b.sales_credit)::text AS spendable,(b.reserved+b.sales_reserved)::text AS reserved_total,
  (-b.debt)::text AS debt,b.affiliate::text AS affiliate,
  (COALESCE(o.used_quota,0)::numeric+u.used)::text AS used,
  COALESCE(o.used_quota,0)::text AS opening_used,u.used::text AS new_used,
@@ -300,8 +330,8 @@ FROM person p CROSS JOIN balances b CROSS JOIN usage u LEFT JOIN opening o ON TR
         if imported {
             return Err(ProfileError::Storage);
         }
-    } else if buckets != 4
-        || row.try_get::<i64, _>("balance_count")? != 4
+    } else if !matches!(buckets, 4 | 6)
+        || row.try_get::<i64, _>("balance_count")? != buckets
         || [
             "wallet_count",
             "reserved_count",
@@ -310,6 +340,9 @@ FROM person p CROSS JOIN balances b CROSS JOIN usage u LEFT JOIN opening o ON TR
         ]
         .into_iter()
         .any(|name| row.try_get::<i64, _>(name).ok() != Some(1))
+        || ["sales_credit_count", "sales_reserved_count"]
+            .into_iter()
+            .any(|name| row.try_get::<i64, _>(name).ok() != Some((buckets - 4) / 2))
     {
         return Err(ProfileError::Storage);
     }
@@ -317,10 +350,18 @@ FROM person p CROSS JOIN balances b CROSS JOIN usage u LEFT JOIN opening o ON TR
         |name| -> Result<i64, ProfileError> { exact_number(&row.try_get::<String, _>(name)?) };
     let wallet = amount("wallet")?;
     let reserved = amount("reserved")?;
+    let sales_credit = amount("sales_credit")?;
+    let sales_reserved = amount("sales_reserved")?;
     let debt = amount("debt")?;
     let affiliate = amount("affiliate")?;
     let new_used = amount("new_used")?;
-    if wallet < 0 || reserved < 0 || debt < 0 || new_used < 0 {
+    if wallet < 0
+        || reserved < 0
+        || sales_credit < 0
+        || sales_reserved < 0
+        || debt < 0
+        || new_used < 0
+    {
         return Err(ProfileError::Storage);
     }
     let opening_used = amount("opening_used")?;
@@ -335,8 +376,10 @@ FROM person p CROSS JOIN balances b CROSS JOIN usage u LEFT JOIN opening o ON TR
     Ok(FinancialProfile {
         financial_projection_available: true,
         quota: amount("quota")?,
-        wallet_spendable_quota: wallet,
-        wallet_reserved_quota: reserved,
+        wallet_spendable_quota: amount("spendable")?,
+        sales_credit_units: sales_credit,
+        transferable_units: wallet,
+        wallet_reserved_quota: amount("reserved_total")?,
         wallet_debt: debt,
         used_quota: amount("used")?,
         normalized_used_quota: normalized,

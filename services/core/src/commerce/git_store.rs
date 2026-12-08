@@ -418,9 +418,14 @@ impl GitStore {
         } else {
             (buyer, order.total.amount, actor.user_id)
         };
-        open_wallet(&mut tx, buyer).await?;
-        open_wallet(&mut tx, seller).await?;
-        open_wallet(&mut tx, platform).await?;
+        // Historical wallets acquire sales buckets lazily. Use the same owner
+        // order as the ledger, including when economic parties share an account.
+        for account in [buyer, seller, platform]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+        {
+            open_wallet(&mut tx, account).await?;
+        }
         sqlx::query("SAVEPOINT gitstore_payment")
             .execute(&mut *tx)
             .await?;

@@ -226,13 +226,13 @@ func (h *Handler) balance(w http.ResponseWriter, r *http.Request) {
 		webError(w, e)
 		return
 	}
-	for _, n := range []int64{b.AvailableCredits, b.SpendableCredits, b.ReservedCredits, b.DebtCredits, b.AffiliateCredits} {
+	for _, n := range []int64{b.AvailableCredits, b.SpendableCredits, b.TransferableUnits, b.ReservedCredits, b.DebtCredits, b.AffiliateCredits} {
 		if !safeWebCredits(n) {
 			webError(w, ErrUnknown)
 			return
 		}
 	}
-	webOK(w, map[string]any{"schema_version": 2, "available_quota": b.AvailableCredits, "available_credits": b.AvailableCredits, "spendable_credits": b.SpendableCredits, "reserved_credits": b.ReservedCredits, "debt_credits": b.DebtCredits, "affiliate_credits": b.AffiliateCredits, "credits_per_usd": CreditsPerUSD, "public_credits_per_usd_exact": "500000", "public_available_credits": strconv.FormatInt(b.AvailableCredits, 10), "currency_unit": "CREDIT"})
+	webOK(w, map[string]any{"schema_version": 2, "available_quota": b.AvailableCredits, "available_credits": b.AvailableCredits, "spendable_credits": b.SpendableCredits, "transferable_credits": b.TransferableUnits, "reserved_credits": b.ReservedCredits, "debt_credits": b.DebtCredits, "affiliate_credits": b.AffiliateCredits, "credits_per_usd": CreditsPerUSD, "public_credits_per_usd_exact": "500000", "public_available_credits": strconv.FormatInt(b.AvailableCredits, 10), "currency_unit": "CREDIT"})
 }
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	s, e := h.credential(r)

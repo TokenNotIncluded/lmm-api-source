@@ -128,7 +128,7 @@ export function GitStoreManage({ scope, config, active }: { scope: AuthScope; co
         <legend className='mb-3 text-sm font-medium'>{t('Payment methods')}</legend>
         <div className='flex flex-wrap gap-x-6 gap-y-3'>{methodOptions.map((method) => <label key={method.id} className='flex items-center gap-2 text-sm'><input type='checkbox' checked={methods.includes(method.id)} onChange={(event) => setMethods((current) => event.target.checked ? [...current, method.id] : current.filter((value) => value !== method.id))} />{method.kind === 'balance' ? t('Account balance') : method.label}</label>)}</div>
       </fieldset>}
-      <p className='text-muted-foreground text-sm'>{t('Balance payments credit your account after fees. These credits can be spent on the platform but cannot be withdrawn.')}</p>
+      <p className='text-muted-foreground text-sm'>{t('Balance sale proceeds are credited after fees and can only be spent on the platform. They cannot be transferred or withdrawn.')}</p>
       <div className='space-y-4'>
         <h3 className='text-sm font-semibold'>{t('Delivery workflow')}</h3>
         {steps.map((step, index) => <section key={step.id} className='bg-muted/40 space-y-4 rounded-xl p-4'>

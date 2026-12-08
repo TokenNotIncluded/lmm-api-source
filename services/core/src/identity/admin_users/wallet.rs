@@ -6,7 +6,10 @@ pub enum WalletProjection {
     Available {
         unit: &'static str,
         available_units: String,
+        /// Ordinary wallet funds used by administrator balance corrections.
         wallet_units: String,
+        sales_credit_units: String,
+        transferable_units: String,
         reserved_units: String,
         debt_units: String,
         money_basis: &'static str,
@@ -41,7 +44,9 @@ pub(super) async fn read(
         Ok(value) => Ok(WalletProjection::Available {
             unit: value.wallet_unit,
             available_units: value.quota.to_string(),
-            wallet_units: value.wallet_spendable_quota.to_string(),
+            wallet_units: value.transferable_units.to_string(),
+            sales_credit_units: value.sales_credit_units.to_string(),
+            transferable_units: value.transferable_units.to_string(),
             reserved_units: value.wallet_reserved_quota.to_string(),
             // Nonnegative debt magnitude returned by the existing Web reader.
             // The canonical ledger's stored signed debt must not be re-negated.

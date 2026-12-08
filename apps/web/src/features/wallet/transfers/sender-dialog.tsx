@@ -97,7 +97,7 @@ function TransferWorkspace({
     Number.isSafeInteger(parsedAmount) &&
     parsedAmount > 0 &&
     !!balance &&
-    parsedAmount <= balance.spendable_credits
+    parsedAmount <= balance.transferable_credits
 
   async function load(append = false) {
     if (!current()) return
@@ -332,11 +332,11 @@ function TransferWorkspace({
           <div className='flex flex-wrap items-center justify-between gap-3'>
             <div>
               <p className='text-muted-foreground text-sm'>
-                {t('Spendable wallet')}
+                {t('Transferable balance')}
               </p>
               <p className='mt-1 text-xl font-medium tabular-nums'>
                 {balance
-                  ? credits(balance.spendable_credits)
+                  ? credits(balance.transferable_credits)
                   : t('Unavailable')}
               </p>
             </div>

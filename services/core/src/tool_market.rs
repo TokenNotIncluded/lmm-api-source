@@ -379,7 +379,10 @@ impl ToolMarketStore {
                     charging::Error::Retry | charging::Error::Conflict => Error::Retry,
                     _ => Error::Storage,
                 })?;
-            for account in [actor.owner_account_id, seller] {
+            for account in [actor.owner_account_id, seller]
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+            {
                 let _: Json<Wallet> =
                     sqlx::query_scalar("SELECT core_billing.open_ledger_wallet($1)")
                         .bind(account)

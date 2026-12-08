@@ -97,6 +97,7 @@ test('expired wallet reads renew the same session while a financial POST is neve
                 credits_per_usd: 500000,
                 public_credits_per_usd_exact: '500000',
                 spendable_credits: 125,
+                transferable_credits: 125,
               }
             : [],
       },

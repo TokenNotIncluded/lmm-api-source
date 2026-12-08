@@ -297,11 +297,14 @@ test('transfer readiness requires exact native balance and rejects stale account
           credits_per_usd: 500000,
           public_credits_per_usd_exact: '500000',
           spendable_credits: 125,
+          transferable_credits: 25,
         },
       },
     }
   }) as typeof api.get
-  assert.equal((await getTransferBalance(scope)).spendable_credits, 125)
+  const balance = await getTransferBalance(scope)
+  assert.equal(balance.spendable_credits, 125)
+  assert.equal(balance.transferable_credits, 25)
   assert.throws(() => getTransferBalance({ ...scope, userId: 53 }))
   assert.equal(calls, 1)
 })

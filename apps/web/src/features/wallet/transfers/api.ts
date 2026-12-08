@@ -109,6 +109,7 @@ export const transferBalanceSchema = z.object({
   credits_per_usd: z.literal(500000),
   public_credits_per_usd_exact: z.literal('500000'),
   spendable_credits: z.number().int().nonnegative().safe(),
+  transferable_credits: z.number().int().nonnegative().safe(),
 })
 export type TransferBalance = z.infer<typeof transferBalanceSchema>
 export const getTransferBalance = (scope: CommerceScope) =>

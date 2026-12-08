@@ -285,10 +285,15 @@ pub struct Wallet {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, sqlx::FromRow)]
 pub struct Balance {
     pub account_id: i64,
-    /// Signed economic wallet position. Debt is preserved, never displayed as zero.
+    /// Signed spendable position across ordinary funds, sales credit and debt.
+    /// Debt is preserved, never displayed as zero.
     pub available_units: i64,
-    /// Nonnegative wallet funds that can actually be reserved or spent.
+    /// Nonnegative ordinary funds and sales credit available for eligible spending.
     pub spendable_units: i64,
+    /// Sales proceeds restricted to eligible platform consumption.
+    pub sales_credit_units: i64,
+    /// Ordinary wallet funds; sales credit is never transferable.
+    pub transferable_units: i64,
     pub debt_units: i64,
     /// Independent signed affiliate entitlement, not wallet cash.
     pub affiliate_units: i64,
@@ -391,16 +396,21 @@ impl Ledger {
         Ok(outcome)
     }
 
-    /// One statement/snapshot for both buckets. Reserved money is NOT spendable.
+    /// One snapshot for all buckets. Reserved money is NOT spendable.
+    /// Historical four-bucket wallets have no sales credit until first provisioned.
     pub async fn balance(&self, account_id: i64) -> Result<Balance, Error> {
         if account_id <= 0 {
             return Err(Error::InvalidRequest);
         }
         sqlx::query_as::<_, Balance>(
-            "SELECT w.owner_account_id AS account_id, wb.balance_units+db.balance_units AS available_units, \
-             wb.balance_units AS spendable_units, db.balance_units AS debt_units, ab.balance_units AS affiliate_units, \
-             rb.balance_units AS reserved_units, wb.revision+db.revision AS available_revision, \
-             rb.revision AS reserved_revision \
+            "SELECT w.owner_account_id AS account_id, \
+             wb.balance_units+COALESCE(sb.balance_units,0)+db.balance_units AS available_units, \
+             wb.balance_units+COALESCE(sb.balance_units,0) AS spendable_units, \
+             COALESCE(sb.balance_units,0) AS sales_credit_units, wb.balance_units AS transferable_units, \
+             db.balance_units AS debt_units, ab.balance_units AS affiliate_units, \
+             rb.balance_units+COALESCE(srb.balance_units,0) AS reserved_units, \
+             wb.revision+COALESCE(sb.revision,0)+db.revision AS available_revision, \
+             rb.revision+COALESCE(srb.revision,0) AS reserved_revision \
              FROM core_billing.ledger_accounts w \
              JOIN core_billing.balance_state wb ON wb.ledger_account_id = w.id \
              JOIN core_billing.ledger_accounts r ON r.owner_account_id = w.owner_account_id AND r.bucket = 'reserved' \
@@ -409,7 +419,13 @@ impl Ledger {
              JOIN core_billing.balance_state db ON db.ledger_account_id=d.id \
              JOIN core_billing.ledger_accounts a ON a.owner_account_id=w.owner_account_id AND a.bucket='affiliate' \
              JOIN core_billing.balance_state ab ON ab.ledger_account_id=a.id \
-             WHERE w.owner_account_id = $1 AND w.bucket = 'wallet'",
+             LEFT JOIN core_billing.ledger_accounts s ON s.owner_account_id=w.owner_account_id AND s.bucket='sales_credit' \
+             LEFT JOIN core_billing.balance_state sb ON sb.ledger_account_id=s.id \
+             LEFT JOIN core_billing.ledger_accounts sr ON sr.owner_account_id=w.owner_account_id AND sr.bucket='sales_reserved' \
+             LEFT JOIN core_billing.balance_state srb ON srb.ledger_account_id=sr.id \
+             WHERE w.owner_account_id = $1 AND w.bucket = 'wallet' \
+             AND ((s.id IS NULL AND sr.id IS NULL) OR \
+               (s.id IS NOT NULL AND sr.id IS NOT NULL AND sb.ledger_account_id IS NOT NULL AND srb.ledger_account_id IS NOT NULL))",
         )
         .bind(account_id)
         .fetch_optional(&self.pool)

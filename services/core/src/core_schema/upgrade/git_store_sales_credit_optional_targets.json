@@ -1,0 +1,18 @@
+[
+  {
+    "predecessor_catalog_sha256": "33ea280a0eb5153d0f32a076465854977f9deef5d4c8c0669e1e58fbefcc19bc",
+    "catalog_sha256": null
+  },
+  {
+    "predecessor_catalog_sha256": "1f9f13ecf3e68fc3a73b55f8265c056552bafb303b0b5df9e1f4fe66471f8637",
+    "catalog_sha256": null
+  },
+  {
+    "predecessor_catalog_sha256": "87e864e8b6e6696ff0f39966ca723c785c3f2cc0be287dace28d034f545f6f1c",
+    "catalog_sha256": null
+  },
+  {
+    "predecessor_catalog_sha256": "4de1c4373f9c54e1d0d8d86c37e40a537b89892877c2057903665d184337df91",
+    "catalog_sha256": null
+  }
+]

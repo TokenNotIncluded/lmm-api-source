@@ -26,6 +26,7 @@ mod core59_to62;
 mod current_connection_history;
 mod finance;
 pub(super) mod git_store;
+pub(super) mod git_store_sales_credit;
 #[cfg(test)]
 mod historical_fixture;
 mod ledger;

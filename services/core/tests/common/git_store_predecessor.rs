@@ -3,6 +3,8 @@
 use lmm_core::core_schema;
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
+#[path = "git_store_sales_credit_predecessor.rs"]
+mod sales_credit;
 pub const PRE_MANIFEST: &str = "9c810c638b6a43cd03b439d5e93b2f4406723c7c41c5b0d734a3b8b410ea774c";
 pub const PRE_CATALOG: &str = "e81f7782d46c47ea759d53fbc9aa9035ed4bbcd059451a1916b04adfe98c4162";
 pub fn hex(value: impl AsRef<[u8]>) -> String {
@@ -27,7 +29,7 @@ pub async fn catalog(connection: &mut PgConnection) -> Vec<u8> {
     digest.finalize().to_vec()
 }
 pub async fn restore_core92(connection: &mut PgConnection) {
-    assert_eq!(core_schema::component_count(), 93);
+    sales_credit::restore_core93(connection).await;
     let empty: bool=sqlx::query_scalar(
         "SELECT NOT EXISTS(SELECT FROM core_gitstore.quotes) AND NOT EXISTS(SELECT FROM core_gitstore.orders)
          AND NOT EXISTS(SELECT FROM core_gitstore.rejections) AND NOT EXISTS(SELECT FROM core_gitstore.merchant_versions)

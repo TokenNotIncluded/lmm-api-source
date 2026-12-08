@@ -21,6 +21,9 @@ use std::collections::BTreeMap;
 #[path = "common/runtime.rs"]
 mod runtime;
 
+#[path = "git_store/sales_credit.rs"]
+mod sales_credit;
+
 const KEY: &str = "synthetic-epay-key-only-in-disposable-tests";
 struct Fixture {
     owner: PgPool,

@@ -1,4 +1,4 @@
-//! Public offline Core92 -> Core93 with a real funded legacy Commerce order.
+//! Public offline Core92 -> Core93 -> Core94 with a funded legacy Commerce order.
 use lmm_core::{
     accounts::{Account, AccountKind},
     billing::{
@@ -21,7 +21,33 @@ mod fence;
 mod predecessor;
 use predecessor::{catalog, hex};
 const TARGET: &str = include_str!("../src/core_schema/upgrade/git_store_target.json");
-const STORE_PREDECESSOR: &str = "b3cb9b57f2adb549db8bb3fe1eb16284630cd7d231379ad256f275edafa4709b";
+const SALES_TARGET: &str =
+    include_str!("../src/core_schema/upgrade/git_store_sales_credit_target.json");
+const OPTIONAL_TARGETS: &str =
+    include_str!("../src/core_schema/upgrade/git_store_optional_targets.json");
+const SALES_OPTIONAL_TARGETS: &str =
+    include_str!("../src/core_schema/upgrade/git_store_sales_credit_optional_targets.json");
+const PREDECESSORS: [&str; 5] = [
+    predecessor::PRE_CATALOG,
+    "66aee14647300d30230620647940bf795b9b3fcbfb9f988e2ca1895da310ed80",
+    "2dbc57089d030ea464301d49867c02b19f174b0c87540fc180284da9c4d25c69",
+    "442deeb19e8bdd2086fdbf1e513aae7bcc7ecbce4cd9ce142310d055bede8f01",
+    "b3cb9b57f2adb549db8bb3fe1eb16284630cd7d231379ad256f275edafa4709b",
+];
+fn successor(base: &Value, optional: &str, prior: &str, variant: usize) -> String {
+    if variant == 0 {
+        base["catalog_sha256"].as_str().unwrap().into()
+    } else {
+        let entries: Vec<Value> = serde_json::from_str(optional).unwrap();
+        entries
+            .iter()
+            .find(|entry| entry["predecessor_catalog_sha256"] == prior)
+            .unwrap()["catalog_sha256"]
+            .as_str()
+            .unwrap()
+            .into()
+    }
+}
 fn personal(id: i64) -> Account {
     Account {
         kind: AccountKind::Personal,
@@ -80,13 +106,26 @@ async fn facts(pool: &PgPool) -> Value {
 }
 #[sqlx::test(migrations = false)]
 async fn offline_upgrade_preserves_funded_orders_and_replays_once(pool: PgPool) {
-    upgrade(pool, false).await;
+    upgrade(pool, 0).await;
 }
 #[sqlx::test(migrations = false)]
 async fn optional_store_upgrade_retains_old_store_trigger_and_history(pool: PgPool) {
-    upgrade(pool, true).await;
+    upgrade(pool, 4).await;
 }
-async fn upgrade(pool: PgPool, with_store: bool) {
+#[sqlx::test(migrations = false)]
+async fn optional_billing_upgrade_preserves_base_receipt_and_replays_once(pool: PgPool) {
+    upgrade(pool, 1).await;
+}
+#[sqlx::test(migrations = false)]
+async fn optional_profile_upgrade_preserves_profile_catalog(pool: PgPool) {
+    upgrade(pool, 2).await;
+}
+#[sqlx::test(migrations = false)]
+async fn optional_billing_store_upgrade_retains_store_trigger(pool: PgPool) {
+    upgrade(pool, 3).await;
+}
+async fn upgrade(pool: PgPool, variant: usize) {
+    let with_store = matches!(variant, 3 | 4);
     let target: Value = serde_json::from_str(TARGET).unwrap();
     let (database,oid,system,version):(String,i64,String,i32)=sqlx::query_as(
         "SELECT datname::text,oid::bigint,(SELECT system_identifier::text FROM pg_control_system()),
@@ -132,27 +171,28 @@ async fn upgrade(pool: PgPool, with_store: bool) {
     core_schema::init(&owned).await.unwrap();
     let mut tx = owned.begin().await.unwrap();
     predecessor::restore_core92(&mut tx).await;
-    if with_store {
-        for ddl in [
-            lmm_core::ssmcp_relay::SCHEMA,
+    for (ddl, enabled) in [
+        (lmm_core::ssmcp_relay::SCHEMA, variant > 0),
+        (
             include_str!("../schema/ssmcp_relay_oidc_profile.sql"),
-            include_str!("../schema/ssmcp_relay_store.sql"),
-        ] {
+            matches!(variant, 2 | 4),
+        ),
+        (include_str!("../schema/ssmcp_relay_store.sql"), with_store),
+    ] {
+        if enabled {
             sqlx::raw_sql(ddl).execute(&mut *tx).await.unwrap();
         }
+    }
+    if matches!(variant, 2 | 4) {
         sqlx::query("UPDATE core_oauth.contract SET catalog_fingerprint=decode('bc379a5766012ecd303b832a73035f65db0638da9275edd76ebeb0d06ec5c49c','hex') WHERE singleton")
             .execute(&mut *tx).await.unwrap();
     }
     let observed = hex(catalog(&mut tx).await);
-    let previous = if with_store {
-        STORE_PREDECESSOR
-    } else {
-        predecessor::PRE_CATALOG
-    };
+    let previous = PREDECESSORS[variant];
     assert_eq!(observed, previous);
-    // Test both ordinary base receipts and a previously committed optional-store
-    // receipt: each must resolve only to its measured Core93 successor.
-    if with_store {
+    // Billing-only starts with the unchanged base receipt; the other optional
+    // fixtures start with their measured optional receipt. Both forms are valid.
+    if variant >= 2 {
         sqlx::query("UPDATE core_meta.runtime_contract SET catalog_fingerprint=decode($1,'hex') WHERE singleton")
             .bind(previous).execute(&mut *tx).await.unwrap();
     }
@@ -161,7 +201,8 @@ async fn upgrade(pool: PgPool, with_store: bool) {
          GRANT SELECT ON core_identity.users,core_commerce.orders TO {runtime};
          GRANT UPDATE(revoked_at) ON core_identity.credentials TO {runtime};
          GRANT USAGE ON SEQUENCE core_identity.credentials_id_seq TO {runtime};
-         GRANT EXECUTE ON FUNCTION core_billing.post_ledger(jsonb) TO {runtime};
+         GRANT EXECUTE ON FUNCTION core_billing.post_ledger(jsonb),
+              core_billing.open_ledger_wallet(bigint) TO {runtime};
          ALTER DEFAULT PRIVILEGES IN SCHEMA core_meta GRANT SELECT ON TABLES TO {extensions};
          INSERT INTO core_console.options(key,value,revision) VALUES('Notice','Keep the old store history',7);")))
         .execute(&mut *tx).await.unwrap();
@@ -203,6 +244,8 @@ async fn upgrade(pool: PgPool, with_store: bool) {
     assert_eq!(payment.outcome, "succeeded");
     let baseline = facts(&owned).await;
     let old_function:(i64,Option<String>)=sqlx::query_as("SELECT proowner::bigint,proacl::text FROM pg_proc WHERE oid='core_billing.post_ledger(jsonb)'::regprocedure")
+        .fetch_one(&owned).await.unwrap();
+    let old_open_function:(i64,Option<String>)=sqlx::query_as("SELECT proowner::bigint,proacl::text FROM pg_proc WHERE oid='core_billing.open_ledger_wallet(bigint)'::regprocedure")
         .fetch_one(&owned).await.unwrap();
     owned.close().await;
     pool.close().await;
@@ -270,9 +313,13 @@ async fn upgrade(pool: PgPool, with_store: bool) {
             .await
             .unwrap();
         assert_eq!(facts(&inspect).await, baseline);
-        core_schema::managed_applications_ready(&inspect)
-            .await
-            .unwrap();
+        // The historical upgrade still succeeds at its exact Core93 target;
+        // a current Core94 process must wait for the next explicit upgrade.
+        assert!(
+            core_schema::managed_applications_ready(&inspect)
+                .await
+                .is_err()
+        );
         let receipt: Value =
             sqlx::query_scalar("SELECT to_jsonb(t) FROM core_meta.git_store_upgrades t")
                 .fetch_one(&inspect)
@@ -296,6 +343,120 @@ async fn upgrade(pool: PgPool, with_store: bool) {
         let unchanged:(i64,Option<String>)=sqlx::query_as("SELECT proowner::bigint,proacl::text FROM pg_proc WHERE oid='core_billing.post_ledger(jsonb)'::regprocedure")
             .fetch_one(&inspect).await.unwrap();
         assert_eq!(unchanged, old_function);
+        inspect.close().await;
+    }
+    let sales_target: Value = serde_json::from_str(SALES_TARGET).unwrap();
+    let core93_catalog = successor(&target, OPTIONAL_TARGETS, previous, variant);
+    let core94_catalog = successor(
+        &sales_target,
+        SALES_OPTIONAL_TARGETS,
+        &core93_catalog,
+        variant,
+    );
+    let mut sales_request = request.clone();
+    sales_request.procedure = "core-git-store-sales-credit-v1".into();
+    sales_request.upgrade_id = format!("git-store-sales-credit-94-{id}");
+    sales_request.predecessor_manifest_sha256 = target["manifest_sha256"].as_str().unwrap().into();
+    sales_request.predecessor_catalog_sha256 = core93_catalog.clone();
+    sales_request.successor_manifest_sha256 =
+        sales_target["manifest_sha256"].as_str().unwrap().into();
+    let inspect = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(owner_options.clone())
+        .await
+        .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA core_meta GRANT SELECT ON TABLES TO {extensions}"
+    )))
+    .execute(&inspect)
+    .await
+    .unwrap();
+    inspect.close().await;
+    fence::engine_offline_boundary(&sales_request).await;
+    let failed = upgrade_database(url.as_str(), sales_request.clone()).await;
+    assert!(
+        matches!(
+            failed,
+            Err(UpgradeError::Rejected(
+                "GIT_STORE_SALES_CREDIT_RECEIPT_PRIVILEGES_INVALID"
+            ))
+        ),
+        "sales-credit upgrade did not roll back unsafe receipt ACLs"
+    );
+    let inspect = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(owner_options.clone())
+        .await
+        .unwrap();
+    let mut connection = inspect.acquire().await.unwrap();
+    assert_eq!(hex(catalog(&mut connection).await), core93_catalog);
+    drop(connection);
+    assert_eq!(facts(&inspect).await, baseline);
+    let absent: bool = sqlx::query_scalar(
+        "SELECT to_regclass('core_meta.git_store_sales_credit_upgrades') IS NULL",
+    )
+    .fetch_one(&inspect)
+    .await
+    .unwrap();
+    assert!(absent);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA core_meta REVOKE SELECT ON TABLES FROM {extensions}"
+    )))
+    .execute(&inspect)
+    .await
+    .unwrap();
+    inspect.close().await;
+    let mut first_sales_receipt = None;
+    for expected in ["committed", "already_committed"] {
+        fence::engine_offline_boundary(&sales_request).await;
+        let report = upgrade_database(url.as_str(), sales_request.clone())
+            .await
+            .unwrap();
+        assert_eq!(report.status, expected);
+        assert_eq!(report.components, 94);
+        assert_eq!(report.predecessor_catalog_sha256, core93_catalog);
+        assert_eq!(report.successor_catalog_sha256, core94_catalog);
+        let inspect = PgPoolOptions::new()
+            .max_connections(1)
+            .connect_with(owner_options.clone())
+            .await
+            .unwrap();
+        assert_eq!(facts(&inspect).await, baseline);
+        core_schema::managed_applications_ready(&inspect)
+            .await
+            .unwrap();
+        let receipt: Value = sqlx::query_scalar(
+            "SELECT to_jsonb(t) FROM core_meta.git_store_sales_credit_upgrades t",
+        )
+        .fetch_one(&inspect)
+        .await
+        .unwrap();
+        if let Some(first) = &first_sales_receipt {
+            assert_eq!(&receipt, first);
+        } else {
+            first_sales_receipt = Some(receipt);
+        }
+        let bounded: bool = sqlx::query_scalar(
+            "SELECT has_function_privilege($1,'core_billing.post_ledger(jsonb)','EXECUTE')
+             AND has_function_privilege($1,'core_billing.open_ledger_wallet(bigint)','EXECUTE')
+             AND NOT has_table_privilege($1,'core_billing.ledger_accounts','INSERT,UPDATE,DELETE,TRUNCATE')
+             AND NOT has_table_privilege($1,'core_billing.balance_state','INSERT,UPDATE,DELETE,TRUNCATE')
+             AND NOT has_table_privilege($1,'core_meta.git_store_sales_credit_upgrades','SELECT,INSERT,UPDATE,DELETE')
+             AND NOT has_table_privilege($2,'core_meta.git_store_sales_credit_upgrades','SELECT,INSERT,UPDATE,DELETE')
+             AND NOT EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                 WHERE n.nspname='core_billing' AND p.proname LIKE 'git_store_sales_credit_%'
+                   AND (has_function_privilege($1,p.oid,'EXECUTE') OR EXISTS(
+                     SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                     WHERE a.grantee=0 AND a.privilege_type='EXECUTE')))"
+        ).bind(&sales_request.roles.runtime).bind(&sales_request.roles.extensions)
+            .fetch_one(&inspect).await.unwrap();
+        assert!(bounded);
+        let unchanged:(i64,Option<String>)=sqlx::query_as("SELECT proowner::bigint,proacl::text FROM pg_proc WHERE oid='core_billing.post_ledger(jsonb)'::regprocedure")
+            .fetch_one(&inspect).await.unwrap();
+        assert_eq!(unchanged, old_function);
+        let open_unchanged:(i64,Option<String>)=sqlx::query_as("SELECT proowner::bigint,proacl::text FROM pg_proc WHERE oid='core_billing.open_ledger_wallet(bigint)'::regprocedure")
+            .fetch_one(&inspect).await.unwrap();
+        assert_eq!(open_unchanged, old_open_function);
         inspect.close().await;
     }
     let reopened = PgPoolOptions::new()

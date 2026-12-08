@@ -44,6 +44,8 @@ type Balance struct {
 	AccountID         int64 `json:"account_id"`
 	AvailableCredits  int64 `json:"available_units"`
 	SpendableCredits  int64 `json:"spendable_units"`
+	SalesCreditUnits  int64 `json:"sales_credit_units"`
+	TransferableUnits int64 `json:"transferable_units"`
 	DebtCredits       int64 `json:"debt_units"`
 	AffiliateCredits  int64 `json:"affiliate_units"`
 	ReservedCredits   int64 `json:"reserved_units"`

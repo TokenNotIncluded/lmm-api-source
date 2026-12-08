@@ -102,7 +102,10 @@ impl Suffix {
             || (r.predecessor_catalog_sha256 != self.predecessor_catalog
                 && !self.uses_store_catalog(r)
                 && !(self.procedure == git_store::PROCEDURE
-                    && git_store::optional_successor(&r.predecessor_catalog_sha256)?.is_some()))
+                    && git_store::optional_successor(&r.predecessor_catalog_sha256)?.is_some())
+                && !(self.procedure == git_store_sales_credit::PROCEDURE
+                    && git_store_sales_credit::optional_successor(&r.predecessor_catalog_sha256)?
+                        .is_some()))
             || r.successor_manifest_sha256 != self.target_manifest()?
         {
             return Err(self.error(registry::SuffixError::UpgradeContractInvalid));
@@ -196,6 +199,12 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
         {
             target.catalog_sha256 = catalog;
         }
+        if self.procedure == git_store_sales_credit::PROCEDURE
+            && let Some(catalog) =
+                git_store_sales_credit::optional_successor(&r.predecessor_catalog_sha256)?
+        {
+            target.catalog_sha256 = catalog;
+        }
         let (mut tx, backend_pid, tables) = begin_offline_upgrade(c, r).await?;
         let exists: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT to_regclass('{}') IS NOT NULL",
@@ -234,6 +243,10 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
         if hex(&recorded) != self.predecessor_catalog
             && !(self.procedure == git_store::PROCEDURE
                 && git_store::optional_successor(&r.predecessor_catalog_sha256)?.is_some()
+                && hex(&recorded) == r.predecessor_catalog_sha256)
+            && !(self.procedure == git_store_sales_credit::PROCEDURE
+                && git_store_sales_credit::optional_successor(&r.predecessor_catalog_sha256)?
+                    .is_some()
                 && hex(&recorded) == r.predecessor_catalog_sha256)
         {
             return Err(self.error(registry::SuffixError::PredecessorReceiptMismatch));
@@ -343,6 +356,9 @@ SELECT NOT EXISTS(SELECT FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(
             request_sha256: hex(&r.digest()?),
             predecessor_catalog_sha256: if self.procedure == git_store::PROCEDURE {
                 git_store::predecessor_literal(&r.predecessor_catalog_sha256)
+                    .ok_or_else(|| self.error(registry::SuffixError::UpgradeContractInvalid))?
+            } else if self.procedure == git_store_sales_credit::PROCEDURE {
+                git_store_sales_credit::predecessor_literal(&r.predecessor_catalog_sha256)
                     .ok_or_else(|| self.error(registry::SuffixError::UpgradeContractInvalid))?
             } else if self.uses_store_catalog(r) {
                 route_affinity_capacity::STORE_PREDECESSOR_CATALOG

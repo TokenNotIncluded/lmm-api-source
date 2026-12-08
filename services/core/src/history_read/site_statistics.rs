@@ -247,7 +247,9 @@ impl HistoryStore {
  SELECT u.id,count(l.id) AS buckets,count(b.ledger_account_id) AS balances,
    count(DISTINCT l.bucket) AS distinct_buckets,
    count(l.id) FILTER(WHERE l.bucket IN ('wallet','reserved','debt','affiliate')) AS known_buckets,
-   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket IN ('wallet','debt')),0) AS balance
+   count(l.id) FILTER(WHERE l.bucket='sales_credit') AS sales_credit_count,
+   count(l.id) FILTER(WHERE l.bucket='sales_reserved') AS sales_reserved_count,
+   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket IN ('wallet','sales_credit','debt')),0) AS balance
  FROM users u LEFT JOIN core_billing.ledger_accounts l ON l.owner_account_id=u.personal_account_id
  LEFT JOIN core_billing.balance_state b ON b.ledger_account_id=l.id GROUP BY u.id
 ), native_usage AS (
@@ -261,7 +263,9 @@ SELECT floor(extract(epoch FROM statement_timestamp()))::bigint AS as_of,
  (SELECT count(*) FROM users WHERE opening_verified AND normalized_used_credits IS NULL) AS missing_usage,
  (SELECT count(*) FROM wallets w JOIN users u USING(id)
    WHERE (w.buckets=0 AND u.opening_account IS NOT NULL)
-      OR (w.buckets<>0 AND (w.buckets<>4 OR w.balances<>4 OR w.distinct_buckets<>4 OR w.known_buckets<>4))) AS invalid_wallets,
+      OR (w.buckets<>0 AND (w.buckets NOT IN (4,6) OR w.balances<>w.buckets
+        OR w.distinct_buckets<>w.buckets OR w.known_buckets<>4
+        OR w.sales_credit_count<>(w.buckets-4)/2 OR w.sales_reserved_count<>(w.buckets-4)/2))) AS invalid_wallets,
  (SELECT invalid FROM native_usage) AS invalid_usage,
  (COALESCE((SELECT sum(normalized_used_credits::numeric) FROM users),0)
    +(SELECT used FROM native_usage))::text AS used,

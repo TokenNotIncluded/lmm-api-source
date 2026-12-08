@@ -390,6 +390,7 @@ impl CreditStore {
             for account in [Some(actor.payer_account_id()), seller, platform]
                 .into_iter()
                 .flatten()
+                .collect::<std::collections::BTreeSet<_>>()
             {
                 let _: Json<Wallet> =
                     sqlx::query_scalar("SELECT core_billing.open_ledger_wallet($1)")

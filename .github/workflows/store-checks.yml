@@ -10,6 +10,10 @@ on:
         description: Measure and verify the isolated Core GitStore schema target
         type: boolean
         default: false
+      prepare_sales_credit_schema:
+        description: Measure and verify the isolated Core sales-credit schema target
+        type: boolean
+        default: false
       run_core_age:
         description: Run the Core identity qualification
         type: boolean
@@ -41,7 +45,7 @@ jobs:
           go-version: '1.27.2'
           cache-dependency-path: services/extensions/go.sum
       - name: Verify Store ownership, archival and recovery
-        run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/gitstorefunds ./internal/webcompat
+        run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/gitstorefunds ./internal/modules/wallet ./internal/webcompat
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -58,7 +62,7 @@ jobs:
       - name: Verify GitStore request state and public identity UI
         working-directory: apps/web
         run: |
-          for spec in src/features/gitstore/request-state.test.ts src/features/gitstore/i18n.test.ts src/features/profile/components/profile-identity-card.test.tsx src/features/profile/age-i18n.test.ts; do
+          for spec in src/features/gitstore/request-state.test.ts src/features/gitstore/i18n.test.ts src/features/profile/components/profile-identity-card.test.tsx src/features/profile/age-i18n.test.ts src/features/wallet/transfers/api.test.ts src/features/wallet/transfers/flow.test.ts src/features/wallet/transfers/sender-dialog.test.tsx; do
             bun test --preload ./scripts/test-preload.mjs --timeout 20000 "$spec"
           done
       - name: Check Web types
@@ -174,6 +178,48 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  core-git-store-sales-credit-metadata:
+    if: inputs.prepare_sales_credit_schema
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Prepare the reviewed Rust toolchain
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends protobuf-compiler
+      - name: Measure five exact Core94 catalogs and verify money behavior
+        run: python3 -B scripts/capture-core-git-store-sales-credit-target.py --output "$RUNNER_TEMP/core-git-store-sales-credit-capture" --verify
+      - name: Preserve exact source-bound target proposals and measurement evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: core-git-store-sales-credit-targets
+          path: |
+            ${{ runner.temp }}/core-git-store-sales-credit-capture
+            services/core/src/core_schema/upgrade/fresh70_target.json
+            services/core/src/core_schema/upgrade/git_store_sales_credit_target.json
+            services/core/src/core_schema/upgrade/git_store_sales_credit_optional_targets.json
+          if-no-files-found: error
+          retention-days: 7
+
   gitstore-browser:
     if: inputs.run_gitstore_browser
     name: GitStore real browser and ledger qualification
@@ -245,10 +291,13 @@ jobs:
           status=0
           cargo test --locked --lib commerce::git_store:: || status=1
           cargo test --locked --lib core_schema::upgrade::git_store::tests:: || status=1
+          cargo test --locked --lib core_schema::upgrade::git_store_sales_credit::tests:: || status=1
           cargo test --locked --lib core_schema::upgrade::registry::tests:: || status=1
           cargo test --locked --no-fail-fast --test git_store --test fresh_schema --test schema_manifest_cli --test git_store_upgrade --test route_affinity_capacity_upgrade || status=1
           cargo test --locked --lib ssmcp_relay::tests:: || status=1
           cargo test --locked --test commerce || status=1
+          cargo test --locked --test payments sales_credit:: || status=1
+          cargo test --locked --test financial_profile --test wallet_projection --test admin_profile_independent || status=1
           exit "$status"
       - name: Verify real browser checkout, delivery and ledger receipts
         id: browser_scenario

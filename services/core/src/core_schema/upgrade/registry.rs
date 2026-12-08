@@ -267,6 +267,7 @@ registrations! {
         PROVIDER_CLIENTS => provider_clients, "PROVIDER_CLIENTS_", no_grants, owner_receipt, SuffixPolicy { target: TargetSource::Captured(provider_clients::captured_target), projection: DataProjection::ProviderClients, #[cfg(test)] after_ddl: SuffixPolicy::DEFAULT.after_ddl };
         OIDC => oidc, "OIDC_", |c,r| Box::pin(oidc::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
         GIT_STORE => git_store, "GIT_STORE_", |c,r| Box::pin(git_store::grant_runtime(c, &r.roles.runtime)), owner_receipt, SuffixPolicy::DEFAULT;
+        GIT_STORE_SALES_CREDIT => git_store_sales_credit, "GIT_STORE_SALES_CREDIT_", no_grants, owner_receipt, SuffixPolicy::DEFAULT;
     }
 }
 fn lookup(procedure: &str) -> &'static Registration {
@@ -329,6 +330,7 @@ mod tests {
             "core-registration-options-v1",
             "core-route-affinity-capacity-v1",
             "core-git-store-v1",
+            "core-git-store-sales-credit-v1",
         ]
         .into_iter()
         .collect();
@@ -353,6 +355,10 @@ mod tests {
             (coinbase_payments::PROCEDURE, coinbase_payments::validate),
             (completion::PROCEDURE, completion::validate),
             (git_store::PROCEDURE, git_store::validate),
+            (
+                git_store_sales_credit::PROCEDURE,
+                git_store_sales_credit::validate,
+            ),
             (account_appeals::PROCEDURE, account_appeals::validate),
             (channel_accounting::PROCEDURE, channel_accounting::validate),
             (channel_projection::PROCEDURE, channel_projection::validate),
@@ -455,6 +461,7 @@ mod tests {
             ("core-trust-policy-edit-v1", "TRUST_POLICY_EDIT_"),
             ("core-commerce-display-rate-v1", "COMMERCE_DISPLAY_RATE_"),
             ("core-git-store-v1", "GIT_STORE_"),
+            ("core-git-store-sales-credit-v1", "GIT_STORE_SALES_CREDIT_"),
             ("core-subscription-epay-v1", "SUBSCRIPTION_EPAY_"),
             ("core-59-to-62-v1", "CORE62_"),
             (
@@ -692,6 +699,8 @@ mod tests {
                         commerce_display_rate::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-git-store-v1" =>
                         git_store::authorize_target as fn() -> Result<(), UpgradeError>,
+                    "core-git-store-sales-credit-v1" =>
+                        git_store_sales_credit::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-subscription-epay-v1" =>
                         subscription_epay::authorize_target as fn() -> Result<(), UpgradeError>,
                     "core-59-to-62-v1" =>

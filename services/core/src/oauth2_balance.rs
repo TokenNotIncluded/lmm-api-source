@@ -116,10 +116,14 @@ WITH person AS (
    count(*) FILTER(WHERE l.bucket='reserved')::bigint AS reservations,
    count(*) FILTER(WHERE l.bucket='debt')::bigint AS debts,
    count(*) FILTER(WHERE l.bucket='affiliate')::bigint AS affiliates,
+   count(*) FILTER(WHERE l.bucket='sales_credit')::bigint AS sales_credits,
+   count(*) FILTER(WHERE l.bucket='sales_reserved')::bigint AS sales_reservations,
    count(*) FILTER(WHERE l.unit='credit_500k_usd')::bigint AS units,
    count(*) FILTER(WHERE b.revision>=0)::bigint AS revisions,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='wallet'),0) AS wallet,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='reserved'),0) AS reserved,
+   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='sales_credit'),0) AS sales_credit,
+   COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='sales_reserved'),0) AS sales_reserved,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='debt'),0) AS debt,
    COALESCE(sum(b.balance_units::numeric) FILTER(WHERE l.bucket='affiliate'),0) AS affiliate
  FROM person p JOIN core_billing.ledger_accounts l ON l.owner_account_id=p.personal_account_id
@@ -127,8 +131,10 @@ WITH person AS (
 )
 SELECT p.native_basis,u.valid AS unit_contract,o.count AS opening_count,o.valid AS opening_valid,
  b.buckets,b.balances,b.wallets,b.reservations,b.debts,b.affiliates,b.units,b.revisions,
+ b.sales_credits,b.sales_reservations,
  b.wallet::text AS wallet,b.reserved::text AS reserved,b.debt::text AS debt,
- b.affiliate::text AS affiliate,(b.wallet+b.debt)::text AS quota,
+ b.sales_credit::text AS sales_credit,b.sales_reserved::text AS sales_reserved,
+ b.affiliate::text AS affiliate,(b.wallet+b.sales_credit+b.debt)::text AS quota,
  floor(extract(epoch FROM clock_timestamp()))::bigint AS updated_at
 FROM person p CROSS JOIN unit_contract u CROSS JOIN opening o CROSS JOIN balances b
 "#;
@@ -211,15 +217,17 @@ pub(crate) async fn read_balance(
     };
     match row.try_get::<i64, _>("buckets")? {
         0 if imported == 0 && native => {}
-        4 => {
+        buckets @ (4 | 6) => {
             for (name, expected) in [
-                ("balances", 4),
+                ("balances", buckets),
                 ("wallets", 1),
                 ("reservations", 1),
                 ("debts", 1),
                 ("affiliates", 1),
-                ("units", 4),
-                ("revisions", 4),
+                ("sales_credits", (buckets - 4) / 2),
+                ("sales_reservations", (buckets - 4) / 2),
+                ("units", buckets),
+                ("revisions", buckets),
             ] {
                 if row.try_get::<i64, _>(name)? != expected {
                     return Err(BalanceError::Unavailable);
@@ -232,13 +240,17 @@ pub(crate) async fn read_balance(
         |name| -> Result<i64, BalanceError> { safe_integer(&row.try_get::<String, _>(name)?) };
     let wallet = amount("wallet")?;
     let reserved = amount("reserved")?;
+    let sales_credit = amount("sales_credit")?;
+    let sales_reserved = amount("sales_reserved")?;
     let debt = amount("debt")?;
     let _affiliate = amount("affiliate")?;
     let quota = amount("quota")?;
     if wallet < 0
         || reserved < 0
+        || sales_credit < 0
+        || sales_reserved < 0
         || debt > 0
-        || i128::from(wallet) + i128::from(debt) != i128::from(quota)
+        || i128::from(wallet) + i128::from(sales_credit) + i128::from(debt) != i128::from(quota)
     {
         return Err(BalanceError::Unavailable);
     }

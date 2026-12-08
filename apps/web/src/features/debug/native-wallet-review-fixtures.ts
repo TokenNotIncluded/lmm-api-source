@@ -245,6 +245,7 @@ export function nativeWalletReviewFixture(
         available_quota: profile.spendable,
         available_credits: profile.spendable,
         spendable_credits: profile.spendable,
+        transferable_credits: profile.spendable,
         reserved_credits: profile.reserved,
         debt_credits: 0,
         affiliate_credits: 0,

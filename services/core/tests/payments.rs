@@ -27,6 +27,8 @@ use std::{
 const SECRET: &str = "whsec_local_synthetic_endpoint_only";
 #[path = "payments/pancake_refunds.rs"]
 mod pancake_refunds;
+#[path = "payments/sales_credit.rs"]
+mod sales_credit;
 const MERCHANT: &str = "acct_local_synthetic";
 struct Fixture {
     store: IngressStore,

@@ -179,10 +179,17 @@ impl Fixture {
                     .map(|row| row.3)
                     .sum::<i64>()
             };
-            let expected = if method == "balance" {
-                (-200, 190, 10)
+            let sales_credit_delta = |account| {
+                entries
+                    .iter()
+                    .filter(|row| row.1 == "sales_credit" && row.2 == Some(account))
+                    .map(|row| row.3)
+                    .sum::<i64>()
+            };
+            let (expected, expected_sales) = if method == "balance" {
+                ((-200, 0, 10), (0, 190, 0))
             } else {
-                (0, -10, 10)
+                ((0, 0, 0), (0, -10, 10))
             };
             assert_eq!(
                 (
@@ -192,8 +199,17 @@ impl Fixture {
                 ),
                 expected
             );
+            assert_eq!(
+                (
+                    sales_credit_delta(self.buyer),
+                    sales_credit_delta(self.seller),
+                    sales_credit_delta(self.platform)
+                ),
+                expected_sales
+            );
             receipts.push(json!({"order_id":id,"payment_method":method,"reserve_journal":order.8,
                 "capture_journal":capture,"wallet_delta":{"buyer":expected.0,"seller":expected.1,"platform":expected.2},
+                "sales_credit_delta":{"buyer":expected_sales.0,"seller":expected_sales.1,"platform":expected_sales.2},
                 "entries":entries.into_iter().map(|(journal,bucket,owner,delta)|
                     json!({"journal_id":journal,"bucket":bucket,"account_id":owner,"delta":delta})).collect::<Vec<_>>()}));
         }
@@ -211,6 +227,45 @@ impl Fixture {
             (180, 180, 0)
         );
         assert_eq!((platform.available_units, platform.reserved_units), (20, 0));
+        let balances: Vec<(i64, String, i64)> = sqlx::query_as(
+            "SELECT a.owner_account_id,a.bucket,b.balance_units FROM core_billing.ledger_accounts a JOIN core_billing.balance_state b ON b.ledger_account_id=a.id WHERE a.owner_account_id IN($1,$2,$3) AND a.bucket IN('wallet','sales_credit','reserved','sales_reserved') ORDER BY a.owner_account_id,a.bucket",
+        )
+        .bind(self.buyer)
+        .bind(self.seller)
+        .bind(self.platform)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(balances.len(), 12);
+        let bucket_balance = |account, bucket: &str| {
+            balances
+                .iter()
+                .find(|row| row.0 == account && row.1 == bucket)
+                .expect("wallet and sales buckets must exist")
+                .2
+        };
+        let wallet_after = (
+            bucket_balance(self.buyer, "wallet"),
+            bucket_balance(self.seller, "wallet"),
+            bucket_balance(self.platform, "wallet"),
+        );
+        let sales_credit_after = (
+            bucket_balance(self.buyer, "sales_credit"),
+            bucket_balance(self.seller, "sales_credit"),
+            bucket_balance(self.platform, "sales_credit"),
+        );
+        assert_eq!(wallet_after, (800, 0, 10));
+        assert_eq!(sales_credit_after, (0, 180, 10));
+        for account in [self.buyer, self.seller, self.platform] {
+            assert_eq!(bucket_balance(account, "reserved"), 0);
+            assert_eq!(bucket_balance(account, "sales_reserved"), 0);
+        }
+        let reserved_after: i64 = balances
+            .iter()
+            .filter(|row| row.1 == "reserved" || row.1 == "sales_reserved")
+            .map(|row| row.2)
+            .sum();
+        assert_eq!(reserved_after, 0);
         let posts: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM core_billing.ledger_journals WHERE scope='core-gitstore'",
         )
@@ -233,7 +288,9 @@ impl Fixture {
         json!({"balance_gross_credits":200,"balance_seller_credits":190,"fee_credits_per_order":10,
             "external_principal_minted":0,"external_fee_only":true,
             "buyer_remaining":800,"seller_spendable":180,"platform_balance":20,
-            "reserved_after":0,"funded_orders":count,"voucher_funds_posts":voucher_posts,
+            "wallet_after":{"buyer":wallet_after.0,"seller":wallet_after.1,"platform":wallet_after.2},
+            "sales_credit_after":{"buyer":sales_credit_after.0,"seller":sales_credit_after.1,"platform":sales_credit_after.2},
+            "reserved_after":reserved_after,"funded_orders":count,"voucher_funds_posts":voucher_posts,
             "provider_payment_bases":bases.len(),"ledger_journals":posts,"orders":receipts,
             "provider_evidence":"synthetic EPay signature in disposable browser fixture; no real provider payment"})
     }

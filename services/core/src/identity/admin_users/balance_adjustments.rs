@@ -235,12 +235,12 @@ impl AdminUsersStore {
             return Ok(response);
         }
         // This existing reader verifies native zero provenance or an established
-        // four-bucket wallet. An absent historical opening never becomes zero.
+        // complete wallet. An absent historical opening never becomes zero.
         let wallet = crate::financial_profile::read_wallet(&mut tx, user_id)
             .await
             .map_err(|_| ProfileError::Unavailable)?;
-        if let Some((spendable, debt)) = expected
-            && (wallet.wallet_spendable_quota != spendable || wallet.wallet_debt != debt)
+        if let Some((transferable, debt)) = expected
+            && (wallet.transferable_units != transferable || wallet.wallet_debt != debt)
         {
             return Err(ProfileError::Conflict);
         }

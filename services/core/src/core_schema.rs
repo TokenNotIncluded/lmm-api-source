@@ -287,6 +287,10 @@ const COMPONENTS: &[(&str, &str)] = &[
         include_str!("../schema/route_affinity_capacity.sql"),
     ),
     ("git-store", crate::commerce::git_store::SCHEMA),
+    (
+        "git-store-sales-credit",
+        include_str!("../schema/git_store_sales_credit.sql"),
+    ),
 ];
 
 /// Verify the installed managed contract without installing or repairing it.
@@ -511,7 +515,7 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
     .await?;
     navigation_options::check_target(&saved)?;
     let actual = catalog(connection).await?;
-    if upgrade::git_store::is_optional_successor(&crate::hex_codec::encode(&saved)) {
+    if upgrade::git_store_sales_credit::is_optional_successor(&crate::hex_codec::encode(&saved)) {
         return if saved == actual {
             Ok(())
         } else {
@@ -522,7 +526,7 @@ async fn check_connection(connection: &mut PgConnection) -> Result<(), IdentityE
     // The optional relay can only add the exact independently measured catalog.
     if saved != actual {
         let hash = crate::hex_codec::encode(actual);
-        if !upgrade::git_store::is_optional_successor(&hash) {
+        if !upgrade::git_store_sales_credit::is_optional_successor(&hash) {
             return Err(IdentityError::Storage);
         }
     }
