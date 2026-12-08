@@ -29,39 +29,63 @@ struct ErrorDetail {
     #[serde(rename = "message")]
     _message: String,
     #[serde(rename = "type")]
-    _kind: Option<String>,
+    kind: Option<String>,
     #[serde(rename = "param")]
     _param: Option<String>,
     #[serde(rename = "status")]
     _status: Option<String>,
     #[serde(default)]
     code: serde_json::Value,
+    details: Option<ErrorDetails>,
 }
 
-pub(super) fn rejection_envelope(protocol: UpstreamProtocol, bytes: &[u8]) -> bool {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ErrorDetails {
+    error_code: String,
+}
+
+pub(super) fn rejection_kind(protocol: UpstreamProtocol, bytes: &[u8]) -> Option<&'static str> {
     if !bytes.trim_ascii_start().starts_with(b"{") {
-        return false;
+        return None;
     }
     let Ok(envelope) = serde_json::from_slice::<Envelope>(bytes) else {
-        return false;
+        return None;
     };
     if matches!(envelope.kind, EnvelopeKind::AnthropicError)
         && protocol != UpstreamProtocol::Anthropic
     {
-        return false;
+        return None;
     }
     let detail = envelope.error.get();
     if !detail.starts_with('{') {
-        return false;
+        return None;
     }
     let Ok(error) = serde_json::from_str::<ErrorDetail>(detail) else {
-        return false;
+        return None;
     };
     // OpenAI-compatible errors carry string codes and Gemini can send a number.
     // Objects and arrays may contain usage, output, or tool receipts.
-    matches!(
+    if !matches!(
         error.code,
         serde_json::Value::Null | serde_json::Value::Number(_) | serde_json::Value::String(_)
+    ) || (error.details.is_some() && protocol != UpstreamProtocol::Anthropic)
+    {
+        return None;
+    }
+    // Only fixed labels may leave the bounded parser. Provider messages and
+    // arbitrary error codes can contain credentials or request content.
+    Some(
+        match error
+            .details
+            .as_ref()
+            .map(|details| details.error_code.as_str())
+        {
+            Some("enforced_spend_limit_reached") => "spend_limit",
+            Some("ramp_limit_exceeded") => "ramp_limit",
+            _ if error.kind.as_deref() == Some("rate_limit_error") => "rate_limit",
+            _ => "other",
+        },
     )
 }
 
@@ -90,10 +114,65 @@ mod tests {
             ),
         ] {
             assert!(
-                rejection_envelope(protocol, payload.as_bytes()),
+                rejection_kind(protocol, payload.as_bytes()).is_some(),
                 "{payload}"
             );
         }
+    }
+
+    #[test]
+    fn anthropic_error_details_are_bounded_metadata() {
+        for (code, kind) in [
+            ("enforced_spend_limit_reached", "spend_limit"),
+            ("ramp_limit_exceeded", "ramp_limit"),
+            ("future_code", "rate_limit"),
+        ] {
+            let payload = format!(
+                r#"{{"type":"error","error":{{"type":"rate_limit_error","message":"private","details":{{"error_code":"{code}"}}}}}}"#
+            );
+            assert_eq!(
+                rejection_kind(UpstreamProtocol::Anthropic, payload.as_bytes()),
+                Some(kind)
+            );
+            assert_eq!(
+                rejection_kind(UpstreamProtocol::Chat, payload.as_bytes()),
+                None
+            );
+        }
+        for details in [
+            r#"{"error_code":"rate_limit","usage":{"input_tokens":1}}"#,
+            r#"{"error_code":{"output":"partial"}}"#,
+            r#"{"error_code":"rate_limit","error_code":"other"}"#,
+            r#"{"tool_calls":[]}"#,
+            r#"[]"#,
+        ] {
+            let payload = format!(
+                r#"{{"type":"error","error":{{"message":"private","details":{details}}}}}"#
+            );
+            assert_eq!(
+                rejection_kind(UpstreamProtocol::Anthropic, payload.as_bytes()),
+                None,
+                "{payload}"
+            );
+        }
+    }
+
+    #[test]
+    fn provider_text_never_becomes_a_diagnostic_label() {
+        assert_eq!(
+            rejection_kind(
+                UpstreamProtocol::Anthropic,
+                br#"{"type":"error","error":{"message":"secret-key","type":"rate_limit_error"}}"#
+            ),
+            Some("rate_limit")
+        );
+        assert_eq!(
+            rejection_kind(
+                UpstreamProtocol::Anthropic,
+                br#"{"error":{"message":"secret-key","type":"secret-prompt","details":{"error_code":"secret-token"}}}"#
+            ),
+            Some("other")
+        );
     }
 
     #[test]
@@ -110,7 +189,7 @@ mod tests {
             r#"[{"message":"busy"},null]"#,
         ] {
             assert!(
-                !rejection_envelope(UpstreamProtocol::Chat, payload.as_bytes()),
+                rejection_kind(UpstreamProtocol::Chat, payload.as_bytes()).is_none(),
                 "{payload}"
             );
         }

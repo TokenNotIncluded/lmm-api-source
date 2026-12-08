@@ -425,7 +425,7 @@ struct Worker {
 }
 
 mod rejection;
-use rejection::rejection_envelope;
+use rejection::rejection_kind;
 
 pub(crate) fn valid_upstream_request_id(value: &str) -> bool {
     !value.is_empty()
@@ -826,6 +826,28 @@ impl Worker {
             }
         }
     }
+    fn record_rejection_observation(
+        &self,
+        route: &Route,
+        status: u16,
+        kind: &'static str,
+        reviewed: bool,
+        verified: bool,
+    ) {
+        eprintln!(
+            "core_model_upstream_rejection request_id={} upstream_id={:?} upstream_status={} kind={} contract_reviewed={} rejection_verified={}",
+            self.report.request_id,
+            route
+                .model_attempt
+                .as_ref()
+                .map(|attempt| attempt.upstream_id()),
+            status,
+            kind,
+            reviewed,
+            verified,
+        );
+    }
+
     async fn observe_rejection(
         &mut self,
         route: &Route,
@@ -840,50 +862,94 @@ impl Worker {
             .filter(|p| p.auto_disable)
             .map(|p| p.disable_keywords.as_slice())
             .unwrap_or_default();
-        if !rejection_status && keywords.is_empty() {
+        if status != 429 && !rejection_status && keywords.is_empty() {
             return Ok(false);
         }
         let limit = self.inner.limits.event_bytes.min(65_536);
-        if response
+        let skipped = if response
             .content_length()
             .is_some_and(|length| length > limit as u64)
-            || response
-                .headers()
-                .get(header::CONTENT_ENCODING)
-                .is_some_and(|value| value.as_bytes() != b"identity")
         {
+            Some("body_too_large")
+        } else if response
+            .headers()
+            .get(header::CONTENT_ENCODING)
+            .is_some_and(|value| value.as_bytes() != b"identity")
+        {
+            Some("unsupported_content_encoding")
+        } else {
+            None
+        };
+        if let Some(kind) = skipped {
+            self.record_rejection_observation(route, status, kind, rejection_status, false);
             return Ok(false);
         }
-        let mut data = Vec::new();
-        loop {
-            let next = self
-                .gate
-                .run(self.inner.limits.read_timeout, Phase::Read, async {
-                    response
-                        .chunk()
-                        .await
-                        .map_err(|_| RelayError::UpstreamConnection)
-                })
-                .await?;
-            let Some(chunk) = next else {
-                break;
-            };
-            if data
-                .len()
-                .checked_add(chunk.len())
-                .is_none_or(|size| size > limit)
-            {
-                return Ok(false);
+        // Error diagnostics must not add a full generation wait to a known 429.
+        // This deadline covers the whole body, including a slow trickle.
+        let budget = if status == 429 {
+            self.inner.limits.read_timeout.min(Duration::from_secs(1))
+        } else {
+            self.inner.limits.read_timeout
+        };
+        let observed = timeout(budget, async {
+            let mut data = Vec::new();
+            loop {
+                let next = self
+                    .gate
+                    .run(self.inner.limits.read_timeout, Phase::Read, async {
+                        response
+                            .chunk()
+                            .await
+                            .map_err(|_| RelayError::UpstreamConnection)
+                    })
+                    .await?;
+                let Some(chunk) = next else {
+                    return Ok(data);
+                };
+                if data
+                    .len()
+                    .checked_add(chunk.len())
+                    .is_none_or(|size| size > limit)
+                {
+                    return Err(RelayError::Limit("upstream error body"));
+                }
+                self.count_input(&chunk)?;
+                data.extend_from_slice(&chunk);
             }
-            self.count_input(&chunk)?;
-            data.extend_from_slice(&chunk);
-        }
-        if rejection_status && rejection_envelope(route.protocol, &data) {
+        })
+        .await
+        .unwrap_or(Err(RelayError::Timeout(Phase::Read)));
+        let data = match observed {
+            Ok(data) => data,
+            Err(error) => {
+                let kind = match &error {
+                    RelayError::Timeout(Phase::Read) => "body_timeout",
+                    RelayError::UpstreamConnection => "body_incomplete",
+                    RelayError::Limit(_) => "body_too_large",
+                    _ => return Err(error),
+                };
+                self.record_rejection_observation(route, status, kind, rejection_status, false);
+                // Missing diagnostics do not turn the received 429 into a 502/504.
+                // Cancellation and the overall request deadline still propagate.
+                return if status == 429 { Ok(false) } else { Err(error) };
+            }
+        };
+        let kind = rejection_kind(route.protocol, &data);
+        let verified = rejection_status && kind.is_some();
+        if verified {
             self.report.delivery = crate::routing::DeliveryState::Rejected;
             self.report.rejection_receipt_sha256 = Some(Sha256::digest(&data).into());
         }
-        let matched = crate::routing::RoutingReliability::matches_error(keywords, &data);
-        Ok(matched)
+        self.record_rejection_observation(
+            route,
+            status,
+            kind.unwrap_or("unrecognized_envelope"),
+            rejection_status,
+            verified,
+        );
+        Ok(crate::routing::RoutingReliability::matches_error(
+            keywords, &data,
+        ))
     }
 
     async fn execute(&mut self) -> Result<(), RelayError> {
@@ -971,6 +1037,11 @@ impl Worker {
                         route.credential.to_str().ok().and_then(|credential| {
                             upstream_request_id(response.headers(), credential)
                         });
+                    if status != 200 {
+                        // A known HTTP failure must not become a successful SSE
+                        // response while its error body or health state is read.
+                        self.stop_keepalive().await?;
+                    }
                     if status == 429 {
                         retry_at =
                             cooldown::deadline(response.headers(), std::time::SystemTime::now());

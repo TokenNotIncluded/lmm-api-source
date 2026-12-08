@@ -385,6 +385,16 @@ jobs:
             cargo +1.100.0 test --locked --lib "$usage_test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/usage-result-test.log"
             grep -Fx "test $usage_test ... ok" "$RUNNER_TEMP/usage-result-test.log"
           fi
+          if grep -Fq 'fn anthropic_error_details_are_bounded_metadata' src/relay/rejection.rs; then
+            cargo +1.100.0 test --locked --lib relay::rejection::tests:: -- --color=never
+            for test in unreviewed_rate_limit_is_observed_without_replay_or_zero_usage \
+              rate_limit_body_failures_preserve_status_and_never_start_keepalive \
+              http_statuses_and_redirects_are_never_retried_or_leaked; do
+              cargo +1.100.0 test --locked --test relay_http "$test" -- --exact --color=never 2>&1 |
+                tee "$RUNNER_TEMP/upstream-rejection-test.log"
+              grep -Fx "test $test ... ok" "$RUNNER_TEMP/upstream-rejection-test.log"
+            done
+          fi
           for test in \
             model_http::native::tests::upstream_rate_limit_preserves_protocol_and_retry_after \
             model_http::native::tests::upstream_rate_limit_does_not_invent_retry_after_or_change_other_statuses \

@@ -1784,6 +1784,109 @@ async fn http_statuses_and_redirects_are_never_retried_or_leaked() {
 }
 
 #[tokio::test]
+async fn unreviewed_rate_limit_is_observed_without_replay_or_zero_usage() {
+    let payload = json!({
+        "type": "error",
+        "error": {
+            "type": "rate_limit_error",
+            "message": "Upstream rate limit exceeded, please retry later"
+        }
+    });
+    let expected_bytes = serde_json::to_vec(&payload).unwrap().len();
+    let upstream = Upstream::start(Script {
+        status: 429,
+        ..Script::json(payload)
+    })
+    .await;
+    let limits = Limits::default();
+    let money = Arc::new(Money::default());
+    let relay = relay(
+        &upstream,
+        UpstreamProtocol::Anthropic,
+        limits.clone(),
+        money.clone(),
+    );
+    let (head, body, done) = collect(
+        relay
+            .start(request(ClientProtocol::Anthropic, true, &limits), context())
+            .unwrap(),
+    )
+    .await;
+    let error = head.unwrap_err();
+    assert_eq!(error, RelayError::UpstreamRateLimited(None));
+    assert_eq!(error.retry_after_seconds(), None);
+    assert_eq!(done.report.upstream_bytes, expected_bytes);
+    assert_eq!(
+        done.report.delivery,
+        lmm_core::routing::DeliveryState::PossiblyAccepted
+    );
+    assert_eq!(done.report.rejection_receipt_sha256, None);
+    assert!(!done.report.provider_complete);
+    assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1);
+    assert_eq!(money.finals.lock().unwrap().len(), 1);
+    assert!(body.is_empty());
+}
+
+#[tokio::test]
+async fn rate_limit_body_failures_preserve_status_and_never_start_keepalive() {
+    for (label, steps, complete) in [
+        (
+            "stalled",
+            vec![Step::Wait(Arc::new(Semaphore::new(0)))],
+            true,
+        ),
+        (
+            "truncated",
+            vec![Step::Data(br#"{"error":{"message":"private"#.to_vec())],
+            false,
+        ),
+        ("oversized", vec![Step::Data(vec![b'x'; 65_537])], true),
+    ] {
+        let upstream = Upstream::start(Script {
+            status: 429,
+            content_type: "application/json",
+            header_delay: Duration::ZERO,
+            steps,
+            complete,
+        })
+        .await;
+        let limits = Limits {
+            ping_interval: Duration::from_millis(30),
+            read_timeout: Duration::from_millis(120),
+            ..Limits::default()
+        };
+        let money = Arc::new(Money::default());
+        let relay = relay(
+            &upstream,
+            UpstreamProtocol::Anthropic,
+            limits.clone(),
+            money.clone(),
+        );
+        let (head, body, done) = collect(
+            relay
+                .start(request(ClientProtocol::Anthropic, true, &limits), context())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            head.unwrap_err(),
+            RelayError::UpstreamRateLimited(None),
+            "{label}"
+        );
+        assert_eq!(
+            done.report.delivery,
+            lmm_core::routing::DeliveryState::PossiblyAccepted,
+            "{label}"
+        );
+        assert_eq!(done.report.rejection_receipt_sha256, None, "{label}");
+        assert_eq!(done.report.emitted_bytes, 0, "{label}");
+        assert_eq!(done.report.attempts, 1, "{label}");
+        assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1, "{label}");
+        assert!(body.is_empty(), "{label}");
+    }
+}
+
+#[tokio::test]
 async fn connect_retries_are_limited_to_the_configured_number() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
