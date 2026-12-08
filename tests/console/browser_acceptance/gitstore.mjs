@@ -37,6 +37,15 @@ async function captureResponsive(page, name) {
       await page.setViewportSize({ width, height })
       files.push(await capture(page, `${name}-${suffix}`))
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${name}-${suffix} must fit its viewport`)
+      const dialogs = await page.getByRole('dialog').evaluateAll((elements) => elements.map((element) => {
+        const bounds = element.getBoundingClientRect()
+        return { left: bounds.left, right: bounds.right, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollLeft: element.scrollLeft }
+      }))
+      for (const dialog of dialogs) {
+        assert.ok(dialog.left >= -1 && dialog.right <= width + 1, `${name}-${suffix} dialog must remain inside the viewport`)
+        assert.ok(dialog.scrollWidth <= dialog.clientWidth + 1, `${name}-${suffix} dialog content must wrap without horizontal overflow`)
+        assert.ok(Math.abs(dialog.scrollLeft) <= 1, `${name}-${suffix} dialog must not scroll horizontally`)
+      }
     }
   } finally {
     if (original) await page.setViewportSize(original)

@@ -50,10 +50,10 @@ export function GitStoreDelivery({ scope, initial, onClose }: { scope: AuthScope
     finally { active.current = false; setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent showCloseButton={false} className='max-h-[85svh] max-w-2xl overflow-y-auto'>
-      <DialogTitle>{order.product_title}</DialogTitle>
-      <DialogDescription>{t('Order')} {order.id}</DialogDescription>
-      <div className='space-y-6'>
+    <DialogContent showCloseButton={false} className='max-h-[85svh] min-w-0 max-w-[calc(100vw-1.5rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl'>
+      <DialogTitle className='min-w-0'>{order.product_title}</DialogTitle>
+      <DialogDescription className='min-w-0 break-all'>{t('Order')} {order.id}</DialogDescription>
+      <div className='min-w-0 space-y-6'>
         <div className='flex flex-wrap items-center justify-between gap-3'>
           <OrderState state={order.state} /><Amount value={order.total} />
         </div>
@@ -63,12 +63,12 @@ export function GitStoreDelivery({ scope, initial, onClose }: { scope: AuthScope
           <dt>{t('Seller proceeds')}</dt><dd className='text-end'><Amount value={{ amount: order.seller_amount, unit: 'credits' }} /></dd>
         </dl>
         <RequestError error={error || query.error} />
-        {delivered ? <div className='space-y-5'>
-          {(order.parts ?? []).map((part, index) => <section key={index} className='bg-muted/40 space-y-3 rounded-xl p-4'>
+        {delivered ? <div className='min-w-0 space-y-5'>
+          {(order.parts ?? []).map((part, index) => <section key={index} className='bg-muted/40 min-w-0 space-y-3 rounded-xl p-4'>
             {part.type === 'file' ? <div className='flex min-w-0 flex-wrap items-center justify-between gap-3'>
               <span className='min-w-0 break-all text-sm'>{part.file.filename}</span>
               <Button variant='outline' disabled={busy} onClick={() => void download(part.file)}>{t('Download file')}</Button>
-            </div> : <><pre className='whitespace-pre-wrap break-all font-mono text-sm'>{part.text}</pre><CopyValue value={part.text} /></>}
+            </div> : <><pre className='min-w-0 whitespace-pre-wrap break-all font-mono text-sm'>{part.text}</pre><CopyValue value={part.text} /></>}
           </section>)}
         </div> : order.state === 'pending_payment' && <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>{t('Payment is pending. This page checks the existing order without creating another charge.')}</p>
