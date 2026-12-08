@@ -20,7 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
 Copyright (C) 2026 LIghtJUNction
 */
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, BookOpen, KeyRound, ScrollText } from 'lucide-react'
+import { BookOpen, KeyRound, ScrollText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -65,7 +65,6 @@ export function OverviewDashboard() {
           <Button className='min-h-11' render={<Link to='/keys' />}>
             <KeyRound aria-hidden='true' />
             {t('API Keys')}
-            <ArrowUpRight data-icon='inline-end' aria-hidden='true' />
           </Button>
           <Button
             variant='ghost'

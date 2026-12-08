@@ -15,7 +15,6 @@
   align-items: end;
   gap: 1.5rem 2rem;
   padding-block: 0.25rem 1rem;
-  border-block-end: 1px solid var(--border);
 }
 
 .overview-quick-actions {
@@ -45,11 +44,7 @@
   display: flex;
   flex-direction: column;
   padding: clamp(1.25rem, 3cqi, 2rem);
-  background: linear-gradient(
-    145deg,
-    color-mix(in oklch, var(--primary) 13%, var(--card)),
-    var(--card) 72%
-  );
+  background: var(--card);
   border-radius: var(--radius-xl, var(--radius));
   box-shadow: none;
 }
@@ -164,8 +159,6 @@
 .overview-usage {
   min-width: 0;
   padding: clamp(1.25rem, 3cqi, 2rem);
-  border-radius: var(--radius-xl, var(--radius));
-  background: var(--card);
 }
 
 .overview-usage-heading {

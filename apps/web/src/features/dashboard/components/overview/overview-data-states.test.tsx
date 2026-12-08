@@ -773,8 +773,8 @@ test('native summary stays in credits across preferences while site cash and unp
       new RegExp(siteBalance)
     )
     assert.match(
-      container.querySelector('.overview-balance-footer')?.textContent ?? '',
-      /Current personal wallet/
+      container.querySelector('.overview-balance-label')?.textContent ?? '',
+      /Personal wallet/
     )
     assert.equal(container.querySelector('.overview-health'), null)
     assert.equal(container.querySelector('[data-currency]'), null)
@@ -812,8 +812,8 @@ test('a depleted current balance stays known when historical quota cannot be val
       /Balance depleted/
     )
     assert.match(
-      container.querySelector('.overview-balance-footer')?.textContent ?? '',
-      /Current personal wallet/
+      container.querySelector('.overview-balance-label')?.textContent ?? '',
+      /Personal wallet/
     )
     assert.doesNotMatch(
       container.querySelector('.overview-balance-footer')?.textContent ?? '',

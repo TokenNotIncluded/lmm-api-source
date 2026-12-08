@@ -332,7 +332,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
       >
         <SheetHeader className={sideDrawerHeaderClassName()}>
           <SheetTitle>{t('Filter')}</SheetTitle>
-          <SheetDescription>
+          <SheetDescription className='sr-only'>
             {t('Filter models by provider, group, type, endpoint, and tags.')}
           </SheetDescription>
         </SheetHeader>

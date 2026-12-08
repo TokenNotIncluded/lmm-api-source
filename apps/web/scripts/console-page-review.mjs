@@ -96,6 +96,19 @@ for (const category of [
     adminRoutes.push(`/system-settings/${category}/${match[1]}`)
   }
 }
+const requestedRoutes = process.env.CONSOLE_REVIEW_ROUTES?.split(',')
+if (requestedRoutes) {
+  const knownRoutes = new Set([...userRoutes, ...adminRoutes])
+  assert.ok(
+    requestedRoutes.length > 0 &&
+      requestedRoutes.every((route) => knownRoutes.has(route)),
+    'CONSOLE_REVIEW_ROUTES must select registered review routes'
+  )
+}
+const selectRoutes = (routes) =>
+  requestedRoutes
+    ? routes.filter((route) => requestedRoutes.includes(route))
+    : routes
 const report = []
 const browser = await chromium.launch({
   headless: true,
@@ -186,11 +199,12 @@ async function snapshot(page, persona, destination, errors, suffix = '') {
 
 try {
   for (const [persona, routes, width] of [
-    ['l1', userRoutes, 1440],
-    ['admin', adminRoutes, 1440],
-    ['l1', userRoutes, 390],
-    ['admin', adminRoutes, 390],
+    ['l1', selectRoutes(userRoutes), 1440],
+    ['admin', selectRoutes(adminRoutes), 1440],
+    ['l1', selectRoutes(userRoutes), 390],
+    ['admin', selectRoutes(adminRoutes), 390],
   ]) {
+    if (routes.length === 0) continue
     const context = await browser.newContext({
       viewport: { width, height: width === 390 ? 844 : 1000 },
       hasTouch: width === 390,

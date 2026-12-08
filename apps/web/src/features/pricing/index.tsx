@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Wallet } from 'lucide-react'
+import { Wallet } from 'lucide-react'
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -251,13 +251,6 @@ export function Pricing() {
                 <h1 className='text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl'>
                   {t('Models and pricing')}
                 </h1>
-                {catalogAvailable && (
-                  <p className='text-muted-foreground mt-3 max-w-2xl text-sm leading-6 sm:text-base'>
-                    {t('Models in this view: {{count}}', {
-                      count: models.length,
-                    })}
-                  </p>
-                )}
               </div>
               {/* The single most-asked question on this page: how do I pay? */}
               <Button
@@ -276,7 +269,6 @@ export function Pricing() {
               >
                 <Wallet className='size-4' aria-hidden='true' />
                 {t(funding.label)}
-                <ArrowRight className='size-4' aria-hidden='true' />
               </Button>
             </div>
           </div>
@@ -373,16 +365,6 @@ export function Pricing() {
                     </span>
                   ) : null}
                 </div>
-                <p
-                  role='note'
-                  className='text-muted-foreground text-xs leading-5'
-                >
-                  {t(
-                    models.some((model) => model.group_prices)
-                      ? 'Prices include the selected group factors. Select a group to compare its rates.'
-                      : 'Groups filter model availability only. Prices always use the base price (1×).'
-                  )}
-                </p>
               </div>
 
               <VendorIconWall

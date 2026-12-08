@@ -117,33 +117,13 @@ export function HomeLanding({
             data-active
             aria-labelledby='lmm-home-title'
           >
-            <p className='lmm-home-eyebrow'>
-              <span className='lmm-home-signal' aria-hidden='true' />
-              <span>{brandName}</span>
-              <span className='lmm-home-eyebrow-divider' aria-hidden='true'>
-                /
-              </span>
-              <span>{t('AI community hub')}</span>
-            </p>
+            <p className='lmm-home-eyebrow'>{t('AI community hub')}</p>
             <h1 id='lmm-home-title'>{headline}</h1>
-            <p className='lmm-intro-description'>
-              {t(
-                'Discover MCP tools, AI models, clients, and community creations in one connected hub.'
-              )}
-            </p>
             <div className='lmm-intro-actions'>
               {toolMarketAction}
               {primaryAction}
               {pricingAction}
             </div>
-            <ul
-              className='lmm-home-topics'
-              aria-label={t('Explore {{brand}}', { brand: brandName })}
-            >
-              <li>{t('Models and pricing')}</li>
-              <li>{t('Tool market')}</li>
-              <li>{t('Store')}</li>
-            </ul>
           </section>
 
           <ol
@@ -186,11 +166,6 @@ export function HomeLanding({
               {t('Store')}
             </p>
             <h2>{t('A store for our community.')}</h2>
-            <p>
-              {t(
-                'Discover digital goods from community sellers. Browse, order, and collect in one place.'
-              )}
-            </p>
             <div className='lmm-world-actions'>{storeAction}</div>
           </section>
           <section className='lmm-scene-panel' data-cinema-panel='2'>
@@ -204,11 +179,6 @@ export function HomeLanding({
               {t('Tool market')}
             </p>
             <h2>{t('Put more tools in your AI’s hands.')}</h2>
-            <p>
-              {t(
-                'Explore MCP tool services in the tool market. Connect the capabilities your next idea needs.'
-              )}
-            </p>
             <a className='lmm-core-link lmm-world-primary' href='/ssmcp'>
               {t('Open ssmcpd')} <Arrow />
             </a>
@@ -224,11 +194,6 @@ export function HomeLanding({
               {t('Ecosystem')}
             </p>
             <h2>{t('One ecosystem. Many ways in.')}</h2>
-            <p>
-              {t(
-                'Pi and dsh plugins, useful websites, and new connections. Find your place in the LMM ecosystem.'
-              )}
-            </p>
             <div className='lmm-world-links'>
               {navigation.developers && (
                 <a className='lmm-core-link' href='/developers'>
@@ -253,11 +218,6 @@ export function HomeLanding({
               {t('Future')}
             </p>
             <h2>{t('The next world is ours to build.')}</h2>
-            <p>
-              {t(
-                'An idea becomes a tool. A tool opens a new path. Bring your imagination, and help shape what comes next.'
-              )}
-            </p>
             <RepositoryLink
               kind='project'
               className='lmm-core-link lmm-world-primary'

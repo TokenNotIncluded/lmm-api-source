@@ -365,7 +365,6 @@ try {
       assert.equal(await home.locator('[data-cinema-panel]').count(), 5)
       assert.equal(await home.locator('canvas[data-film]').count(), 1)
       assert.equal(await home.locator('[data-account-action]').count(), 1)
-      assert.equal(await home.locator('.lmm-home-topics > *').count(), 3)
       assert.ok(
         (await home.locator('.lmm-intro .lmm-home-eyebrow').innerText()).trim()
       )

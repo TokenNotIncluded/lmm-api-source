@@ -77,7 +77,6 @@ export function ForgeHome() {
           >
             <Blocks data-icon='inline-start' aria-hidden='true' />
             {t('Open ssmcpd')}
-            <ArrowRight data-icon='inline-end' aria-hidden='true' />
           </Button>
         }
         primaryAction={
@@ -94,7 +93,6 @@ export function ForgeHome() {
             }
           >
             {user ? t('Open console') : t('Sign in')}
-            <ArrowRight data-icon='inline-end' />
           </Button>
         }
         storeAction={

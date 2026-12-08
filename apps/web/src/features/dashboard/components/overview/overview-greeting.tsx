@@ -195,10 +195,6 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
         <div className='overview-greeting-quote'>
           <h2 className='overview-greeting-message'>{greeting}</h2>
         </div>
-        <div className='overview-greeting-footer'>
-          <span>{site}</span>
-          <span>{level}</span>
-        </div>
         {preference.isError && (
           <p role='alert' className='text-muted-foreground mt-3 text-xs'>
             {t(
@@ -226,7 +222,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
             <DialogTitle>{t('Edit overview greeting')}</DialogTitle>
             <DialogDescription>
               {t(
-                'Each language has its own template. An empty template restores that language’s default. You can also ask the assistant to edit it.'
+                'Each language has its own greeting. Leave blank to use the default.'
               )}
             </DialogDescription>
           </DialogHeader>
@@ -286,9 +282,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
                 ))}
               </div>
               <p className='text-muted-foreground text-xs'>
-                {t(
-                  'Supported variables: name, local time, date, weekday, level, site and balance. Use $$ for a literal dollar sign. Maximum 512 characters.'
-                )}
+                {t('Use $$ for a dollar sign. Up to 512 characters.')}
               </p>
               <blockquote className='bg-muted/40 rounded-xl p-5 text-xl leading-relaxed break-words whitespace-pre-wrap'>
                 “

@@ -428,8 +428,8 @@ test('the pricing page keeps unknown counts hidden and restores a verified empty
   assert.ok(retry)
   await act(async () => retry.click())
   await waitFor(
-    () => container.textContent?.includes('Models in this view: 0') === true,
-    'successful empty catalogue count missing'
+    () => container.textContent?.includes('No public models listed') === true,
+    'successful empty catalogue missing'
   )
   assert.match(container.textContent ?? '', /No public models listed/)
   assert.doesNotMatch(

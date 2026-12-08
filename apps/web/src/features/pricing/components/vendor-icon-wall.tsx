@@ -43,9 +43,6 @@ export function VendorIconWall(props: VendorIconWallProps) {
 
   return (
     <section aria-label={t('Browse by vendor')} className='mb-8 sm:mb-12'>
-      <h2 className='text-muted-foreground mb-3 text-sm font-medium'>
-        {t('Browse by vendor')}
-      </h2>
       <ul className='-mx-5 flex flex-nowrap gap-2 overflow-x-auto px-5 pt-1 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pt-0 sm:pb-0'>
         <li className='shrink-0'>
           <button

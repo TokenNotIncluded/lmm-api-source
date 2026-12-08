@@ -154,7 +154,6 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
             <section aria-label={t('Brand & address')}>
               <div className='settings-content-heading'>
                 <h3>{t('Brand & address')}</h3>
-                <p>{t('The essentials visitors see')}</p>
               </div>
               <div className='settings-identity-layout'>
                 <div className='settings-identity-fields'>
@@ -167,9 +166,6 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                         <FormControl>
                           <Input placeholder='LMM API' {...field} />
                         </FormControl>
-                        <FormDescription>
-                          {t('The name displayed across the application')}
-                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -267,9 +263,6 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                           {...field}
                         />
                       </FormControl>
-                      <FormDescription>
-                        {t('Footer text displayed at the bottom of pages')}
-                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

@@ -14,8 +14,7 @@
   color: var(--foreground);
   box-shadow: none;
 }
-.overview-greeting-meta,
-.overview-greeting-footer {
+.overview-greeting-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -39,9 +38,6 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   text-wrap: balance;
-}
-.overview-greeting-footer {
-  padding-top: 0.5rem;
 }
 .overview-usage-charts {
   min-width: 0;
