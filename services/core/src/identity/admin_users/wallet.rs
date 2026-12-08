@@ -15,7 +15,7 @@ pub enum WalletProjection {
         money_basis: &'static str,
         money_available: bool,
         currency: Option<&'static str>,
-        provenance: WalletProvenance,
+        provenance: Box<WalletProvenance>,
     },
     Unavailable {
         code: &'static str,
@@ -54,11 +54,11 @@ pub(super) async fn read(
             money_basis: value.wallet_money_basis,
             money_available: value.wallet_money_available,
             currency: None,
-            provenance: WalletProvenance {
+            provenance: Box::new(WalletProvenance {
                 reader: "financial_profile.read_wallet.v1",
                 user_id: user.to_string(),
                 personal_account_id: account.to_string(),
-            },
+            }),
         }),
         Err(crate::financial_profile::ProfileError::Unavailable) => {
             Ok(WalletProjection::Unavailable {

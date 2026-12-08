@@ -56,7 +56,8 @@ pub(super) fn optional_successor(value: &str) -> Result<Option<String>, UpgradeE
         .find(|entry| entry.predecessor_catalog_sha256 == value)
         .and_then(|entry| entry.catalog_sha256))
 }
-pub(in crate::core_schema) fn is_optional_successor(value: &str) -> bool {
+#[cfg(test)]
+fn is_optional_successor(value: &str) -> bool {
     optional_targets().is_ok_and(|entries| {
         entries
             .iter()

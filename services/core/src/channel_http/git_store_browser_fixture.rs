@@ -1,6 +1,7 @@
 //! Synthetic keys/accounts for the existing real HTTP + Core RPC browser gate.
 //! This is a test-only module. Runtime funding still uses the production RPC,
 //! identity checks, restricted SQL role and ledger implementation.
+use crate::test_runtime as runtime;
 use lmm_core::{
     accounts::{Account, AccountKind},
     billing::ledger::Ledger,
@@ -9,8 +10,6 @@ use lmm_core::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-#[path = "../../tests/common/runtime.rs"]
-mod runtime;
 
 pub(super) struct Fixture {
     runtime: runtime::RuntimeRole,

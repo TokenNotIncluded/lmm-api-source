@@ -730,6 +730,7 @@ CORE_SCHEMAS = (
     "core_assistant_tools.",
     "core_bounties.",
     "core_gift.",
+    "core_gitstore.",
     "core_humangrant.",
     "core_image.",
     "core_market_oauth.",
