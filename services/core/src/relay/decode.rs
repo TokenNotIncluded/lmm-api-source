@@ -886,6 +886,7 @@ impl Decoder {
             }
             _ => {}
         }
+        self.validate_responses_audit_frame(&frame, &value)?;
         if self.protocol == UpstreamProtocol::Responses
             && remove_responses_reasoning_ciphertext(&mut value)
         {

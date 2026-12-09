@@ -370,6 +370,53 @@ impl Decoder {
         Ok(())
     }
 
+    pub(super) fn validate_responses_audit_frame(
+        &mut self,
+        frame: &Frame,
+        value: &Value,
+    ) -> Result<(), RelayError> {
+        if self.protocol != UpstreamProtocol::Responses
+            || !value
+                .get("response")
+                .unwrap_or(value)
+                .get("usage")
+                .is_some_and(|usage| {
+                    ["attribution", "linapi_cache_billing"].iter().any(|key| {
+                        usage
+                            .get(key)
+                            .is_some_and(|value| value.is_object() || value.is_null())
+                    })
+                })
+        {
+            return Ok(());
+        }
+        // Validate the original bytes before any projection can fold duplicate
+        // IDs or receipt keys. Unknown audit fields remain converter errors.
+        let capacity = count(value).saturating_add(1);
+        let mut tokens = vec![zconv::json::Token::EMPTY; capacity];
+        zconv::json::parse(
+            frame.data.as_bytes(),
+            &mut tokens,
+            zconv::json::Limits {
+                max_input: frame.data.len(),
+                max_tokens: capacity,
+                ..Default::default()
+            },
+        )
+        .map_err(|error| self.converter_error(error))?;
+        Ok(())
+    }
+
+    fn converter_error(&mut self, error: zconv::Error) -> RelayError {
+        self.last_converter_feature =
+            crate::relay::diagnostics::ConverterFeature::from_error(&error);
+        self.last_converter_error = Some(error.into());
+        match error {
+            zconv::Error::LimitExceeded { .. } => RelayError::Limit("output block count"),
+            _ => RelayError::Protocol("invalid upstream stream event"),
+        }
+    }
+
     pub(super) fn decode_frame(
         &mut self,
         frame: &Frame,
@@ -428,9 +475,11 @@ impl Decoder {
             }) || value["delta"].get("container").is_some_and(Value::is_null));
         let responses_usage_metadata = self.protocol == UpstreamProtocol::Responses
             && value.pointer(usage_path).is_some_and(|usage| {
-                ["attribution", "linapi_cache_billing"]
-                    .iter()
-                    .any(|key| usage.get(key).is_some_and(Value::is_object))
+                ["attribution", "linapi_cache_billing"].iter().any(|key| {
+                    usage
+                        .get(key)
+                        .is_some_and(|value| value.is_object() || value.is_null())
+                })
             });
         let legacy_receipt = self.legacy_openrouter_usage && value.get("usage").is_some();
         let cost_details = matches!(
@@ -489,7 +538,7 @@ impl Decoder {
                     .unwrap()
                     .retain(|key, value| {
                         !matches!(key.as_str(), "attribution" | "linapi_cache_billing")
-                            || !value.is_object()
+                            || !(value.is_object() || value.is_null())
                     });
             }
             if gemini_grade {
@@ -536,15 +585,7 @@ impl Decoder {
                 ..Default::default()
             },
         )
-        .map_err(|error| {
-            self.last_converter_feature =
-                crate::relay::diagnostics::ConverterFeature::from_error(&error);
-            self.last_converter_error = Some(error.into());
-            match error {
-                zconv::Error::LimitExceeded { .. } => RelayError::Limit("output block count"),
-                _ => RelayError::Protocol("invalid upstream stream event"),
-            }
-        })?;
+        .map_err(|error| self.converter_error(error))?;
         let mut receipt = false;
         for event in &events[..used] {
             if event.key.choice != 0 {

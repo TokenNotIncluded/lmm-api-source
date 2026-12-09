@@ -862,7 +862,7 @@ impl Worker {
             .filter(|p| p.auto_disable)
             .map(|p| p.disable_keywords.as_slice())
             .unwrap_or_default();
-        if status != 429 && !rejection_status && keywords.is_empty() {
+        if !(400..600).contains(&status) && !rejection_status && keywords.is_empty() {
             return Ok(false);
         }
         let limit = self.inner.limits.event_bytes.min(65_536);
@@ -884,9 +884,14 @@ impl Worker {
             self.record_rejection_observation(route, status, kind, rejection_status, false);
             return Ok(false);
         }
-        // Error diagnostics must not add a full generation wait to a known 429.
-        // This deadline covers the whole body, including a slow trickle.
+        // A known HTTP error needs only a short, whole-body diagnostic budget.
+        // Reuse the original cancellation/deadline so diagnostics cannot hide a
+        // cancelled request or turn its overall deadline into a read timeout.
         let diagnostic_budget = self.inner.limits.read_timeout.min(Duration::from_secs(1));
+        let diagnostic_gate = Gate {
+            cancel: self.gate.cancel.clone(),
+            deadline: self.gate.deadline,
+        };
         let read_body = async {
             let mut data = Vec::new();
             loop {
@@ -913,13 +918,9 @@ impl Worker {
                 data.extend_from_slice(&chunk);
             }
         };
-        let observed = if status == 429 {
-            timeout(diagnostic_budget, read_body)
-                .await
-                .unwrap_or(Err(RelayError::Timeout(Phase::Read)))
-        } else {
-            read_body.await
-        };
+        let observed = diagnostic_gate
+            .run(diagnostic_budget, Phase::Read, read_body)
+            .await;
         let data = match observed {
             Ok(Some(data)) => data,
             Ok(None) => {
@@ -940,9 +941,10 @@ impl Worker {
                     _ => return Err(error),
                 };
                 self.record_rejection_observation(route, status, kind, rejection_status, false);
-                // Missing diagnostics do not turn the received 429 into a 502/504.
-                // Cancellation and the overall request deadline still propagate.
-                return if status == 429 { Ok(false) } else { Err(error) };
+                // An incomplete diagnostic body cannot replace the HTTP status
+                // or prove non-acceptance. Cancellation and the total deadline
+                // have already propagated through the unmatched-error branch.
+                return Ok(false);
             }
         };
         let kind = rejection_kind(route.protocol, &data);
