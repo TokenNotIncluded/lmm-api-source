@@ -149,6 +149,8 @@ enum FailureReply {
     RateLimited,
     RetryAfter,
     OversizedRejection,
+    StalledRejection,
+    UnreviewedStatus(u16),
     ToolEvidence,
     NestedToolEvidence,
     Timeout,
@@ -188,6 +190,22 @@ impl FailedSupplier {
                         axum::body::Body::from_stream(tokio_stream::iter(chunks)),
                     ).into_response()
                 }
+                FailureReply::StalledRejection => {
+                    use tokio_stream::StreamExt as _;
+                    // Valid JSON without the HTTP end-of-body is not complete
+                    // rejection evidence, even for a reviewed status.
+                    let first = tokio_stream::iter([Ok::<_,std::io::Error>(
+                        axum::body::Bytes::from_static(br#"{"error":{"message":"synthetic private rejection"}}"#)
+                    )]);
+                    (
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        axum::body::Body::from_stream(first.chain(tokio_stream::pending())),
+                    ).into_response()
+                }
+                FailureReply::UnreviewedStatus(status) => (
+                    axum::http::StatusCode::from_u16(status).unwrap(),
+                    Json(json!({"error":{"message":"synthetic private rejection"}})),
+                ).into_response(),
                 FailureReply::ToolEvidence => (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"synthetic failure after work"},"usage":{"prompt_tokens":1},"tool_calls":[{"id":"already-called"}]}))).into_response(),
                 FailureReply::NestedToolEvidence => (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"failed after work","metadata":{"tool_calls":[{"id":"already-called"}]}}}))).into_response(),
                 FailureReply::Timeout => { tokio::time::sleep(Duration::from_secs(5)).await; Json(json!({"error":{"message":"late"}})).into_response() },
@@ -691,6 +709,90 @@ async fn route_failover_pg_oversized_503_keeps_original_status_without_replay(po
     assert!(charge.reserved > 0);
     assert_eq!(bad.hits.load(Ordering::SeqCst), 1);
     assert!(good.bodies.lock().unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn route_failover_pg_stalled_503_keeps_original_status_without_replay(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let good = CompatibilityProvider::start().await;
+    let bad = FailedSupplier::start(FailureReply::StalledRejection).await;
+    let g = failover_gateway(&f, &bad.base, &good.endpoint, true, false, false);
+    let (status, body, id) = call(&g, &f, "stalled-503", false, None).await;
+    assert_eq!(status, 502, "{body}");
+    let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(error["error"]["message"], "upstream_error: HTTP 503");
+    assert!(!body.contains("synthetic private rejection"));
+    let charge = receipt(&g, &id).await;
+    assert_eq!((charge.state.as_str(), charge.settled), ("reconcile", 0));
+    assert!(charge.reserved > 0);
+    assert_eq!(requests(&f.pool).await, 1);
+    assert_eq!(bad.hits.load(Ordering::SeqCst), 1);
+    assert!(good.bodies.lock().unwrap().is_empty());
+    let events = evidence(&f, &id).await;
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event["kind"] == "model_route_dispatch")
+            .count(),
+        1
+    );
+    let failure = events
+        .iter()
+        .find(|event| event["kind"] == "model_route_failure")
+        .unwrap();
+    assert_eq!(failure["failure"]["http_status"], 503);
+    assert_eq!(
+        failure["failure"]["failure"]["delivery"],
+        "possibly_accepted"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| event["kind"] == "model_no_acceptance")
+    );
+    assert_eq!(g.reconcile_completed_streams(10).await.unwrap(), 0);
+    assert_balance(&f, 10_000_000 - charge.reserved, charge.reserved).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn route_failover_pg_unreviewed_http_errors_keep_holds_without_replay(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let good = CompatibilityProvider::start().await;
+    let mut held = 0;
+    for status in [400, 502] {
+        let bad = FailedSupplier::start(FailureReply::UnreviewedStatus(status)).await;
+        let g = failover_gateway(&f, &bad.base, &good.endpoint, false, false, false);
+        let (client_status, body, id) =
+            call(&g, &f, &format!("unreviewed-{status}"), false, None).await;
+        assert_eq!(client_status, 502);
+        let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            error["error"]["message"],
+            format!("upstream_error: HTTP {status}")
+        );
+        assert!(!body.contains("synthetic private rejection"));
+        let charge = receipt(&g, &id).await;
+        assert_eq!((charge.state.as_str(), charge.settled), ("reconcile", 0));
+        assert!(charge.reserved > 0);
+        held += charge.reserved;
+        assert_eq!(bad.hits.load(Ordering::SeqCst), 1);
+        assert!(good.bodies.lock().unwrap().is_empty());
+        let events = evidence(&f, &id).await;
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event["kind"] == "model_route_dispatch")
+                .count(),
+            1
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|event| event["kind"] == "model_no_acceptance")
+        );
+        assert_eq!(g.reconcile_completed_streams(10).await.unwrap(), 0);
+        assert_balance(&f, 10_000_000 - held, held).await;
+    }
 }
 
 async fn cross_group_case(pool: PgPool, flag: bool, granted: bool) {

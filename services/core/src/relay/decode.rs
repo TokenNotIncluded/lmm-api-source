@@ -1144,6 +1144,177 @@ mod tests {
         );
     }
 
+    fn responses_audit_decoder() -> Decoder {
+        let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+        decoder
+            .frame(Frame {
+                event: Some("response.created".into()),
+                data: serde_json::json!({
+                    "type":"response.created","response":{"id":"audit-response"}
+                })
+                .to_string(),
+            })
+            .unwrap();
+        decoder
+    }
+
+    fn responses_audit_terminal(receipt: Value) -> Value {
+        serde_json::json!({"type":"response.completed","response":{
+            "id":"audit-response","status":"completed","output":[],"usage":receipt
+        }})
+    }
+
+    fn responses_audit_frame(body: Value) -> Frame {
+        Frame {
+            event: Some("response.completed".into()),
+            data: body.to_string(),
+        }
+    }
+
+    fn responses_audit_receipt() -> Value {
+        serde_json::json!({
+            "input_tokens":30,"output_tokens":5,"total_tokens":35,
+            "input_tokens_details":{"cached_tokens":20,"cache_write_tokens":0},
+            "output_tokens_details":{"reasoning_tokens":2},
+            "attribution":null,"linapi_cache_billing":null
+        })
+    }
+
+    #[test]
+    fn responses_nullable_audit_metadata_keeps_original_receipt() {
+        for attribution in [Value::Null, serde_json::json!({"items":{}})] {
+            for cache_billing in [Value::Null, serde_json::json!({"billed_cached_tokens":999})] {
+                for cost in [
+                    None,
+                    Some(serde_json::json!(0)),
+                    Some(serde_json::from_str::<Value>("0.000002000000000001").unwrap()),
+                ] {
+                    let mut receipt = responses_audit_receipt();
+                    receipt["attribution"] = attribution.clone();
+                    receipt["linapi_cache_billing"] = cache_billing.clone();
+                    if let Some(cost) = &cost {
+                        receipt["cost"] = cost.clone();
+                    }
+                    let expected = usage(UpstreamProtocol::Responses, &receipt).unwrap();
+                    let mut decoder = responses_audit_decoder();
+                    let events = decoder
+                        .frame(responses_audit_frame(responses_audit_terminal(receipt)))
+                        .unwrap();
+                    let observed: Vec<_> = events
+                        .iter()
+                        .filter_map(|event| {
+                            if let Event::Usage(usage) = event {
+                                Some(usage)
+                            } else {
+                                None
+                            }
+                        })
+                        .collect();
+                    assert_eq!(observed, vec![&expected]);
+                    assert_eq!(expected.input_tokens, Some(30));
+                    assert_eq!(expected.output_tokens, Some(5));
+                    assert_eq!(expected.cached_input_tokens, Some(20));
+                    assert_eq!(expected.cache_creation_input_tokens, Some(0));
+                    assert_eq!(expected.reasoning_output_tokens, Some(2));
+                    assert_eq!(
+                        expected.upstream_cost_atto_usd,
+                        cost.as_ref()
+                            .map(|value| if value == &serde_json::json!(0) {
+                                0
+                            } else {
+                                2_000_000_000_001
+                            })
+                    );
+                    assert!(events.iter().any(|event| matches!(event, Event::Done)));
+                    assert!(decoder.eof().is_ok());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn responses_nullable_audit_metadata_still_rejects_bad_receipts_and_identity() {
+        let mut invalid = Vec::new();
+        for key in ["attribution", "linapi_cache_billing"] {
+            for value in [
+                serde_json::json!("invalid"),
+                serde_json::json!(1),
+                serde_json::json!(false),
+                serde_json::json!([]),
+                serde_json::json!([{}]),
+            ] {
+                let mut receipt = responses_audit_receipt();
+                receipt[key] = value;
+                invalid.push(responses_audit_terminal(receipt));
+            }
+        }
+        for (key, value) in [
+            ("unexpected_audit", Value::Null),
+            ("input_tokens", serde_json::json!("30")),
+            ("cache_creation_input_tokens", serde_json::json!(-1)),
+            ("total_tokens", serde_json::json!(34)),
+            ("cost", serde_json::json!("private")),
+        ] {
+            let mut receipt = responses_audit_receipt();
+            receipt[key] = value;
+            invalid.push(responses_audit_terminal(receipt));
+        }
+        for id in [
+            serde_json::json!("different"),
+            serde_json::json!(""),
+            serde_json::json!("invalid\nid"),
+            serde_json::json!(7),
+            serde_json::json!(false),
+            serde_json::json!([]),
+            serde_json::json!({}),
+        ] {
+            let mut body = responses_audit_terminal(responses_audit_receipt());
+            body["response"]["id"] = id;
+            invalid.push(body);
+        }
+        for body in invalid {
+            let mut decoder = responses_audit_decoder();
+            assert!(
+                decoder.frame(responses_audit_frame(body.clone())).is_err(),
+                "{body}"
+            );
+            assert!(!decoder.is_done(), "{body}");
+            assert_eq!(decoder.eof().unwrap_err(), RelayError::Truncated);
+        }
+    }
+
+    #[test]
+    fn responses_nullable_audit_metadata_rejects_raw_duplicate_keys() {
+        for output in [
+            "[]",
+            r#"[{"type":"reasoning","summary":[],"encrypted_content":"opaque"}]"#,
+        ] {
+            for response in [
+                format!(
+                    r#""id":"different","id":"audit-response","status":"completed","output":{output},"usage":{{"input_tokens":30,"output_tokens":5,"attribution":null}}"#
+                ),
+                format!(
+                    r#""id":"audit-response","status":"completed","output":{output},"usage":{{"input_tokens":900,"input_tokens":30,"output_tokens":5,"linapi_cache_billing":null}}"#
+                ),
+                format!(
+                    r#""id":"audit-response","status":"completed","output":{output},"usage":{{"input_tokens":900}},"usage":{{"input_tokens":30,"output_tokens":5,"attribution":null}}"#
+                ),
+            ] {
+                let mut decoder = responses_audit_decoder();
+                let result = decoder.frame(Frame {
+                    event: Some("response.completed".into()),
+                    data: format!(r#"{{"type":"response.completed","response":{{{response}}}}}"#),
+                });
+                assert!(matches!(
+                    result,
+                    Err(RelayError::Protocol(_) | RelayError::Limit(_))
+                ));
+                assert!(!decoder.is_done());
+                assert_eq!(decoder.eof().unwrap_err(), RelayError::Truncated);
+            }
+        }
+    }
+
     #[test]
     fn anthropic_stream_accepts_inactive_stop_details_and_reports_usage() {
         let mut decoder = Decoder::new(UpstreamProtocol::Anthropic, &Limits::default());

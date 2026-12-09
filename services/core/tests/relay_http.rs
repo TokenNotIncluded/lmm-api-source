@@ -1887,6 +1887,132 @@ async fn rate_limit_body_failures_preserve_status_and_never_start_keepalive() {
 }
 
 #[tokio::test]
+async fn http_error_diagnostics_preserve_status_without_replay_or_leakage() {
+    for status in [400, 502] {
+        for (label, steps, complete, has_bytes) in [
+            ("stalled", vec![Step::Wait(Arc::new(Semaphore::new(0)))], true, false),
+            ("truncated", vec![Step::Data(br#"{"type":"error","error":{"type":"invalid_request_error","message":"private"}}"#.to_vec())], false, true),
+            ("oversized", vec![Step::Data(vec![b'x';65_537])], true, false),
+            ("complete", vec![Step::Data(br#"{"type":"error","error":{"type":"invalid_request_error","message":"private"}}"#.to_vec())], true, true),
+            ("ambiguous", vec![Step::Data(br#"{"type":"error","error":{"type":"api_error","message":"private","usage":{"input_tokens":4}}}"#.to_vec())], true, true),
+            ("trickle", (0..8).flat_map(|_| [Step::Data(b"x".to_vec()),Step::Sleep(Duration::from_millis(40))]).collect(), true, true),
+        ] {
+            let upstream = Upstream::start(Script {
+                status, content_type:"application/json", header_delay:Duration::ZERO,
+                steps, complete,
+            }).await;
+            let limits = Limits {
+                ping_interval:Duration::from_millis(30),
+                read_timeout:Duration::from_millis(120),
+                ..Limits::default()
+            };
+            let money = Arc::new(Money::default());
+            let relay = relay(&upstream,UpstreamProtocol::Anthropic,limits.clone(),money.clone());
+            let (head, body, done) = collect(relay.start(
+                request(ClientProtocol::Anthropic,true,&limits),context()
+            ).unwrap()).await;
+            assert_eq!(head.unwrap_err(),RelayError::UpstreamStatus(status),"{status}/{label}");
+            assert_eq!(done.error,Some(RelayError::UpstreamStatus(status)));
+            assert_eq!(done.report.upstream_status,Some(status));
+            assert_eq!(done.report.delivery,lmm_core::routing::DeliveryState::PossiblyAccepted);
+            assert_eq!(done.report.rejection_receipt_sha256,None);
+            assert_eq!(done.report.usage,Usage::default());
+            assert!(!done.report.provider_complete);
+            assert_eq!(done.report.emitted_bytes,0);
+            assert_eq!(done.report.attempts,1);
+            assert_eq!(upstream.observed.hits.load(Ordering::SeqCst),1);
+            assert!(body.is_empty());
+            if has_bytes { assert!(done.report.upstream_bytes > 0,"{status}/{label}"); }
+            if label == "trickle" {
+                assert!(upstream.observed.chunks.load(Ordering::SeqCst) < 8);
+            }
+            let finals = money.finals.lock().unwrap();
+            assert_eq!(finals.len(),1);
+            assert_eq!(finals[0].delivery,lmm_core::routing::DeliveryState::PossiblyAccepted);
+            assert!(!finals[0].provider_complete);
+        }
+    }
+}
+
+#[tokio::test]
+async fn http_error_diagnostics_preserve_cancellation_and_total_deadline() {
+    for cancel in [false, true] {
+        let upstream = Upstream::start(Script {
+            status: 502,
+            content_type: "application/json",
+            header_delay: Duration::ZERO,
+            steps: vec![
+                Step::Data(
+                    br#"{"type":"error","error":{"type":"api_error","message":"private"}}"#
+                        .to_vec(),
+                ),
+                Step::Wait(Arc::new(Semaphore::new(0))),
+            ],
+            complete: true,
+        })
+        .await;
+        let limits = Limits {
+            total_timeout: if cancel {
+                Duration::from_secs(2)
+            } else {
+                Duration::from_millis(150)
+            },
+            read_timeout: Duration::from_secs(2),
+            ..Limits::default()
+        };
+        let money = Arc::new(Money::default());
+        let relay = relay(
+            &upstream,
+            UpstreamProtocol::Anthropic,
+            limits.clone(),
+            money.clone(),
+        );
+        let mut session = relay
+            .start(
+                request(ClientProtocol::Anthropic, false, &limits),
+                context(),
+            )
+            .unwrap();
+        if cancel {
+            timeout(WAIT, async {
+                while upstream.observed.chunks.load(Ordering::SeqCst) == 0 {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+            // The known error head must still be waiting for the unfinished
+            // diagnostic body; cancellation then interrupts that wait.
+            assert!(
+                timeout(Duration::from_millis(20), &mut session.head)
+                    .await
+                    .is_err()
+            );
+            session.cancel.cancel();
+        }
+        let (head, body, done) = collect(session).await;
+        let expected = if cancel {
+            RelayError::Cancelled
+        } else {
+            RelayError::Timeout(Phase::Total)
+        };
+        assert_eq!(head.unwrap_err(), expected);
+        assert_eq!(done.error, Some(expected));
+        assert_eq!(done.report.upstream_status, Some(502));
+        assert_eq!(
+            done.report.delivery,
+            lmm_core::routing::DeliveryState::PossiblyAccepted
+        );
+        assert_eq!(done.report.rejection_receipt_sha256, None);
+        assert!(!done.report.provider_complete);
+        assert_eq!(done.report.attempts, 1);
+        assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1);
+        assert!(body.is_empty());
+        assert_eq!(money.finals.lock().unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
 async fn connect_retries_are_limited_to_the_configured_number() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -2517,6 +2643,45 @@ async fn error_packets_obey_the_same_chunk_limit_as_model_output() {
     let body = String::from_utf8(bytes).unwrap();
     assert!(body.contains("upstream_truncated"));
     assert!(!body.contains("[DONE]"));
+}
+
+#[tokio::test]
+async fn responses_nullable_audit_stream_finishes_with_original_usage() {
+    let mut frames = packets(&String::from_utf8(streaming(UpstreamProtocol::Responses)).unwrap());
+    let last = frames
+        .iter_mut()
+        .find(|frame| frame["type"] == "response.completed")
+        .unwrap();
+    last["response"]["usage"]["attribution"] = Value::Null;
+    last["response"]["usage"]["linapi_cache_billing"] = Value::Null;
+    let upstream = Upstream::start(Script::sse(cat(frames.into_iter().map(event).collect()))).await;
+    let limits = Limits::default();
+    let money = Arc::new(Money::default());
+    let relay = relay(
+        &upstream,
+        UpstreamProtocol::Responses,
+        limits.clone(),
+        money.clone(),
+    );
+    let (head, body, done) = collect(
+        relay
+            .start(request(ClientProtocol::Responses, true, &limits), context())
+            .unwrap(),
+    )
+    .await;
+    assert!(head.is_ok());
+    assert_eq!(done.error, None);
+    assert!(done.report.provider_complete);
+    assert_eq!(done.report.usage.input_tokens, Some(10));
+    assert_eq!(done.report.usage.cached_input_tokens, Some(3));
+    assert_eq!(done.report.usage.output_tokens, Some(5));
+    assert!(body.contains("鲸鱼"));
+    assert!(body.contains("response.completed"));
+    assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1);
+    let finals = money.finals.lock().unwrap();
+    assert_eq!(finals.len(), 1);
+    assert!(finals[0].provider_complete);
+    assert_eq!(finals[0].usage, done.report.usage);
 }
 
 #[tokio::test]

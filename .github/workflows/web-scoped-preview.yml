@@ -23,6 +23,10 @@ on:
         description: Optional reviewed Anthropic stream fix SHA to reverse for the failing control case
         required: false
         type: string
+      followup_regression_commit:
+        description: Optional reviewed HTTP and Responses repair SHA to reverse for failing controls
+        required: false
+        type: string
       capture_core_schema:
         description: Measure the fresh Core catalog in an isolated PostgreSQL database
         type: boolean
@@ -288,6 +292,7 @@ jobs:
           CARGO_PROFILE_TEST_DEBUG: '0'
           CARGO_TARGET_DIR: ${{ runner.temp }}/scoped-core-test-target
           STREAM_REGRESSION_COMMIT: ${{ inputs.stream_regression_commit }}
+          FOLLOWUP_REGRESSION_COMMIT: ${{ inputs.followup_regression_commit }}
         run: |
           set -euo pipefail
           rustup toolchain install 1.100.0 --profile minimal
@@ -423,6 +428,52 @@ jobs:
               grep -Fx "test relay::anthropic_stream_tests::$name ... FAILED" "$RUNNER_TEMP/anthropic-stream-red.log"
             done
             git diff --exit-code
+          fi
+          if [[ -n "$FOLLOWUP_REGRESSION_COMMIT" ]]; then
+            [[ "$FOLLOWUP_REGRESSION_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$FOLLOWUP_REGRESSION_COMMIT" "$GITHUB_SHA"
+            regression_patch="$RUNNER_TEMP/stream-followup-repair.patch"
+            git -C ../.. diff "$FOLLOWUP_REGRESSION_COMMIT^" "$FOLLOWUP_REGRESSION_COMMIT" -- \
+              services/core/src/relay.rs services/core/src/relay/decode.rs \
+              services/core/src/relay/decode/zconv.rs > "$regression_patch"
+            [[ -s "$regression_patch" ]]
+            git -C ../.. apply --reverse --check "$regression_patch"
+            git -C ../.. apply --reverse "$regression_patch"
+            usage_gate=relay::decode::tests::responses_nullable_audit_metadata_keeps_original_receipt
+            status_gate=model_http::selected_bound_tests::route_failover_tests::route_failover_pg_stalled_503_keeps_original_status_without_replay
+            set +e
+            cargo +1.100.0 test --locked --lib "$usage_gate" -- --exact --color=never 2>&1 |
+              tee "$RUNNER_TEMP/responses-nullable-red.log"
+            usage_red_status=${PIPESTATUS[0]}
+            cargo +1.100.0 test --locked --lib "$status_gate" -- --exact --color=never 2>&1 |
+              tee "$RUNNER_TEMP/http-status-red.log"
+            http_red_status=${PIPESTATUS[0]}
+            set -e
+            git -C ../.. apply "$regression_patch"
+            [[ "$usage_red_status" -ne 0 && "$http_red_status" -ne 0 ]]
+            grep -Fx "test $usage_gate ... FAILED" "$RUNNER_TEMP/responses-nullable-red.log"
+            grep -Fx "test $status_gate ... FAILED" "$RUNNER_TEMP/http-status-red.log"
+            git diff --exit-code
+          fi
+          if grep -Fq 'fn responses_nullable_audit_metadata_keeps_original_receipt' src/relay/decode.rs; then
+            cargo +1.100.0 test --locked --lib relay::decode::tests::responses_nullable_audit_ -- --color=never 2>&1 |
+              tee "$RUNNER_TEMP/responses-nullable-green.log"
+            grep -F 'test result: ok. 3 passed;' "$RUNNER_TEMP/responses-nullable-green.log"
+            for name in responses_nullable_audit_stream_finishes_with_original_usage \
+              http_error_diagnostics_preserve_status_without_replay_or_leakage \
+              http_error_diagnostics_preserve_cancellation_and_total_deadline; do
+              cargo +1.100.0 test --locked --test relay_http "$name" -- --exact --color=never 2>&1 |
+                tee "$RUNNER_TEMP/stream-followup-http.log"
+              grep -Fx "test $name ... ok" "$RUNNER_TEMP/stream-followup-http.log"
+            done
+            for name in route_failover_pg_stalled_503_keeps_original_status_without_replay \
+              route_failover_pg_unreviewed_http_errors_keep_holds_without_replay \
+              route_failover_pg_safe_failures_keep_one_frozen_bill; do
+              gate=model_http::selected_bound_tests::route_failover_tests::$name
+              cargo +1.100.0 test --locked --lib "$gate" -- --exact --color=never 2>&1 |
+                tee "$RUNNER_TEMP/stream-followup-ledger.log"
+              grep -Fx "test $gate ... ok" "$RUNNER_TEMP/stream-followup-ledger.log"
+            done
           fi
           if [[ -f src/relay/anthropic_stream_tests.rs ]]; then
             cargo +1.100.0 test --locked --lib relay::anthropic_stream_tests:: -- --color=never 2>&1 |
