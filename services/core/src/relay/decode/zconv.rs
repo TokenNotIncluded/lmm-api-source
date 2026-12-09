@@ -512,6 +512,8 @@ impl Decoder {
             },
         )
         .map_err(|error| {
+            self.last_converter_feature =
+                crate::relay::diagnostics::ConverterFeature::from_error(&error);
             self.last_converter_error = Some(error.into());
             match error {
                 zconv::Error::LimitExceeded { .. } => RelayError::Limit("output block count"),

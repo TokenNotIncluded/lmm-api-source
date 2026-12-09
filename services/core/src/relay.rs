@@ -1300,8 +1300,14 @@ impl Worker {
                         let events = decoder.frame(frame).inspect_err(|error| {
                             let channel_id = route.model_attempt.as_ref().map(|a| a.upstream_id());
                             let converter = decoder.last_converter_error;
+                            let feature = decoder.last_converter_feature;
+                            let core_reason = if converter.is_none() {
+                                diagnostics::CoreProtocolReason::from_error(error)
+                            } else {
+                                None
+                            };
                             eprintln!(
-                                "core_sse_decode_failure request_id={} channel_id={channel_id:?} inbound={:?} outbound={:?} frame={} event={event} zconv={converter:?} code={}",
+                                "core_sse_decode_failure request_id={} channel_id={channel_id:?} inbound={:?} outbound={:?} frame={} event={event} zconv={converter:?} feature={feature:?} core_reason={core_reason:?} code={}",
                                 self.report.request_id, self.request.client, route.protocol,
                                 frame_ordinal, error.code()
                             );

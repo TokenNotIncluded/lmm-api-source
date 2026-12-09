@@ -19,6 +19,10 @@ on:
         description: Expected full Git tree SHA after applying the component changes
         required: true
         type: string
+      stream_regression_commit:
+        description: Optional reviewed Anthropic stream fix SHA to reverse for the failing control case
+        required: false
+        type: string
       capture_core_schema:
         description: Measure the fresh Core catalog in an isolated PostgreSQL database
         type: boolean
@@ -283,6 +287,7 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
           CARGO_TARGET_DIR: ${{ runner.temp }}/scoped-core-test-target
+          STREAM_REGRESSION_COMMIT: ${{ inputs.stream_regression_commit }}
         run: |
           set -euo pipefail
           rustup toolchain install 1.100.0 --profile minimal
@@ -396,6 +401,45 @@ jobs:
           if grep -q "unrecognized_code" src/usage/index_tests.rs; then
             cargo +1.100.0 test --locked --lib "$usage_test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/usage-result-test.log"
             grep -Fx "test $usage_test ... ok" "$RUNNER_TEMP/usage-result-test.log"
+          fi
+          if [[ -n "$STREAM_REGRESSION_COMMIT" ]]; then
+            [[ "$STREAM_REGRESSION_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            git merge-base --is-ancestor "$STREAM_REGRESSION_COMMIT" "$GITHUB_SHA"
+            regression_patch="$RUNNER_TEMP/anthropic-stream-repair.patch"
+            git -C ../.. diff "$STREAM_REGRESSION_COMMIT^" "$STREAM_REGRESSION_COMMIT" -- \
+              services/core/src/relay/decode.rs services/core/src/relay/decode/zconv.rs > "$regression_patch"
+            [[ -s "$regression_patch" ]]
+            git -C ../.. apply --reverse --check "$regression_patch"
+            git -C ../.. apply --reverse "$regression_patch"
+            set +e
+            cargo +1.100.0 test --locked --lib relay::anthropic_stream_tests:: -- --color=never 2>&1 |
+              tee "$RUNNER_TEMP/anthropic-stream-red.log"
+            red_status=${PIPESTATUS[0]}
+            set -e
+            git -C ../.. apply "$regression_patch"
+            [[ "$red_status" -ne 0 ]]
+            for name in inactive_message_metadata_preserves_the_complete_usage_receipt \
+              typed_error_is_an_upstream_failure_before_or_after_output; do
+              grep -Fx "test relay::anthropic_stream_tests::$name ... FAILED" "$RUNNER_TEMP/anthropic-stream-red.log"
+            done
+            git diff --exit-code
+            cargo +1.100.0 test --locked --lib relay::anthropic_stream_tests:: -- --color=never 2>&1 |
+              tee "$RUNNER_TEMP/anthropic-stream-green.log"
+            grep -F 'test result: ok. 4 passed;' "$RUNNER_TEMP/anthropic-stream-green.log"
+            cargo +1.100.0 test --locked --lib relay::diagnostics::stream_reason_tests:: -- --color=never 2>&1 |
+              tee "$RUNNER_TEMP/stream-reason-tests.log"
+            grep -F 'test result: ok. 2 passed;' "$RUNNER_TEMP/stream-reason-tests.log"
+            for name in anthropic_inactive_metadata_stream_completes_with_unchanged_receipt \
+              anthropic_http_200_error_preserves_partial_usage_without_replay_or_success \
+              interrupted_http_body_preserves_stream_usage_and_never_replays; do
+              cargo +1.100.0 test --locked --test relay_http "$name" -- --exact --color=never 2>&1 |
+                tee "$RUNNER_TEMP/anthropic-stream-http.log"
+              grep -Fx "test $name ... ok" "$RUNNER_TEMP/anthropic-stream-http.log"
+            done
+            gate=model_http::selected_bound_tests::route_failover_tests::route_failover_pg_unknown_and_partial_tool_results_never_replay
+            cargo +1.100.0 test --locked --lib "$gate" -- --exact --color=never 2>&1 |
+              tee "$RUNNER_TEMP/anthropic-stream-ledger.log"
+            grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-stream-ledger.log"
           fi
           if grep -Fq 'fn anthropic_error_details_are_bounded_metadata' src/relay/rejection.rs; then
             cargo +1.100.0 test --locked --lib relay::rejection::tests:: -- --color=never

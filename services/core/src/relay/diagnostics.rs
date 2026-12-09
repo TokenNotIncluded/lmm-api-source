@@ -53,6 +53,87 @@ impl From<zconv::Error> for ConverterError {
     }
 }
 
+/// Ephemeral log detail; never persisted in StreamFrame or Observation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConverterFeature {
+    UnknownStreamField,
+    ResponsesFinalItem,
+    ResponsesFinalContent,
+    EncryptedContent,
+    Content,
+    ResponsesIncompleteReason,
+    Other,
+}
+
+impl ConverterFeature {
+    pub(crate) fn from_error(error: &zconv::Error) -> Option<Self> {
+        let zconv::Error::Unsupported { feature } = error else {
+            return None;
+        };
+        Some(match *feature {
+            "unknown stream field" => Self::UnknownStreamField,
+            "Responses final item" => Self::ResponsesFinalItem,
+            "Responses final content" => Self::ResponsesFinalContent,
+            "encrypted_content" => Self::EncryptedContent,
+            "content" => Self::Content,
+            "Responses incomplete reason" => Self::ResponsesIncompleteReason,
+            _ => Self::Other,
+        })
+    }
+}
+
+/// Core validation remains distinct from the content converter's rejection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CoreProtocolReason {
+    UnexpectedEvent,
+    ResponsesAnnotations,
+    ResponsesEncryptedContent,
+    ResponsesShape,
+    ResponseIdentity,
+    ResponsesToolIdentity,
+    UsageReceipt,
+    Other,
+}
+
+impl CoreProtocolReason {
+    pub(crate) fn from_error(error: &RelayError) -> Option<Self> {
+        let RelayError::Protocol(reason) = error else {
+            return None;
+        };
+        Some(match *reason {
+            "invalid SSE JSON"
+            | "invalid upstream event"
+            | "event after terminal event"
+            | "duplicate message start"
+            | "content before response start" => Self::UnexpectedEvent,
+            "annotated Responses output is not supported" => Self::ResponsesAnnotations,
+            "encrypted Responses output is not supported" => Self::ResponsesEncryptedContent,
+            "invalid Responses content"
+            | "invalid Responses output"
+            | "unknown incomplete response"
+            | "upstream response is not complete" => Self::ResponsesShape,
+            "invalid upstream ID" | "upstream response ID changed" => Self::ResponseIdentity,
+            "Responses tool was never started" | "Responses tool identity changed" => {
+                Self::ResponsesToolIdentity
+            }
+            "invalid usage object"
+            | "invalid usage details object"
+            | "invalid usage counter"
+            | "invalid upstream cost"
+            | "invalid cache creation details"
+            | "invalid OpenAI cache write details"
+            | "inconsistent cache creation usage"
+            | "inconsistent usage total"
+            | "usage overflow"
+            | "cache usage exceeds input total"
+            | "reasoning usage exceeds output total"
+            | "inconsistent input usage"
+            | "mixed cache write lifetimes" => Self::UsageReceipt,
+            _ => Self::Other,
+        })
+    }
+}
+
 pub(crate) fn safe_event(name: Option<&str>) -> &'static str {
     match name.unwrap_or("message") {
         "message" => "message",
@@ -206,5 +287,46 @@ mod tests {
             reason: "synthetic-prompt",
         });
         assert_eq!(serde_json::to_value(kind).unwrap(), "InvalidInput");
+    }
+}
+
+#[cfg(test)]
+mod stream_reason_tests {
+    use super::*;
+
+    #[test]
+    fn converter_features_are_bounded_log_only_categories() {
+        use ConverterFeature as F;
+        for (feature, expected) in [
+            ("unknown stream field", F::UnknownStreamField),
+            ("Responses final item", F::ResponsesFinalItem),
+            ("Responses final content", F::ResponsesFinalContent),
+            ("encrypted_content", F::EncryptedContent),
+            ("content", F::Content),
+            ("Responses incomplete reason", F::ResponsesIncompleteReason),
+            ("synthetic-private-feature", F::Other),
+        ] {
+            let actual = F::from_error(&zconv::Error::Unsupported { feature });
+            assert_eq!(actual, Some(expected));
+            assert!(!format!("{actual:?}").contains("synthetic-private-feature"));
+        }
+        assert_eq!(F::from_error(&zconv::Error::TruncatedStream), None);
+    }
+
+    #[test]
+    fn core_protocol_reasons_do_not_expose_original_text() {
+        use CoreProtocolReason as R;
+        assert_eq!(
+            R::from_error(&RelayError::Protocol("inconsistent usage total")),
+            Some(R::UsageReceipt)
+        );
+        assert_eq!(
+            R::from_error(&RelayError::Protocol("upstream response ID changed")),
+            Some(R::ResponseIdentity)
+        );
+        let reason = R::from_error(&RelayError::Protocol("synthetic-private-reason"));
+        assert_eq!(reason, Some(R::Other));
+        assert!(!format!("{reason:?}").contains("synthetic-private-reason"));
+        assert_eq!(R::from_error(&RelayError::UpstreamStreamFailed), None);
     }
 }
