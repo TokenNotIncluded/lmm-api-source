@@ -1,0 +1,686 @@
+{
+  "task": "stream-followup-2026-12-09",
+  "status": "deployed_and_runtime_verified",
+  "recorded_at_utc": "2026-12-09T12:32:54.468175+00:00",
+  "source": {
+    "installed_base": "9cc3859c7e0a5e6335880eff1db1c034246c6ffc",
+    "previous_revision": "2c3be46bd3751bc3eab7101f7a3bc2c823cb23c0",
+    "previous_tree": "13eb688d2d0583222b2b0e8e7163cffb2d2f01d2",
+    "commits": [
+      "be4f317953d4cda2933596982e7b9f6f7f2c41e8",
+      "0fbd0bb1e39911f2e8b3cce2fd61e8b9391603a1",
+      "d03c31408160b83cf1ab07fc553b2650589f6e46",
+      "bfc48df86fd2b487e115add45182c34013f4c603",
+      "6ffd6ea6331a04bf9252974b4dd5545c54c50877",
+      "285c5718074ea7df8cdc37b3f7d41476f12e0d12",
+      "72aef0d1f71487525b1b78c4dc81031bebb081e7",
+      "a6483ffcc62225c16b7fe9aca8d1a779ced16a8c",
+      "95094f2339e998db7b156696cf2ea21340f648f5",
+      "d3bc321893ff81b1e1f3898506f4607a48ecb97f",
+      "9a0f7e129822758027735492675fa7558821fa86",
+      "a83c403f4e1886dc9d6d656fb290416857778e9e"
+    ],
+    "source_tree": "6ce25c70c9ce92aa8cd404144ee202d88b212310",
+    "source_revision": "6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+    "head": "a83c403f4e1886dc9d6d656fb290416857778e9e",
+    "followup_regression_commit": "9a0f7e129822758027735492675fa7558821fa86",
+    "actions_run": 48295678905
+  },
+  "confirmed_code_defects": [
+    "Existing Responses audit metadata accepts objects but rejects null in attribution/linapi_cache_billing through zconv unknown-field validation.",
+    "Non-429 HTTP diagnostic body failures replace an already received upstream status; per-chunk limits alone do not bound a slow complete-body diagnostic."
+  ],
+  "changes": [
+    "Accept only object/null for the two previously supported Responses audit keys in the content projection; preserve the original receipt.",
+    "Validate the original raw Responses audit frame before ciphertext or audit projection, rejecting duplicate identity/usage keys under the original bounded JSON parser.",
+    "Read HTTP 400-599 diagnostics with a whole-body budget of min(configured read timeout, one second), preserving the original cancellation token and total deadline.",
+    "Preserve known HTTP errors when diagnostic reading stalls, truncates, exceeds limits or fails; propagate cancellation and total deadline.",
+    "Keep Rejected and rejection receipt hash conditional on a reviewed status and a complete pure error envelope; unreviewed or incomplete errors retain holds and do not replay."
+  ],
+  "initial_observation": {
+    "ArchDmit": {
+      "checked_at_utc": "2026-12-09T11:52:50.058510+00:00",
+      "revision": "2c3be46bd3751bc3eab7101f7a3bc2c823cb23c0",
+      "properties": {
+        "ActiveState": "active",
+        "SubState": "running",
+        "MainPID": "2408607",
+        "NRestarts": "0"
+      },
+      "executable_sha256": "7133ed513772f8dff3aea7f89d4486db5c457c6e2250775f4fe965f4ea3ed259",
+      "journal_rows": 20,
+      "model_failure_events": [],
+      "other_warning_error_markers": 0
+    },
+    "DmitUbuntu": {
+      "checked_at_utc": "2026-12-09T11:52:50.478243+00:00",
+      "revision": "2c3be46bd3751bc3eab7101f7a3bc2c823cb23c0",
+      "properties": {
+        "ActiveState": "active",
+        "SubState": "running",
+        "MainPID": "1558182",
+        "NRestarts": "0"
+      },
+      "executable_sha256": "7133ed513772f8dff3aea7f89d4486db5c457c6e2250775f4fe965f4ea3ed259",
+      "journal_rows": 4,
+      "model_failure_events": [],
+      "other_warning_error_markers": 0
+    }
+  },
+  "new_regressions": {
+    "unit": [
+      "relay::decode::tests::responses_nullable_audit_metadata_keeps_original_receipt",
+      "relay::decode::tests::responses_nullable_audit_metadata_still_rejects_bad_receipts_and_identity",
+      "relay::decode::tests::responses_nullable_audit_metadata_rejects_raw_duplicate_keys"
+    ],
+    "tcp": [
+      "responses_nullable_audit_stream_finishes_with_original_usage",
+      "http_error_diagnostics_preserve_status_without_replay_or_leakage",
+      "http_error_diagnostics_preserve_cancellation_and_total_deadline"
+    ],
+    "postgresql": [
+      "model_http::selected_bound_tests::route_failover_tests::route_failover_pg_stalled_503_keeps_original_status_without_replay",
+      "model_http::selected_bound_tests::route_failover_tests::route_failover_pg_unreviewed_http_errors_keep_holds_without_replay"
+    ],
+    "existing_positive_gate": "model_http::selected_bound_tests::route_failover_tests::route_failover_pg_safe_failures_keep_one_frozen_bill"
+  },
+  "review": {
+    "responses": "Independent read-only review passed for 9a0f7e12 and a83c403f, including raw duplicate keys combined with reasoning ciphertext.",
+    "http": "Independent read-only review passed for 9a0f7e12 and a83c403f, including Gate cancellation/total deadline and real ledger hold/no-replay assertions.",
+    "runtime_acceptance": "Both running processes and health read back after sequential activation and cleanup."
+  },
+  "scope": {
+    "only_core": true,
+    "schema_changes": false,
+    "production_database_direct_access": false,
+    "paid_inference": false,
+    "published_routing_changes": false,
+    "billing_replay_or_unknown_usage_relaxation": false
+  },
+  "limitations": [
+    "No new model failure payload was observed before this follow-up; these are concrete reproduced code paths, not proof that historical channel 48 carried either nullable audit key.",
+    "Supplier 400/429/502 causes remain distinct from gateway error handling. Official Anthropic HTTP 400 may also be a configured spending limit; a status alone is not proof of a serialization bug.",
+    "Unreviewed 4xx/5xx that previously skipped body reading can now add at most the short diagnostic budget while obtaining fixed classifications.",
+    "Post-deployment readiness does not check supplier availability; no paid generation is used for acceptance."
+  ],
+  "protocol_evidence": [
+    "https://platform.claude.com/docs/en/api/errors.md"
+  ],
+  "recovery": {
+    "prior_revision": "2c3be46bd3751bc3eab7101f7a3bc2c823cb23c0",
+    "prior_artifact_id": 16278001051,
+    "prior_run": 48287945218,
+    "prior_artifact_sha256": "385884840755a34e25d29a497f24686361010a4994290f4b8f990c8b7c2d72c8",
+    "expires_at": "2026-12-16T11:28:03Z",
+    "method": "Existing authenticated GitHub artifact, source and installed-manifest verification; no new backup.",
+    "temporary_previous_slot": "Removed after both-node acceptance, fresh existing artifact check, and no active references.",
+    "artifact_recheck": {
+      "checked_at_utc": "2026-12-09T12:31:58.881328+00:00",
+      "artifact": {
+        "id": 16278001051,
+        "node_id": "MDg6QXJ0aWZhY3QxNjI3ODAwMTA1MQ==",
+        "name": "lmm-core-scoped-preview-2c3be46bd3751bc3eab7101f7a3bc2c823cb23c0",
+        "size_in_bytes": 24953249,
+        "url": "https://api.github.com/repos/TokenNotIncluded/lmm-api-source/actions/artifacts/16278001051",
+        "archive_download_url": "https://api.github.com/repos/TokenNotIncluded/lmm-api-source/actions/artifacts/16278001051/zip",
+        "expired": false,
+        "digest": "sha256:385884840755a34e25d29a497f24686361010a4994290f4b8f990c8b7c2d72c8",
+        "created_at": "2026-12-09T11:28:06Z",
+        "updated_at": "2026-12-09T11:28:06Z",
+        "expires_at": "2026-12-16T11:28:03Z",
+        "workflow_run": {
+          "id": 48287945218,
+          "repository_id": 1436904963,
+          "head_repository_id": 1436904963,
+          "head_branch": "main",
+          "head_sha": "d3bc321893ff81b1e1f3898506f4607a48ecb97f"
+        }
+      },
+      "run": {
+        "conclusion": "success",
+        "headSha": "d3bc321893ff81b1e1f3898506f4607a48ecb97f",
+        "status": "completed"
+      },
+      "verified": true,
+      "new_backup_created": false
+    }
+  },
+  "cloud": {
+    "run_id": 48295678905,
+    "job_id": 148274329259,
+    "url": "https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/48295678905",
+    "head": "a83c403f4e1886dc9d6d656fb290416857778e9e",
+    "status": "completed",
+    "conclusion": "success",
+    "old_implementation_controls_failed": 2,
+    "new_regressions_passed": 8,
+    "existing_safe_failover_positive_passed": true,
+    "release_and_package_verified": true,
+    "independent_log_review": "passed; checked actual execution lines separately from grep echo"
+  },
+  "artifact": {
+    "id": 16284411173,
+    "name": "lmm-core-scoped-preview-6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+    "size_in_bytes": 24955257,
+    "url": "https://api.github.com/repos/TokenNotIncluded/lmm-api-source/actions/artifacts/16284411173",
+    "archive_download_url": "https://api.github.com/repos/TokenNotIncluded/lmm-api-source/actions/artifacts/16284411173/zip",
+    "expired": false,
+    "created_at": "2026-12-09T12:27:37Z",
+    "expires_at": "2026-12-16T12:27:35Z",
+    "updated_at": "2026-12-09T12:27:37Z",
+    "digest": "sha256:87022fbae3e98337a9d988a9be88f7615f3d2c809a7a73351b3b44fbb949f8b7",
+    "workflow_run": {
+      "id": 48295678905,
+      "repository_id": 1436904963,
+      "head_repository_id": 1436904963,
+      "head_branch": "main",
+      "head_sha": "a83c403f4e1886dc9d6d656fb290416857778e9e"
+    }
+  },
+  "test_evidence": [
+    "2026-12-09T12:04:34.4298429Z test relay::decode::tests::responses_nullable_audit_metadata_keeps_original_receipt ... FAILED",
+    "2026-12-09T12:04:40.2157233Z test model_http::selected_bound_tests::route_failover_tests::route_failover_pg_stalled_503_keeps_original_status_without_replay ... FAILED",
+    "2026-12-09T12:08:03.2424544Z test relay::decode::tests::responses_nullable_audit_metadata_rejects_raw_duplicate_keys ... ok",
+    "2026-12-09T12:08:03.2449554Z test relay::decode::tests::responses_nullable_audit_metadata_keeps_original_receipt ... ok",
+    "2026-12-09T12:08:03.2458676Z test relay::decode::tests::responses_nullable_audit_metadata_still_rejects_bad_receipts_and_identity ... ok",
+    "2026-12-09T12:10:48.0610492Z test responses_nullable_audit_stream_finishes_with_original_usage ... ok",
+    "2026-12-09T12:10:48.9001840Z test http_error_diagnostics_preserve_status_without_replay_or_leakage ... ok",
+    "2026-12-09T12:10:49.3256609Z test http_error_diagnostics_preserve_cancellation_and_total_deadline ... ok",
+    "2026-12-09T12:10:54.4220660Z test model_http::selected_bound_tests::route_failover_tests::route_failover_pg_stalled_503_keeps_original_status_without_replay ... ok",
+    "2026-12-09T12:10:59.0383230Z test model_http::selected_bound_tests::route_failover_tests::route_failover_pg_unreviewed_http_errors_keep_holds_without_replay ... ok",
+    "2026-12-09T12:11:04.4447178Z test model_http::selected_bound_tests::route_failover_tests::route_failover_pg_safe_failures_keep_one_frozen_bill ... ok",
+    "2026-12-09T12:11:04.6871933Z test relay::anthropic_stream_tests::malformed_or_mismatched_errors_are_rejected ... ok",
+    "2026-12-09T12:11:04.6872775Z test relay::anthropic_stream_tests::typed_error_is_an_upstream_failure_before_or_after_output ... ok",
+    "2026-12-09T12:11:04.6873651Z test relay::anthropic_stream_tests::active_unknown_or_malformed_message_metadata_is_not_discarded ... ok",
+    "2026-12-09T12:11:04.6874502Z test relay::anthropic_stream_tests::inactive_message_metadata_preserves_the_complete_usage_receipt ... ok",
+    "2026-12-09T12:11:04.6885901Z test relay::anthropic_stream_tests::terminal_metadata_accepts_only_documented_inactive_shapes ... ok",
+    "2026-12-09T12:11:04.9325511Z test relay::diagnostics::stream_reason_tests::core_protocol_reasons_do_not_expose_original_text ... ok",
+    "2026-12-09T12:11:04.9326189Z test relay::diagnostics::stream_reason_tests::converter_features_are_bounded_log_only_categories ... ok",
+    "2026-12-09T12:11:05.1747135Z test anthropic_inactive_metadata_stream_completes_with_unchanged_receipt ... ok",
+    "2026-12-09T12:11:05.4116558Z test anthropic_http_200_error_preserves_partial_usage_without_replay_or_success ... ok",
+    "2026-12-09T12:11:05.6690537Z test interrupted_http_body_preserves_stream_usage_and_never_replays ... ok",
+    "2026-12-09T12:11:12.0086000Z test model_http::selected_bound_tests::route_failover_tests::route_failover_pg_unknown_and_partial_tool_results_never_replay ... ok",
+    "2026-12-09T12:27:17.6925014Z #14 874.0     Finished `release` profile [optimized] target(s) in 14m 33s",
+    "2026-12-09T12:27:35.3017973Z Verified core: 6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+    "2026-12-09T12:27:35.3273472Z lmm-core-0.1.0-preview-linux-amd64.tar.gz: OK",
+    "2026-12-09T12:27:36.8681389Z SHA256 digest of uploaded artifact is 87022fbae3e98337a9d988a9be88f7615f3d2c809a7a73351b3b44fbb949f8b7",
+    "2026-12-09T12:27:37.2300520Z Artifact lmm-core-scoped-preview-6de095aa467c1dd69da5ce5db0f0539f0cac900c has been successfully uploaded! Final size is 24955257 bytes. Artifact ID is 16284411173"
+  ],
+  "deployment": {
+    "sequence": [
+      "DmitUbuntu",
+      "ArchDmit"
+    ],
+    "nodes": {
+      "DmitUbuntu": {
+        "activation": {
+          "host": "DmitUbuntu",
+          "unit": "lmm-core-shared.service",
+          "revision": "6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+          "baseline": "2c3be46bd3751bc3eab7101f7a3bc2c823cb23c0",
+          "candidate": "/srv/lmm-shadow/slots/.core-stream-repair-6de095aa46",
+          "old_pid": 1558182,
+          "archive_sha256": "ca7a873d99e8cde78deae84668fed119197c88d28df0af44f4f0847d113f0214",
+          "executable_sha256": "f0f4d261451dd1d43a0f5970aa8ebcf9592fa7bd28a5997eb014c1a70abb2cc9",
+          "config_sha256": "28d659961d9d7ccc104bbc60f9f1876ead10f6ed04a66ce1fe5c497dbff48e4c",
+          "schema_sha256": "cf1ffb1b83ad0d8a51f60b2639c2869f2b91cf9dfa4eee8e5bada9c054e085df",
+          "state": "active",
+          "actions_run": 48295678905,
+          "source_tree": "6ce25c70c9ce92aa8cd404144ee202d88b212310",
+          "source_commits": [
+            "be4f317953d4cda2933596982e7b9f6f7f2c41e8",
+            "0fbd0bb1e39911f2e8b3cce2fd61e8b9391603a1",
+            "d03c31408160b83cf1ab07fc553b2650589f6e46",
+            "bfc48df86fd2b487e115add45182c34013f4c603",
+            "6ffd6ea6331a04bf9252974b4dd5545c54c50877",
+            "285c5718074ea7df8cdc37b3f7d41476f12e0d12",
+            "72aef0d1f71487525b1b78c4dc81031bebb081e7",
+            "a6483ffcc62225c16b7fe9aca8d1a779ced16a8c",
+            "95094f2339e998db7b156696cf2ea21340f648f5",
+            "d3bc321893ff81b1e1f3898506f4607a48ecb97f",
+            "9a0f7e129822758027735492675fa7558821fa86",
+            "a83c403f4e1886dc9d6d656fb290416857778e9e"
+          ],
+          "started_unix": 1796819458,
+          "pid": 1558882,
+          "health": {
+            "live": {
+              "service": "lmm-core",
+              "status": "alive"
+            },
+            "ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            },
+            "model-ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            }
+          },
+          "previous_slot_preserved": true,
+          "config_unchanged": true,
+          "finished_unix": 1796819460
+        },
+        "final_readback": {
+          "host": "DmitUbuntu",
+          "checked_at_utc": "2026-12-09T12:32:41.430030+00:00",
+          "revision": "6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+          "properties": {
+            "ActiveState": "active",
+            "SubState": "running",
+            "MainPID": "1558882",
+            "NRestarts": "0"
+          },
+          "executable_sha256": "f0f4d261451dd1d43a0f5970aa8ebcf9592fa7bd28a5997eb014c1a70abb2cc9",
+          "config_sha256": "28d659961d9d7ccc104bbc60f9f1876ead10f6ed04a66ce1fe5c497dbff48e4c",
+          "health": {
+            "live": {
+              "service": "lmm-core",
+              "status": "alive"
+            },
+            "ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            },
+            "model-ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            }
+          },
+          "public_https_status": null,
+          "journal_since": "@1796819458",
+          "journal_rows": 4,
+          "journal_truncated_at_limit": false,
+          "model_failure_events": [],
+          "previous_process_failure_events": 0,
+          "other_warning_error_markers": 0,
+          "billing_trace_ok": 0,
+          "billing_trace_non_ok": 0,
+          "disk": "/dev/vda1         20553408 12113680   7542648      62% /"
+        },
+        "cleanup": {
+          "host": "DmitUbuntu",
+          "revision": "6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+          "checked_unix": 1796819546,
+          "removed": [
+            {
+              "path": "/srv/lmm-shadow/deploy/.stream-repair-core-6de095aa46/lmm-core-0.1.0-preview-linux-amd64.tar.gz",
+              "bytes": 24990724
+            },
+            {
+              "path": "/srv/lmm-shadow/deploy/.stream-repair-core-6de095aa46/lmm-core-0.1.0-preview-linux-amd64.tar.gz.sha256",
+              "bytes": 108
+            },
+            {
+              "path": "/srv/lmm-shadow/slots/.core-stream-repair-2c3be46bd3",
+              "bytes": 64497484
+            }
+          ],
+          "removed_bytes": 89488316,
+          "recovery_artifact_id": 16278001051,
+          "recovery_artifact_expires_at": "2026-12-16T11:28:03Z",
+          "new_backup_created": false,
+          "previous_slot_removed": true,
+          "health": {
+            "live": {
+              "service": "lmm-core",
+              "status": "alive"
+            },
+            "ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            },
+            "model-ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            }
+          },
+          "disk": "/dev/vda1         20553408 12113672   7542656      62% /"
+        }
+      },
+      "ArchDmit": {
+        "activation": {
+          "host": "ArchDmit",
+          "unit": "lmm-core.service",
+          "revision": "6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+          "baseline": "2c3be46bd3751bc3eab7101f7a3bc2c823cb23c0",
+          "candidate": "/srv/lmm-shadow/slots/.core-stream-repair-6de095aa46",
+          "old_pid": 2408607,
+          "archive_sha256": "ca7a873d99e8cde78deae84668fed119197c88d28df0af44f4f0847d113f0214",
+          "executable_sha256": "f0f4d261451dd1d43a0f5970aa8ebcf9592fa7bd28a5997eb014c1a70abb2cc9",
+          "config_sha256": "a7e48e36a2d9ea91ab6c64fb0e4ca967ce2cbe983d3bf376c02271692fc45575",
+          "schema_sha256": "cf1ffb1b83ad0d8a51f60b2639c2869f2b91cf9dfa4eee8e5bada9c054e085df",
+          "state": "active",
+          "actions_run": 48295678905,
+          "source_tree": "6ce25c70c9ce92aa8cd404144ee202d88b212310",
+          "source_commits": [
+            "be4f317953d4cda2933596982e7b9f6f7f2c41e8",
+            "0fbd0bb1e39911f2e8b3cce2fd61e8b9391603a1",
+            "d03c31408160b83cf1ab07fc553b2650589f6e46",
+            "bfc48df86fd2b487e115add45182c34013f4c603",
+            "6ffd6ea6331a04bf9252974b4dd5545c54c50877",
+            "285c5718074ea7df8cdc37b3f7d41476f12e0d12",
+            "72aef0d1f71487525b1b78c4dc81031bebb081e7",
+            "a6483ffcc62225c16b7fe9aca8d1a779ced16a8c",
+            "95094f2339e998db7b156696cf2ea21340f648f5",
+            "d3bc321893ff81b1e1f3898506f4607a48ecb97f",
+            "9a0f7e129822758027735492675fa7558821fa86",
+            "a83c403f4e1886dc9d6d656fb290416857778e9e"
+          ],
+          "started_unix": 1796819490,
+          "pid": 2410964,
+          "health": {
+            "live": {
+              "service": "lmm-core",
+              "status": "alive"
+            },
+            "ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            },
+            "model-ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            }
+          },
+          "previous_slot_preserved": true,
+          "config_unchanged": true,
+          "finished_unix": 1796819492
+        },
+        "final_readback": {
+          "host": "ArchDmit",
+          "checked_at_utc": "2026-12-09T12:32:41.660675+00:00",
+          "revision": "6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+          "properties": {
+            "ActiveState": "active",
+            "SubState": "running",
+            "MainPID": "2410964",
+            "NRestarts": "0"
+          },
+          "executable_sha256": "f0f4d261451dd1d43a0f5970aa8ebcf9592fa7bd28a5997eb014c1a70abb2cc9",
+          "config_sha256": "a7e48e36a2d9ea91ab6c64fb0e4ca967ce2cbe983d3bf376c02271692fc45575",
+          "health": {
+            "live": {
+              "service": "lmm-core",
+              "status": "alive"
+            },
+            "ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            },
+            "model-ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            }
+          },
+          "public_https_status": "200",
+          "journal_since": "@1796819490",
+          "journal_rows": 10,
+          "journal_truncated_at_limit": false,
+          "model_failure_events": [],
+          "previous_process_failure_events": 0,
+          "other_warning_error_markers": 0,
+          "billing_trace_ok": 0,
+          "billing_trace_non_ok": 0,
+          "disk": "/dev/vda1         20547776 11740804   7899408      60% /"
+        },
+        "cleanup": {
+          "host": "ArchDmit",
+          "revision": "6de095aa467c1dd69da5ce5db0f0539f0cac900c",
+          "checked_unix": 1796819548,
+          "removed": [
+            {
+              "path": "/srv/lmm-shadow/deploy/.stream-repair-core-6de095aa46/lmm-core-0.1.0-preview-linux-amd64.tar.gz",
+              "bytes": 24990724
+            },
+            {
+              "path": "/srv/lmm-shadow/deploy/.stream-repair-core-6de095aa46/lmm-core-0.1.0-preview-linux-amd64.tar.gz.sha256",
+              "bytes": 108
+            },
+            {
+              "path": "/srv/lmm-shadow/slots/.core-stream-repair-2c3be46bd3",
+              "bytes": 64497484
+            }
+          ],
+          "removed_bytes": 89488316,
+          "recovery_artifact_id": 16278001051,
+          "recovery_artifact_expires_at": "2026-12-16T11:28:03Z",
+          "new_backup_created": false,
+          "previous_slot_removed": true,
+          "health": {
+            "live": {
+              "service": "lmm-core",
+              "status": "alive"
+            },
+            "ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            },
+            "model-ready": {
+              "capabilities": {
+                "abuse_admin": true,
+                "admin_users_read": true,
+                "checkins": false,
+                "commerce": true,
+                "console": true,
+                "events": true,
+                "humangrant": true,
+                "identity": true,
+                "legacy_web_auth": true,
+                "models": true,
+                "models_streaming": true,
+                "payments": true,
+                "weekly_discounts": false
+              },
+              "database": true,
+              "readiness_scope": "configured_components",
+              "service": "lmm-core",
+              "status": "ready",
+              "upstream_health_checked": false
+            }
+          },
+          "disk": "/dev/vda1         20547776 11740792   7899420      60% /"
+        }
+      }
+    },
+    "total_removed_bytes": 178976632
+  }
+}
