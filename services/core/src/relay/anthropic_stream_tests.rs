@@ -31,6 +31,7 @@ fn inactive_message_metadata_preserves_the_complete_usage_receipt() {
         ("diagnostics", Value::Null),
         ("context_management", Value::Null),
         ("input_transformations", json!([])),
+        ("input_transformations", Value::Null),
     ] {
         let mut decoder = Decoder::new(UpstreamProtocol::Anthropic, &Limits::default());
         let mut body = start();
@@ -75,7 +76,9 @@ fn active_unknown_or_malformed_message_metadata_is_not_discarded() {
         ),
         ("context_management", json!({"applied_edits": []})),
         ("input_transformations", json!([{"type": "synthetic"}])),
-        ("input_transformations", Value::Null),
+        ("input_transformations", json!({})),
+        ("input_transformations", json!("")),
+        ("input_transformations", json!(false)),
         ("container", json!([])),
         ("diagnostics", json!("")),
         ("unknown_metadata", Value::Null),
@@ -174,4 +177,61 @@ fn malformed_or_mismatched_errors_are_rejected() {
         "{error:?}"
     );
     assert!(!decoder.is_done());
+}
+
+#[test]
+fn terminal_metadata_accepts_only_documented_inactive_shapes() {
+    for (nested, key, value, accepted) in [
+        (false, "context_management", Value::Null, true),
+        (false, "input_transformations", Value::Null, true),
+        (false, "input_transformations", json!([]), true),
+        (true, "container", Value::Null, true),
+        (
+            false,
+            "context_management",
+            json!({"applied_edits": []}),
+            false,
+        ),
+        (
+            false,
+            "input_transformations",
+            json!([{"type": "synthetic"}]),
+            false,
+        ),
+        (false, "input_transformations", json!({}), false),
+        (true, "container", json!({"id": "active"}), false),
+        (false, "diagnostics", Value::Null, false),
+        (true, "input_transformations", Value::Null, false),
+    ] {
+        let mut decoder = Decoder::new(UpstreamProtocol::Anthropic, &Limits::default());
+        decoder.frame(frame(start())).unwrap();
+        let mut body = json!({
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn", "stop_details": null},
+            "usage": {"input_tokens": 13, "output_tokens": 6,
+                "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+        });
+        if nested {
+            body["delta"][key] = value;
+        } else {
+            body[key] = value;
+        }
+        let result = decoder.frame(frame(body));
+        if accepted {
+            let events = result.unwrap();
+            assert!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, Event::Usage(usage)
+                if usage.input_tokens == Some(13) && usage.output_tokens == Some(6)))
+            );
+            decoder
+                .frame(frame(json!({"type": "message_stop"})))
+                .unwrap();
+            assert!(decoder.is_done());
+        } else {
+            assert!(result.is_err(), "{key}");
+            assert!(!decoder.is_done());
+        }
+    }
 }

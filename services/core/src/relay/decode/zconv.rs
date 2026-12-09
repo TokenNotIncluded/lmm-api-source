@@ -403,7 +403,9 @@ impl Decoder {
         // active metadata and unknown fields must still reach strict validation.
         let inactive_message_metadata = |key: &str, value: &Value| match key {
             "container" | "diagnostics" | "context_management" => value.is_null(),
-            "input_transformations" => value.as_array().is_some_and(Vec::is_empty),
+            "input_transformations" => {
+                value.is_null() || value.as_array().is_some_and(Vec::is_empty)
+            }
             _ => false,
         };
         let project_message_metadata = self.protocol == UpstreamProtocol::Anthropic
@@ -413,6 +415,17 @@ impl Decoder {
                     .iter()
                     .any(|(key, value)| inactive_message_metadata(key, value))
             });
+        let inactive_delta_metadata = |key: &str, value: &Value| {
+            matches!(key, "context_management" | "input_transformations")
+                && inactive_message_metadata(key, value)
+        };
+        let project_delta_metadata = self.protocol == UpstreamProtocol::Anthropic
+            && value["type"].as_str() == Some("message_delta")
+            && (value.as_object().is_some_and(|fields| {
+                fields
+                    .iter()
+                    .any(|(key, value)| inactive_delta_metadata(key, value))
+            }) || value["delta"].get("container").is_some_and(Value::is_null));
         let responses_usage_metadata = self.protocol == UpstreamProtocol::Responses
             && value.pointer(usage_path).is_some_and(|usage| {
                 ["attribution", "linapi_cache_billing"]
@@ -434,6 +447,7 @@ impl Decoder {
             || gemini_grade
             || inactive_stop_details
             || project_message_metadata
+            || project_delta_metadata
             || responses_usage_metadata
         {
             let mut content = value.clone();
@@ -450,6 +464,17 @@ impl Decoder {
                     .as_object_mut()
                     .unwrap()
                     .retain(|key, value| !inactive_message_metadata(key, value));
+            }
+            if project_delta_metadata {
+                content
+                    .as_object_mut()
+                    .unwrap()
+                    .retain(|key, value| !inactive_delta_metadata(key, value));
+                if let Some(delta) = content.get_mut("delta").and_then(Value::as_object_mut)
+                    && delta.get("container").is_some_and(Value::is_null)
+                {
+                    delta.remove("container");
+                }
             }
             if inactive_stop_details {
                 content[stop_details_parent]

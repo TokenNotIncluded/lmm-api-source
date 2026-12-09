@@ -2525,7 +2525,14 @@ async fn anthropic_inactive_metadata_stream_completes_with_unchanged_receipt() {
     frames[0]["message"]["container"] = Value::Null;
     frames[0]["message"]["diagnostics"] = Value::Null;
     frames[0]["message"]["context_management"] = Value::Null;
-    frames[0]["message"]["input_transformations"] = json!([]);
+    frames[0]["message"]["input_transformations"] = Value::Null;
+    let final_delta = frames
+        .iter_mut()
+        .find(|frame| frame["type"] == "message_delta")
+        .unwrap();
+    final_delta["context_management"] = Value::Null;
+    final_delta["input_transformations"] = json!([]);
+    final_delta["delta"]["container"] = Value::Null;
     let upstream = Upstream::start(Script::sse(cat(frames.into_iter().map(event).collect()))).await;
     let limits = Limits::default();
     let money = Arc::new(Money::default());
