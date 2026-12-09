@@ -130,7 +130,7 @@ fn typed_error_is_an_upstream_failure_before_or_after_output() {
 }
 
 #[test]
-fn malformed_or_mismatched_errors_remain_protocol_failures() {
+fn malformed_or_mismatched_errors_are_rejected() {
     for body in [
         json!({"type": "error", "error": "private detail"}),
         json!({"type": "error", "error": {"type": "overloaded_error"}}),
@@ -148,17 +148,30 @@ fn malformed_or_mismatched_errors_remain_protocol_failures() {
             Err(RelayError::Protocol(_))
         ));
     }
-    for raw in [
-        Frame {
-            event: Some("content_block_delta".into()),
-            data: r#"{"type":"error","error":{"type":"overloaded_error","message":"private"}}"#.into(),
-        },
-        Frame {
-            event: Some("error".into()),
-            data: r#"{"type":"error","error":{"type":"overloaded_error","message":"one"},"error":{"type":"overloaded_error","message":"two"}}"#.into(),
-        },
-    ] {
-        let mut decoder = Decoder::new(UpstreamProtocol::Anthropic, &Limits::default());
-        assert!(matches!(decoder.frame(raw), Err(RelayError::Protocol(_))));
-    }
+    let mut decoder = Decoder::new(UpstreamProtocol::Anthropic, &Limits::default());
+    let mismatched = Frame {
+        event: Some("content_block_delta".into()),
+        data: r#"{"type":"error","error":{"type":"overloaded_error","message":"private"}}"#.into(),
+    };
+    assert!(matches!(
+        decoder.frame(mismatched),
+        Err(RelayError::Protocol(_))
+    ));
+
+    let mut decoder = Decoder::new(UpstreamProtocol::Anthropic, &Limits::default());
+    let duplicate = Frame {
+        event: Some("error".into()),
+        data: r#"{"type":"error","error":{"type":"overloaded_error","message":"one"},"error":{"type":"overloaded_error","message":"two"}}"#.into(),
+    };
+    // Raw duplicate fields may fill the bounded token tape before the final
+    // duplicate-key scan. Either rejection must precede a provider Failure.
+    let error = decoder.frame(duplicate).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            RelayError::Protocol(_) | RelayError::Limit("output block count")
+        ),
+        "{error:?}"
+    );
+    assert!(!decoder.is_done());
 }

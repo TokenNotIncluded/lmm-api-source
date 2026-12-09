@@ -423,6 +423,8 @@ jobs:
               grep -Fx "test relay::anthropic_stream_tests::$name ... FAILED" "$RUNNER_TEMP/anthropic-stream-red.log"
             done
             git diff --exit-code
+          fi
+          if [[ -f src/relay/anthropic_stream_tests.rs ]]; then
             cargo +1.100.0 test --locked --lib relay::anthropic_stream_tests:: -- --color=never 2>&1 |
               tee "$RUNNER_TEMP/anthropic-stream-green.log"
             grep -F 'test result: ok. 4 passed;' "$RUNNER_TEMP/anthropic-stream-green.log"
