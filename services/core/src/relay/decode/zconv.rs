@@ -398,6 +398,21 @@ impl Decoder {
         let inactive_stop_details = value[stop_details_parent]
             .get("stop_details")
             .is_some_and(Value::is_null);
+        // Current Anthropic Message/BetaMessage may explicitly report that these
+        // features were not used. Only those empty shapes are content-neutral;
+        // active metadata and unknown fields must still reach strict validation.
+        let inactive_message_metadata = |key: &str, value: &Value| match key {
+            "container" | "diagnostics" | "context_management" => value.is_null(),
+            "input_transformations" => value.as_array().is_some_and(Vec::is_empty),
+            _ => false,
+        };
+        let project_message_metadata = self.protocol == UpstreamProtocol::Anthropic
+            && value["type"].as_str() == Some("message_start")
+            && value["message"].as_object().is_some_and(|message| {
+                message
+                    .iter()
+                    .any(|(key, value)| inactive_message_metadata(key, value))
+            });
         let responses_usage_metadata = self.protocol == UpstreamProtocol::Responses
             && value.pointer(usage_path).is_some_and(|usage| {
                 ["attribution", "linapi_cache_billing"]
@@ -418,6 +433,7 @@ impl Decoder {
             || anthropic_usage
             || gemini_grade
             || inactive_stop_details
+            || project_message_metadata
             || responses_usage_metadata
         {
             let mut content = value.clone();
@@ -428,6 +444,12 @@ impl Decoder {
                 if let Some(usage) = content.pointer_mut(usage_path) {
                     *usage = Value::Null;
                 }
+            }
+            if project_message_metadata {
+                content["message"]
+                    .as_object_mut()
+                    .unwrap()
+                    .retain(|key, value| !inactive_message_metadata(key, value));
             }
             if inactive_stop_details {
                 content[stop_details_parent]

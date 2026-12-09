@@ -2518,3 +2518,98 @@ async fn error_packets_obey_the_same_chunk_limit_as_model_output() {
     assert!(body.contains("upstream_truncated"));
     assert!(!body.contains("[DONE]"));
 }
+
+#[tokio::test]
+async fn anthropic_inactive_metadata_stream_completes_with_unchanged_receipt() {
+    let mut frames = packets(&String::from_utf8(streaming(UpstreamProtocol::Anthropic)).unwrap());
+    frames[0]["message"]["container"] = Value::Null;
+    frames[0]["message"]["diagnostics"] = Value::Null;
+    frames[0]["message"]["context_management"] = Value::Null;
+    frames[0]["message"]["input_transformations"] = json!([]);
+    let upstream = Upstream::start(Script::sse(cat(frames.into_iter().map(event).collect()))).await;
+    let limits = Limits::default();
+    let money = Arc::new(Money::default());
+    let relay = relay(
+        &upstream,
+        UpstreamProtocol::Anthropic,
+        limits.clone(),
+        money.clone(),
+    );
+    let (head, body, done) = collect(
+        relay
+            .start(request(ClientProtocol::Anthropic, true, &limits), context())
+            .unwrap(),
+    )
+    .await;
+    assert!(head.is_ok());
+    assert_eq!(done.error, None);
+    assert!(done.report.provider_complete);
+    assert_eq!(done.report.usage.input_tokens, Some(10));
+    assert_eq!(done.report.usage.cached_input_tokens, Some(3));
+    assert_eq!(done.report.usage.output_tokens, Some(5));
+    assert!(body.contains("鲸鱼"));
+    assert!(body.contains("message_stop"));
+    assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1);
+    let finals = money.finals.lock().unwrap();
+    assert_eq!(finals.len(), 1);
+    assert!(finals[0].provider_complete);
+    assert_eq!(finals[0].usage, done.report.usage);
+}
+
+#[tokio::test]
+async fn anthropic_http_200_error_preserves_partial_usage_without_replay_or_success() {
+    for partial in [false, true] {
+        let mut frames = Vec::new();
+        if partial {
+            frames.extend([
+                event(
+                    json!({"type":"message_start","message":{"id":"msg_partial","content":[],
+                    "usage":{"input_tokens":13,"output_tokens":0,
+                        "cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}),
+                ),
+                event(json!({"type":"content_block_start","index":0,
+                    "content_block":{"type":"text","text":""}})),
+                event(json!({"type":"content_block_delta","index":0,
+                    "delta":{"type":"text_delta","text":"partial synthetic output"}})),
+            ]);
+        }
+        frames.push(event(json!({"type":"error","error":{
+            "type":"overloaded_error","message":"synthetic private provider error"
+        }})));
+        let upstream = Upstream::start(Script::sse(cat(frames))).await;
+        let limits = Limits::default();
+        let money = Arc::new(Money::default());
+        let relay = relay(
+            &upstream,
+            UpstreamProtocol::Anthropic,
+            limits.clone(),
+            money.clone(),
+        );
+        let (head, body, done) = collect(
+            relay
+                .start(request(ClientProtocol::Anthropic, true, &limits), context())
+                .unwrap(),
+        )
+        .await;
+        assert!(head.is_ok());
+        assert_eq!(done.error, Some(RelayError::UpstreamStreamFailed));
+        assert_eq!(done.report.outcome, Outcome::Failed);
+        assert!(!done.report.provider_complete);
+        assert_eq!(done.report.attempts, 1);
+        assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1);
+        assert!(!body.contains("synthetic private provider error"));
+        assert!(!body.contains("message_stop"));
+        assert!(body.contains("upstream_stream_failed"));
+        assert_eq!(body.contains("partial synthetic output"), partial);
+        let finals = money.finals.lock().unwrap();
+        assert_eq!(finals.len(), 1);
+        assert!(!finals[0].provider_complete);
+        assert_eq!(finals[0].outcome, Outcome::Failed);
+        if partial {
+            assert_eq!(finals[0].usage.input_tokens, Some(13));
+            assert_eq!(finals[0].usage.output_tokens, Some(0));
+        } else {
+            assert_eq!(finals[0].usage, Usage::default());
+        }
+    }
+}

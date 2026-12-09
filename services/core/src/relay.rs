@@ -1517,3 +1517,6 @@ mod request_diagnostics_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod anthropic_stream_tests;

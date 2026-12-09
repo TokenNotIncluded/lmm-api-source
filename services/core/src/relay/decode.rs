@@ -832,7 +832,26 @@ impl Decoder {
             // The envelope carries no proof of completion or non-acceptance.
             return Err(RelayError::UpstreamStreamFailed);
         }
-        if !value.is_object() || value.get("error").is_some_and(|e| !e.is_null()) {
+        // A typed Anthropic error after HTTP 200 is an upstream stream failure.
+        // Keep the original frame for the converter's event-name and duplicate-key
+        // validation. It supplies no proof of completion or safe replay.
+        let anthropic_failure = self.protocol == UpstreamProtocol::Anthropic
+            && value["type"].as_str() == Some("error")
+            && value.as_object().is_some_and(|fields| {
+                fields
+                    .keys()
+                    .all(|key| matches!(key.as_str(), "type" | "error" | "request_id"))
+            })
+            && value
+                .get("request_id")
+                .is_none_or(|id| id.is_null() || id.is_string())
+            && value["error"]["type"]
+                .as_str()
+                .is_some_and(|kind| !kind.is_empty())
+            && value["error"]["message"].is_string();
+        if !value.is_object()
+            || (value.get("error").is_some_and(|e| !e.is_null()) && !anthropic_failure)
+        {
             return Err(RelayError::Protocol("invalid upstream event"));
         }
         match value["type"].as_str() {
