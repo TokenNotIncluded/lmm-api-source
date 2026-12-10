@@ -190,6 +190,52 @@ test('Workflows use bounded manual and publication triggers', () => {
   }
 });
 
+test('main quick checks typecheck every Web change without running unrelated error suites', (t) => {
+  const source = workflow('main-checks');
+  const step = source.split('      - name: Check the pushed changes\n')[1].split('\n      - ')[0];
+  const script = step.split('        run: |\n')[1].replace(/^          /gm, '');
+  const directory = mkdtempSync(join(tmpdir(), 'lmm-main-web-scope-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const env = {
+    ...gitFixtureEnvironment, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Web scope fixture', GIT_AUTHOR_EMAIL: 'fixture@example.test',
+    GIT_COMMITTER_NAME: 'Web scope fixture', GIT_COMMITTER_EMAIL: 'fixture@example.test',
+  };
+  const git = (...args) => execFileSync('git', args, {
+    cwd: directory, env, encoding: 'utf8', stdio: 'pipe',
+  }).trim();
+  git('init', '-q', '-b', 'main');
+  git('commit', '--allow-empty', '-qm', 'base');
+  for (const [path, types, errors] of [
+    ['apps/web/src/features/native-users/page.test.tsx', true, false],
+    ['apps/web/src/features/auth/page.tsx', true, false],
+    ['apps/web/tsconfig.app.json', true, false],
+    ['apps/web/src/lib/http-client.ts', true, true],
+    ['bun.lock', true, true],
+    ['services/core/src/main.rs', false, false],
+  ]) {
+    const before = git('rev-parse', 'HEAD');
+    const file = join(directory, path);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, 'fixture\n');
+    git('add', '--', path);
+    git('commit', '-qm', path);
+    const output = join(directory, 'outputs');
+    rmSync(output, { force: true });
+    execFileSync('bash', ['-euo', 'pipefail', '-c', script], {
+      cwd: directory, env: { ...env, BEFORE: before, GITHUB_SHA: git('rev-parse', 'HEAD'), GITHUB_OUTPUT: output },
+      stdio: 'pipe',
+    });
+    const flags = readFileSync(output, 'utf8').trim().split('\n');
+    assert.equal(flags.includes('web_types=true'), types, path);
+    assert.equal(flags.includes('web_errors=true'), errors, path);
+  }
+  const job = source.split('  web-errors:\n')[1];
+  assert.ok(job.includes("if: ${{ needs.quick.outputs.web_types == 'true' || needs.quick.outputs.web_errors == 'true' }}"));
+  assert.equal(job.match(/if: \$\{\{ needs\.quick\.outputs\.web_errors == 'true' \}\}/g)?.length, 3);
+  assert.match(job, /name: Check Web types\n        run: bun run typecheck:web/);
+});
+
 test('distribution builds use the checked source and shipped TOML resources', () => {
   const source = workflow('microservice-distribution');
   const [contracts, build] = source.split('  build:\n');

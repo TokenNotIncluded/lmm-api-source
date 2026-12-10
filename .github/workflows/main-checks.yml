@@ -10,6 +10,7 @@ jobs:
     timeout-minutes: 6
     outputs:
       web_errors: ${{ steps.changed.outputs.web_errors }}
+      web_types: ${{ steps.changed.outputs.web_types }}
       relay_lifecycle: ${{ steps.changed.outputs.relay_lifecycle }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -32,6 +33,10 @@ jobs:
             ':(glob)services/core/**/*.rs' services/core/Cargo.toml services/core/rust-toolchain.toml \
             ':(glob)**/rustfmt.toml' ':(glob)**/.rustfmt.toml' .github/workflows/main-checks.yml; then
             echo 'core_format=true' >> "$GITHUB_OUTPUT"
+          fi
+          if ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
+            apps/web package.json bun.lock .github/workflows/main-checks.yml; then
+            echo 'web_types=true' >> "$GITHUB_OUTPUT"
           fi
           if ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
             apps/web/src/lib/http-client.ts apps/web/src/lib/http-client.test.ts \
@@ -103,7 +108,7 @@ jobs:
           done
   web-errors:
     needs: quick
-    if: ${{ needs.quick.outputs.web_errors == 'true' }}
+    if: ${{ needs.quick.outputs.web_types == 'true' || needs.quick.outputs.web_errors == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -116,12 +121,15 @@ jobs:
       - name: Install the locked Web dependencies
         run: bun install --frozen-lockfile
       - name: Verify HTTP error handling and authentication regressions
+        if: ${{ needs.quick.outputs.web_errors == 'true' }}
         working-directory: apps/web
         run: bun test --preload ./scripts/test-preload.mjs --timeout 20000 src/lib/http-client.test.ts
       - name: Verify error notification identities
+        if: ${{ needs.quick.outputs.web_errors == 'true' }}
         working-directory: apps/web
         run: bun test --preload ./scripts/test-preload.mjs --timeout 20000 src/lib/request-error-toast.test.ts
       - name: Verify request diagnostics and receipt states
+        if: ${{ needs.quick.outputs.web_errors == 'true' }}
         working-directory: apps/web
         run: |
           for test in src/features/usage-logs/components/__tests__/native-details.test.tsx \
