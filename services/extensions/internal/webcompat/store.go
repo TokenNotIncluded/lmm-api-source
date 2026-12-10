@@ -309,7 +309,6 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		{pattern: "DELETE /api/store/favorites/{id}", action: "delete_favorite", bodyLimit: 1 << 10},
 		{pattern: "POST /api/store/collections/cleanup", action: "cleanup_collections", bodyLimit: 1 << 10},
 
-		{pattern: "GET /api/store/orders/{id}/pickup-link", action: "pickup_link"},
 		{pattern: "GET /api/store/products/{id}/variants/{child_id}/fixed-content", action: "fixed_content"},
 		{pattern: "GET /api/store/products/{id}/inventory", action: "stock_list", page: true},
 		{pattern: "POST /api/store/products/{id}/inventory", action: "stock_add", bodyLimit: 4 << 20, requiredBody: true},
@@ -345,11 +344,12 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		{pattern: "POST /api/store/products/{id}/review", action: "review_product", bodyLimit: 8 << 10, requiredBody: true},
 		{pattern: "POST /api/store/orders", action: "create_order", bodyLimit: 8 << 10, requiredBody: true},
 		{pattern: "GET /api/store/my/orders", action: "my_orders", page: true, role: true},
+		{pattern: "GET /api/store/orders/by-request-key/{id}", action: "by_request_key"},
 		{pattern: "GET /api/store/orders/{id}", action: "get_order"},
 		{pattern: "POST /api/store/orders/{id}/pay", action: "pay_order", bodyLimit: 4 << 10, requiredBody: true},
 		{pattern: "POST /api/store/orders/{id}/reconcile", action: "reconcile_order", bodyLimit: 4 << 10},
 		{pattern: "POST /api/store/orders/{id}/cancel", action: "cancel_order", bodyLimit: 4 << 10},
-		{pattern: "GET /api/store/orders/{id}/refunds", action: "refunds"},
+		{pattern: "GET /api/store/orders/{id}/{read_action}"},
 		{pattern: "POST /api/store/orders/{id}/refunds", action: "request_refund", bodyLimit: 64 << 10, requiredBody: true},
 		{pattern: "POST /api/store/orders/{id}/refunds/{child_id}/decision", action: "decide_refund", bodyLimit: 8 << 10, requiredBody: true},
 		{pattern: "POST /api/store/orders/{id}/refunds/{child_id}/cancel", action: "cancel_refund", bodyLimit: 4 << 10, requiredBody: true},
@@ -357,6 +357,19 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 	}
 	for _, route := range routes {
 		mux.HandleFunc(route.pattern, func(w http.ResponseWriter, r *http.Request) {
+			// Keep the two-segment order reads compatible with by-request-key.
+			route := route
+			if route.action == "" {
+				switch r.PathValue("read_action") {
+				case "pickup-link":
+					route.action = "pickup_link"
+				case "refunds":
+					route.action = "refunds"
+				default:
+					http.NotFound(w, r)
+					return
+				}
+			}
 			self, err := auth.Verify(r.Context(), r)
 			if err != nil {
 				Respond(w, nil, err)

@@ -198,7 +198,8 @@ export const storeGuestApi = {
     } catch (issue) {
       if (
         issue instanceof StoreAccessRequestError &&
-        issue.httpStatus === 404
+        issue.httpStatus === 404 &&
+        issue.code === 'STORE_NOT_FOUND'
       ) {
         return null
       }

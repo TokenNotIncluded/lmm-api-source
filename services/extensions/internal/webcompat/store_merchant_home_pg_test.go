@@ -314,6 +314,93 @@ func merchantMust(t *testing.T, err error) {
 	}
 }
 
+type checkoutRecoveryFunds struct{ t *testing.T }
+
+func (checkoutRecoveryFunds) Available() bool { return true }
+
+func (f checkoutRecoveryFunds) Execute(context.Context, string, store.MoneyCommand) (store.Receipt, error) {
+	f.t.Error("order creation and recovery must not charge the buyer")
+	return store.Receipt{}, store.ErrUnavailable
+}
+
+func TestPostgresStoreCheckoutRequestRecoveryHTTP(t *testing.T) {
+	db := merchantDatabase(t)
+	repo, err := store.NewPostgres(db)
+	merchantMust(t, err)
+	core := &merchantCoreFixture{}
+	authority, err := rustauth.New(core)
+	merchantMust(t, err)
+	auth, err := webcompat.NewAuthenticator(core, []byte(merchantHostToken))
+	merchantMust(t, err)
+	service, err := store.New(repo, authority, checkoutRecoveryFunds{t})
+	merchantMust(t, err)
+	mux := http.NewServeMux()
+	webcompat.RegisterStore(mux, auth, service)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	request := func(method, path, token string, body any, want int) map[string]any {
+		t.Helper()
+		result := merchantRequest(server.URL, method, path, token, body)
+		merchantMust(t, result.err)
+		if result.code != want {
+			t.Fatalf("%s %s: status=%d want=%d data=%v", method, path, result.code, want, result.data)
+		}
+		return result.data
+	}
+
+	config := request("GET", "/api/store/config", "", nil, 200)
+	if config["store_checkout_recovery_supported"] != true || config["store_access_supported"] != false {
+		t.Fatalf("incorrect recovery capabilities: %v", config)
+	}
+	terms := request("PUT", "/api/store/my/terms", merchantSellerToken, map[string]any{
+		"content": "Store recovery test terms", "expected_version": "",
+	}, 200)
+	product := request("POST", "/api/store/products", merchantSellerToken, map[string]any{
+		"title": "Store recovery test product", "price_quota": 500000,
+		"template": "fixed-content", "fixed_content": "Synthetic delivery",
+		"payment_methods": []string{"balance"},
+	}, 200)
+	productID := product["id"].(string)
+	request("POST", "/api/store/products/"+productID+"/submit", merchantSellerToken, nil, 200)
+	request("POST", "/api/store/products/"+productID+"/review", merchantAdminToken, map[string]any{"approve": true}, 200)
+	request("POST", "/api/store/disclaimer/accept", merchantBuyerToken, map[string]any{
+		"version": "merchant-store-v1", "accepted": true,
+	}, 200)
+
+	const key = "checkout-with-lost-response"
+	lookup := "/api/store/orders/by-request-key/" + key
+	body := map[string]any{
+		"request_key": key, "product_id": productID, "variant_id": product["default_variant_id"],
+		"quantity": 1, "payment_method": "balance", "disclaimer_version": "merchant-store-v1",
+		"seller_terms_version": terms["version"], "accept_seller_terms": true,
+		"pickup_code": "synthetic-pickup-code",
+	}
+	request("GET", lookup, merchantBuyerToken, nil, 404)
+	request("POST", "/api/store/orders", merchantBuyerToken, body, 200)
+	// Recover using only the request key, without the create response or pickup code.
+	order := request("GET", lookup, merchantBuyerToken, nil, 200)
+	orderID := order["id"].(string)
+	if order["buyer_id"] != float64(2) || order["product_id"] != productID || order["status"] != "pending" || order["pickup_code_required"] != true {
+		t.Fatalf("incorrect recovered order: %v", order)
+	}
+	request("GET", lookup, "", nil, 401)
+	request("GET", lookup, merchantSellerToken, nil, 404)
+	request("GET", lookup+"?buyer_id=2", merchantSellerToken, nil, 422)
+	replay := request("POST", "/api/store/orders", merchantBuyerToken, body, 200)
+	if replay["created"] != false || replay["order"].(map[string]any)["id"] != orderID {
+		t.Fatalf("retry failed to reuse original order: %v", replay)
+	}
+	var count int
+	merchantMust(t, db.QueryRow("SELECT count(*) FROM lmm_store.orders").Scan(&count))
+	if count != 1 {
+		t.Fatalf("expected one persisted order, found %d", count)
+	}
+	request("POST", "/api/store/orders/"+orderID+"/cancel", merchantBuyerToken, nil, 200)
+	if status := request("GET", lookup, merchantBuyerToken, nil, 200)["status"]; status != "cancelled" {
+		t.Fatalf("lookup returned stale order status: %s", status)
+	}
+}
+
 func merchantDatabase(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("LMM_STORE_TEST_DSN")

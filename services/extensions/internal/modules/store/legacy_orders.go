@@ -155,6 +155,15 @@ type legacyOrderPageIndex interface {
 
 func (s *Service) legacyOrder(ctx context.Context, token string, actor Account, r LegacyRequest) (any, error) {
 	switch r.Action {
+	case "by_request_key":
+		row, err := s.buyerOrderByRequestKey(ctx, token, actor, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if row.Order.Legacy == nil {
+			return nil, ErrNotFound
+		}
+		return legacyOrderView(row)
 	case "my_orders":
 		if r.Role == "" {
 			r.Role = "buyer"

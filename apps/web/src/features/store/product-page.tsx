@@ -287,6 +287,7 @@ function ResolvedStoreCheckout({
     retry: false,
   })
   const accessSupported = storeAccessSupported(config.data)
+  const recoverySupported = storeCheckoutRecoverySupported(config.data)
   const termsSupported = storeTermsSupported(config.data)
   const guestAllowed =
     accessSupported &&
@@ -353,7 +354,7 @@ function ResolvedStoreCheckout({
   )
   const recovery = useStoreCheckoutRecovery({
     productId: product.id,
-    supported: storeCheckoutRecoverySupported(config.data),
+    supported: recoverySupported,
     termsSupported,
     userId: user?.id,
     guest: guest.session,
@@ -423,6 +424,7 @@ function ResolvedStoreCheckout({
   if (recoveredSource !== recovery.order) {
     setRecoveredSource(recovery.order)
     if (recovery.order) {
+      setOpen(false)
       setResultActor(actorScope)
       setSavedResult({ order: recovery.order, created: false })
       setGuestDetailRevision((current) => current + 1)
@@ -442,7 +444,7 @@ function ResolvedStoreCheckout({
       }
     }
   }, [recovery.order, actorScope, user?.id, client, guest.session])
-  const recoveryBusy = busy || recovery.loading
+  const recoveryBusy = busy || recovery.loading || config.isPending
   const settled =
     recovery.record?.state === 'known' && !!recovery.record.orderId
   const [disclaimerVersion, setDisclaimerVersion] = useState(
@@ -508,11 +510,12 @@ function ResolvedStoreCheckout({
     (code ? codeValid : !product.pickup_code_required) &&
     (pickupEmail ? emailValid : !product.email_pickup_link)
   async function checkout(accept = false, retry = false) {
+    const checkoutCount = retry ? recovery.record?.selection.quantity : count
     if (
-      (!retry && !valid) ||
+      (!retry && (!valid || !config.data || recovery.record)) ||
       recoveryBusy ||
       (!user && !guest.session) ||
-      count === undefined
+      checkoutCount === undefined
     ) {
       return
     }
@@ -553,7 +556,7 @@ function ResolvedStoreCheckout({
       const body = {
         product_id: product.id,
         variant_id: variantId,
-        quantity: count,
+        quantity: checkoutCount,
         payment_method: actualMethod as StorePaymentMethod,
 
         ...(termsSupported && sellerTerms.terms
@@ -572,7 +575,7 @@ function ResolvedStoreCheckout({
         {
           productId: product.id,
           variantId,
-          quantity: count,
+          quantity: checkoutCount,
 
           ...(cartItemId ? { cartItemId } : {}),
           ...(ownerPreview ? { ownerPreview: true } : {}),
@@ -666,6 +669,39 @@ function ResolvedStoreCheckout({
         </p>
       </div>
       <StoreError error={error || recovery.error || guestDetailError} />
+      {!config.data && (
+        <StoreError error={config.error} retry={() => void config.refetch()} />
+      )}
+      {recovery.record && !result && (
+        <div className='space-y-2 rounded-md border p-3 text-sm'>
+          {!error && !recovery.error && <p>{t(accessCopy.orderUnknown)}</p>}
+          {(recoverySupported || recovery.record.orderId) && (
+            <Button
+              variant='outline'
+              disabled={recoveryBusy}
+              onClick={() => {
+                setBusy(true)
+                setError(null)
+                void recovery
+                  .recover()
+                  .catch(setError)
+                  .finally(() => setBusy(false))
+              }}
+            >
+              {t(accessCopy.orderCheck)}
+            </Button>
+          )}
+          {recovery.record.state === 'unknown' && (
+            <Button
+              variant='outline'
+              disabled={recoveryBusy}
+              onClick={() => void checkout(false, true)}
+            >
+              {t(accessCopy.orderRetry)}
+            </Button>
+          )}
+        </div>
+      )}
       {guestAllowed && (
         <StoreError error={guest.error} retry={() => void guest.retry()} />
       )}
@@ -1007,39 +1043,12 @@ function ResolvedStoreCheckout({
               {total === undefined ? '—' : <StoreAmount quota={total} />}
             </strong>
           </div>
-          {recovery.record && !result && (
-            <div className='space-y-2 rounded-md border p-3 text-sm'>
-              <p>{t(accessCopy.orderUnknown)}</p>
-              <Button
-                variant='outline'
-                disabled={recoveryBusy}
-                onClick={() => {
-                  setBusy(true)
-                  setError(null)
-                  void recovery
-                    .recover()
-                    .catch(setError)
-                    .finally(() => setBusy(false))
-                }}
-              >
-                {t(accessCopy.orderCheck)}
-              </Button>
-              {recovery.record.state === 'unknown' && (
-                <Button
-                  variant='outline'
-                  disabled={recoveryBusy}
-                  onClick={() => void checkout(false, true)}
-                >
-                  {t(accessCopy.orderRetry)}
-                </Button>
-              )}
-            </div>
-          )}
           {user || guestAllowed ? (
             <Button
               className='w-full'
               disabled={
                 !valid ||
+                !config.data ||
                 recoveryBusy ||
                 !!recovery.record ||
                 (disclaimerNeeded && !disclaimer.data) ||
@@ -1095,7 +1104,7 @@ function ResolvedStoreCheckout({
           </p>
         </>
       )}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open && !recovery.record} onOpenChange={setOpen}>
         <DialogContent className='sm:max-w-xl'>
           <DialogTitle>
             {t(

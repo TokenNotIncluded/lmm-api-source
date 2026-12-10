@@ -524,6 +524,8 @@ func storeLegacyRouteCases() []storeLegacyRouteCase {
 		{method: "POST", path: "/api/store/orders", action: "create_order", body: `{"product_id":"product-1","quantity":1,"request_key":"key-1","payment_method":"balance"}`},
 		{method: "GET", path: "/api/store/my/orders?role=seller&offset=3&limit=9", action: "my_orders", offset: 3, limit: 9, role: "seller"},
 		{method: "GET", path: "/api/store/orders/order-1", action: "get_order", id: "order-1"},
+		{method: "GET", path: "/api/store/orders/by-request-key/key-1", action: "by_request_key", id: "key-1"},
+		{method: "GET", path: "/api/store/orders/order-1/pickup-link", action: "pickup_link", id: "order-1"},
 		{method: "POST", path: "/api/store/orders/order-1/pay", action: "pay_order", id: "order-1", body: `{"currency":"CNY"}`},
 		{method: "POST", path: "/api/store/orders/order-1/reconcile", action: "reconcile_order", id: "order-1"},
 		{method: "POST", path: "/api/store/orders/order-1/cancel", action: "cancel_order", id: "order-1"},

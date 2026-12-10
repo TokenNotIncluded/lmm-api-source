@@ -49,6 +49,26 @@ func (s *Service) LocateOrder(ctx context.Context, id string) (LocatedOrder, err
 	return index.FindOrder(ctx, id)
 }
 
+func (s *Service) buyerOrderByRequestKey(ctx context.Context, token string, buyer Account, key string) (LocatedOrder, error) {
+	if !Key(key) {
+		return LocatedOrder{}, ErrInvalid
+	}
+	id := ID("order", buyer, buyer.ID, key)
+	row, err := s.LocateOrder(ctx, id)
+	if err != nil {
+		return LocatedOrder{}, err
+	}
+	order, err := s.GetOrder(ctx, token, row.ShopID, id)
+	if err != nil {
+		return LocatedOrder{}, err
+	}
+	if order.ID != id || order.Buyer != buyer {
+		return LocatedOrder{}, ErrForbidden
+	}
+	row.Order = order
+	return row, nil
+}
+
 // PublicCatalogue returns only reviewed, published public snapshots. A missing
 // credit-denominated DTO is unavailable, never a fabricated zero/free price.
 func (s *Service) PublicCatalogue(ctx context.Context, seller int64, query string, offset, limit int) ([]map[string]any, error) {

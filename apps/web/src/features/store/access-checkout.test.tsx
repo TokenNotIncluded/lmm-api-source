@@ -715,36 +715,62 @@ test('visibility-only editor saves three-state access while guest purchases stay
   assert.equal(Object.hasOwn(registeredUpdate.body, 'test_mode'), false)
 })
 
-test('a lost balance create is recovered after refresh; clearing its reminder sends no create and another purchase needs a separate click', async () => {
-  const { writes } = mockAccess()
+test('a lost member balance checkout resumes payment after refresh without creating a second order', async () => {
+  const { writes } = mockAccess(false, true, {
+    store_access_supported: false,
+    store_checkout_recovery_supported: true,
+    store_terms_supported: true,
+  })
   const get = api.get
   const post = api.post
-  let paid = {
+  let recovered = {
     ...order,
     buyer_id: 2,
     payment_method: 'balance',
-    status: 'paid',
+    status: 'pending',
   }
   const creates: Record<string, unknown>[] = []
-  api.get = (async (url: string, options?: unknown) =>
-    url.includes('/by-request-key/')
-      ? result(paid)
-      : get(url, options as never)) as typeof api.get
+  let payments = 0
+  let lookupAvailable = false
+  api.get = (async (url: string, options?: unknown) => {
+    if (url.startsWith('/api/store/orders/by-request-key/')) {
+      assert.equal(
+        url,
+        `/api/store/orders/by-request-key/${creates[0].request_key}`
+      )
+      if (!lookupAvailable) {
+        throw { response: { status: 404, data: '404 page not found' } }
+      }
+      return result(recovered)
+    }
+    if (url === `/api/store/orders/${recovered.id}`) return result(recovered)
+    return get(url, options as never)
+  }) as typeof api.get
   api.post = (async (
     url: string,
     body: Record<string, unknown>,
     options?: Record<string, unknown>
   ) => {
+    if (url === `/api/store/orders/${recovered.id}/pay`) {
+      payments++
+      recovered = { ...recovered, status: 'paid' }
+      return result({
+        order_id: recovered.id,
+        method: 'balance',
+        status: 'paid',
+      })
+    }
     if (url !== '/api/store/orders') return post(url, body, options)
     creates.push(body)
     writes.push({ url, body, options })
-    paid = {
-      ...paid,
-      id: `paid-${creates.length}`,
+    recovered = {
+      ...recovered,
+      id: `order-${creates.length}`,
       quantity: Number(body.quantity),
+      status: 'pending',
     }
     if (creates.length === 1) throw new Error('Network result unknown')
-    return result({ order: paid, created: true })
+    return result({ order: recovered, created: true })
   }) as typeof api.post
   await mount(<StoreCheckout product={product} />)
   await input(field('store-pickup-code'), 'private-pickup-code')
@@ -752,11 +778,20 @@ test('a lost balance create is recovered after refresh; clearing its reminder se
   await agreeTerms()
   await click(button('Agree and place order'))
   assert.equal(creates.length, 1)
+  assert.equal(document.querySelector('[role="dialog"]'), null)
+  assert.ok(button('Check order status'))
+  await click(button('Retry this order request'))
+  assert.equal(creates.length, 1)
   const stored = localStorage.getItem('lmm:store:checkout-intents') || ''
   assert.equal(stored.includes('private-pickup-code'), false)
   assert.equal(stored.includes('private-buyer@example.test'), false)
+  lookupAvailable = true
   await remount(<StoreCheckout product={product} />)
+  assert.match(document.body.textContent || '', /Order created/)
+  assert.equal(payments, 0)
+  await click(button('Pay with balance'))
   assert.match(document.body.textContent || '', /Order paid/)
+  assert.equal(payments, 1)
   assert.equal(creates.length, 1)
   await click(button('Clear completed order reminders'))
   assert.equal(creates.length, 1)

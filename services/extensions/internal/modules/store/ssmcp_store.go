@@ -281,12 +281,12 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 		}
 		return map[string]any{"items": items, "total": total, "offset": r.Offset, "limit": r.Limit, "has_more": int64(r.Offset)+int64(len(items)) < total}, nil
 	case "by_request_key":
-		if !Key(r.ID) {
-			return nil, ErrInvalid
-		}
-		row, err := s.buyerOrder(ctx, token, actor, ID("order", actor, actor.ID, r.ID))
+		row, err := s.service.buyerOrderByRequestKey(ctx, token, actor, r.ID)
 		if err != nil {
 			return nil, err
+		}
+		if !s.permitsOrder(row.ShopID, row.Order) {
+			return nil, ErrForbidden
 		}
 		return legacyOrderView(row)
 	case "create_order":
