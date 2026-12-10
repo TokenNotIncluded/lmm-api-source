@@ -163,7 +163,14 @@ func TestPostgresLegacyReviewedCatalogueAndOrders(t *testing.T) {
 		}
 	}
 	invoke("buyer", store.LegacyRequest{Action: "cancel_order", ID: oid})
+	invoke("seller", store.LegacyRequest{Action: "listing", ID: id, Body: body(map[string]any{"listed": true})})
 	invoke("seller", store.LegacyRequest{Action: "delete_product", ID: id})
+	if items := invoke("seller", store.LegacyRequest{Action: "my_products", Limit: 24})["items"].([]map[string]any); len(items) != 0 {
+		t.Fatal("deleted listing still in merchant catalogue")
+	}
+	if got := invoke("buyer", store.LegacyRequest{Action: "get_order", ID: oid}); got["id"] != oid {
+		t.Fatal("deleting the listing hid the historical order")
+	}
 	if _, e := call("seller", store.LegacyRequest{Action: "listing", ID: id, Body: body(map[string]any{"listed": true})}); !errors.Is(e, store.ErrNotFound) {
 		t.Fatalf("deleted product resurrected: %v", e)
 	}

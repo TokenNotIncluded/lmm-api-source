@@ -485,10 +485,8 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 				m.Status = "unlisted"
 				p.Published = false
 			case "delete_product":
-				// Tombstoning preserves immutable order references and inventory history.
-				if p.Published || m.Status == "pending" {
-					return ErrConflict
-				}
+				// Retire the listing and its review together, retaining order and inventory history.
+				p.AIReview.Invalidate("stale", time.Now().Unix())
 				m.Status = "deleted"
 				p.Published = false
 			case "paused":
