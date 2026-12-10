@@ -16,12 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  TrendingDown,
-  TrendingUp,
-} from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { getLobeIcon } from '@/lib/lobe-icon'
@@ -42,12 +37,8 @@ export function PulseSection(props: PulseSectionProps) {
   const { t } = useTranslation()
 
   return (
-    <section className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-      <PulseCard
-        title={t('Trending up')}
-        description={t('Models climbing the leaderboard')}
-        icon={<TrendingUp className='size-4 text-emerald-500' />}
-      >
+    <section className='grid grid-cols-1 gap-6 sm:grid-cols-2'>
+      <PulseCard title={t('Trending up')}>
         {props.movers.length === 0 ? (
           <PulseEmpty label={t('No notable climbers right now')} />
         ) : (
@@ -59,11 +50,7 @@ export function PulseSection(props: PulseSectionProps) {
         )}
       </PulseCard>
 
-      <PulseCard
-        title={t('Trending down')}
-        description={t('Models losing positions')}
-        icon={<TrendingDown className='size-4 text-rose-500' />}
-      >
+      <PulseCard title={t('Trending down')}>
         {props.droppers.length === 0 ? (
           <PulseEmpty label={t('No notable drops right now')} />
         ) : (
@@ -78,39 +65,22 @@ export function PulseSection(props: PulseSectionProps) {
   )
 }
 
-function PulseCard(props: {
-  title: string
-  description: string
-  icon: React.ReactNode
-  children: React.ReactNode
-}) {
+function PulseCard(props: { title: string; children: React.ReactNode }) {
   return (
-    <div className='bg-card overflow-hidden rounded-lg border'>
-      <header className='border-b px-4 py-3'>
-        <h3 className='text-foreground inline-flex items-center gap-2 text-sm font-semibold'>
-          {props.icon}
-          {props.title}
-        </h3>
-        <p className='text-muted-foreground/80 mt-0.5 text-xs'>
-          {props.description}
-        </p>
-      </header>
+    <div className='min-w-0'>
+      <h2 className='text-base font-semibold'>{props.title}</h2>
       <div className='py-1'>{props.children}</div>
     </div>
   )
 }
 
 function PulseEmpty(props: { label: string }) {
-  return (
-    <div className='text-muted-foreground/80 px-4 py-6 text-center text-xs'>
-      {props.label}
-    </div>
-  )
+  return <div className='text-muted-foreground py-2 text-sm'>{props.label}</div>
 }
 
 function MoverRow(props: { row: RankingMover; intent: 'up' | 'down' }) {
   return (
-    <li className='flex items-center gap-3 px-4 py-2'>
+    <li className='flex items-center gap-3 py-2'>
       <span className='shrink-0'>{getLobeIcon(props.row.vendor_icon, 20)}</span>
       <div className='min-w-0 flex-1'>
         <ModelLink
@@ -129,9 +99,7 @@ function MoverRow(props: { row: RankingMover; intent: 'up' | 'down' }) {
       <span
         className={cn(
           'inline-flex shrink-0 items-center gap-0.5 font-mono text-xs font-semibold tabular-nums',
-          props.intent === 'up'
-            ? 'text-emerald-600 dark:text-emerald-400'
-            : 'text-rose-600 dark:text-rose-400'
+          props.intent === 'up' ? 'text-success' : 'text-destructive'
         )}
       >
         {props.intent === 'up' ? (

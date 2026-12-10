@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import { ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ZodError } from 'zod'
@@ -276,9 +277,11 @@ function PluginInventory({
       (plugin.name === 'store' || plugin.name === 'toolmarket') &&
       plugin.enabled
   )
-  const visible = extensions.filter(
+  const listed = extensions.filter(
+    (plugin) => plugin.name !== 'toolmarket' || activePanel === 'toolmarket'
+  )
+  const visible = listed.filter(
     (plugin) =>
-      (plugin.name !== 'toolmarket' || activePanel === 'toolmarket') &&
       [plugin.name, ...Object.values(pluginPresentation(plugin.name, t))]
         .join(' ')
         .toLocaleLowerCase()
@@ -334,11 +337,8 @@ function PluginInventory({
               )
 
   return (
-    <div className='@container/plugins min-w-0 space-y-6'>
-      <p className='text-muted-foreground max-w-2xl text-sm leading-relaxed'>
-        {t('Manage the modules available in this instance.')}
-      </p>
-      <dl className='bg-muted/40 grid grid-cols-3 gap-4 rounded-xl px-5 py-4'>
+    <div className='@container/plugins min-w-0 space-y-4'>
+      <dl className='flex flex-wrap items-baseline gap-x-6 gap-y-2'>
         {[
           [
             t('Enabled modules'),
@@ -353,11 +353,9 @@ function PluginInventory({
             extensions.filter((plugin) => plugin.available).length,
           ],
         ].map(([label, value]) => (
-          <div key={label} className='space-y-1'>
+          <div key={label} className='flex items-baseline gap-2'>
             <dt className='text-muted-foreground text-xs'>{label}</dt>
-            <dd className='text-2xl font-semibold tracking-tight tabular-nums'>
-              {value}
-            </dd>
+            <dd className='font-semibold tabular-nums'>{value}</dd>
           </div>
         ))}
       </dl>
@@ -389,7 +387,7 @@ function PluginInventory({
       )}
       <div className='flex min-w-0 flex-wrap items-center gap-3'>
         <Input
-          className='min-h-11 w-full min-w-0 @min-[36rem]/plugins:w-72'
+          className='min-h-11 w-0 min-w-0 flex-[1_1_9rem] @min-[36rem]/plugins:max-w-72'
           type='search'
           aria-label={t('Search plugins')}
           placeholder={t('Search plugins')}
@@ -398,7 +396,7 @@ function PluginInventory({
         />
         <select
           aria-label={t('Status')}
-          className='bg-muted text-foreground min-h-11 min-w-0 rounded-md px-3 text-sm'
+          className='bg-muted text-foreground min-h-11 max-w-full min-w-0 rounded-md px-3 text-sm'
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         >
@@ -440,15 +438,22 @@ function PluginInventory({
       >
         {t('Showing {{visible}} of {{total}} modules', {
           visible: visible.length,
-          total: extensions.length,
+          total: listed.length,
         })}
       </p>
       {orderReady && orderedExtensions.length > 0 && (
-        <section aria-labelledby='plugin-load-order' className='space-y-3'>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h2 id='plugin-load-order' className='text-base font-semibold'>
-              {t('Plugin load order')}
-            </h2>
+        <details className='group/order'>
+          <summary
+            id='plugin-load-order'
+            className='text-muted-foreground hover:text-foreground flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-sm font-medium focus-visible:outline-2 [&::-webkit-details-marker]:hidden'
+          >
+            <ChevronRight
+              aria-hidden='true'
+              className='size-4 group-open/order:rotate-90 rtl:-scale-x-100'
+            />
+            {t('Plugin load order')}
+          </summary>
+          <div className='bg-muted/30 rounded-xl p-4'>
             <Button
               variant='outline'
               className='min-h-11'
@@ -457,52 +462,52 @@ function PluginInventory({
             >
               {t('Sort by dependencies')}
             </Button>
-          </div>
-          <ol className='divide-border divide-y'>
-            {orderedExtensions.map((plugin, position) => {
-              const up = movedOrder(position, -1)
-              const down = movedOrder(position, 1)
-              const { title } = pluginPresentation(plugin.name, t)
-              return (
-                <li
-                  key={plugin.name}
-                  className='flex flex-wrap items-center justify-between gap-2 py-2'
-                >
-                  <span className='min-w-0 text-sm break-words'>
-                    <span className='text-muted-foreground me-2 tabular-nums'>
-                      {plugin.load_order}.
-                    </span>
-                    {title}
-                  </span>
-                  <div
-                    className='flex flex-wrap gap-1'
-                    role='group'
-                    aria-label={title}
+            <ol className='divide-border divide-y'>
+              {orderedExtensions.map((plugin, position) => {
+                const up = movedOrder(position, -1)
+                const down = movedOrder(position, 1)
+                const { title } = pluginPresentation(plugin.name, t)
+                return (
+                  <li
+                    key={plugin.name}
+                    className='flex flex-wrap items-center justify-between gap-2 py-2'
                   >
-                    <Button
-                      size='sm'
-                      variant='ghost'
-                      className='min-h-11'
-                      disabled={!writable || !up}
-                      onClick={() => up && void applySelection(up)}
+                    <span className='min-w-0 text-sm break-words'>
+                      <span className='text-muted-foreground me-2 tabular-nums'>
+                        {plugin.load_order}.
+                      </span>
+                      {title}
+                    </span>
+                    <div
+                      className='flex flex-wrap gap-1'
+                      role='group'
+                      aria-label={title}
                     >
-                      {t('Move up')}
-                    </Button>
-                    <Button
-                      size='sm'
-                      variant='ghost'
-                      className='min-h-11'
-                      disabled={!writable || !down}
-                      onClick={() => down && void applySelection(down)}
-                    >
-                      {t('Move down')}
-                    </Button>
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </section>
+                      <Button
+                        size='sm'
+                        variant='ghost'
+                        className='min-h-11'
+                        disabled={!writable || !up}
+                        onClick={() => up && void applySelection(up)}
+                      >
+                        {t('Move up')}
+                      </Button>
+                      <Button
+                        size='sm'
+                        variant='ghost'
+                        className='min-h-11'
+                        disabled={!writable || !down}
+                        onClick={() => down && void applySelection(down)}
+                      >
+                        {t('Move down')}
+                      </Button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        </details>
       )}
       <section
         aria-label={t('Plugin management')}
@@ -558,7 +563,7 @@ function PluginInventory({
             <article
               key={plugin.name}
               data-plugin={plugin.name}
-              className={`bg-card grid min-w-0 gap-4 rounded-xl p-5 sm:p-6 ${configOpen ? 'col-span-full' : ''}`}
+              className={`bg-muted/35 grid min-w-0 gap-3 rounded-xl p-4 sm:p-5 ${configOpen ? 'col-span-full' : ''}`}
             >
               <div className='min-w-0 space-y-3'>
                 <div className='flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2'>

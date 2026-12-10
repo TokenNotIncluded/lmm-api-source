@@ -1,13 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. AGPL-3.0-or-later. */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import {
-  ArrowUpRight,
-  Globe2,
-  Search,
-  Settings2,
-  ShieldCheck,
-} from 'lucide-react'
+import { ArrowUpRight, Search, Settings2, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -178,22 +172,6 @@ export function AIDirectory() {
       )}
       <SectionPageLayout.Content>
         <div className='ai-directory-shell'>
-          <header className='ai-directory-intro'>
-            <div>
-              <h2>{t('Explore AI websites')}</h2>
-              {query.isSuccess && (
-                <p>
-                  {t('{{count}} curated websites, grouped by what they do.', {
-                    count: totalCount,
-                  })}
-                </p>
-              )}
-            </div>
-            <div className='ai-directory-intro-symbol' aria-hidden='true'>
-              <Globe2 strokeWidth={1.2} />
-            </div>
-          </header>
-
           <div className='ai-directory-tools'>
             <label className='ai-directory-search'>
               <Search size={18} aria-hidden='true' />
@@ -206,35 +184,37 @@ export function AIDirectory() {
                 aria-controls='ai-directory-results'
               />
             </label>
-            <div
-              className='ai-directory-filters'
-              role='group'
-              aria-label={t('Filter curated websites')}
-            >
-              <button
-                type='button'
-                aria-pressed={category === 'all'}
-                aria-controls='ai-directory-results'
-                onClick={() => setCategory('all')}
+            {(totalCount > 0 || category !== 'all') && (
+              <div
+                className='ai-directory-filters'
+                role='group'
+                aria-label={t('Filter curated websites')}
               >
-                {t('All websites')}
-                {query.isSuccess && <span>{totalCount}</span>}
-              </button>
-              {AI_DIRECTORY_CATEGORIES.filter(
-                (value) => categoryCounts[value] > 0
-              ).map((value) => (
                 <button
-                  key={value}
                   type='button'
-                  aria-pressed={category === value}
+                  aria-pressed={category === 'all'}
                   aria-controls='ai-directory-results'
-                  onClick={() => setCategory(value)}
+                  onClick={() => setCategory('all')}
                 >
-                  {t(categoryLabels[value])}
-                  <span>{categoryCounts[value]}</span>
+                  {t('All websites')}
+                  {query.isSuccess && <span>{totalCount}</span>}
                 </button>
-              ))}
-            </div>
+                {AI_DIRECTORY_CATEGORIES.filter(
+                  (value) => categoryCounts[value] > 0
+                ).map((value) => (
+                  <button
+                    key={value}
+                    type='button'
+                    aria-pressed={category === value}
+                    aria-controls='ai-directory-results'
+                    onClick={() => setCategory(value)}
+                  >
+                    {t(categoryLabels[value])}
+                    <span>{categoryCounts[value]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <SponsoredDirectorySection />

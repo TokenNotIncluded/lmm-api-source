@@ -18,8 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { ChartNoAxesColumn, ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -50,7 +50,6 @@ const route = getRouteApi('/_authenticated/usage-logs/$section')
 function StatBadge(props: {
   label: string
   value: string | number
-  accent: string
   title?: string
 }) {
   return (
@@ -59,7 +58,7 @@ function StatBadge(props: {
       className='inline-flex min-w-0 items-baseline gap-2 py-1 text-xs'
     >
       <span className='text-muted-foreground'>{props.label}</span>
-      <span className='text-foreground font-medium tabular-nums'>
+      <span className='text-foreground min-w-0 font-medium wrap-anywhere tabular-nums'>
         {props.value}
       </span>
     </span>
@@ -207,6 +206,8 @@ export function CommonLogsStats({
   const scope = readUsageStatisticsScope(auth)
   const scopeKey = [scope?.userId, scope?.sessionId, scope?.role]
   const [trendOpen, setTrendOpen] = useState(false)
+  const [breakdownOpen, setBreakdownOpen] = useState(false)
+  const breakdownId = useId()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const number = (value: number | null | undefined) =>
     value == null
@@ -321,13 +322,21 @@ export function CommonLogsStats({
     { label: t('Incomplete'), value: native?.incomplete_count },
   ].filter((metric) => metric.value !== undefined)
 
+  const trendVisible = trendOpen && sensitiveVisible && !statisticsUnavailable
+  const hasBreakdown =
+    secondaryMetrics.length > 0 ||
+    native?.average_duration_ms !== undefined ||
+    native?.duration_sample_count !== undefined ||
+    native?.reserved_credits !== undefined ||
+    native?.platform_sponsored_quota !== undefined
+
   return (
     <section
-      className='min-w-0 space-y-3 py-1'
+      className='@container/metrics min-w-0 space-y-2'
       aria-label={t('Usage statistics')}
       aria-busy={statsQuery.isFetching}
     >
-      <div className='grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4'>
+      <div className='grid grid-cols-2 gap-x-6 gap-y-4 @min-[40rem]/metrics:grid-cols-4'>
         {[
           {
             label: t('Usage'),
@@ -359,11 +368,11 @@ export function CommonLogsStats({
           >
             <p className='text-muted-foreground text-xs'>{metric.label}</p>
             {statsQuery.isLoading ? (
-              <Skeleton className='h-7 w-28' />
+              <Skeleton className='h-7 w-28 max-w-full' />
             ) : (
               <p
                 className={cn(
-                  'break-words text-lg font-medium tracking-tight tabular-nums sm:text-xl',
+                  'text-xl font-medium tracking-tight wrap-anywhere tabular-nums @min-[40rem]/metrics:text-2xl',
                   metric.danger && 'text-destructive'
                 )}
               >
@@ -375,11 +384,10 @@ export function CommonLogsStats({
       </div>
       <div className='text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 text-xs'>
         <span>{t('Last 60 seconds')}</span>
-        <StatBadge label={t('RPM')} value={stats?.rpm ?? '—'} accent='' />
+        <StatBadge label={t('RPM')} value={stats?.rpm ?? '—'} />
         <StatBadge
           label={t('TPM')}
           value={stats?.tpm ?? '—'}
-          accent=''
           title={
             native?.token_count_scope === 'settled_text_requests'
               ? t('Tokens cover settled text requests only.')
@@ -402,49 +410,61 @@ export function CommonLogsStats({
             </button>
           </span>
         )}
-        <Button
-          type='button'
-          variant='ghost'
-          size='sm'
-          className='ms-auto gap-1.5'
-          aria-expanded={trendOpen}
-          disabled={!sensitiveVisible}
-          onClick={() => setTrendOpen((open) => !open)}
-        >
-          <ChartNoAxesColumn className='size-3.5' aria-hidden='true' />
-          {t('Usage trend')}
-          <ChevronDown
-            className={cn('size-3.5', trendOpen && 'rotate-180')}
-            aria-hidden='true'
-          />
-        </Button>
+        <div className='flex flex-wrap items-center gap-1 @min-[40rem]/metrics:ms-auto'>
+          {hasBreakdown && (
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              className='min-h-11 gap-1.5 px-2'
+              aria-expanded={breakdownOpen}
+              aria-controls={breakdownId}
+              onClick={() => setBreakdownOpen((open) => !open)}
+            >
+              {t('Usage breakdown')}
+              <ChevronDown
+                className={cn('size-3.5', breakdownOpen && 'rotate-180')}
+                aria-hidden='true'
+              />
+            </Button>
+          )}
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            className='min-h-11 gap-1.5 px-2'
+            aria-expanded={trendVisible}
+            disabled={!sensitiveVisible}
+            onClick={() => setTrendOpen((open) => !open)}
+          >
+            {t('Usage trend')}
+            <ChevronDown
+              className={cn('size-3.5', trendVisible && 'rotate-180')}
+              aria-hidden='true'
+            />
+          </Button>
+        </div>
       </div>
-      {secondaryMetrics.length > 0 && (
-        <details className='group min-w-0'>
-          <summary className='text-muted-foreground hover:text-foreground w-fit cursor-pointer text-xs focus-visible:outline-offset-4'>
-            {t('Usage breakdown')}
-          </summary>
-          <div className='mt-3 grid max-h-[30vh] grid-cols-2 gap-x-6 gap-y-1 overflow-y-auto md:grid-cols-3 xl:grid-cols-4'>
+      {hasBreakdown && (
+        <div id={breakdownId} hidden={!breakdownOpen} className='min-w-0'>
+          <div className='mt-3 grid max-h-[30vh] grid-cols-2 gap-x-6 gap-y-1 overflow-y-auto @min-[40rem]/metrics:grid-cols-3 @min-[60rem]/metrics:grid-cols-4'>
             {secondaryMetrics.map((metric) => (
               <StatBadge
                 key={metric.label}
                 label={metric.label}
                 value={number(metric.value)}
-                accent=''
               />
             ))}
             {native?.average_duration_ms !== undefined && (
               <StatBadge
                 label={t('Average duration')}
                 value={formatDurationMs(native.average_duration_ms)}
-                accent=''
               />
             )}
             {native?.duration_sample_count !== undefined && (
               <StatBadge
                 label={t('Recorded durations')}
                 value={number(native.duration_sample_count)}
-                accent=''
               />
             )}
             {native?.reserved_credits !== undefined && (
@@ -455,7 +475,6 @@ export function CommonLogsStats({
                     ? formatRawQuota(native.reserved_credits)
                     : '••••'
                 }
-                accent=''
               />
             )}
             {native?.platform_sponsored_quota !== undefined && (
@@ -466,7 +485,6 @@ export function CommonLogsStats({
                     ? formatRawQuota(native.platform_sponsored_quota)
                     : '••••'
                 }
-                accent=''
               />
             )}
           </div>
@@ -475,9 +493,9 @@ export function CommonLogsStats({
               'Range rates use the selected time window. Live rates use the last 60 seconds.'
             )}
           </p>
-        </details>
+        </div>
       )}
-      {trendOpen && sensitiveVisible && !statisticsUnavailable && (
+      {trendVisible && (
         <div className='py-2'>
           <UsageTrend
             buckets={trendQuery.data ?? []}

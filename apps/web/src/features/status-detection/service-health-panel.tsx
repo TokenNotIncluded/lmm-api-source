@@ -29,23 +29,26 @@ export function ServiceHealthPanel(props: {
     : []
 
   return (
-    <section aria-labelledby='service-health-heading' className='space-y-4'>
-      <div className='flex flex-wrap items-baseline justify-between gap-2'>
+    <section aria-labelledby='service-health-heading' className='space-y-3'>
+      <div className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'>
         <h2 id='service-health-heading' className='text-base font-semibold'>
           {t('Current service status')}
         </h2>
         {props.checkedAt > 0 && (
-          <p className='text-muted-foreground text-xs'>
+          <time
+            dateTime={new Date(props.checkedAt).toISOString()}
+            className='text-muted-foreground text-xs tabular-nums'
+          >
             {t('Last checked: {{time}}', {
               time: new Date(props.checkedAt).toLocaleString(
                 toIntlLocale(i18n.resolvedLanguage || i18n.language)
               ),
             })}
-          </p>
+          </time>
         )}
       </div>
       {props.loading ? (
-        <Skeleton className='h-24 rounded-xl' />
+        <Skeleton className='h-24 rounded-md @min-[40rem]/status:h-10' />
       ) : props.error ? (
         <Alert variant='destructive'>
           <AlertCircle aria-hidden='true' />
@@ -57,15 +60,18 @@ export function ServiceHealthPanel(props: {
           </AlertDescription>
         </Alert>
       ) : (
-        <dl className='bg-muted/35 grid gap-4 rounded-xl p-5 sm:grid-cols-3'>
+        <dl className='grid gap-x-8 gap-y-2 text-sm @min-[40rem]/status:grid-cols-3'>
           {rows.map((row) => {
             const Icon = row.ready ? CircleCheck : CircleX
             return (
-              <div key={row.label} className='min-w-0'>
-                <dt className='text-muted-foreground text-sm'>{row.label}</dt>
+              <div
+                key={row.label}
+                className='flex min-w-0 items-center justify-between gap-3 py-0.5 @min-[40rem]/status:justify-start'
+              >
+                <dt className='text-muted-foreground'>{row.label}</dt>
                 <dd
                   className={cn(
-                    'mt-2 flex items-center gap-2 font-medium',
+                    'flex items-center gap-1.5 font-medium',
                     row.ready ? 'text-success' : 'text-warning'
                   )}
                 >

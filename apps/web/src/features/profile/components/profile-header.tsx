@@ -19,11 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { Share01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, KeyRound, ShieldCheck, Users } from 'lucide-react'
+import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/user-avatar'
 import { walletProjection } from '@/features/wallet/lib/wallet-projection'
@@ -56,10 +56,13 @@ function ProfileStatRail({ stats }: { stats: ProfileStat[] }) {
   return (
     <dl
       data-testid='profile-activity-stats'
-      className='grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 xl:grid-cols-5'
+      className='grid grid-cols-2 gap-x-5 gap-y-5 sm:grid-cols-3 xl:grid-cols-5'
     >
       {stats.map((stat) => (
-        <div key={stat.label} className='min-w-0 space-y-2'>
+        <div
+          key={stat.label}
+          className='min-w-0 space-y-1 first:col-span-2 sm:first:col-span-1'
+        >
           <dt className='text-muted-foreground text-xs leading-5'>
             {stat.label}
           </dt>
@@ -88,24 +91,25 @@ function ProfileOverviewSkeleton({ days }: { days: ProfileDailyUsage[] }) {
   return (
     <section
       data-testid='profile-overview-skeleton'
-      className='space-y-10 py-5 sm:py-7'
+      className='space-y-7 py-3 sm:space-y-9 sm:py-5'
     >
       <div className='flex items-center gap-5'>
-        <Skeleton className='size-20 shrink-0 rounded-full' />
+        <Skeleton className='size-14 shrink-0 rounded-full sm:size-16' />
         <div className='space-y-3'>
           <Skeleton className='h-8 w-48 max-w-full' />
           <Skeleton className='h-5 w-32' />
         </div>
       </div>
-      <Skeleton className='h-44 w-full rounded-2xl' />
-      <ProfileStatRail stats={stats} />
+      <Skeleton className='h-32 w-full rounded-2xl' />
       <ProfileActivity
         days={days}
         activeDays={0}
         loading
         error={null}
         onRetry={() => undefined}
-      />
+      >
+        <ProfileStatRail stats={stats} />
+      </ProfileActivity>
     </section>
   )
 }
@@ -180,23 +184,23 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
   return (
     <section
       data-testid='profile-overview'
-      className='space-y-10 py-5 sm:space-y-12 sm:py-7'
+      className='space-y-7 py-3 sm:space-y-9 sm:py-5'
       aria-labelledby='profile-display-name'
     >
-      <div className='flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between'>
-        <div className='flex min-w-0 items-center gap-4 sm:gap-5'>
+      <div className='flex flex-wrap items-center justify-between gap-x-6 gap-y-2'>
+        <div className='flex min-w-0 items-center gap-4'>
           <UserAvatar
             name={profile.username || displayName}
             email={profile.email}
             alt={displayName}
-            className='size-16 shrink-0 rounded-full sm:size-20'
+            className='size-14 shrink-0 rounded-full sm:size-16'
             fallbackClassName='text-2xl'
             gravatarSize={160}
           />
-          <div className='min-w-0 space-y-2'>
+          <div className='min-w-0 space-y-1'>
             <h1
               id='profile-display-name'
-              className='text-foreground !font-sans text-2xl font-semibold tracking-tight break-words sm:text-3xl'
+              className='text-foreground !font-sans text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl'
             >
               {displayName}
             </h1>
@@ -209,34 +213,35 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
             </div>
           </div>
         </div>
-        <Button
-          className='min-h-11 w-fit'
-          render={<Link to='/profile' search={{ tab: 'account' }} />}
-        >
-          {t('Account & budget')}
-          <ArrowUpRight className='size-4' aria-hidden='true' />
-        </Button>
+        <div className='flex flex-wrap items-center gap-x-3'>
+          <span className='text-muted-foreground flex items-center gap-2 text-xs'>
+            <span
+              className={
+                profile.status === 1
+                  ? 'bg-success size-1.5 rounded-full'
+                  : 'bg-destructive size-1.5 rounded-full'
+              }
+              aria-hidden='true'
+            />
+            {profile.status === 1 ? t('Enabled') : t('Disabled')}
+          </span>
+          <Button
+            variant='ghost'
+            className='min-h-11'
+            onClick={() => setShareOpen(true)}
+          >
+            <HugeiconsIcon icon={Share01Icon} strokeWidth={2} />
+            {t('Share profile')}
+          </Button>
+        </div>
       </div>
 
-      <div className='bg-card grid gap-7 rounded-2xl p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'>
-        <div className='min-w-0 space-y-4'>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h2 className='text-sm font-medium'>{t('Personal wallet')}</h2>
-            <span className='text-muted-foreground flex items-center gap-2 text-xs'>
-              <span
-                className={
-                  profile.status === 1
-                    ? 'bg-success size-1.5 rounded-full'
-                    : 'bg-destructive size-1.5 rounded-full'
-                }
-                aria-hidden='true'
-              />
-              {profile.status === 1 ? t('Enabled') : t('Disabled')}
-            </span>
-          </div>
+      <div className='bg-card flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-2xl px-5 py-4 sm:px-6 sm:py-5'>
+        <div className='min-w-0 flex-1 basis-72 space-y-1.5'>
+          <h2 className='text-sm font-medium'>{t('Personal wallet')}</h2>
           <p
             data-testid='profile-wallet-balance'
-            className='text-3xl font-medium tracking-tight break-words tabular-nums'
+            className='text-2xl font-medium tracking-tight [overflow-wrap:anywhere] tabular-nums sm:text-3xl'
           >
             {wallet.available === null ? (
               t('Unavailable')
@@ -254,116 +259,61 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
               'Personal and team balances are managed separately. Set spending limits for each account.'
             )}
           </p>
-          <Link
-            to='/wallet'
-            className={buttonVariants({
-              variant: 'link',
-              className: 'h-auto min-h-9 px-0',
-            })}
+        </div>
+        <div className='flex min-w-0 flex-wrap items-start gap-x-4 gap-y-1'>
+          <Button
+            variant='outline'
+            className='h-auto min-h-11 max-w-full whitespace-normal'
+            render={<Link to='/wallet' />}
           >
             {t('Open wallet')}
             <ArrowUpRight className='size-4' aria-hidden='true' />
-          </Link>
-        </div>
-        <nav
-          aria-label={t('Account shortcuts')}
-          className='grid content-start gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'
-        >
-          <Link
-            to='/profile'
-            search={{ tab: 'teams' }}
-            className='hover:bg-muted focus-visible:outline-ring flex min-h-14 items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2'
-          >
-            <Users
-              className='text-muted-foreground size-4 shrink-0'
-              aria-hidden='true'
-            />
-            <span>{t('Teams')}</span>
-            <ArrowUpRight
-              className='text-muted-foreground ml-auto size-4 shrink-0'
-              aria-hidden='true'
-            />
-          </Link>
-          <Link
-            to='/profile'
-            search={{ tab: 'security' }}
-            className='hover:bg-muted focus-visible:outline-ring flex min-h-14 items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2'
-          >
-            <ShieldCheck
-              className='text-muted-foreground size-4 shrink-0'
-              aria-hidden='true'
-            />
-            <span>{t('Security')}</span>
-            <ArrowUpRight
-              className='text-muted-foreground ml-auto size-4 shrink-0'
-              aria-hidden='true'
-            />
-          </Link>
-          {canManageKeys && (
-            <Link
-              to='/keys'
-              className='hover:bg-muted focus-visible:outline-ring flex min-h-14 items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2'
+          </Button>
+          <details className='group min-w-0'>
+            <summary className='text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2'>
+              {t('Account shortcuts')}
+              <ChevronDown
+                className='size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform'
+                aria-hidden='true'
+              />
+            </summary>
+            <nav
+              aria-label={t('Account shortcuts')}
+              className='[&_a]:focus-visible:outline-ring grid text-sm [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-sm [&_a]:underline-offset-4 [&_a]:hover:underline [&_a]:focus-visible:outline-2'
             >
-              <KeyRound
-                className='text-muted-foreground size-4 shrink-0'
-                aria-hidden='true'
-              />
-              <span>{t('API Keys')}</span>
-              <ArrowUpRight
-                className='text-muted-foreground ml-auto size-4 shrink-0'
-                aria-hidden='true'
-              />
-            </Link>
-          )}
-          <Link
-            to='/profile/share'
-            className='hover:bg-muted focus-visible:outline-ring flex min-h-14 items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2'
-          >
-            <HugeiconsIcon
-              icon={Share01Icon}
-              size={16}
-              className='text-muted-foreground shrink-0'
-              aria-hidden='true'
-            />
-            <span>{t('Create GitHub badge')}</span>
-            <ArrowUpRight
-              className='text-muted-foreground ml-auto size-4 shrink-0'
-              aria-hidden='true'
-            />
-          </Link>
-        </nav>
+              <Link to='/profile' search={{ tab: 'account' }}>
+                {t('Account & budget')}
+              </Link>
+              <Link to='/profile' search={{ tab: 'teams' }}>
+                {t('Teams')}
+              </Link>
+              <Link to='/profile' search={{ tab: 'security' }}>
+                {t('Security')}
+              </Link>
+              {canManageKeys && <Link to='/keys'>{t('API Keys')}</Link>}
+              <Link to='/profile/share'>{t('Create GitHub badge')}</Link>
+            </nav>
+          </details>
+        </div>
       </div>
 
-      <div className='space-y-6'>
-        <header className='flex flex-wrap items-center justify-between gap-3'>
-          <h2 className='text-base font-semibold'>{t('Your activity')}</h2>
-          <Button variant='ghost' onClick={() => setShareOpen(true)}>
-            <HugeiconsIcon icon={Share01Icon} strokeWidth={2} />
-            {t('Share profile')}
-          </Button>
-        </header>
-        <ProfileStatRail stats={stats} />
-        {!activityLoading && !activityError && (
-          <div className='text-muted-foreground space-y-1 text-xs leading-relaxed'>
-            <p>
-              {t('Images')}: {formatNumber(summary.totalImages, locale)}
-              {' · '}
-              {t('Platform sponsored requests')}:{' '}
-              {formatNumber(summary.sponsoredRequests, locale)}
-            </p>
-            {summary.tokenCountScope === 'settled_text_requests' && (
-              <p>{t('Tokens cover settled text requests only.')}</p>
-            )}
-          </div>
-        )}
-      </div>
       <ProfileActivity
         days={days}
         activeDays={summary.activeDays}
         loading={activityLoading}
         error={activityError}
         onRetry={() => void activityQuery.refetch()}
-      />
+      >
+        <ProfileStatRail stats={stats} />
+        {!activityLoading && !activityError && (
+          <p className='text-muted-foreground text-xs leading-relaxed'>
+            {t('Images')}: {formatNumber(summary.totalImages, locale)}
+            {' · '}
+            {t('Platform sponsored requests')}:{' '}
+            {formatNumber(summary.sponsoredRequests, locale)}
+          </p>
+        )}
+      </ProfileActivity>
       <ProfileShareDialog
         open={shareOpen}
         onOpenChange={setShareOpen}

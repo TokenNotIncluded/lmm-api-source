@@ -91,9 +91,10 @@ function NativeWallet({
           <span className='whitespace-nowrap'>{t('Wallet')}</span>
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <div className='flex flex-wrap justify-end gap-2'>
+          <div className='flex flex-wrap items-center justify-end gap-1'>
             <Button
               variant='outline'
+              className='min-h-11'
               disabled={preview}
               onClick={() => setHistoryOpen(true)}
             >
@@ -101,7 +102,11 @@ function NativeWallet({
               {t('Order History')}
             </Button>
             <Button
-              variant='outline'
+              variant='ghost'
+              size='icon'
+              className='size-11'
+              aria-label={t('Refresh account status')}
+              title={t('Refresh account status')}
               disabled={preview || refreshing}
               onClick={() => void refresh()}
             >
@@ -111,7 +116,6 @@ function NativeWallet({
                 }
                 aria-hidden='true'
               />
-              {t('Refresh account status')}
             </Button>
           </div>
         </SectionPageLayout.Actions>
@@ -138,7 +142,7 @@ function NativeWallet({
                   <NativeWalletCheckout onUpdated={() => void refresh()} />
                 ) : (
                   <section className='wallet-checkout bg-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6'>
-                    <h2 className='text-xl font-semibold tracking-tight'>
+                    <h2 className='text-base font-semibold tracking-tight'>
                       {t('Add funds')}
                     </h2>
                     <p className='text-muted-foreground text-sm leading-7'>

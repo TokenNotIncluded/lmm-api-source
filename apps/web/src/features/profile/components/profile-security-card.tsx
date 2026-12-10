@@ -16,13 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Shield, Trash2 } from 'lucide-react'
+import { ChevronRight, Shield, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TitledCard } from '@/components/ui/titled-card'
 import { useDialogs } from '@/hooks/use-dialog'
 
 import type { UserProfile } from '../types'
@@ -49,17 +46,10 @@ export function ProfileSecurityCard({
 
   if (loading) {
     return (
-      <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='border-b p-3 !pb-3 sm:p-5 sm:!pb-5'>
-          <Skeleton className='h-6 w-32' />
-          <Skeleton className='mt-2 h-4 w-48' />
-        </CardHeader>
-        <CardContent className='space-y-3 p-3 sm:p-5'>
-          {['password', 'token', 'delete'].map((key) => (
-            <Skeleton key={key} className='h-16 w-full' />
-          ))}
-        </CardContent>
-      </Card>
+      <div className='bg-card space-y-4 rounded-2xl p-5 sm:p-6'>
+        <Skeleton className='h-16 w-full' />
+        <Skeleton className='h-16 w-full' />
+      </div>
     )
   }
 
@@ -86,36 +76,42 @@ export function ProfileSecurityCard({
 
   return (
     <>
-      <TitledCard
-        title={t('Security')}
-        description={t('Manage your security settings and account access')}
-        icon={<Shield className='h-4 w-4' />}
-        iconTone='success'
-        disableHoverEffect
+      <section
+        aria-label={t('Security')}
+        className='bg-card space-y-1 rounded-2xl p-2 sm:p-3'
       >
-        <div className='grid grid-cols-1 gap-2.5 sm:gap-3 md:grid-cols-2'>
-          {securityActions.map((item) => (
-            <button
-              key={item.title}
-              type='button'
-              onClick={item.action}
-              className={`flex items-center gap-3 rounded-lg border p-3 text-left md:flex-col md:gap-2 md:p-4 md:text-center ${
-                item.variant === 'destructive' ? 'border-destructive/30' : ''
-              }`}
-            >
-              <IconBadge tone='neutral' size='sm'>
-                <item.icon />
-              </IconBadge>
-              <div className='min-w-0 md:contents'>
-                <p className='text-sm font-medium'>{item.title}</p>
-                <p className='text-muted-foreground line-clamp-1 text-xs md:line-clamp-none'>
-                  {item.description}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
-      </TitledCard>
+        {securityActions.map((item) => (
+          <button
+            key={item.title}
+            type='button'
+            onClick={item.action}
+            className='hover:bg-muted focus-visible:outline-ring flex w-full items-center gap-3 rounded-xl p-3 text-start transition-colors focus-visible:outline-2'
+          >
+            <item.icon
+              className='text-muted-foreground size-4 shrink-0'
+              aria-hidden='true'
+            />
+            <span className='min-w-0 flex-1 space-y-1'>
+              <span
+                className={
+                  item.variant === 'destructive'
+                    ? 'text-destructive block text-sm font-medium'
+                    : 'block text-sm font-medium'
+                }
+              >
+                {item.title}
+              </span>
+              <span className='text-muted-foreground block text-xs leading-relaxed sm:text-sm'>
+                {item.description}
+              </span>
+            </span>
+            <ChevronRight
+              className='text-muted-foreground size-4 shrink-0 rtl:rotate-180'
+              aria-hidden='true'
+            />
+          </button>
+        ))}
+      </section>
 
       {/* Dialogs */}
       <ChangePasswordDialog

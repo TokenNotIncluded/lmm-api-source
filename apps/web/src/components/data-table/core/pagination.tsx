@@ -76,6 +76,9 @@ export function DataTablePagination<TData extends RowData>({
   const pageSize = pagination.pageSize
   const totalPages = table.getPageCount()
   const totalRows = table.getRowCount()
+  // Keep navigation available for unbounded totals or a stale page after filtering.
+  const showNavigation =
+    totalPages > 1 || currentPage > 1 || table.getCanNextPage()
   const pageNumbers = getPageNumbers(currentPage, totalPages)
 
   return (
@@ -124,89 +127,95 @@ export function DataTablePagination<TData extends RowData>({
             </Select>
           </div>
         </div>
-        <div className='flex w-full min-w-0 flex-wrap items-center justify-between gap-2 @3xl/pagination:ms-auto @3xl/pagination:w-auto @3xl/pagination:justify-end @3xl/pagination:gap-1.5'>
-          <Button
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @max-3xl/pagination:hidden @lg/pagination:size-8'
-            onClick={() => table.setPageIndex(0)}
-            disabled={!table.getCanPreviousPage()}
-          >
-            <span className='sr-only'>{t('Go to first page')}</span>
-            <DoubleArrowLeftIcon className='h-4 w-4' />
-          </Button>
-          <Button
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @lg/pagination:size-8'
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-          >
-            <span className='sr-only'>{t('Go to previous page')}</span>
-            <ChevronLeftIcon className='h-4 w-4' />
-          </Button>
-
-          <span
-            aria-current='page'
-            aria-label={t('Go to page {{page}}', { page: currentPage })}
-            className='min-w-0 flex-1 text-center text-sm font-medium tabular-nums @3xl/pagination:hidden'
-          >
-            {currentPage} / {Math.max(1, totalPages)}
-          </span>
-
-          {pageNumbers.map((pageNumber, index) => (
-            <div
-              key={getPageItemKey(pageNumbers, pageNumber, index)}
-              className='hidden items-center @3xl/pagination:flex'
+        {showNavigation && (
+          <div className='flex w-full min-w-0 flex-wrap items-center justify-between gap-2 @3xl/pagination:ms-auto @3xl/pagination:w-auto @3xl/pagination:justify-end @3xl/pagination:gap-1.5'>
+            <Button
+              variant='ghost'
+              className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @max-3xl/pagination:hidden @lg/pagination:size-8'
+              onClick={() => table.setPageIndex(0)}
+              disabled={!table.getCanPreviousPage()}
             >
-              {pageNumber === '...' ? (
-                <>
-                  <span
-                    aria-hidden='true'
-                    className='text-muted-foreground/60 px-0.5 text-sm @lg/pagination:px-1'
-                  >
-                    ...
-                  </span>
-                  <span className='sr-only'>{t('More pages')}</span>
-                </>
-              ) : (
-                <Button
-                  variant={currentPage === pageNumber ? 'default' : 'ghost'}
-                  className={cn(
-                    'h-11 min-w-11 px-2 tabular-nums @lg/pagination:h-8 @lg/pagination:min-w-8',
-                    currentPage === pageNumber
-                      ? 'font-semibold'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                  onClick={() => table.setPageIndex((pageNumber as number) - 1)}
-                  aria-current={currentPage === pageNumber ? 'page' : undefined}
-                >
-                  <span className='sr-only'>
-                    {t('Go to page {{page}}', { page: pageNumber })}
-                  </span>
-                  {pageNumber}
-                </Button>
-              )}
-            </div>
-          ))}
+              <span className='sr-only'>{t('Go to first page')}</span>
+              <DoubleArrowLeftIcon className='h-4 w-4' />
+            </Button>
+            <Button
+              variant='ghost'
+              className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @lg/pagination:size-8'
+              onClick={() => table.previousPage()}
+              disabled={!table.getCanPreviousPage()}
+            >
+              <span className='sr-only'>{t('Go to previous page')}</span>
+              <ChevronLeftIcon className='h-4 w-4' />
+            </Button>
 
-          <Button
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @lg/pagination:size-8'
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            <span className='sr-only'>{t('Go to next page')}</span>
-            <ChevronRightIcon className='h-4 w-4' />
-          </Button>
-          <Button
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @max-3xl/pagination:hidden @lg/pagination:size-8'
-            onClick={() => table.setPageIndex(table.getPageCount() - 1)}
-            disabled={!table.getCanNextPage()}
-          >
-            <span className='sr-only'>{t('Go to last page')}</span>
-            <DoubleArrowRightIcon className='h-4 w-4' />
-          </Button>
-        </div>
+            <span
+              aria-current='page'
+              aria-label={t('Go to page {{page}}', { page: currentPage })}
+              className='min-w-0 flex-1 text-center text-sm font-medium tabular-nums @3xl/pagination:hidden'
+            >
+              {currentPage} / {Math.max(1, totalPages)}
+            </span>
+
+            {pageNumbers.map((pageNumber, index) => (
+              <div
+                key={getPageItemKey(pageNumbers, pageNumber, index)}
+                className='hidden items-center @3xl/pagination:flex'
+              >
+                {pageNumber === '...' ? (
+                  <>
+                    <span
+                      aria-hidden='true'
+                      className='text-muted-foreground/60 px-0.5 text-sm @lg/pagination:px-1'
+                    >
+                      ...
+                    </span>
+                    <span className='sr-only'>{t('More pages')}</span>
+                  </>
+                ) : (
+                  <Button
+                    variant={currentPage === pageNumber ? 'default' : 'ghost'}
+                    className={cn(
+                      'h-11 min-w-11 px-2 tabular-nums @lg/pagination:h-8 @lg/pagination:min-w-8',
+                      currentPage === pageNumber
+                        ? 'font-semibold'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                    onClick={() =>
+                      table.setPageIndex((pageNumber as number) - 1)
+                    }
+                    aria-current={
+                      currentPage === pageNumber ? 'page' : undefined
+                    }
+                  >
+                    <span className='sr-only'>
+                      {t('Go to page {{page}}', { page: pageNumber })}
+                    </span>
+                    {pageNumber}
+                  </Button>
+                )}
+              </div>
+            ))}
+
+            <Button
+              variant='ghost'
+              className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @lg/pagination:size-8'
+              onClick={() => table.nextPage()}
+              disabled={!table.getCanNextPage()}
+            >
+              <span className='sr-only'>{t('Go to next page')}</span>
+              <ChevronRightIcon className='h-4 w-4' />
+            </Button>
+            <Button
+              variant='ghost'
+              className='text-muted-foreground hover:text-foreground disabled:text-muted-foreground/50 size-11 p-0 @max-3xl/pagination:hidden @lg/pagination:size-8'
+              onClick={() => table.setPageIndex(table.getPageCount() - 1)}
+              disabled={!table.getCanNextPage()}
+            >
+              <span className='sr-only'>{t('Go to last page')}</span>
+              <DoubleArrowRightIcon className='h-4 w-4' />
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   )

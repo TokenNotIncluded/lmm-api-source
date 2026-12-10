@@ -231,7 +231,7 @@ export function DataTableToolbar<TData extends RowData>(
       onChange={handleSearchChange}
       onCompositionStart={handleSearchCompositionStart}
       onCompositionEnd={handleSearchCompositionEnd}
-      className='w-full min-w-0 sm:w-[200px] lg:w-[240px]'
+      className='h-11 w-0 min-w-0 flex-[1_1_8rem] sm:h-9 sm:max-w-60'
     />
   )
 
@@ -345,7 +345,7 @@ export function DataTableToolbar<TData extends RowData>(
         {expandToggle}
         {resetButton}
         {searchButton}
-        <div className='flex w-full min-w-0 flex-wrap items-center gap-2 empty:hidden sm:ms-auto sm:w-auto sm:justify-end [&>*]:max-w-full'>
+        <div className='ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden [&>*]:max-w-full'>
           {props.leftActions}
           {props.preActions}
           {viewToggleNode}

@@ -20,7 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
 Copyright (C) 2026 LIghtJUNction
 */
 import { Link, useNavigate, useLocation } from '@tanstack/react-router'
-import { ArrowUpRight, ChevronDown, ChevronRight, Search } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -98,7 +98,7 @@ export function SettingsBreadcrumb() {
     >
       <Link
         to={home}
-        className='hover:text-foreground inline-flex min-h-9 items-center rounded-sm hover:underline'
+        className='hover:text-foreground inline-flex min-h-11 items-center rounded-sm hover:underline sm:min-h-9'
       >
         {t(getSettingsTitle(scope))}
       </Link>
@@ -129,7 +129,7 @@ function SettingsPathMenu({
 }) {
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger className='hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex min-h-8 min-w-0 items-center gap-1 rounded-md px-1.5 text-start outline-none focus-visible:ring-2'>
+      <DropdownMenuTrigger className='hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-1.5 text-start outline-none focus-visible:ring-2 sm:min-h-9'>
         {label}
         <ChevronDown className='size-3 shrink-0' aria-hidden='true' />
       </DropdownMenuTrigger>
@@ -207,14 +207,15 @@ export function SettingsSearch() {
                     className='gap-3 py-3'
                     aria-current={activeUrl === entry.url ? 'page' : undefined}
                   >
-                    <span className='flex-1'>{entry.section}</span>
-                    <span className='text-muted-foreground text-xs'>
-                      {group.group}
+                    <span className='min-w-0 flex-1 [overflow-wrap:anywhere]'>
+                      {entry.section}
                     </span>
-                    <ArrowUpRight
-                      className='text-muted-foreground size-3.5'
-                      aria-hidden='true'
-                    />
+                    {activeUrl === entry.url && (
+                      <Check
+                        aria-hidden='true'
+                        className='text-primary size-4 shrink-0'
+                      />
+                    )}
                   </CommandItem>
                 ))}
               </CommandGroup>

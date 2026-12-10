@@ -63,7 +63,7 @@ export function Rankings() {
         <SectionPageLayout>
           <SectionPageLayout.Title>{t('Rankings')}</SectionPageLayout.Title>
           <SectionPageLayout.Content>
-            <div className='mx-auto w-full max-w-6xl'>
+            <div className='min-w-0'>
               <RankingsContent
                 compact
                 period={period}
@@ -74,7 +74,7 @@ export function Rankings() {
         </SectionPageLayout>
       }
       public={
-        <main className='mx-auto w-full max-w-7xl px-5 pt-12 pb-20 md:px-10 md:pt-16'>
+        <main className='mx-auto w-full max-w-7xl px-4 pt-6 pb-16 sm:px-8 sm:pt-10'>
           <RankingsContent
             compact={false}
             period={period}
@@ -103,9 +103,19 @@ export function RankingsContent({
     userLeaderboardOpen
   )
   const snapshot = rankingsQuery.data?.data
+  const hasModels =
+    snapshot &&
+    (snapshot.models.length > 0 || snapshot.models_history.points.length > 0)
+  const hasVendors =
+    snapshot &&
+    (snapshot.vendors.length > 0 ||
+      snapshot.vendor_share_history.points.length > 0)
+  const hasMovement =
+    snapshot &&
+    (snapshot.top_movers.length > 0 || snapshot.top_droppers.length > 0)
 
   return (
-    <PageTransition className={compact ? 'space-y-6' : 'space-y-10'}>
+    <PageTransition className='space-y-6 sm:space-y-8'>
       <RankingsHero
         period={period}
         onPeriodChange={onPeriodChange}
@@ -131,24 +141,37 @@ export function RankingsContent({
           retrying={rankingsQuery.isFetching}
           onRetry={() => void rankingsQuery.refetch()}
         />
+      ) : !hasModels && !hasVendors && !hasMovement ? (
+        <p
+          role='status'
+          className='text-muted-foreground py-6 text-center text-sm'
+        >
+          {t('No recorded usage in this period')}
+        </p>
       ) : (
         <>
-          <ModelsSection
-            history={snapshot.models_history}
-            rows={snapshot.models}
-            period={period}
-          />
+          {hasModels && (
+            <ModelsSection
+              history={snapshot.models_history}
+              rows={snapshot.models}
+              period={period}
+            />
+          )}
 
-          <MarketShareSection
-            history={snapshot.vendor_share_history}
-            rows={snapshot.vendors}
-            period={period}
-          />
+          {hasVendors && (
+            <MarketShareSection
+              history={snapshot.vendor_share_history}
+              rows={snapshot.vendors}
+              period={period}
+            />
+          )}
 
-          <PulseSection
-            movers={snapshot.top_movers}
-            droppers={snapshot.top_droppers}
-          />
+          {hasMovement && (
+            <PulseSection
+              movers={snapshot.top_movers}
+              droppers={snapshot.top_droppers}
+            />
+          )}
         </>
       )}
     </PageTransition>
@@ -157,10 +180,9 @@ export function RankingsContent({
 
 function RankingsLoading() {
   return (
-    <div className='space-y-6'>
-      <Skeleton className='h-[420px] w-full rounded-xl' />
-      <Skeleton className='h-[360px] w-full rounded-xl' />
-      <Skeleton className='h-[180px] w-full rounded-xl' />
+    <div aria-busy='true' className='space-y-4'>
+      <Skeleton className='h-5 w-32' />
+      <Skeleton className='h-48 w-full rounded-lg sm:h-64' />
     </div>
   )
 }

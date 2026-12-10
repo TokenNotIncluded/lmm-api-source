@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ErrorState } from '@/components/error-state'
@@ -43,6 +43,7 @@ const ACTIVITY_LEVEL_CLASSES = [
 ] as const
 
 interface ProfileActivityProps {
+  children?: ReactNode
   days: ProfileDailyUsage[]
   activeDays: number
   loading: boolean
@@ -223,6 +224,7 @@ function ActivityGridSkeleton() {
 }
 
 export function ProfileActivity({
+  children,
   days,
   activeDays,
   loading,
@@ -262,9 +264,13 @@ export function ProfileActivity({
         <Tabs
           value={view}
           onValueChange={(value) => setView(value as ProfileActivityView)}
-          className='w-fit'
+          className='w-fit max-w-full'
         >
-          <TabsList variant='line' aria-label={t('Token activity')}>
+          <TabsList
+            variant='line'
+            className='justify-start overflow-x-auto overscroll-x-contain'
+            aria-label={t('Token activity')}
+          >
             <TabsTrigger value='daily' disabled={loading || Boolean(error)}>
               {t('Daily activity')}
             </TabsTrigger>
@@ -281,6 +287,7 @@ export function ProfileActivity({
         </Tabs>
       </div>
 
+      {children}
       {error ? (
         <ErrorState
           className='min-h-48 rounded-2xl border'

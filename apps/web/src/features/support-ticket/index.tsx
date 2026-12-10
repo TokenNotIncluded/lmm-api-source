@@ -19,7 +19,6 @@ For commercial licensing, please contact support@quantumnous.com
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   Copy01Icon,
-  CustomerSupportIcon,
   HelpCircleIcon,
   InformationCircleIcon,
   Invoice02Icon,
@@ -54,7 +53,6 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { TitledCard } from '@/components/ui/titled-card'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { openBountyDispute } from '@/features/open-source-bounties/api'
 import { isConsoleActivated } from '@/lib/console-activation'
@@ -112,7 +110,7 @@ const CATEGORY_META = [
   value: SupportTicketCategory
   labelKey: string
   descriptionKey: string
-  icon: typeof CustomerSupportIcon
+  icon: typeof HelpCircleIcon
 }>
 
 const DISPUTE_REASON_META = [
@@ -270,326 +268,274 @@ export function SupportTicket({
 
   return (
     <Main>
-      <div className='min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-4 sm:py-6'>
-        <CardStaggerContainer className='mx-auto flex w-full max-w-6xl flex-col gap-4 sm:gap-6'>
+      <div className='min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-8 sm:py-8'>
+        <CardStaggerContainer className='mx-auto flex w-full max-w-6xl flex-col gap-6 sm:gap-8'>
           <CardStaggerItem>
-            <div className='flex items-start gap-3 sm:gap-4'>
-              <div className='bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-none sm:size-12'>
-                <HugeiconsIcon
-                  icon={CustomerSupportIcon}
-                  strokeWidth={1.8}
-                  className='size-5 sm:size-6'
-                />
-              </div>
-              <div className='min-w-0'>
-                <h1 className='text-xl font-bold tracking-tight sm:text-2xl'>
-                  {t('Submit a ticket')}
-                </h1>
-                <p className='text-muted-foreground mt-1 max-w-2xl text-sm leading-relaxed'>
-                  {t(
-                    'Choose a topic and include enough context for support to investigate.'
-                  )}
-                </p>
-              </div>
+            <div className='flex flex-wrap items-center justify-between gap-3'>
+              <h1 className='console-page-title text-2xl font-semibold tracking-tight sm:text-3xl'>
+                {t('Submit a ticket')}
+              </h1>
+              <SupportConversation />
             </div>
-          </CardStaggerItem>
-
-          <CardStaggerItem>
-            <SupportConversation />
           </CardStaggerItem>
           <CardStaggerItem>
             <div className='grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start'>
               <form onSubmit={handleFormSubmit} noValidate>
-                <TitledCard
-                  title={t('Request details')}
-                  description={t(
-                    'Choose a topic and include enough context for support to investigate.'
+                <FieldGroup>
+                  {!dispute && (
+                    <Controller
+                      control={control}
+                      name='category'
+                      render={({ field }) => (
+                        <FieldSet>
+                          <FieldLegend variant='label'>
+                            {t('Request type')}
+                          </FieldLegend>
+                          <ToggleGroup
+                            value={[field.value]}
+                            onValueChange={(values) => {
+                              const nextValue = values.find(
+                                (value) => value !== field.value
+                              ) as SupportTicketCategory | undefined
+                              if (nextValue) field.onChange(nextValue)
+                            }}
+                            aria-label={t('Request type')}
+                            spacing={2}
+                            className='grid w-full grid-cols-2 gap-2 xl:grid-cols-3'
+                          >
+                            {categoryMeta.map((category) => (
+                              <ToggleGroupItem
+                                key={category.value}
+                                value={category.value}
+                                aria-description={t(category.descriptionKey)}
+                                className='bg-muted/45 text-muted-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary h-auto min-h-12 w-full min-w-0 justify-start gap-2 rounded-lg px-3 py-2 text-start text-wrap [overflow-wrap:anywhere]'
+                              >
+                                <HugeiconsIcon
+                                  icon={category.icon}
+                                  strokeWidth={1.8}
+                                  className='size-4 shrink-0'
+                                />
+                                <span className='min-w-0 text-sm font-medium'>
+                                  {t(category.labelKey)}
+                                </span>
+                              </ToggleGroupItem>
+                            ))}
+                          </ToggleGroup>
+                          <FieldDescription aria-live='polite'>
+                            {categoryMeta
+                              .filter((item) => item.value === field.value)
+                              .map((item) => t(item.descriptionKey))}
+                          </FieldDescription>
+                        </FieldSet>
+                      )}
+                    />
                   )}
-                  icon={
-                    <HugeiconsIcon icon={MailSend01Icon} strokeWidth={1.8} />
-                  }
-                  iconTone='primary'
-                  disableHoverEffect
-                  contentClassName='p-3 sm:p-5'
-                >
-                  <FieldGroup>
-                    {!dispute && (
-                      <Controller
-                        control={control}
-                        name='category'
-                        render={({ field }) => (
-                          <FieldSet>
-                            <FieldLegend variant='label'>
-                              {t('Request type')}
-                            </FieldLegend>
-                            <FieldDescription>
-                              {t(
-                                'Choose the topic that best matches your request.'
-                              )}
-                            </FieldDescription>
-                            <ToggleGroup
-                              value={[field.value]}
-                              onValueChange={(values) => {
-                                const nextValue = values.find(
-                                  (value) => value !== field.value
-                                ) as SupportTicketCategory | undefined
-                                if (nextValue) field.onChange(nextValue)
-                              }}
-                              aria-label={t('Request type')}
-                              variant='outline'
-                              spacing={2}
-                              className='grid w-full grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3'
-                            >
-                              {categoryMeta.map((category) => (
-                                <ToggleGroupItem
-                                  key={category.value}
-                                  value={category.value}
-                                  className='h-auto min-h-20 w-full items-start justify-start gap-3 px-3 py-3 text-start'
-                                >
-                                  <HugeiconsIcon
-                                    icon={category.icon}
-                                    strokeWidth={1.8}
-                                    className='mt-0.5 size-5 shrink-0'
-                                  />
-                                  <span className='min-w-0'>
-                                    <span className='block text-sm font-semibold'>
-                                      {t(category.labelKey)}
-                                    </span>
-                                    <span className='text-muted-foreground mt-0.5 block text-xs leading-snug font-normal text-wrap'>
-                                      {t(category.descriptionKey)}
-                                    </span>
-                                  </span>
-                                </ToggleGroupItem>
-                              ))}
-                            </ToggleGroup>
-                          </FieldSet>
-                        )}
-                      />
-                    )}
 
-                    {selectedCategory === 'bounty_dispute' ? (
-                      <Controller
-                        control={control}
-                        name='disputeReason'
-                        render={({ field }) => (
-                          <FieldSet>
-                            <FieldLegend variant='label'>
-                              {t('Dispute reason')}
-                            </FieldLegend>
-                            <ToggleGroup
-                              value={[field.value]}
-                              onValueChange={(values) => {
-                                const next = values.find(
-                                  (value) => value !== field.value
-                                ) as BountyDisputeReason | undefined
-                                if (next) field.onChange(next)
-                              }}
-                              aria-label={t('Dispute reason')}
-                              variant='outline'
-                              spacing={2}
-                              className='grid w-full grid-cols-1 gap-2 sm:grid-cols-2'
-                            >
-                              {DISPUTE_REASON_META.map(([value, label]) => (
-                                <ToggleGroupItem
-                                  key={value}
-                                  value={value}
-                                  className='h-auto min-h-11 justify-start px-3 py-2 text-start'
-                                >
-                                  {t(label)}
-                                </ToggleGroupItem>
-                              ))}
-                            </ToggleGroup>
-                          </FieldSet>
-                        )}
-                      />
-                    ) : null}
+                  {selectedCategory === 'bounty_dispute' ? (
+                    <Controller
+                      control={control}
+                      name='disputeReason'
+                      render={({ field }) => (
+                        <FieldSet>
+                          <FieldLegend variant='label'>
+                            {t('Dispute reason')}
+                          </FieldLegend>
+                          <ToggleGroup
+                            value={[field.value]}
+                            onValueChange={(values) => {
+                              const next = values.find(
+                                (value) => value !== field.value
+                              ) as BountyDisputeReason | undefined
+                              if (next) field.onChange(next)
+                            }}
+                            aria-label={t('Dispute reason')}
+                            variant='outline'
+                            spacing={2}
+                            className='grid w-full grid-cols-1 gap-2 sm:grid-cols-2'
+                          >
+                            {DISPUTE_REASON_META.map(([value, label]) => (
+                              <ToggleGroupItem
+                                key={value}
+                                value={value}
+                                className='h-auto min-h-11 justify-start px-3 py-2 text-start'
+                              >
+                                {t(label)}
+                              </ToggleGroupItem>
+                            ))}
+                          </ToggleGroup>
+                        </FieldSet>
+                      )}
+                    />
+                  ) : null}
 
-                    <div className='grid gap-5 sm:grid-cols-2'>
-                      {selectedCategory !== 'bounty_dispute' ? (
-                        <Field
-                          data-invalid={errors.contactEmail ? true : undefined}
-                        >
-                          <FieldLabel htmlFor='support-contact-email'>
-                            {t('Contact email')}
-                          </FieldLabel>
-                          <Input
-                            id='support-contact-email'
-                            type='email'
-                            autoComplete='email'
-                            aria-invalid={
-                              errors.contactEmail ? true : undefined
-                            }
-                            {...register('contactEmail')}
-                          />
-                          <FieldError>
-                            {errors.contactEmail?.message
-                              ? t(errors.contactEmail.message)
-                              : null}
-                          </FieldError>
-                        </Field>
-                      ) : null}
-
+                  <div className='grid gap-5 sm:grid-cols-2'>
+                    {selectedCategory !== 'bounty_dispute' ? (
                       <Field
-                        className={
-                          selectedCategory === 'bounty_dispute'
-                            ? 'sm:col-span-2'
-                            : undefined
-                        }
-                        data-invalid={errors.referenceId ? true : undefined}
+                        data-invalid={errors.contactEmail ? true : undefined}
                       >
-                        <FieldLabel htmlFor='support-reference-id'>
-                          {selectedCategory === 'bounty_dispute'
-                            ? t('Bounty challenge ID')
-                            : t('Reference ID (optional)')}
+                        <FieldLabel htmlFor='support-contact-email'>
+                          {t('Contact email')}
                         </FieldLabel>
                         <Input
-                          id='support-reference-id'
-                          aria-invalid={errors.referenceId ? true : undefined}
-                          placeholder={
-                            selectedCategory === 'bounty_dispute'
-                              ? t('Numeric challenge ID')
-                              : authenticated
-                                ? t('Order ID, request ID, or log ID')
-                                : t(
-                                    'Include any relevant order or account reference.'
-                                  )
-                          }
-                          {...register('referenceId')}
+                          id='support-contact-email'
+                          type='email'
+                          autoComplete='email'
+                          aria-invalid={errors.contactEmail ? true : undefined}
+                          {...register('contactEmail')}
                         />
-                        <FieldDescription>
-                          {selectedCategory === 'bounty_dispute'
-                            ? t(
-                                'The system automatically attaches the project, Issue, pull request, completion note, payment history, and mutual ratings.'
-                              )
-                            : t(
-                                'This helps us find the relevant record faster.'
-                              )}
-                        </FieldDescription>
                         <FieldError>
-                          {errors.referenceId?.message
-                            ? t(errors.referenceId.message)
+                          {errors.contactEmail?.message
+                            ? t(errors.contactEmail.message)
                             : null}
                         </FieldError>
                       </Field>
-                    </div>
+                    ) : null}
 
-                    <Field data-invalid={errors.subject ? true : undefined}>
-                      <FieldLabel htmlFor='support-subject'>
-                        {t('Subject')}
+                    <Field
+                      className={
+                        selectedCategory === 'bounty_dispute'
+                          ? 'sm:col-span-2'
+                          : undefined
+                      }
+                      data-invalid={errors.referenceId ? true : undefined}
+                    >
+                      <FieldLabel htmlFor='support-reference-id'>
+                        {selectedCategory === 'bounty_dispute'
+                          ? t('Bounty challenge ID')
+                          : t('Reference ID (optional)')}
                       </FieldLabel>
                       <Input
-                        id='support-subject'
-                        aria-invalid={errors.subject ? true : undefined}
-                        placeholder={t('Briefly summarize your request')}
-                        {...register('subject')}
-                      />
-                      <FieldError>
-                        {errors.subject?.message
-                          ? t(errors.subject.message)
-                          : null}
-                      </FieldError>
-                    </Field>
-
-                    <Field data-invalid={errors.details ? true : undefined}>
-                      <FieldLabel htmlFor='support-details'>
-                        {t('Details')}
-                      </FieldLabel>
-                      <Textarea
-                        id='support-details'
-                        rows={8}
-                        aria-invalid={errors.details ? true : undefined}
+                        id='support-reference-id'
+                        aria-invalid={errors.referenceId ? true : undefined}
                         placeholder={
-                          authenticated
-                            ? t(
-                                'Describe the issue, what you expected, and what you already tried.'
-                              )
-                            : t('Describe what happened and when it occurred.')
+                          selectedCategory === 'bounty_dispute'
+                            ? t('Numeric challenge ID')
+                            : authenticated
+                              ? t('Order ID, request ID, or log ID')
+                              : t(
+                                  'Include any relevant order or account reference.'
+                                )
                         }
-                        className='min-h-40 resize-y'
-                        {...register('details')}
+                        {...register('referenceId')}
                       />
+                      <FieldDescription>
+                        {selectedCategory === 'bounty_dispute'
+                          ? t(
+                              'The system automatically attaches the project, Issue, pull request, completion note, payment history, and mutual ratings.'
+                            )
+                          : t('This helps us find the relevant record faster.')}
+                      </FieldDescription>
                       <FieldError>
-                        {errors.details?.message
-                          ? t(errors.details.message)
+                        {errors.referenceId?.message
+                          ? t(errors.referenceId.message)
                           : null}
                       </FieldError>
                     </Field>
+                  </div>
 
-                    <Alert>
-                      <HugeiconsIcon
-                        icon={InformationCircleIcon}
-                        strokeWidth={2}
-                      />
-                      <AlertDescription>
-                        {authenticated
+                  <Field data-invalid={errors.subject ? true : undefined}>
+                    <FieldLabel htmlFor='support-subject'>
+                      {t('Subject')}
+                    </FieldLabel>
+                    <Input
+                      id='support-subject'
+                      aria-invalid={errors.subject ? true : undefined}
+                      placeholder={t('Briefly summarize your request')}
+                      {...register('subject')}
+                    />
+                    <FieldError>
+                      {errors.subject?.message
+                        ? t(errors.subject.message)
+                        : null}
+                    </FieldError>
+                  </Field>
+
+                  <Field data-invalid={errors.details ? true : undefined}>
+                    <FieldLabel htmlFor='support-details'>
+                      {t('Details')}
+                    </FieldLabel>
+                    <Textarea
+                      id='support-details'
+                      rows={8}
+                      aria-invalid={errors.details ? true : undefined}
+                      placeholder={
+                        authenticated
                           ? t(
-                              'Do not include passwords, full API keys, or payment card details.'
+                              'Describe the issue, what you expected, and what you already tried.'
                             )
-                          : t(
-                              'Do not include passwords or payment card details.'
-                            )}
-                      </AlertDescription>
-                    </Alert>
+                          : t('Describe what happened and when it occurred.')
+                      }
+                      className='min-h-40 resize-y'
+                      {...register('details')}
+                    />
+                    <FieldError>
+                      {errors.details?.message
+                        ? t(errors.details.message)
+                        : null}
+                    </FieldError>
+                  </Field>
 
-                    <div className='flex flex-col-reverse gap-2 sm:flex-row sm:justify-end'>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        onClick={copyTicket}
-                      >
+                  <Alert>
+                    <HugeiconsIcon
+                      icon={InformationCircleIcon}
+                      strokeWidth={2}
+                    />
+                    <AlertDescription>
+                      {authenticated
+                        ? t(
+                            'Do not include passwords, full API keys, or payment card details.'
+                          )
+                        : t(
+                            'Do not include passwords or payment card details.'
+                          )}
+                    </AlertDescription>
+                  </Alert>
+
+                  <div className='flex flex-col-reverse gap-2 sm:flex-row sm:justify-end'>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      onClick={copyTicket}
+                    >
+                      <HugeiconsIcon
+                        icon={Copy01Icon}
+                        strokeWidth={2}
+                        data-icon='inline-start'
+                      />
+                      {t('Copy request')}
+                    </Button>
+                    {selectedCategory === 'bounty_dispute' && (
+                      <Button type='submit' disabled={submitting}>
                         <HugeiconsIcon
-                          icon={Copy01Icon}
+                          icon={MailSend01Icon}
                           strokeWidth={2}
                           data-icon='inline-start'
                         />
-                        {t('Copy request')}
+                        {t('Submit dispute ticket')}
                       </Button>
-                      {selectedCategory === 'bounty_dispute' && (
-                        <Button type='submit' disabled={submitting}>
-                          <HugeiconsIcon
-                            icon={MailSend01Icon}
-                            strokeWidth={2}
-                            data-icon='inline-start'
-                          />
-                          {t('Submit dispute ticket')}
-                        </Button>
-                      )}
-                    </div>
-                  </FieldGroup>
-                </TitledCard>
+                    )}
+                  </div>
+                </FieldGroup>
               </form>
 
               <aside className='space-y-4 lg:sticky lg:top-6'>
-                <TitledCard
-                  title={t('Before you submit')}
-                  description={t(
-                    'A few details can speed up the investigation.'
-                  )}
-                  icon={
-                    <HugeiconsIcon
-                      icon={InformationCircleIcon}
-                      strokeWidth={1.8}
-                    />
-                  }
-                  iconTone='info'
-                  disableHoverEffect
-                  contentClassName='p-3 sm:p-5'
-                >
-                  <ul className='text-muted-foreground space-y-3 text-sm leading-relaxed'>
-                    <li>
-                      {authenticated
-                        ? t('Include the relevant order, request, or log ID.')
-                        : t('Include any relevant order or account reference.')}
-                    </li>
-                    <li>
-                      {authenticated
-                        ? t(
-                            'For technical issues, include the model, endpoint, timestamp, and error message.'
-                          )
-                        : t('Describe what happened and when it occurred.')}
-                    </li>
-                  </ul>
-                </TitledCard>
+                <h2 className='text-sm font-semibold'>
+                  {t('Before you submit')}
+                </h2>
+                <ul className='text-muted-foreground space-y-3 text-sm leading-relaxed'>
+                  <li>
+                    {authenticated
+                      ? t('Include the relevant order, request, or log ID.')
+                      : t('Include any relevant order or account reference.')}
+                  </li>
+                  <li>
+                    {authenticated
+                      ? t(
+                          'For technical issues, include the model, endpoint, timestamp, and error message.'
+                        )
+                      : t('Describe what happened and when it occurred.')}
+                  </li>
+                </ul>
               </aside>
             </div>
           </CardStaggerItem>

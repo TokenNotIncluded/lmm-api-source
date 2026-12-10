@@ -101,6 +101,7 @@ export function ConfigDrawer({
             size={sidebarAction ? 'default' : 'icon'}
             variant='ghost'
             aria-label={t('Open theme settings')}
+            title={t('Open theme settings')}
             aria-describedby='config-drawer-description'
             className={cn(
               sidebarAction
@@ -114,7 +115,7 @@ export function ConfigDrawer({
           <>
             <Settings2 className='size-4 shrink-0' aria-hidden='true' />
             <span className='truncate group-data-[collapsible=icon]:hidden'>
-              {t('Appearance')}
+              {t('Theme')}
             </span>
             <ChevronRight
               className='text-muted-foreground ms-auto size-3.5 group-data-[collapsible=icon]:hidden'
@@ -127,7 +128,7 @@ export function ConfigDrawer({
       </SheetTrigger>
       <SheetContent className={sideDrawerContentClassName('sm:max-w-lg')}>
         <SheetHeader className={sideDrawerHeaderClassName()}>
-          <SheetTitle>{t('Appearance')}</SheetTitle>
+          <SheetTitle>{t('Theme Settings')}</SheetTitle>
           <SheetDescription id='config-drawer-description'>
             {t('Changes apply instantly and are saved in this browser.')}
           </SheetDescription>

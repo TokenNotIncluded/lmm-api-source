@@ -104,7 +104,11 @@ export function Profile() {
             }
             className='console-page-tabs mx-auto max-w-6xl pb-8'
           >
-            <TabsList variant='navigation' aria-label={t('Profile')}>
+            <TabsList
+              className='max-sm:gap-1 max-sm:[&>button]:min-w-11'
+              variant='navigation'
+              aria-label={t('Profile')}
+            >
               <TabsTrigger value='overview'>{t('Overview')}</TabsTrigger>
               <TabsTrigger value='account'>{t('Account & budget')}</TabsTrigger>
               <TabsTrigger value='security'>{t('Security')}</TabsTrigger>
@@ -156,7 +160,7 @@ export function Profile() {
               <TeamsPanel />
             </TabsContent>
             <TabsContent value='preferences' className='space-y-5'>
-              <div className='grid items-start gap-5 lg:grid-cols-2'>
+              <div className='bg-card space-y-8 rounded-2xl p-5 sm:p-6'>
                 <LanguagePreferencesCard
                   profile={profile}
                   onProfileUpdate={refreshProfile}

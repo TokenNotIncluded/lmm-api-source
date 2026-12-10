@@ -19,9 +19,11 @@ export function Company() {
 
   return (
     <SectionPageLayout>
-      <SectionPageLayout.Title>{t('Company')}</SectionPageLayout.Title>
+      <SectionPageLayout.Title>
+        {t('Company billing profile')}
+      </SectionPageLayout.Title>
       <SectionPageLayout.Content>
-        <div className='mx-auto w-full max-w-4xl'>
+        <div className='w-full max-w-3xl'>
           <CompanyBillingProfileCard
             key={ownerUserId ?? 'signed-out-company-profile'}
           />

@@ -11,7 +11,7 @@
   padding: 2rem clamp(1rem, 3cqi, 2.5rem) 4rem;
 }
 .status-detection-container > * + * {
-  margin-top: 1.25rem;
+  margin-top: 1rem;
 }
 .status-detection-title {
   font-size: clamp(1.5rem, 2.5cqi, 2rem);
@@ -38,6 +38,11 @@
   align-items: start;
   gap: 1rem;
 }
+@container status (width > 50rem) {
+  .status-filter-grid:not(:has([data-slot='select-trigger']:nth-of-type(4))) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @container status (max-width: 50rem) {
   .status-filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -48,9 +53,11 @@
     padding-top: 1.25rem;
   }
   .status-filter-grid {
-    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
   }
-  .status-filter-reset {
-    justify-self: start;
+}
+@container status (max-width: 20rem) {
+  .status-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

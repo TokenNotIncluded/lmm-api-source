@@ -193,7 +193,7 @@ export function ReadOnlyChannels({
   }
 
   return (
-    <div className='min-w-0 space-y-4'>
+    <div className='@container/channels min-w-0 space-y-4'>
       {!controlsEnabled && (
         <Alert>
           <AlertTitle>{t('Read only')}</AlertTitle>
@@ -210,7 +210,7 @@ export function ReadOnlyChannels({
         </Alert>
       )}
       <form
-        className='flex flex-col gap-2 sm:flex-row'
+        className='flex min-w-0 items-center gap-2'
         onSubmit={(event) => {
           event.preventDefault()
           void navigate({
@@ -225,6 +225,8 @@ export function ReadOnlyChannels({
       >
         <Input
           className='min-h-11 min-w-0'
+          type='search'
+          placeholder={[t('Name'), t('Models')].join(' / ')}
           value={input ?? keyword}
           onChange={(event) => setInput(event.target.value)}
           aria-label={t('Search')}
@@ -247,125 +249,151 @@ export function ReadOnlyChannels({
           <p className='text-muted-foreground text-sm'>
             {t('Total')}: {data.total}
           </p>
-          <div className='space-y-3 sm:hidden'>
-            {data.items.map((channel) => (
-              <dl key={channel.id} className='min-w-0 space-y-3 border p-3'>
-                <div className='min-w-0'>
-                  <dt className='text-muted-foreground text-xs'>{t('Name')}</dt>
-                  <dd className='font-medium [overflow-wrap:anywhere]'>
-                    <EntityQuickActions
-                      kind='channel'
-                      value={String(channel.id)}
-                      label={channel.name}
-                    />
-                  </dd>
-                </div>
-                <div className='grid min-w-0 grid-cols-2 gap-3'>
-                  <div className='min-w-0'>
-                    <dt className='text-muted-foreground text-xs'>{t('ID')}</dt>
-                    <dd className='font-mono text-sm [overflow-wrap:anywhere]'>
-                      {channel.id}
-                    </dd>
-                  </div>
-                  <div className='min-w-0'>
-                    <dt className='text-muted-foreground text-xs'>
-                      {t('Status')}
-                    </dt>
-                    <dd className='text-sm [overflow-wrap:anywhere]'>
-                      {channel.status === 1 ? t('Enabled') : t('Disabled')}
-                    </dd>
-                  </div>
-                </div>
-                <div className='min-w-0'>
-                  <dt className='text-muted-foreground text-xs'>
-                    {t('Group')}
-                  </dt>
-                  <dd className='text-sm [overflow-wrap:anywhere] whitespace-pre-wrap'>
-                    {channel.group}
-                  </dd>
-                </div>
-                <div className='min-w-0'>
-                  <dt className='text-muted-foreground text-xs'>
-                    {t('Models')}
-                  </dt>
-                  <dd className='text-sm [overflow-wrap:anywhere] whitespace-pre-wrap'>
-                    {channel.models}
-                  </dd>
-                </div>
-                {canWrite && (
-                  <div>
-                    <dt className='sr-only'>{t('Actions')}</dt>
-                    <dd>{actions(channel)}</dd>
-                  </div>
-                )}
-              </dl>
-            ))}
-          </div>
-          <div className='hidden overflow-x-auto border sm:block'>
-            <table className='w-full text-left text-sm'>
-              <thead className='border-b'>
-                <tr>
-                  {['ID', 'Name', 'Status', 'Group', 'Models'].map((label) => (
-                    <th key={label} className='p-3'>
-                      {t(label)}
-                    </th>
-                  ))}
-                  {canWrite && <th className='p-3'>{t('Actions')}</th>}
-                </tr>
-              </thead>
-              <tbody className='divide-y'>
+          {data.items.length > 0 && (
+            <>
+              <div className='divide-y @min-[46rem]/channels:hidden'>
                 {data.items.map((channel) => (
-                  <tr key={channel.id}>
-                    <td className='p-3'>{channel.id}</td>
-                    <td className='p-3'>
-                      <EntityQuickActions
-                        kind='channel'
-                        value={String(channel.id)}
-                        label={channel.name}
-                      />
-                    </td>
-                    <td className='p-3'>
-                      {channel.status === 1 ? t('Enabled') : t('Disabled')}
-                    </td>
-                    <td className='p-3'>{channel.group}</td>
-                    <td className='max-w-md p-3 break-words whitespace-pre-wrap'>
-                      {channel.models}
-                    </td>
-                    {canWrite && <td className='p-3'>{actions(channel)}</td>}
-                  </tr>
+                  <dl key={channel.id} className='min-w-0 space-y-3 py-4'>
+                    <div className='min-w-0'>
+                      <dt className='sr-only'>{t('Name')}</dt>
+                      <dd className='font-medium [overflow-wrap:anywhere]'>
+                        <EntityQuickActions
+                          kind='channel'
+                          value={String(channel.id)}
+                          label={channel.name}
+                        />
+                      </dd>
+                    </div>
+                    <div className='grid min-w-0 grid-cols-2 gap-3'>
+                      <div className='min-w-0'>
+                        <dt className='text-muted-foreground text-xs'>
+                          {t('ID')}
+                        </dt>
+                        <dd className='font-mono text-sm [overflow-wrap:anywhere]'>
+                          {channel.id}
+                        </dd>
+                      </div>
+                      <div className='min-w-0'>
+                        <dt className='text-muted-foreground text-xs'>
+                          {t('Status')}
+                        </dt>
+                        <dd className='text-sm [overflow-wrap:anywhere]'>
+                          {channel.status === 1 ? t('Enabled') : t('Disabled')}
+                        </dd>
+                      </div>
+                    </div>
+                    <div className='min-w-0'>
+                      <dt className='text-muted-foreground text-xs'>
+                        {t('Group')}
+                      </dt>
+                      <dd className='text-sm [overflow-wrap:anywhere] whitespace-pre-wrap'>
+                        {channel.group}
+                      </dd>
+                    </div>
+                    <div className='min-w-0'>
+                      <dt className='text-muted-foreground text-xs'>
+                        {t('Models')}
+                      </dt>
+                      <dd className='text-sm [overflow-wrap:anywhere] whitespace-pre-wrap'>
+                        {channel.models}
+                      </dd>
+                    </div>
+                    {canWrite && (
+                      <div>
+                        <dt className='sr-only'>{t('Actions')}</dt>
+                        <dd>{actions(channel)}</dd>
+                      </div>
+                    )}
+                  </dl>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+              <div className='hidden overflow-x-auto @min-[46rem]/channels:block'>
+                <table className='w-full text-start text-sm'>
+                  <thead className='text-muted-foreground border-b text-xs'>
+                    <tr>
+                      {['ID', 'Name', 'Status', 'Group', 'Models'].map(
+                        (label) => (
+                          <th
+                            key={label}
+                            className='p-3 text-start font-medium'
+                          >
+                            {t(label)}
+                          </th>
+                        )
+                      )}
+                      {canWrite && (
+                        <th className='p-3 text-start font-medium'>
+                          {t('Actions')}
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className='divide-y'>
+                    {data.items.map((channel) => (
+                      <tr key={channel.id} className='hover:bg-muted/40'>
+                        <td className='text-muted-foreground p-3 text-xs tabular-nums'>
+                          {channel.id}
+                        </td>
+                        <td className='p-3'>
+                          <EntityQuickActions
+                            kind='channel'
+                            value={String(channel.id)}
+                            label={channel.name}
+                          />
+                        </td>
+                        <td className='p-3'>
+                          {channel.status === 1 ? t('Enabled') : t('Disabled')}
+                        </td>
+                        <td className='max-w-52 p-3 [overflow-wrap:anywhere]'>
+                          {channel.group}
+                        </td>
+                        <td className='max-w-md p-3 [overflow-wrap:anywhere] whitespace-pre-wrap'>
+                          {channel.models}
+                        </td>
+                        {canWrite && (
+                          <td className='p-3'>{actions(channel)}</td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
           {data.items.length === 0 ? (
-            <p className='text-muted-foreground border p-3'>
+            <p
+              className='text-muted-foreground py-12 text-center text-sm'
+              role='status'
+            >
               {t('No data available')}
             </p>
           ) : null}
-          <div className='flex flex-wrap items-center justify-end gap-3'>
-            <Button
-              type='button'
-              variant='outline'
-              className='min-h-11'
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              {t('Previous')}
-            </Button>
-            <span className='text-sm'>
-              {t('Page')} {page} /{' '}
-              {Math.max(1, Math.ceil(data.total / PAGE_SIZE))}
-            </span>
-            <Button
-              type='button'
-              variant='outline'
-              className='min-h-11'
-              disabled={page * PAGE_SIZE >= data.total}
-              onClick={() => setPage(page + 1)}
-            >
-              {t('Next')}
-            </Button>
-          </div>
+          {(page > 1 || data.total > PAGE_SIZE) && (
+            <div className='flex flex-wrap items-center justify-end gap-3'>
+              <Button
+                type='button'
+                variant='outline'
+                className='min-h-11'
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
+              >
+                {t('Previous')}
+              </Button>
+              <span className='text-sm'>
+                {t('Page')} {page} /{' '}
+                {Math.max(1, Math.ceil(data.total / PAGE_SIZE))}
+              </span>
+              <Button
+                type='button'
+                variant='outline'
+                className='min-h-11'
+                disabled={page * PAGE_SIZE >= data.total}
+                onClick={() => setPage(page + 1)}
+              >
+                {t('Next')}
+              </Button>
+            </div>
+          )}
         </>
       ) : null}
       {keyChannel && scope && canManageKeys && (

@@ -57,6 +57,32 @@
   box-shadow: none;
   font-weight: 400;
 }
+.settings-directory-group {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+}
+.settings-directory-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: -0.75rem;
+}
+@container content (min-width: 38rem) {
+  .settings-directory-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.5rem;
+  }
+}
+@container content (min-width: 52rem) {
+  .settings-directory-group {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    gap: 2rem;
+    padding-block: 1.75rem;
+  }
+}
 .settings-sheet {
   min-width: 0;
   padding-bottom: 1rem;
@@ -64,18 +90,12 @@
 .settings-workspace .settings-section {
   gap: 2rem;
 }
-.settings-save-dock {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+.settings-save-target,
+.settings-workspace .settings-form-actions {
+  width: 100%;
 }
-.settings-save-context {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.8125rem;
+.settings-workspace .settings-form-actions [data-feedback-slot]:empty {
+  display: none;
 }
 .settings-workspace .settings-form-actions > button {
   min-height: 2.75rem;
@@ -430,16 +450,8 @@
   .settings-workspace :is(input, textarea, select) {
     font-size: 1rem;
   }
-  .settings-save-context {
-    display: none;
-  }
-  .settings-save-target {
-    width: 100%;
-  }
-  .settings-workspace .settings-form-actions {
-    width: 100%;
-  }
   .settings-workspace .settings-configure-action {
+    min-height: 2.75rem;
     padding-inline: 0.5rem;
   }
   .settings-disclosure-summary {
@@ -462,12 +474,11 @@
   font-variant-numeric: tabular-nums;
 }
 .settings-workspace [data-slot='table-container'] {
-  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
-  border-radius: 0.5rem;
+  border-block: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
   overflow-x: auto;
 }
 .settings-workspace [data-slot='table-head'] {
-  background: color-mix(in oklch, var(--muted) 50%, var(--background));
+  background: var(--background);
   color: var(--muted-foreground);
   font-size: 0.75rem;
   font-weight: 500;

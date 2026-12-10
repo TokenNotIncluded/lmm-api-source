@@ -6,7 +6,6 @@
   overflow-wrap: anywhere;
 }
 .wallet-overview-grid,
-.wallet-stats,
 .wallet-checkout-fields,
 .wallet-affiliate-content,
 .wallet-affiliate-stats {
@@ -34,6 +33,9 @@
   height: auto;
   min-height: 3rem;
 }
+.wallet-page [data-native-wallet-details] {
+  container: wallet-details / inline-size;
+}
 .wallet-page [data-native-wallet-details] dl {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -41,22 +43,23 @@
   word-break: normal;
   overflow-wrap: anywhere;
 }
-@container wallet (min-width: 23rem) {
-  .wallet-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(min-content, 1fr) repeat(3, auto);
+@container wallet-details (width < 24rem) {
+  .wallet-page [data-wallet-bucket] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
   }
-  .wallet-secondary-stat {
-    display: grid;
-    grid-row: span 3;
-    grid-template-rows: subgrid;
+  .wallet-page [data-wallet-bucket] dd {
+    margin-top: 0;
   }
-  .wallet-secondary-stat + .wallet-secondary-stat {
-    border-inline-start: 1px solid var(--border);
+}
+@container wallet-details (min-width: 24rem) {
+  .wallet-page [data-native-wallet-details] dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @container wallet (min-width: 28rem) {
-  .wallet-page [data-native-wallet-details] dl,
   .wallet-affiliate-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

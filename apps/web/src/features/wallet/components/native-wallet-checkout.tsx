@@ -439,7 +439,7 @@ function NativeWalletCheckoutForm({
       <div className='space-y-1.5'>
         <h2
           id='native-checkout-title'
-          className='text-xl font-semibold tracking-tight'
+          className='text-base font-semibold tracking-tight'
         >
           {t('Add funds')}
         </h2>
@@ -594,7 +594,7 @@ function NativeWalletCheckoutForm({
                   <div
                     role='group'
                     aria-label={t('Amount')}
-                    className='flex flex-wrap gap-2 pt-1'
+                    className='flex flex-wrap gap-1 pt-1'
                   >
                     {quickAmounts.map((value) => (
                       <button
@@ -603,7 +603,7 @@ function NativeWalletCheckoutForm({
                         aria-pressed={amount === value}
                         disabled={busy}
                         onClick={() => setAmountDraft(value)}
-                        className='focus-visible:outline-ring bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/65 aria-pressed:bg-foreground aria-pressed:text-background min-h-11 min-w-12 rounded-lg px-3 text-sm font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
+                        className='focus-visible:outline-ring bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/65 aria-pressed:bg-foreground aria-pressed:text-background min-h-11 min-w-11 flex-1 rounded-lg px-2 text-sm font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
                       >
                         {Number(value).toString()}
                       </button>

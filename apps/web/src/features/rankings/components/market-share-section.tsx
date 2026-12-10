@@ -17,10 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { VChart } from '@visactor/react-vchart'
-import { PieChart } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Skeleton } from '@/components/ui/skeleton'
 import { useChartTheme } from '@/lib/use-chart-theme'
 import { VCHART_OPTION } from '@/lib/vchart'
 
@@ -165,21 +165,18 @@ export function MarketShareSection(props: MarketShareSectionProps) {
   const right = visible.slice(half)
 
   return (
-    <section className='bg-card overflow-hidden rounded-lg border'>
-      {/* Chart block ----------------------------------------------------- */}
-      <header className='px-5 py-4'>
-        <h2 className='text-foreground inline-flex items-center gap-2 text-base font-semibold'>
-          <PieChart className='text-primary size-4' />
-          {t('Market Share')}
-        </h2>
-        <p className='text-muted-foreground mt-1 text-sm'>
-          {t(PERIOD_DESCRIPTIONS[props.period])}
-        </p>
+    <section className='min-w-0 space-y-4'>
+      <header className='flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1'>
+        <h2 className='text-base font-semibold'>{t('Market Share')}</h2>
+        {spec && (
+          <p className='text-muted-foreground w-full text-sm'>
+            {t(PERIOD_DESCRIPTIONS[props.period])}
+          </p>
+        )}
       </header>
-
-      <div className='px-5 pb-5'>
-        <div className='h-60 sm:h-72'>
-          {themeReady && spec ? (
+      {spec && (
+        <div className='h-52 sm:h-72'>
+          {themeReady ? (
             <VChart
               key={`vendor-share-${resolvedTheme}-${props.period}`}
               spec={{
@@ -190,29 +187,16 @@ export function MarketShareSection(props: MarketShareSectionProps) {
               option={VCHART_OPTION}
             />
           ) : (
-            <div className='text-muted-foreground/80 flex h-full items-center justify-center text-xs'>
-              {t('No history data available')}
-            </div>
+            <Skeleton className='h-full w-full' />
           )}
         </div>
-      </div>
-
-      {/* Vendor list block ----------------------------------------------- */}
-      <div className='border-t'>
-        <header className='px-5 pt-4 pb-2'>
-          <h3 className='text-foreground text-sm font-semibold'>
-            {t('By model author')}
-          </h3>
-          <p className='text-muted-foreground/80 mt-0.5 text-xs'>
+      )}
+      {visible.length > 0 && (
+        <div>
+          <h3 className='text-muted-foreground mb-1 text-sm'>
             {t('Vendors ranked by aggregated token volume')}
-          </p>
-        </header>
-        {visible.length === 0 ? (
-          <div className='text-muted-foreground/80 px-5 py-8 text-center text-sm'>
-            {t('No vendor data available')}
-          </div>
-        ) : (
-          <div className='grid grid-cols-1 gap-x-8 px-5 pt-1 pb-4 md:grid-cols-2'>
+          </h3>
+          <div className='grid grid-cols-1 gap-x-8 md:grid-cols-2'>
             <VendorList
               rows={left}
               colourMap={colourMap}
@@ -226,8 +210,8 @@ export function MarketShareSection(props: MarketShareSectionProps) {
               />
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   )
 }

@@ -22,7 +22,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import { TitledCard } from '@/components/ui/titled-card'
 import { resolveWalletDisplayCurrency } from '@/lib/currency'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -76,124 +75,122 @@ function WalletDisplayCurrencyField({
   const disabled = !preference.available || preference.saving
 
   return (
-    <TitledCard
-      title={t('Balance display unit')}
-      description={t(
-        'Applies to balance and quota displays. Payment settlement currency is configured separately.'
-      )}
-      disableHoverEffect
-    >
-      <FieldGroup>
-        <Field
-          orientation='responsive'
-          data-disabled={disabled}
-          data-invalid={hasError}
-          aria-busy={preference.saving || loading}
+    <FieldGroup className='gap-3'>
+      <Field
+        orientation='responsive'
+        className='@md/field-group:justify-between @md/field-group:gap-5'
+        data-disabled={disabled}
+        data-invalid={hasError}
+        aria-busy={preference.saving || loading}
+      >
+        <FieldContent className='max-w-prose min-w-0'>
+          <FieldLabel htmlFor={id}>{t('Balance display unit')}</FieldLabel>
+          <FieldDescription id={`${id}-description`}>
+            {t(
+              'Applies to balance and quota displays. Payment settlement currency is configured separately.'
+            )}
+          </FieldDescription>
+          <FieldDescription id={`${id}-current`} className='text-xs'>
+            {preference.available && description}
+          </FieldDescription>
+        </FieldContent>
+        <Select
+          items={options}
+          value={preference.available ? preference.value : null}
+          disabled={disabled}
+          onValueChange={(value) => {
+            if (
+              value === '' ||
+              value === 'CREDIT' ||
+              value === 'CNY' ||
+              value === 'USD'
+            ) {
+              void preference.save(value)
+            }
+          }}
         >
-          <FieldContent>
-            <FieldLabel htmlFor={id}>{t('Balance display unit')}</FieldLabel>
-            <FieldDescription id={`${id}-description`}>
-              {preference.available && description}
-            </FieldDescription>
-          </FieldContent>
-          <Select
-            items={options}
-            value={preference.available ? preference.value : null}
-            disabled={disabled}
-            onValueChange={(value) => {
-              if (
-                value === '' ||
-                value === 'CREDIT' ||
-                value === 'CNY' ||
-                value === 'USD'
-              ) {
-                void preference.save(value)
-              }
-            }}
+          <SelectTrigger
+            id={id}
+            aria-label={t('Balance display unit')}
+            aria-describedby={`${id}-description ${id}-current ${id}-status${hasError ? ` ${id}-error` : ''}`}
+            aria-invalid={hasError}
+            aria-busy={preference.saving}
+            className='min-h-11 w-full @md/field-group:min-w-48'
           >
-            <SelectTrigger
-              id={id}
-              aria-label={t('Balance display unit')}
-              aria-describedby={`${id}-description ${id}-status${hasError ? ` ${id}-error` : ''}`}
-              aria-invalid={hasError}
-              aria-busy={preference.saving}
-              className='h-11 w-full sm:h-9 sm:min-w-48'
+            <SelectValue placeholder={t('Loading...')}>
+              {preference.available
+                ? options.find((option) => option.value === preference.value)
+                    ?.label
+                : null}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {options.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Field>
+      <div
+        id={`${id}-status`}
+        role='status'
+        aria-live='polite'
+        className='text-muted-foreground flex items-center gap-2 text-sm empty:hidden'
+      >
+        {preference.saving ? (
+          <>
+            <Spinner aria-hidden='true' />
+            {t('Saving...')}
+          </>
+        ) : loading ? (
+          t('Loading...')
+        ) : preference.available && preference.saved ? (
+          t('Wallet display preference saved')
+        ) : null}
+      </div>
+      {hasError && preference.available ? (
+        <Alert variant='destructive' id={`${id}-error`}>
+          <AlertDescription>
+            {t('Could not save wallet display preference. Try again.')}
+            <Button
+              variant='outline'
+              size='sm'
+              disabled={disabled}
+              onClick={() => {
+                if (preference.failedValue !== null) {
+                  void preference.save(preference.failedValue)
+                }
+              }}
             >
-              <SelectValue placeholder={t('Loading...')}>
-                {preference.available
-                  ? options.find((option) => option.value === preference.value)
-                      ?.label
-                  : null}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              <SelectGroup>
-                {options.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        <div
-          id={`${id}-status`}
-          role='status'
-          aria-live='polite'
-          className='text-muted-foreground flex items-center gap-2 text-sm'
-        >
-          {preference.saving ? (
-            <>
-              <Spinner aria-hidden='true' />
-              {t('Saving...')}
-            </>
-          ) : loading ? (
-            t('Loading...')
-          ) : preference.available && preference.saved ? (
-            t('Wallet display preference saved')
-          ) : null}
-        </div>
-        {hasError && preference.available ? (
-          <Alert variant='destructive' id={`${id}-error`}>
-            <AlertDescription>
-              {t('Could not save wallet display preference. Try again.')}
-              <Button
-                variant='outline'
-                size='sm'
-                disabled={disabled}
-                onClick={() => {
-                  if (preference.failedValue !== null) {
-                    void preference.save(preference.failedValue)
-                  }
-                }}
-              >
-                {t('Retry')}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        {!loading && !preference.available ? (
-          <Alert>
-            <AlertDescription>
-              {t(
-                'Profile unavailable. Reload your profile to change wallet display units.'
-              )}
-              <Button
-                variant='outline'
-                size='sm'
-                onClick={() => {
-                  void Promise.resolve()
-                    .then(onProfileUpdate)
-                    .catch(() => undefined)
-                }}
-              >
-                {t('Retry')}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-      </FieldGroup>
-    </TitledCard>
+              {t('Retry')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {!loading && !preference.available ? (
+        <Alert>
+          <AlertDescription>
+            {t(
+              'Profile unavailable. Reload your profile to change wallet display units.'
+            )}
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => {
+                void Promise.resolve()
+                  .then(onProfileUpdate)
+                  .catch(() => undefined)
+              }}
+            >
+              {t('Retry')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </FieldGroup>
   )
 }

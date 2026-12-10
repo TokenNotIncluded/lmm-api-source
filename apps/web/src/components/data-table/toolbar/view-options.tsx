@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Columns3 } from 'lucide-react'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -50,18 +51,22 @@ export function DataTableViewOptions<TData extends RowData>({
     [table]
   )
 
+  if (!hideableColumns.length) return null
+
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         render={
           <Button
-            variant='outline'
-            className='shrink-0'
+            variant='ghost'
+            title={t('Toggle columns')}
+            className='text-muted-foreground min-h-11 min-w-11 shrink-0 px-2 sm:min-h-9'
             aria-label={t('View')}
           />
         }
       >
-        {t('View')}
+        <Columns3 aria-hidden='true' />
+        <span className='hidden sm:inline'>{t('View')}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end' className='w-[150px]'>
         <DropdownMenuGroup>

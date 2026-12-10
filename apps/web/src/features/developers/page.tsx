@@ -195,18 +195,10 @@ export function DevelopersPage() {
   return (
     <main className='developers-page'>
       <header className='developers-hero'>
-        <div>
-          <h1>{t('Developers')}</h1>
-          <p className='dev-introduction'>
-            {t(
-              'Configure your client, generate a request, and connect to LMM API.'
-            )}
-          </p>
-        </div>
+        <h1>{t('Developers')}</h1>
         <Button render={<a href='/keys' />}>
           <KeyRound aria-hidden='true' />
           {t('Manage API Keys')}
-          <ArrowUpRight aria-hidden='true' />
         </Button>
       </header>
 

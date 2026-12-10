@@ -339,8 +339,22 @@ test('copies distinct protocol addresses and a read-only quota query with a plac
       'section[aria-label="API Addresses"]'
     )
     assert.ok(addresses)
+    const quickCopy = addresses.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy Base URL"]'
+    )
+    const toggle = addresses.querySelector<HTMLButtonElement>(
+      'button[aria-expanded]'
+    )
+    assert.ok(quickCopy && toggle)
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+    await act(async () => quickCopy.click())
+    assert.equal(copied.at(-1), 'https://public.example.test/gateway/v1')
+    await act(async () => toggle.click())
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
     const buttons = [
-      ...addresses.querySelectorAll<HTMLButtonElement>('button[aria-label]'),
+      ...addresses.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="collapsible-content"] button[aria-label]'
+      ),
     ]
     const cases = [
       ['OpenAI Chat Completions · Base URL', '/v1'],

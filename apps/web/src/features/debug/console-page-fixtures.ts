@@ -707,7 +707,7 @@ export function consolePageFixture(
   if (path === '/api/pricing/runtime') {
     return { success: true, data: { models: [] } }
   }
-  if (path === '/api/token/') {
+  if (path === '/api/token/' || path === '/api/token/search') {
     const key = {
       id: 8001,
       name: '开发环境 · Preview',
@@ -725,7 +725,13 @@ export function consolePageFixture(
       allow_ips: '',
       creation_source: 'manual',
     }
-    return { success: true, data: { ...page, items: [key], total: 1 } }
+    const keyword = url.searchParams.get('keyword')?.trim().toLowerCase()
+    const token = url.searchParams.get('token')?.trim()
+    const matches =
+      (!keyword || key.name.toLowerCase().includes(keyword)) &&
+      (!token || key.key.includes(token))
+    const items = matches ? [key] : []
+    return { success: true, data: { ...page, items, total: items.length } }
   }
   if (path === '/api/user/sessions') {
     return {

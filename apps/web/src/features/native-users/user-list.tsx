@@ -91,7 +91,9 @@ function UserRecord({
 }) {
   const { t, i18n } = useTranslation()
   const [expanded, setExpanded] = useState(initialExpandedId === user.id)
-  const [securityDialog, setSecurityDialog] = useState<'security' | 'reset_password' | null>(null)
+  const [securityDialog, setSecurityDialog] = useState<
+    'security' | 'reset_password' | null
+  >(null)
   const [balanceOpen, setBalanceOpen] = useState(false)
   const onSecurityOpenChange = useCallback((open: boolean) => {
     if (!open) setSecurityDialog(null)
@@ -338,81 +340,81 @@ function UserRecord({
         )}
         <TableCell className='native-user-actions'>
           <div className='flex items-center justify-end gap-1'>
-          <Button
-            variant='secondary'
-            size='sm'
-            type='button'
-            className='min-h-11 gap-1 sm:min-h-9'
-            aria-label={t('User details')}
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {t('Manage')}
-            <ChevronDown
-              className={expanded ? 'rotate-180' : undefined}
-              aria-hidden='true'
-            />
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant='ghost'
-                  size='icon'
-                  className='size-11 shrink-0 sm:size-9'
-                  aria-label={t('Actions')}
-                />
-              }
+            <Button
+              variant={expanded ? 'secondary' : 'ghost'}
+              size='sm'
+              type='button'
+              className='min-h-11 gap-1 sm:min-h-9'
+              aria-label={t('User details')}
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              onClick={() => setExpanded((value) => !value)}
             >
-              <Ellipsis aria-hidden='true' />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align='end'>
-              {user.platform_role === 'user' && (
-                <>
+              {t('Manage')}
+              <ChevronDown
+                className={expanded ? 'rotate-180' : undefined}
+                aria-hidden='true'
+              />
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant='ghost'
+                    size='icon'
+                    className='size-11 shrink-0 sm:size-9'
+                    aria-label={t('Actions')}
+                  />
+                }
+              >
+                <Ellipsis aria-hidden='true' />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end'>
+                {user.platform_role === 'user' && (
+                  <>
+                    <DropdownMenuItem
+                      className='min-h-11 sm:min-h-8'
+                      onClick={() => setSecurityDialog('reset_password')}
+                    >
+                      {t('Reset password')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className='min-h-11 sm:min-h-8'
+                      disabled={wallet.status !== 'available'}
+                      onClick={() => setBalanceOpen(true)}
+                    >
+                      {t('Adjust balance')}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {user.username && (
                   <DropdownMenuItem
                     className='min-h-11 sm:min-h-8'
-                    onClick={() => setSecurityDialog('reset_password')}
+                    render={
+                      <a
+                        href={`/usage-logs/common${defaultStringifySearch({
+                          username: user.username,
+                          source: 'native',
+                          scope: 'all',
+                        })}`}
+                      />
+                    }
                   >
-                    {t('Reset password')}
+                    {t('View logs')}
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className='min-h-11 sm:min-h-8'
-                    disabled={wallet.status !== 'available'}
-                    onClick={() => setBalanceOpen(true)}
-                  >
-                    {t('Adjust balance')}
-                  </DropdownMenuItem>
-                </>
-              )}
-              {user.username && (
+                )}
                 <DropdownMenuItem
                   className='min-h-11 sm:min-h-8'
-                  render={
-                    <a
-                      href={`/usage-logs/common${defaultStringifySearch({
-                        username: user.username,
-                        source: 'native',
-                        scope: 'all',
-                      })}`}
-                    />
-                  }
+                  onClick={async () => {
+                    const copied = await copyToClipboard(user.id)
+                    if (copied) toast.success(t('Copied'))
+                    else toast.error(t('Failed to copy'))
+                  }}
                 >
-                  {t('View logs')}
+                  {[t('Copy'), t('User ID')].join(' ')}
                 </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                className='min-h-11 sm:min-h-8'
-                onClick={async () => {
-                  const copied = await copyToClipboard(user.id)
-                  if (copied) toast.success(t('Copied'))
-                  else toast.error(t('Failed to copy'))
-                }}
-              >
-                {[t('Copy'), t('User ID')].join(' ')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           {user.platform_role === 'user' && (
             <>
@@ -421,7 +423,11 @@ function UserRecord({
                 userId={user.id}
                 open={securityDialog !== null}
                 onOpenChange={onSecurityOpenChange}
-                initialAction={securityDialog === 'reset_password' ? 'reset_password' : undefined}
+                initialAction={
+                  securityDialog === 'reset_password'
+                    ? 'reset_password'
+                    : undefined
+                }
                 onUpdated={onUpdated}
                 onAccessDenied={onAccessDenied}
               />
@@ -701,11 +707,17 @@ export function NativeUserColumns({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant='ghost' size='sm' className='min-h-11 sm:min-h-9' />
+          <Button
+            variant='ghost'
+            title={t('Columns')}
+            className='size-11 px-0 @min-[36rem]/users:w-auto @min-[36rem]/users:px-3'
+          />
         }
       >
         <Columns3 aria-hidden='true' />
-        {t('Columns')}
+        <span className='sr-only @min-[36rem]/users:not-sr-only'>
+          {t('Columns')}
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end'>
         {optionalColumns.map(([key, label]) => (

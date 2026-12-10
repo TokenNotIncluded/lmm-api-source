@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, KeyRound, Settings2, WalletCards } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import {
   useEffect,
   useMemo,
@@ -544,23 +544,18 @@ function ApiKeysMutateDrawerForm({
           <SheetTitle>
             {isUpdate ? t('Update API Key') : t('Create API Key')}
           </SheetTitle>
-          <SheetDescription>
-            {isUpdate
-              ? t('Update the API key by providing necessary info.')
-              : t('Add a new API key by providing necessary info.')}
-          </SheetDescription>
+          {!isUpdate && (
+            <SheetDescription>
+              {t(
+                'A single new key is shown only once. Advanced batch creation keeps the existing retrievable-key behavior.'
+              )}
+            </SheetDescription>
+          )}
         </SheetHeader>
         {creationUncertain && (
           <p role='alert' className='p-4 text-sm'>
             {t(
               'Creation could not be confirmed. Check the key list before creating another key; an existing key may need to be revoked.'
-            )}
-          </p>
-        )}
-        {!isUpdate && (
-          <p className='text-muted-foreground px-4 text-xs'>
-            {t(
-              'A single new key is shown only once. Advanced batch creation keeps the existing retrievable-key behavior.'
             )}
           </p>
         )}
@@ -574,12 +569,7 @@ function ApiKeysMutateDrawerForm({
           >
             <ApiBaseUrl />
             <SideDrawerSection>
-              <SideDrawerSectionHeader
-                title={t('Basic Information')}
-                description={t('Set API key basic information')}
-                icon={<KeyRound className='size-4' />}
-                iconTone='info'
-              />
+              <SideDrawerSectionHeader title={t('Basic Information')} />
               {isUpdate && editableKey && (
                 <div className='flex items-center justify-between gap-3'>
                   <span className='text-sm font-medium'>{t('Status')}</span>
@@ -867,12 +857,7 @@ function ApiKeysMutateDrawerForm({
             </SideDrawerSection>
 
             <SideDrawerSection>
-              <SideDrawerSectionHeader
-                title={t('Quota Settings')}
-                description={t('Set quota amount and limits')}
-                icon={<WalletCards className='size-4' />}
-                iconTone='success'
-              />
+              <SideDrawerSectionHeader title={t('Quota Settings')} />
               {!unlimitedQuota && (
                 <FormField
                   control={form.control}
@@ -936,7 +921,6 @@ function ApiKeysMutateDrawerForm({
                     className='flex-1'
                     title={t('Advanced Settings')}
                     description={t('Set API key access restrictions')}
-                    icon={<Settings2 className='size-4' />}
                   />
                   <ChevronDown
                     className={cn(

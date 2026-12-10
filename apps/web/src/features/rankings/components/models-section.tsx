@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { VChart } from '@visactor/react-vchart'
-import { BarChart3, ChevronDown, Trophy } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -26,6 +26,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useChartTheme } from '@/lib/use-chart-theme'
 import { VCHART_OPTION } from '@/lib/vchart'
 
@@ -175,31 +176,26 @@ export function ModelsSection(props: ModelsSectionProps) {
   }, [chartColors, orderedPoints, t])
 
   return (
-    <section className='bg-card overflow-hidden rounded-lg border'>
-      {/* Chart block ----------------------------------------------------- */}
-      <header className='flex items-start justify-between gap-4 px-5 py-4'>
-        <div className='min-w-0 flex-1'>
-          <h2 className='text-foreground inline-flex items-center gap-2 text-base font-semibold'>
-            <BarChart3 className='text-primary size-4' />
-            {t('Top Models')}
-          </h2>
-          <p className='text-muted-foreground mt-1 text-sm'>
+    <section className='min-w-0 space-y-4'>
+      <header className='flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1'>
+        <h2 className='text-base font-semibold'>{t('Top Models')}</h2>
+        {props.rows.length > 0 && (
+          <p className='text-sm tabular-nums'>
+            <span className='text-lg font-semibold'>
+              {formatTokens(totalTokens)}
+            </span>{' '}
+            <span className='text-muted-foreground'>{t('tokens')}</span>
+          </p>
+        )}
+        {spec && (
+          <p className='text-muted-foreground w-full text-sm'>
             {t(PERIOD_DESCRIPTIONS[props.period])}
           </p>
-        </div>
-        <div className='shrink-0 text-right'>
-          <div className='text-foreground font-mono text-2xl font-semibold tabular-nums'>
-            {formatTokens(totalTokens)}
-          </div>
-          <div className='text-muted-foreground/80 text-[10px] font-medium tracking-widest uppercase'>
-            {t('tokens')}
-          </div>
-        </div>
+        )}
       </header>
-
-      <div className='px-5 pb-5'>
-        <div className='h-60 sm:h-72'>
-          {themeReady && spec ? (
+      {spec && (
+        <div className='h-52 sm:h-72'>
+          {themeReady ? (
             <VChart
               key={`models-history-${resolvedTheme}-${props.period}`}
               spec={{
@@ -210,39 +206,27 @@ export function ModelsSection(props: ModelsSectionProps) {
               option={VCHART_OPTION}
             />
           ) : (
-            <div className='text-muted-foreground/80 flex h-full items-center justify-center text-xs'>
-              {t('No history data available')}
-            </div>
+            <Skeleton className='h-full w-full' />
           )}
         </div>
-      </div>
-
-      {/* Leaderboard block ----------------------------------------------- */}
-      <Collapsible defaultOpen={false} className='border-t'>
-        <CollapsibleTrigger className='group flex w-full items-start justify-between gap-4 px-5 pt-4 pb-3 text-left'>
-          <span>
-            <span className='text-foreground inline-flex items-center gap-2 text-sm font-semibold'>
-              <Trophy className='console-status-warning-icon size-3.5' />
+      )}
+      {props.rows.length > 0 &&
+        (spec ? (
+          <Collapsible>
+            <CollapsibleTrigger className='group focus-visible:ring-ring flex min-h-11 w-full cursor-pointer items-center justify-between gap-4 rounded-sm text-start text-sm font-medium focus-visible:ring-2'>
               {t('LLM Leaderboard')}
-            </span>
-            <span className='text-muted-foreground/80 mt-0.5 block text-xs'>
-              {t('Compare the most popular models on the platform')}
-            </span>
-          </span>
-          <ChevronDown className='text-muted-foreground mt-0.5 h-4 w-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180' />
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          {props.rows.length === 0 ? (
-            <div className='text-muted-foreground/80 px-5 py-8 text-center text-sm'>
-              {t('No models match the selected filters')}
-            </div>
-          ) : (
-            <div className='px-5 pt-1 pb-4'>
+              <ChevronDown
+                aria-hidden='true'
+                className='text-muted-foreground size-4 shrink-0 group-data-[panel-open]:rotate-180'
+              />
+            </CollapsibleTrigger>
+            <CollapsibleContent className='pt-2'>
               <ModelLeaderboard rows={props.rows} />
-            </div>
-          )}
-        </CollapsibleContent>
-      </Collapsible>
+            </CollapsibleContent>
+          </Collapsible>
+        ) : (
+          <ModelLeaderboard rows={props.rows} />
+        ))}
     </section>
   )
 }

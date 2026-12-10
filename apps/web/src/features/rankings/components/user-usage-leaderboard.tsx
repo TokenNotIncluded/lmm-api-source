@@ -14,7 +14,7 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
-import { ChevronDown, Eye, Trophy } from 'lucide-react'
+import { ChevronDown, Eye } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -46,27 +46,25 @@ export function UserUsageLeaderboard(props: UserUsageLeaderboardProps) {
     <Collapsible
       open={props.open}
       onOpenChange={props.onOpenChange}
-      className='bg-card overflow-hidden rounded-lg border'
+      className='min-w-0'
     >
-      <div className='flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-end sm:justify-between'>
-        <CollapsibleTrigger className='group flex min-w-0 flex-1 items-start justify-between gap-4 text-left'>
-          <div className='space-y-1.5'>
-            <div className='flex items-center gap-2'>
-              <Trophy className='text-muted-foreground h-4 w-4' />
-              <h2 className='text-xl font-bold tracking-tight sm:text-2xl'>
-                {t('User usage leaderboard')}
-              </h2>
-            </div>
-            <p className='text-muted-foreground max-w-2xl text-sm'>
-              {t(
-                'See the most active users by token usage. Each person controls whether their name is shown.'
-              )}
-            </p>
-          </div>
-          <ChevronDown className='text-muted-foreground mt-1 h-5 w-5 shrink-0 transition-transform group-data-[panel-open]:rotate-180' />
+      <h2>
+        <CollapsibleTrigger className='group hover:text-foreground focus-visible:ring-ring flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-sm text-start text-sm font-medium focus-visible:ring-2'>
+          {t('User usage leaderboard')}
+          <ChevronDown
+            aria-hidden='true'
+            className='text-muted-foreground size-4 shrink-0 group-data-[panel-open]:rotate-180'
+          />
         </CollapsibleTrigger>
+      </h2>
+      <CollapsibleContent className='space-y-3 pt-2'>
+        <p className='text-muted-foreground max-w-2xl text-sm'>
+          {t(
+            'See the most active users by token usage. Each person controls whether their name is shown.'
+          )}
+        </p>
         {data && !props.isLoading && !props.error && (
-          <div className='text-muted-foreground flex items-center gap-3 text-xs tabular-nums'>
+          <div className='text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums'>
             <span>
               {data.participant_count} {t('participants')}
             </span>
@@ -74,9 +72,6 @@ export function UserUsageLeaderboard(props: UserUsageLeaderboardProps) {
             <span>{t('Updated from live usage data')}</span>
           </div>
         )}
-      </div>
-
-      <CollapsibleContent className='px-5 pt-0 pb-5'>
         {props.isLoading ? (
           <div className='divide-border/60 divide-y'>
             {Array.from({ length: 5 }, (_, index) => (

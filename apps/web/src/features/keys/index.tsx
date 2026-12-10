@@ -40,7 +40,7 @@ export function ApiKeys() {
   const creationMode = route.useSearch().mode ?? 'manual'
   const navigate = route.useNavigate()
   const oauthLink = (
-    <Button variant='outline' render={<a href='/oauth-sessions' />}>
+    <Button variant='ghost' render={<a href='/oauth-sessions' />}>
       {t('OAuth client sessions')}
     </Button>
   )
@@ -72,6 +72,7 @@ export function ApiKeys() {
         <SectionPageLayout.Content>
           <ApiBaseUrl />
           <Tabs
+            className='mt-4'
             value={creationMode}
             onValueChange={(mode) => {
               if (mode !== 'manual' && mode !== 'automatic') return

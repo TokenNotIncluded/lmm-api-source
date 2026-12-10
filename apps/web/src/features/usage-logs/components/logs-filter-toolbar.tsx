@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronDown, Loader2, X } from 'lucide-react'
+import { ChevronDown, Loader2, Search, X } from 'lucide-react'
 import { useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -188,7 +188,7 @@ export function LogsFilterToolbar<TData extends RowData>(
             )}
           >
             {!mobilePanelCollapsed && props.stats}
-            <div className='flex flex-wrap items-center justify-end gap-1.5 [&_button]:min-w-11'>
+            <div className='flex flex-wrap items-center justify-end gap-1 [&_button]:min-w-11'>
               <Button
                 type='button'
                 variant='ghost'
@@ -232,13 +232,24 @@ export function LogsFilterToolbar<TData extends RowData>(
               <Button
                 type='button'
                 onClick={props.onSearch}
+                className='px-2 @min-[28rem]/logs:px-4'
+                title={t('Search')}
                 aria-describedby={
                   props.validationMessage ? validationId : undefined
                 }
                 disabled={props.searchLoading || props.searchDisabled}
               >
-                {props.searchLoading && <Loader2 className='animate-spin' />}
-                {t('Search')}
+                {props.searchLoading ? (
+                  <Loader2 className='animate-spin' />
+                ) : (
+                  <Search
+                    aria-hidden='true'
+                    className='@min-[28rem]/logs:hidden'
+                  />
+                )}
+                <span className='sr-only @min-[28rem]/logs:not-sr-only'>
+                  {t('Search')}
+                </span>
               </Button>
               <DataTableViewOptions table={props.table} />
             </div>

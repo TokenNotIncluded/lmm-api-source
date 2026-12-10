@@ -445,6 +445,8 @@ export function CommonLogsFilterBar<TData extends RowData>(
 
   const hasTypeFilter = logType !== LOG_TYPE_ALL_VALUE
   const expandedFilterCount = [
+    !historical && filters.requestResult,
+    !historical && filters.settlementStatus,
     filters.group,
     filters.token,
     hasTypeFilter,
@@ -457,11 +459,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
   ].filter(Boolean).length
   const hasExpandedFilters = expandedFilterCount > 0
   const hasAdditionalFilters =
-    !!filters.model ||
-    !!filters.requestId ||
-    !!filters.requestResult ||
-    !!filters.settlementStatus ||
-    hasExpandedFilters
+    !!filters.model || !!filters.requestId || hasExpandedFilters
   const sensitiveType = sensitiveVisible ? 'text' : 'password'
   const logTypeItems = useMemo(
     () =>
@@ -510,7 +508,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
   const modelFilter = (
     <LogsFilterField label={t('Model Name')}>
       <LogsFilterInput
-        placeholder={t('Model Name')}
+        aria-label={t('Model Name')}
         value={filters.model || ''}
         onChange={(e) => handleChange('model', e.target.value)}
         onKeyDown={handleKeyDown}
@@ -525,7 +523,6 @@ export function CommonLogsFilterBar<TData extends RowData>(
           allowCustomValue
           aria-label={t('Group')}
           emptyText={t('No group found.')}
-          placeholder={t('Group')}
           className='h-9 min-w-0 text-sm leading-5'
           value={filters.group || ''}
           onValueChange={(value) => handleChange('group', value ?? '')}
@@ -534,7 +531,6 @@ export function CommonLogsFilterBar<TData extends RowData>(
       ) : (
         <LogsFilterInput
           aria-label={t('Group')}
-          placeholder={t('Group')}
           type={sensitiveType}
           value={filters.group || ''}
           onChange={(e) => handleChange('group', e.target.value)}
@@ -607,7 +603,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
   const requestFilter = (
     <LogsFilterField label={t('Request ID')}>
       <LogsFilterInput
-        placeholder={t('Request ID')}
+        aria-label={t('Request ID')}
         value={filters.requestId || ''}
         onChange={(event) => handleChange('requestId', event.target.value)}
         onKeyDown={handleKeyDown}
@@ -667,11 +663,12 @@ export function CommonLogsFilterBar<TData extends RowData>(
   ]
   const advancedFilters = (
     <>
+      {!historical && statusFilter}
       {groupFilter}
       {typeFilter}
       <LogsFilterField label={t('Token Name')}>
         <LogsFilterInput
-          placeholder={t('Token Name')}
+          aria-label={t('Token Name')}
           type={sensitiveType}
           value={filters.token || ''}
           onChange={(event) => handleChange('token', event.target.value)}
@@ -682,7 +679,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
         <>
           <LogsFilterField label={t('Username')}>
             <LogsFilterInput
-              placeholder={t('Username')}
+              aria-label={t('Username')}
               type={sensitiveType}
               value={filters.username || ''}
               onChange={(event) => handleChange('username', event.target.value)}
@@ -691,7 +688,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
           </LogsFilterField>
           <LogsFilterField label={t('Channel ID')}>
             <LogsFilterInput
-              placeholder={t('Channel ID')}
+              aria-label={t('Channel ID')}
               inputMode='numeric'
               value={filters.channel || ''}
               onChange={(event) => handleChange('channel', event.target.value)}
@@ -703,7 +700,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
       {(!historical || isAdmin) && (
         <LogsFilterField label={t('Upstream Request ID')}>
           <LogsFilterInput
-            placeholder={t('Upstream Request ID')}
+            aria-label={t('Upstream Request ID')}
             value={filters.upstreamRequestId || ''}
             onChange={(event) =>
               handleChange('upstreamRequestId', event.target.value)
@@ -764,7 +761,8 @@ export function CommonLogsFilterBar<TData extends RowData>(
   )
 
   return (
-    <div className='min-w-0 space-y-5'>
+    <div className='@container/logs min-w-0 space-y-5'>
+      <CommonLogsStats refreshInterval={props.refreshInterval} />
       <LogsFilterToolbar
         table={props.table}
         stats={props.refreshControls}
@@ -775,6 +773,8 @@ export function CommonLogsFilterBar<TData extends RowData>(
               type='button'
               variant='ghost'
               size='sm'
+              className='text-muted-foreground min-h-11 min-w-11 px-2'
+              title={t('Copy filter link')}
               onClick={async () => {
                 const search = defaultStringifySearch({
                   ...searchParams,
@@ -791,18 +791,30 @@ export function CommonLogsFilterBar<TData extends RowData>(
               }}
             >
               <Copy aria-hidden='true' />
-              {t('Copy filter link')}
+              <span className='sr-only @min-[62rem]/logs:not-sr-only'>
+                {t('Copy filter link')}
+              </span>
             </Button>
             {(!historical || isAdmin) && (
               <Button
                 type='button'
                 variant='ghost'
                 size='sm'
+                className='text-muted-foreground min-h-11 min-w-11 px-2'
+                title={t(exporting ? 'Exporting usage...' : 'Export CSV')}
                 disabled={!scope || exporting}
                 onClick={() => void handleExport()}
               >
                 <Download aria-hidden='true' />
-                {t(exporting ? 'Exporting usage...' : 'Export CSV')}
+                <span
+                  className={
+                    exporting
+                      ? undefined
+                      : 'sr-only @min-[62rem]/logs:not-sr-only'
+                  }
+                >
+                  {t(exporting ? 'Exporting usage...' : 'Export CSV')}
+                </span>
               </Button>
             )}
             {exporting && (
@@ -827,7 +839,6 @@ export function CommonLogsFilterBar<TData extends RowData>(
             {dateRangeFilter}
             {requestFilter}
             {modelFilter}
-            {!historical && statusFilter}
           </>
         }
         advancedFilters={advancedFilters}
@@ -836,17 +847,12 @@ export function CommonLogsFilterBar<TData extends RowData>(
           <>
             {requestFilter}
             {modelFilter}
-            {!historical && statusFilter}
             {advancedFilters}
           </>
         }
         mobileFilterCount={
-          [
-            filters.model,
-            filters.requestId,
-            filters.requestResult,
-            filters.settlementStatus,
-          ].filter(Boolean).length + expandedFilterCount
+          [filters.model, filters.requestId].filter(Boolean).length +
+          expandedFilterCount
         }
         hasAdvancedActiveFilters={hasExpandedFilters}
         advancedFilterCount={expandedFilterCount}
@@ -859,7 +865,6 @@ export function CommonLogsFilterBar<TData extends RowData>(
         validationMessage={filterError ? t(filterError) : undefined}
         onReset={handleReset}
       />
-      <CommonLogsStats refreshInterval={props.refreshInterval} />
     </div>
   )
 }

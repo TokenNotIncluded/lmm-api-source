@@ -25,18 +25,15 @@ export function NativeWalletDetails({
   const { t } = useTranslation()
   const projection = walletProjection(user)
   return (
-    <details
-      className='group relative z-10 mt-4 text-xs'
-      data-native-wallet-details
-    >
-      <summary className='text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-h-8 w-fit cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2'>
+    <details className='group mt-1 text-sm' data-native-wallet-details>
+      <summary className='text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2'>
         {t('Balance details')}
         <ChevronDown
-          className='size-3.5 transition-transform group-open:rotate-180'
+          className='size-4 group-open:rotate-180 motion-safe:transition-transform'
           aria-hidden='true'
         />
       </summary>
-      <dl className='mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3'>
+      <dl className='mt-2 grid grid-cols-1 gap-4 text-xs sm:grid-cols-3'>
         {(
           [
             [
@@ -69,7 +66,7 @@ export function NativeWalletDetails({
           </div>
         ))}
       </dl>
-      <p className='text-muted-foreground mt-4 max-w-prose leading-relaxed'>
+      <p className='text-muted-foreground mt-3 max-w-prose text-xs leading-relaxed'>
         {t(
           'Reference values use the current pricing rate. Your balance is recorded in credits.'
         )}

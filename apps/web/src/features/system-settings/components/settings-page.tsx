@@ -141,21 +141,14 @@ export function SettingsPageFrame(props: SettingsPageFrameProps) {
           <div className='settings-sheet'>{props.children}</div>
           <PageFooterPortal>
             <div
-              className='settings-save-dock'
+              ref={setFormActionsContainer}
               role='group'
               aria-label={
                 typeof props.title === 'string' ? props.title : undefined
               }
-            >
-              <span className='settings-save-context text-muted-foreground text-sm'>
-                {props.title}
-              </span>
-              <div
-                ref={setFormActionsContainer}
-                inert={props.writesBlocked}
-                className='settings-save-target flex flex-wrap items-center justify-end gap-2'
-              />
-            </div>
+              inert={props.writesBlocked}
+              className='settings-save-dock settings-save-target flex min-w-0 flex-wrap items-center justify-end gap-2'
+            />
           </PageFooterPortal>
         </SectionPageLayout.Content>
       </SectionPageLayout>
@@ -307,7 +300,9 @@ function LimitedSettings({
     if (
       registrationEditor &&
       REGISTRATION_OPTION_KEYS.some((key) => key === option.key)
-    ) return false
+    ) {
+      return false
+    }
     if (writableExchangeRate && option.key === 'USDExchangeRate') return false
     if (writableIPAccess && option.key === 'IPAccessRoutingRules') return false
     if (writableNavigation && option.key === 'HeaderNavModules') return false

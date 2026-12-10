@@ -7,7 +7,7 @@ published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
 import type { TFunction } from 'i18next'
-import { Building2, CheckCircle2, Info, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, Info, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -25,7 +25,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
-import { TitledCard } from '@/components/ui/titled-card'
 
 import { CompanyBillingProfileValidationError } from './api'
 import type {
@@ -268,13 +267,7 @@ export function CompanyBillingProfileCard() {
 
   if (loading) {
     return (
-      <TitledCard
-        title={t('Company billing profile')}
-        description={t('Save billing and tax details for your account.')}
-        icon={<Building2 />}
-        iconTone='info'
-        disableHoverEffect
-      >
+      <section>
         <div
           role='status'
           aria-live='polite'
@@ -284,19 +277,13 @@ export function CompanyBillingProfileCard() {
           <Spinner aria-hidden='true' />
           <span>{t('Loading company profile...')}</span>
         </div>
-      </TitledCard>
+      </section>
     )
   }
 
   if (loadError) {
     return (
-      <TitledCard
-        title={t('Company billing profile')}
-        description={t('Save billing and tax details for your account.')}
-        icon={<Building2 />}
-        iconTone='info'
-        disableHoverEffect
-      >
+      <section>
         <Alert variant='destructive' role='alert'>
           <TriangleAlert />
           <AlertTitle>{t('Unable to load company profile')}</AlertTitle>
@@ -314,7 +301,7 @@ export function CompanyBillingProfileCard() {
           {retrying ? <Spinner aria-hidden='true' /> : null}
           {t('Retry')}
         </Button>
-      </TitledCard>
+      </section>
     )
   }
 
@@ -387,15 +374,9 @@ export function CompanyBillingProfileCard() {
   }
 
   return (
-    <TitledCard
-      title={t('Company billing profile')}
-      description={t('Save billing and tax details for your account.')}
-      icon={<Building2 />}
-      iconTone='info'
-      disableHoverEffect
-    >
+    <section>
       <form noValidate aria-busy={saving} onSubmit={handleSubmit}>
-        {!profile ? (
+        {!profile && !isDirty ? (
           <p className='text-muted-foreground mb-5 text-sm'>
             {t('No company billing profile has been saved yet.')}
           </p>
@@ -463,7 +444,7 @@ export function CompanyBillingProfileCard() {
             <Field
               orientation='horizontal'
               data-invalid={Boolean(fieldErrorKeys.isBusiness)}
-              className='rounded-lg border p-4 sm:col-span-2'
+              className='items-center py-1 sm:col-span-2'
             >
               <FieldContent>
                 <FieldLabel
@@ -537,7 +518,7 @@ export function CompanyBillingProfileCard() {
             <Field
               orientation='horizontal'
               data-invalid={Boolean(fieldErrorKeys.useForInvoices)}
-              className='rounded-lg border p-4 sm:col-span-2'
+              className='items-center py-1 sm:col-span-2'
             >
               <FieldContent>
                 <FieldLabel
@@ -593,7 +574,9 @@ export function CompanyBillingProfileCard() {
               ? t('Saving...')
               : isDirty
                 ? t('You have unsaved changes.')
-                : t('All changes saved.')}
+                : profile
+                  ? t('All changes saved.')
+                  : null}
           </p>
           <Button
             type='submit'
@@ -605,6 +588,6 @@ export function CompanyBillingProfileCard() {
           </Button>
         </div>
       </form>
-    </TitledCard>
+    </section>
   )
 }

@@ -195,6 +195,34 @@ test('column separators expose live keyboard size and configured bounds', async 
 })
 
 describe('data-table pagination accessibility', () => {
+  test('keeps the size selector without redundant paging for a single page', async () => {
+    const table = createPaginationTable()
+    const rendered = await renderWithI18n(
+      <DataTablePagination
+        table={
+          {
+            ...table,
+            state: {
+              ...table.state,
+              pagination: { pageIndex: 0, pageSize: 20 },
+            },
+            getRowCount: () => 1,
+            getPageCount: () => 1,
+            getCanPreviousPage: () => false,
+            getCanNextPage: () => false,
+          } as Table<RowData>
+        }
+      />
+    )
+    assert.ok(rendered.container.querySelector('[aria-label="Rows per page"]'))
+    assert.equal(
+      rendered.container.querySelector('[aria-current="page"]'),
+      null
+    )
+    assert.doesNotMatch(rendered.container.textContent ?? '', /Go to next page/)
+    await act(async () => rendered.root.unmount())
+  })
+
   test('exposes navigation, current page, omitted pages, and page-size labels', async () => {
     const rendered = await renderWithI18n(
       <DataTablePagination table={createPaginationTable()} />

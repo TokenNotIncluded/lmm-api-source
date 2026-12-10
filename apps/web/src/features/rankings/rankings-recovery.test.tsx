@@ -247,3 +247,66 @@ test('model and user rankings recover independently; outage responses never appe
     document.body.replaceChildren()
   }
 })
+
+test('empty rankings keep period navigation and a single empty state without loading user data', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  client.setQueryData(['rankings', 'week'], {
+    success: true,
+    data: {
+      models: [],
+      vendors: [],
+      top_movers: [],
+      top_droppers: [],
+      models_history: { points: [], models: [], buckets: 0 },
+      vendor_share_history: { points: [], vendors: [], buckets: 0 },
+    },
+  })
+  const root = createRoot(
+    document.body.appendChild(document.createElement('div'))
+  )
+  let next = ''
+  try {
+    await act(async () =>
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <QueryClientProvider client={client}>
+            <RankingsContent
+              compact
+              period='week'
+              onPeriodChange={(value) => {
+                next = value
+              }}
+            />
+          </QueryClientProvider>
+        </I18nextProvider>
+      )
+    )
+    assert.equal(
+      document.querySelector('[role="status"]')?.textContent,
+      'No recorded usage in this period'
+    )
+    assert.doesNotMatch(
+      document.body.textContent ?? '',
+      /No history data available|Top Models|Market Share|Trending up/
+    )
+    assert.equal(document.querySelector('canvas'), null)
+    assert.equal(
+      client.getQueryState(['user-usage-rankings', 'week'])?.fetchStatus,
+      'idle'
+    )
+    const tabs = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    )
+    assert.equal(tabs.length, 4)
+    const month = tabs.find((tab) => tab.textContent === 'Month')
+    assert.ok(month)
+    await act(async () => month.click())
+    assert.equal(next, 'month')
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    document.body.replaceChildren()
+  }
+})

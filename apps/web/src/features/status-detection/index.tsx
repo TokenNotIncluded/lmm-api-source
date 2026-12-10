@@ -126,7 +126,7 @@ function SummaryMetric(props: {
   className?: string
 }) {
   return (
-    <div className={cn('min-w-0 px-4 py-4', props.className)}>
+    <div className={cn('min-w-0', props.className)}>
       <dt className='text-muted-foreground text-sm sm:text-xs'>
         {props.label}
       </dt>
@@ -150,8 +150,9 @@ function TtftTrend(props: { values: number[]; label: string }) {
   )
   if (values.length === 0) {
     return (
-      <div className='bg-muted/45 text-muted-foreground flex h-14 items-center justify-center rounded-md px-3 text-xs'>
-        {props.label}
+      <div className='text-muted-foreground flex items-center justify-between gap-3 text-xs'>
+        <span>{props.label}</span>
+        <span>—</span>
       </div>
     )
   }
@@ -346,16 +347,10 @@ function StatusDetectionSkeleton() {
 
 function EmptyStatusState(props: { message: string; description?: string }) {
   return (
-    <div className='bg-muted/35 rounded-xl px-6 py-10 text-center'>
-      <AlertCircle
-        className='text-muted-foreground/60 mx-auto size-8'
-        aria-hidden='true'
-      />
-      <p className='text-foreground mt-3 text-sm font-semibold'>
-        {props.message}
-      </p>
+    <div role='status' className='py-2'>
+      <p className='text-foreground text-sm font-medium'>{props.message}</p>
       {props.description && (
-        <p className='text-muted-foreground mx-auto mt-2 max-w-xl text-sm leading-relaxed'>
+        <p className='text-muted-foreground mt-1 max-w-xl text-sm leading-relaxed'>
           {props.description}
         </p>
       )}
@@ -468,19 +463,12 @@ export function StatusDetection() {
     <ForgePublicShell>
       <main className='status-detection min-h-svh'>
         <div className='status-detection-container'>
-          <div className='flex flex-wrap items-end justify-between gap-3'>
-            <div className='min-w-0'>
-              <h1 className='status-detection-title'>
-                {t('Status detection')}
-              </h1>
-              <p className='text-muted-foreground mt-2 text-sm'>
-                {t('Live service checks and request performance')}
-              </p>
-            </div>
+          <header className='flex flex-wrap items-center justify-between gap-3'>
+            <h1 className='status-detection-title'>{t('Status detection')}</h1>
             <Button
               variant='outline'
               size='sm'
-              className='h-11 sm:h-9'
+              className='h-11'
               onClick={() => void status.refresh()}
               disabled={status.isFetching}
               aria-label={t('Refresh')}
@@ -494,7 +482,7 @@ export function StatusDetection() {
               />
               {t('Refresh')}
             </Button>
-          </div>
+          </header>
 
           <ServiceHealthPanel
             health={status.health}
@@ -503,16 +491,16 @@ export function StatusDetection() {
             checkedAt={status.healthCheckedAt}
           />
 
-          <div className='pt-6'>
+          <div className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-4'>
             <h2 className='text-base font-semibold'>
               {t('Request performance by group')}
             </h2>
-            <p className='text-muted-foreground mt-1 text-xs'>
+            <p className='text-muted-foreground text-xs tabular-nums'>
               {freshnessLabel}
             </p>
           </div>
           {status.requiresSignIn ? (
-            <div className='bg-muted/35 space-y-4 rounded-xl p-6'>
+            <div className='flex flex-wrap items-center gap-4'>
               <p className='text-muted-foreground text-sm'>
                 {t(
                   'Sign in to view request performance for your available models.'
@@ -535,7 +523,7 @@ export function StatusDetection() {
                 </p>
               )}
 
-              <div className='status-filter-grid bg-muted/35 rounded-xl p-4'>
+              <div className='status-filter-grid'>
                 <Select
                   value={String(search.hours)}
                   onValueChange={(value) =>
@@ -618,7 +606,7 @@ export function StatusDetection() {
                     ))}
                   </SelectContent>
                 </Select>
-                {vendorOptions.length > 0 ? (
+                {vendorOptions.length > 0 || search.vendor ? (
                   <Select
                     value={search.vendor || 'all'}
                     onValueChange={(value) =>
@@ -706,7 +694,7 @@ export function StatusDetection() {
                 />
               ) : (
                 <>
-                  <dl className='bg-muted/35 grid grid-cols-2 gap-x-4 rounded-xl sm:grid-cols-4'>
+                  <dl className='grid grid-cols-2 gap-x-4 gap-y-3 @min-[40rem]/status:grid-cols-4'>
                     <SummaryMetric
                       label={t('Fastest first token')}
                       value={
@@ -757,19 +745,12 @@ export function StatusDetection() {
 
                   <section aria-labelledby='status-groups-heading'>
                     <div className='mb-3 flex flex-wrap items-center justify-between gap-3'>
-                      <div className='flex items-baseline gap-2'>
-                        <h2
-                          id='status-groups-heading'
-                          className='text-foreground text-base font-semibold tracking-normal'
-                        >
-                          {t('Group status')}
-                        </h2>
-                        <p className='text-muted-foreground text-sm sm:text-xs'>
-                          {t('{{count}} groups', {
-                            count: status.groups.length,
-                          })}
-                        </p>
-                      </div>
+                      <h2
+                        id='status-groups-heading'
+                        className='text-foreground text-base font-semibold tracking-normal'
+                      >
+                        {t('Group status')}
+                      </h2>
                       <Select
                         value={sort}
                         onValueChange={(value) =>

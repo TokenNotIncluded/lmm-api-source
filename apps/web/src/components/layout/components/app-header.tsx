@@ -133,7 +133,7 @@ export function AppHeader({
   if (showConfigDrawer) {
     tools.push({
       id: 'appearance',
-      label: t('Appearance'),
+      label: t('Theme'),
       content: <ConfigDrawer />,
     })
   }

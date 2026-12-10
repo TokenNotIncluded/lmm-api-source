@@ -52,15 +52,25 @@ type Load<T> =
 type SelectProps = {
   id: string
   label: string
+  hideLabel?: boolean
   value: string
   options: { value: string; label: string }[]
   onChange: (value: string) => void
 }
 
-function FieldSelect({ id, label, value, options, onChange }: SelectProps) {
+function FieldSelect({
+  id,
+  label,
+  hideLabel,
+  value,
+  options,
+  onChange,
+}: SelectProps) {
   return (
-    <div className='min-w-0 space-y-2'>
-      <Label htmlFor={id}>{label}</Label>
+    <div className={hideLabel ? 'min-w-0' : 'min-w-0 space-y-2'}>
+      <Label htmlFor={id} className={hideLabel ? 'sr-only' : undefined}>
+        {label}
+      </Label>
       <select
         id={id}
         className='bg-muted/60 focus-visible:ring-ring min-h-11 w-full rounded-lg border border-transparent px-3 py-2 text-base focus-visible:ring-2 sm:text-sm'
@@ -431,6 +441,7 @@ function UsersWorkspace({
     <FieldSelect
       id={id}
       label={t('Role')}
+      hideLabel={id === 'native-user-role'}
       value={draft.role}
       onChange={(value) => set('role', value as NativeUsersQuery['role'])}
       options={[
@@ -509,118 +520,83 @@ function UsersWorkspace({
     requestedPage !== query.page
   if (!isCurrentNativeUsersScope(scope)) return null
   return (
-    <div className='@container/users w-full min-w-0 space-y-5'>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
-        <p className='text-muted-foreground max-w-xl text-sm'>
-          {t('Manage accounts, team memberships and spending access.')}
-        </p>
-        <div className='flex flex-wrap items-center gap-2'>
-          {state.status === 'ready' &&
-            state.data.capabilities.implemented_write_actions.includes(
-              'create'
-            ) && (
-              <NativeCreateUser
-                key={`${scope.userId}:${scope.sessionId}`}
-                scope={scope}
-                onCreated={(id) => {
-                  setCreatedId(id)
-                  applyQuery({
-                    ...DEFAULT_NATIVE_USERS_QUERY,
-                    keyword: id,
-                    page: 1,
-                  })
-                }}
-                onAccessDenied={onAccessDenied}
-              />
-            )}
-          <Button
-            type='button'
-            variant='ghost'
-            className='size-11 shrink-0 px-0 sm:w-auto sm:px-3'
-            onClick={copyFilters}
-          >
-            <Copy aria-hidden='true' />
-            <span className='sr-only sm:not-sr-only'>
-              {t('Copy filter link')}
-            </span>
-          </Button>
-          <Button
-            type='button'
-            variant='ghost'
-            className='size-11 shrink-0 px-0 sm:w-auto sm:px-3'
-            onClick={refresh}
-            disabled={state.status === 'loading'}
-          >
-            <RefreshCw aria-hidden='true' />
-            <span className='sr-only sm:not-sr-only'>{t('Refresh users')}</span>
-          </Button>
+    <div className='@container/users w-full min-w-0 space-y-3'>
+      <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
+        <div
+          className='flex max-w-full min-w-0 flex-wrap gap-1'
+          role='group'
+          aria-label={t('User status')}
+        >
+          {(
+            [
+              ['', t('All users')],
+              ['active', t('Active user')],
+              ['disabled', t('Sign-in inactive')],
+            ] as const
+          ).map(([status, label]) => (
+            <Button
+              key={status}
+              type='button'
+              variant={query.status === status ? 'secondary' : 'ghost'}
+              className='aria-[pressed=false]:text-muted-foreground min-h-11 px-2.5 @min-[36rem]/users:px-4'
+              aria-pressed={query.status === status}
+              onClick={() => applyQuery({ ...draft, status, page: 1 })}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
-      </div>
-      <div
-        className='bg-muted/60 flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1'
-        role='group'
-        aria-label={t('User status')}
-      >
-        {(
-          [
-            ['', t('All users')],
-            ['active', t('Active user')],
-            ['disabled', t('Sign-in inactive')],
-          ] as const
-        ).map(([status, label]) => (
-          <Button
-            key={status}
-            type='button'
-            variant={query.status === status ? 'default' : 'ghost'}
-            className='min-h-11 rounded-lg sm:min-h-9'
-            aria-pressed={query.status === status}
-            onClick={() => applyQuery({ ...draft, status, page: 1 })}
-          >
-            {label}
-          </Button>
-        ))}
+        {state.status === 'ready' &&
+          state.data.capabilities.implemented_write_actions.includes(
+            'create'
+          ) && (
+            <NativeCreateUser
+              key={`${scope.userId}:${scope.sessionId}`}
+              scope={scope}
+              onCreated={(id) => {
+                setCreatedId(id)
+                applyQuery({
+                  ...DEFAULT_NATIVE_USERS_QUERY,
+                  keyword: id,
+                  page: 1,
+                })
+              }}
+              onAccessDenied={onAccessDenied}
+            />
+          )}
       </div>
       <form
         onSubmit={submit}
-        className='space-y-5'
+        className='space-y-1'
         aria-label={t('User filters')}
       >
-        <div className='grid grid-cols-2 items-end gap-3 @min-[64rem]/users:grid-cols-[minmax(0,1fr)_11rem_auto]'>
-          <div className='col-span-full min-w-0 space-y-2 @min-[64rem]/users:col-span-1'>
-            <Label htmlFor='native-user-keyword'>
+        <div className='grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[36rem]/users:grid-cols-[minmax(0,1fr)_11rem_auto]'>
+          <div className='min-w-0'>
+            <Label htmlFor='native-user-keyword' className='sr-only'>
               {t('Search username, display name, email or user ID')}
             </Label>
-            <div className='flex min-w-0 items-center gap-2'>
-              <div className='relative min-w-0 flex-1'>
-                <Search
-                  className='text-muted-foreground pointer-events-none absolute top-3.5 left-3 size-4'
-                  aria-hidden='true'
-                />
-                <Input
-                  id='native-user-keyword'
-                  type='search'
-                  className='min-h-11 pl-10'
-                  value={draft.keyword}
-                  onChange={(event) => set('keyword', event.target.value)}
-                />
-              </div>
-              <Button
-                type='submit'
-                className='size-11 shrink-0 px-0 @min-[28rem]/users:hidden'
-              >
-                <Search aria-hidden='true' />
-                <span className='sr-only'>{t('Apply filters')}</span>
-              </Button>
-            </div>
+            <Input
+              id='native-user-keyword'
+              type='search'
+              placeholder={t('Search username, display name, email or user ID')}
+              className='min-h-11'
+              value={draft.keyword}
+              onChange={(event) => set('keyword', event.target.value)}
+            />
           </div>
-          <div className='hidden @min-[28rem]/users:block'>
+          <div className='hidden @min-[36rem]/users:block'>
             {roleFilter('native-user-role')}
           </div>
           <Button
             type='submit'
-            className='hidden min-h-11 @min-[28rem]/users:inline-flex'
+            variant='outline'
+            title={t('Apply filters')}
+            className='size-11 px-0 @min-[36rem]/users:w-auto @min-[36rem]/users:px-4'
           >
-            {t('Apply filters')}
+            <Search aria-hidden='true' />
+            <span className='sr-only @min-[36rem]/users:not-sr-only'>
+              {t('Apply filters')}
+            </span>
           </Button>
         </div>
         <div className='relative'>
@@ -628,13 +604,16 @@ function UsersWorkspace({
             open={filtersOpen}
             onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
           >
-            <summary className='focus-visible:outline-ring flex min-h-11 max-w-full cursor-pointer list-none items-center gap-2 pr-32 text-sm font-medium focus-visible:outline-2 [&::-webkit-details-marker]:hidden'>
-              <SlidersHorizontal className='size-4' aria-hidden='true' />
+            <summary className='focus-visible:outline-ring text-muted-foreground hover:text-foreground flex min-h-11 w-fit max-w-[calc(100%-8.5rem)] cursor-pointer list-none items-center gap-2 text-sm font-medium focus-visible:outline-2 @min-[36rem]/users:max-w-[calc(100%-15rem)] [&::-webkit-details-marker]:hidden'>
+              <SlidersHorizontal
+                className='size-4 shrink-0'
+                aria-hidden='true'
+              />
               {t('Advanced filters')}
             </summary>
             <div className='bg-muted/25 mt-2 space-y-5 rounded-xl p-5'>
               <div className='grid gap-5 @min-[28rem]/users:grid-cols-2 @min-[64rem]/users:grid-cols-3'>
-                <div className='@min-[28rem]/users:hidden'>
+                <div className='@min-[36rem]/users:hidden'>
                   {roleFilter('native-user-role-compact')}
                 </div>
 
@@ -724,19 +703,48 @@ function UsersWorkspace({
               </p>
             </div>
           </details>
-          {hasFilterChanges && (
+          <div className='text-muted-foreground absolute end-0 top-0 flex items-center'>
+            {hasFilterChanges && (
+              <Button
+                type='button'
+                variant='ghost'
+                title={t('Clear filters')}
+                className='size-11 px-0 @min-[36rem]/users:w-auto @min-[36rem]/users:max-w-32 @min-[36rem]/users:px-3'
+                onClick={() => {
+                  setFiltersOpen(false)
+                  applyQuery({ ...DEFAULT_NATIVE_USERS_QUERY })
+                }}
+              >
+                <X aria-hidden='true' />
+                <span className='sr-only @min-[36rem]/users:not-sr-only @min-[36rem]/users:truncate'>
+                  {t('Clear filters')}
+                </span>
+              </Button>
+            )}
             <Button
               type='button'
               variant='ghost'
-              className='absolute top-0 right-0 min-h-11 max-w-32'
-              onClick={() => {
-                setFiltersOpen(false)
-                applyQuery({ ...DEFAULT_NATIVE_USERS_QUERY })
-              }}
+              size='icon'
+              className='size-11'
+              title={t('Copy filter link')}
+              onClick={copyFilters}
             >
-              <span className='truncate'>{t('Clear filters')}</span>
+              <Copy aria-hidden='true' />
+              <span className='sr-only'>{t('Copy filter link')}</span>
             </Button>
-          )}
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon'
+              className='size-11'
+              title={t('Refresh users')}
+              onClick={refresh}
+              disabled={state.status === 'loading'}
+            >
+              <RefreshCw aria-hidden='true' />
+              <span className='sr-only'>{t('Refresh users')}</span>
+            </Button>
+          </div>
         </div>
         {invalidQuery && (
           <Alert role='alert'>
@@ -797,7 +805,7 @@ function UsersWorkspace({
       <section
         aria-label={t('User results')}
         aria-busy={state.status === 'loading'}
-        className='space-y-4'
+        className='space-y-1'
       >
         {state.status === 'loading' ? (
           <p role='status' className='text-muted-foreground py-12 text-center'>
@@ -831,10 +839,10 @@ function UsersWorkspace({
           </div>
         ) : (
           <>
-            <div className='flex flex-wrap items-center justify-between gap-3'>
+            <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
               <p
                 aria-live='polite'
-                className='text-sm font-medium tabular-nums'
+                className='text-muted-foreground text-sm tabular-nums'
               >
                 {t('Showing {{start}}–{{end}} of {{total}} users', {
                   start: state.data.items.length
@@ -847,7 +855,7 @@ function UsersWorkspace({
                   total: state.data.total,
                 })}
               </p>
-              <div className='flex flex-wrap items-center gap-2'>
+              <div className='flex flex-wrap items-center gap-1'>
                 {selected.size > 0 && (
                   <>
                     <span
@@ -869,8 +877,8 @@ function UsersWorkspace({
                 )}
                 <Button
                   type='button'
-                  variant='outline'
-                  className='min-h-11'
+                  variant='ghost'
+                  className='min-h-11 px-2'
                   disabled={!state.data.items.length}
                   onClick={exportUsers}
                 >

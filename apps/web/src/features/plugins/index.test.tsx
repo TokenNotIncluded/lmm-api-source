@@ -265,7 +265,8 @@ test('failed refresh retains the last registry as stale and distinguishes an ups
         success: true,
         data: [
           {
-            name: 'toolmarket',
+            // Use a module listed without opening a dedicated configuration panel.
+            name: 'store',
             version: '1.0.0',
             api_version: 1,
             registration_sha256: 'b'.repeat(64),
@@ -278,7 +279,7 @@ test('failed refresh retains the last registry as stale and distinguishes an ups
     }
   }
   const container = await mount()
-  await until(() => container.textContent?.includes('toolmarket') === true)
+  await until(() => container.querySelector('[data-plugin="store"]') !== null)
   assert.match(container.textContent ?? '', /Registration fingerprint/)
   assert.match(container.textContent ?? '', /Route configuration/)
   await act(async () => button('Refresh', container).click())
@@ -286,7 +287,7 @@ test('failed refresh retains the last registry as stale and distinguishes an ups
     () =>
       container.textContent?.includes('Plugin status is not current') === true
   )
-  assert.match(container.textContent ?? '', /toolmarket/)
+  assert.ok(container.querySelector('[data-plugin="store"]'))
   assert.match(
     container.textContent ?? '',
     /extension service is unavailable \(503\)/
@@ -624,6 +625,12 @@ test('manual order submits a complete dependency-safe order and auto sort reads 
   }
   const container = await mount()
   await until(() => Boolean(container.querySelector('#plugin-load-order')))
+  const order = container
+    .querySelector('#plugin-load-order')
+    ?.closest('details')
+  assert.ok(order)
+  assert.equal(order.hasAttribute('open'), false)
+  order.open = true
   const controls = (label: string) => {
     const group = container.querySelector(
       `[role="group"][aria-label="${label}"]`
@@ -642,10 +649,7 @@ test('manual order submits a complete dependency-safe order and auto sort reads 
     () =>
       writes.length === 2 && !button('Sort by dependencies', container).disabled
   )
-  const first = container
-    .querySelector('#plugin-load-order')
-    ?.closest('section')
-    ?.querySelector('li')
+  const first = order.querySelector('li')
   assert.match(first?.textContent ?? '', /Operations/)
   assert.deepEqual(writes, ['manual', 'auto'])
 })

@@ -16,11 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Languages, Loader2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
 import {
   Select,
   SelectContent,
@@ -29,7 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { TitledCard } from '@/components/ui/titled-card'
 import {
   INTERFACE_LANGUAGE_OPTIONS,
   normalizeInterfaceLanguage,
@@ -48,6 +54,7 @@ type LanguagePreferencesCardProps = {
 export function LanguagePreferencesCard(props: LanguagePreferencesCardProps) {
   const { t, i18n } = useTranslation()
   const { auth } = useAuthStore()
+  const id = useId()
   const [saving, setSaving] = useState(false)
 
   const savedLanguage = useMemo(() => {
@@ -103,23 +110,21 @@ export function LanguagePreferencesCard(props: LanguagePreferencesCardProps) {
   }
 
   return (
-    <TitledCard
-      title={t('Language Preferences')}
-      description={t('Set the language used across the interface')}
-      icon={<Languages className='h-4 w-4' />}
-      iconTone='chart-4'
-      disableHoverEffect
-    >
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4'>
-        <div className='space-y-1'>
-          <div className='text-sm font-medium'>{t('Interface Language')}</div>
-          <p className='text-muted-foreground line-clamp-2 text-xs sm:text-sm'>
+    <FieldGroup>
+      <Field
+        orientation='responsive'
+        className='@md/field-group:justify-between @md/field-group:gap-5'
+        aria-busy={saving}
+      >
+        <FieldContent className='max-w-prose min-w-0'>
+          <FieldLabel htmlFor={id}>{t('Interface Language')}</FieldLabel>
+          <FieldDescription id={`${id}-description`}>
             {t(
               'Language preferences sync across your signed-in devices and affect API error messages.'
             )}
-          </p>
-        </div>
-        <div className='flex items-center gap-2 sm:min-w-48'>
+          </FieldDescription>
+        </FieldContent>
+        <div className='flex items-center gap-2'>
           <Select
             items={INTERFACE_LANGUAGE_OPTIONS.map((language) => ({
               value: language.code,
@@ -129,7 +134,11 @@ export function LanguagePreferencesCard(props: LanguagePreferencesCardProps) {
             onValueChange={handleLanguageChange}
             disabled={saving}
           >
-            <SelectTrigger className='w-full sm:w-48'>
+            <SelectTrigger
+              id={id}
+              aria-describedby={`${id}-description`}
+              className='min-h-11 w-full @md/field-group:min-w-48'
+            >
               <SelectValue placeholder={t('Select language')} />
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>
@@ -146,7 +155,7 @@ export function LanguagePreferencesCard(props: LanguagePreferencesCardProps) {
             <Loader2 className='text-muted-foreground size-4 animate-spin' />
           )}
         </div>
-      </div>
-    </TitledCard>
+      </Field>
+    </FieldGroup>
   )
 }

@@ -266,6 +266,14 @@ test('native image statistics keep settled cost, reserved funds and sponsorship 
   await waitFor(
     () => container.textContent?.includes('Reserved funds') === true
   )
+  const breakdown = button(container, 'Usage breakdown')
+  const panel = document.getElementById(
+    breakdown.getAttribute('aria-controls') ?? ''
+  )
+  assert.ok(panel?.hidden)
+  await act(async () => breakdown.click())
+  assert.equal(breakdown.getAttribute('aria-expanded'), 'true')
+  assert.equal(panel.hidden, false)
   assert.match(container.textContent ?? '', /Usage\s*2,000 Raw credits/)
   assert.match(container.textContent ?? '', /Images \(billing quantity\)\s*2/)
   assert.match(

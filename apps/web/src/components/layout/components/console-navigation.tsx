@@ -90,7 +90,7 @@ export function ConsoleLocation() {
         </span>
       )}
       <span
-        className='min-w-0 truncate text-sm font-medium'
+        className='hidden min-w-0 truncate text-sm font-medium md:block'
         data-testid='console-location'
         title={title}
       >
@@ -99,13 +99,13 @@ export function ConsoleLocation() {
       <Button
         type='button'
         variant='ghost'
-        size='icon'
-        className='text-muted-foreground size-11 shrink-0 md:hidden'
+        className='text-muted-foreground h-11 min-w-11 gap-2 px-3 md:hidden'
         aria-label={t('Search')}
         aria-haspopup='dialog'
         onClick={() => setOpen(true)}
       >
         <Search aria-hidden='true' />
+        <span className='truncate'>{t('Search')}</span>
       </Button>
     </>
   )

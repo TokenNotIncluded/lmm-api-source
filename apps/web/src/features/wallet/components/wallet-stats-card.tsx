@@ -16,7 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Activity, BarChart3, WalletCards } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -24,7 +23,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useWalletCurrency } from '@/hooks/use-wallet-currency'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatCumulativeUserUsage } from '@/lib/cumulative-user-usage'
-import { cn } from '@/lib/utils'
 
 import {
   nativeCreditDisplay,
@@ -54,142 +52,72 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
   )
   if (props.loading) {
     return (
-      <div className='wallet-stats bg-card grid overflow-hidden rounded-2xl'>
-        {['balance', 'usage', 'requests'].map((key, index) => (
-          <div
-            key={key}
-            className={cn(
-              'min-w-0 p-5 sm:p-6',
-              index === 0
-                ? 'col-span-full'
-                : 'wallet-secondary-stat border-border/60 border-t'
-            )}
-          >
-            <Skeleton className='h-3.5 w-full' />
-            <Skeleton className='mt-3 h-6 w-3/4' />
-            <Skeleton className='mt-2 hidden h-3 w-24 md:block' />
-          </div>
-        ))}
+      <div className='bg-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6'>
+        <Skeleton className='h-5 w-32' />
+        <Skeleton className='h-10 w-3/4' />
+        <Skeleton className='mt-6 h-5 w-full' />
+        <Skeleton className='h-5 w-full' />
       </div>
     )
   }
 
-  const stats: {
-    label: string
-    value: string
-    description: string
-    icon: typeof WalletCards
-    available?: boolean
-  }[] = [
-    {
-      label: t('Current Balance'),
-      value: nativeQuotaDisplay(projection.available, t('Credits')),
-      description: t('Remaining quota'),
-      icon: WalletCards,
-      available: financialAvailable,
-    },
-    {
-      label: t('Total Usage'),
-      value: projection.history
-        ? formatCumulativeUserUsage(
-            props.user,
-            (quota) => nativeCreditDisplay(quota, t('Credits'), t('Unknown')),
-            t('Credits'),
-            i18n.language
-          )
-        : t('Unavailable'),
-      description: t('Total consumed quota'),
-      icon: BarChart3,
-      available: projection.history,
-    },
-    {
-      label: t('API Requests'),
-      value:
-        projection.requests !== null
-          ? projection.requests.toLocaleString()
-          : t('Unavailable'),
-      description: t('Total requests made'),
-      icon: Activity,
-    },
-  ]
+  const balance = nativeQuotaDisplay(projection.available, t('Credits'))
+  const usage = projection.history
+    ? formatCumulativeUserUsage(
+        props.user,
+        (quota) => nativeCreditDisplay(quota, t('Credits'), t('Unknown')),
+        t('Credits'),
+        i18n.language
+      )
+    : t('Unavailable')
+  const requests = projection.requests?.toLocaleString() ?? t('Unavailable')
 
   return (
-    <div
+    <section
       id='wallet-balance'
+      aria-labelledby='wallet-balance-heading'
       tabIndex={-1}
-      className='wallet-stats bg-card grid overflow-hidden rounded-2xl'
+      className='bg-card flex min-w-0 flex-col rounded-2xl p-5 sm:p-6'
     >
-      {stats.map((item, index) => (
-        <div
-          key={item.label}
-          className={cn(
-            'min-w-0 p-5 sm:p-6',
-            index === 0
-              ? 'relative isolate col-span-full flex flex-col overflow-hidden'
-              : 'wallet-secondary-stat border-border/60 border-t'
-          )}
+      <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
+        <h2
+          className='text-base font-semibold tracking-tight'
+          id='wallet-balance-heading'
         >
+          {reference ? t('Reference value') : t('Current Balance')}
+        </h2>
+        {props.balanceAction}
+      </div>
+      <p className='mt-3 text-3xl leading-tight font-medium tracking-tight tabular-nums sm:text-4xl'>
+        {reference ? `≈ ${reference}` : balance}
+      </p>
+      {(!financialAvailable || currency !== 'CREDIT') && (
+        <p
+          className='text-muted-foreground mt-1.5 text-sm tabular-nums'
+          data-wallet-credit-balance
+        >
+          {!financialAvailable
+            ? t('Unavailable')
+            : reference
+              ? balance
+              : t('Reference value unavailable')}
+        </p>
+      )}
+      <NativeWalletDetails user={props.user} />
+      <dl className='mt-auto space-y-3 pt-5 text-sm'>
+        {[
+          [t('Total Usage'), usage],
+          [t('API Requests'), requests],
+        ].map(([label, value]) => (
           <div
-            className={cn(
-              'relative z-10 flex min-w-0 flex-wrap gap-2',
-              index === 0 ? 'items-start' : 'items-center'
-            )}
+            key={label}
+            className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'
           >
-            <item.icon
-              className={cn(
-                'text-muted-foreground size-4 shrink-0',
-                index === 0 && 'mt-1.5'
-              )}
-              aria-hidden='true'
-            />
-            {index === 0 ? (
-              <h2 className='min-w-0 text-xl font-semibold tracking-tight'>
-                {reference ? t('Reference value') : item.label}
-              </h2>
-            ) : (
-              <div className='text-muted-foreground text-sm leading-5 font-medium'>
-                {item.label}
-              </div>
-            )}
-            {index === 0 && props.balanceAction && (
-              <div className='ms-auto'>{props.balanceAction}</div>
-            )}
+            <dt className='text-muted-foreground'>{label}</dt>
+            <dd className='font-medium tabular-nums'>{value}</dd>
           </div>
-
-          <div
-            className={cn(
-              'text-foreground pointer-events-none relative z-10 mt-4 font-medium tracking-tight break-words tabular-nums',
-              index === 0
-                ? 'text-3xl leading-tight sm:text-4xl [overflow-wrap:anywhere]'
-                : 'text-sm sm:text-xl [overflow-wrap:anywhere]'
-            )}
-          >
-            {index === 0 && reference ? `≈ ${reference}` : item.value}
-          </div>
-          {index === 0 && (!financialAvailable || currency !== 'CREDIT') && (
-            <p
-              className='text-muted-foreground relative z-10 mt-2 text-sm tabular-nums'
-              data-wallet-credit-balance
-            >
-              {!financialAvailable
-                ? t('Unavailable')
-                : reference
-                  ? item.value
-                  : t('Reference value unavailable')}
-            </p>
-          )}
-          {index !== 0 && (
-            <div className='text-muted-foreground pointer-events-none relative z-10 mt-2 hidden text-xs leading-5 sm:block'>
-              {item.description}
-            </div>
-          )}
-          {index === 0 && (
-            <div className='mt-auto'>
-              <NativeWalletDetails user={props.user} />
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
+        ))}
+      </dl>
+    </section>
   )
 }

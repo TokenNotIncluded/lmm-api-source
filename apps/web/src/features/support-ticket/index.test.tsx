@@ -69,6 +69,20 @@ test('support retains online tickets and request copying without email actions',
     const html = container.innerHTML
     assert.match(html, /data-testid="support-conversation"/)
     assert.match(html, /Copy request/)
+    const choices = container.querySelectorAll(
+      '[data-slot="toggle-group-item"]'
+    )
+    assert.ok(choices.length > 1)
+    const first = choices[0] as HTMLButtonElement
+    const second = choices[1] as HTMLButtonElement
+    const firstDescription = first.getAttribute('aria-description')
+    const secondDescription = second.getAttribute('aria-description')
+    assert.ok(firstDescription && secondDescription)
+    await act(async () => first.click())
+    assert.ok(container.textContent?.includes(firstDescription))
+    await act(async () => second.click())
+    assert.ok(container.textContent?.includes(secondDescription))
+    assert.ok(!container.textContent?.includes(firstDescription))
     assert.doesNotMatch(
       html,
       /mailto:|Open email to submit|Email support directly|structured email/

@@ -38,11 +38,13 @@ function Conversation() {
   }
   return (
     <section
-      className='space-y-3'
+      className={
+        support.request ? 'w-full min-w-0 space-y-3' : 'max-w-full space-y-2'
+      }
       aria-label={t('Human technical support')}
       data-testid='support-conversation'
     >
-      <h2 className='text-base font-semibold'>
+      <h2 className={support.request ? 'text-base font-semibold' : 'sr-only'}>
         {t('Human technical support')}
       </h2>
       <AssistantSupportControls

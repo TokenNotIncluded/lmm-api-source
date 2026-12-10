@@ -198,6 +198,11 @@ test('review fixtures never handle writes, unknown paths, or remote requests', a
   assert.equal(passed, 1)
   const response = await wrapped(config('/api/token/'))
   assert.equal(response.status, 200)
+  const absent = await wrapped(config('/api/token/search?keyword=absent'))
+  assert.deepEqual(absent.data.data.items, [])
+  assert.equal(absent.data.data.total, 0)
+  const match = await wrapped(config('/api/token/search?keyword=preview'))
+  assert.deepEqual(match.data.data.items, response.data.data.items)
   assert.equal(passed, 1)
 })
 

@@ -107,7 +107,7 @@ function UsageLogsContent() {
               })
             }}
           >
-            <TabsList>
+            <TabsList variant='navigation' aria-label={t('Source')}>
               <TabsTrigger value='native'>{t('Native usage')}</TabsTrigger>
               <TabsTrigger value='historical'>
                 {t('Historical Usage')}
@@ -116,7 +116,7 @@ function UsageLogsContent() {
           </Tabs>
           {canManageScope && (
             <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
-              <TabsList>
+              <TabsList aria-label={t('Usage scope')}>
                 <TabsTrigger value='all'>{t('All')}</TabsTrigger>
                 <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
               </TabsList>
@@ -124,13 +124,7 @@ function UsageLogsContent() {
           )}
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <div
-            className='flex min-w-0 flex-col gap-4'
-          >
-            <div className='min-w-0'>
-              <UsageLogsTable logCategory='common' />
-            </div>
-          </div>
+          <UsageLogsTable logCategory='common' />
         </SectionPageLayout.Content>
       </SectionPageLayout>
 

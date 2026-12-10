@@ -99,7 +99,7 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
     retry: false,
   })
   return (
-    <div className='flex min-w-0 flex-1 flex-col gap-4 sm:gap-7'>
+    <div className='flex min-w-0 flex-1 flex-col gap-4 sm:gap-5'>
       <StoreAnnouncement
         supported={support.data?.store_merchant_home_supported === true}
       />
@@ -109,9 +109,9 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
           supported={support.data?.store_merchant_home_supported === true}
         />
       )}
-      <div className='flex items-start justify-between gap-4 pt-3 pb-2 sm:items-end sm:pt-8 sm:pb-4'>
-        <div className='relative z-10 flex min-w-0 flex-1 flex-col gap-2'>
-          <h1 className='console-page-title text-3xl font-semibold tracking-tight sm:text-4xl'>
+      <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 sm:pt-5 sm:pb-2'>
+        <div className='relative z-10 flex min-w-0 flex-[1_1_auto] flex-col gap-2'>
+          <h1 className='console-page-title text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl'>
             {query.data?.seller &&
             support.data?.store_merchant_home_supported !== true
               ? t('Shop by {{name}}', {
@@ -121,11 +121,6 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
                 })
               : t('Browse products')}
           </h1>
-          <p className='text-muted-foreground sr-only max-w-md text-sm leading-6 sm:not-sr-only'>
-            {t(
-              'Explore digital products from the community and official sellers.'
-            )}
-          </p>
           {query.data?.seller &&
             support.data?.store_merchant_home_supported !== true && (
               <StoreMerchantIdentity seller={query.data.seller} />
@@ -141,7 +136,7 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
         </div>
         <Button
           variant='ghost'
-          className='relative z-10 h-11 shrink-0 gap-1 rounded-full px-2 text-xs sm:px-4 sm:text-sm'
+          className='relative z-10 h-auto min-h-11 max-w-full gap-1 rounded-full px-2 text-xs whitespace-normal sm:px-4 sm:text-sm'
           render={<a href='/store/manage' />}
         >
           {t('Sell a product')}
