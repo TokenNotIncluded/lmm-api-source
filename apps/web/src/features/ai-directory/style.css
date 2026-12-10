@@ -1,4 +1,15 @@
 /* Copyright (C) 2026 LIghtJUNction. AGPL-3.0-or-later. */
+.ai-directory-page .console-page-title {
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+
+.ai-directory-page .console-section-header {
+  padding-bottom: 1.25rem;
+}
+
 .ai-directory-shell {
   width: 100%;
   max-width: none;
@@ -112,7 +123,7 @@
 .ai-directory-groups {
   display: grid;
   gap: 2.5rem;
-  margin-top: 2.5rem;
+  margin-top: 1.75rem;
 }
 
 .ai-directory-group-heading {
@@ -262,8 +273,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.2rem 1.4rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
 }
 
 .ai-sponsored-heading h2 {
@@ -460,7 +472,6 @@
     white-space: nowrap;
   }
   .ai-sponsored-heading {
-    flex-wrap: wrap;
     padding: 1rem;
   }
   .ai-sponsored-empty {

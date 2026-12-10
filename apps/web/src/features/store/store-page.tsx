@@ -300,9 +300,7 @@ export function StorePage({ sellerId }: { sellerId?: number } = {}) {
                     ))}
                   </div>
                 )}
-                {(query.data.items.length > 0 ||
-                  page > 1 ||
-                  query.data.has_more) && (
+                {(page > 1 || query.data.has_more) && (
                   <div className='flex flex-wrap items-center justify-between gap-3 pt-4 text-sm'>
                     <span className='text-muted-foreground'>
                       {t('Page {{page}}', { page })}

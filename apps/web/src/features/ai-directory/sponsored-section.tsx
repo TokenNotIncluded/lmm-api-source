@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, Megaphone, Plus } from 'lucide-react'
+import { ArrowUpRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -500,7 +500,9 @@ export function SponsoredDirectorySection() {
         <div>
           <h2 id='ai-sponsored-heading'>{t('Sponsored websites')}</h2>
           <p>
-            {t('Paid placements are labeled and ranked by the amount paid.')}
+            {adsQuery.isSuccess && ads.length === 0
+              ? t('Placements start at 1 USD for 30 days.')
+              : t('Paid placements are labeled and ranked by the amount paid.')}
           </p>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
@@ -536,13 +538,6 @@ export function SponsoredDirectorySection() {
           <Button variant='link' onClick={() => void adsQuery.refetch()}>
             {t('Try again')}
           </Button>
-        </div>
-      )}
-      {adsQuery.isSuccess && ads.length === 0 && (
-        <div className='ai-sponsored-empty'>
-          <Megaphone size={22} strokeWidth={1.5} aria-hidden='true' />
-          <p>{t('Your website could be featured here.')}</p>
-          <span>{t('Placements start at 1 USD for 30 days.')}</span>
         </div>
       )}
       {ads.length > 0 && (
