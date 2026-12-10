@@ -136,21 +136,29 @@ async function mount(log: UsageLog, language = 'en') {
 const encode = (expression: string) =>
   Buffer.from(expression).toString('base64')
 
-test('localizes the missing final usage receipt in the table', async () => {
-  const { preview } = await mount(
-    usageLog(
-      { billing_basis: 'incomplete', request_state: 'reconcile' },
-      {
-        type: 5,
-        provider_http_status: 503,
-        outcome: null,
-        content: 'Model request reconcile; no final usage receipt',
-      }
-    ),
-    'zh'
-  )
-  assert.equal(preview.textContent, '尚未收到最终用量回执')
-})
+// Request failures and unsettled usage are independent. Show both facts when
+// the upstream status is known, without inventing an error for a missing receipt.
+for (const [type, status, expected] of [
+  [2, null, '尚未收到最终用量回执'],
+  [5, 503, '上游错误 · HTTP 503 · 尚未收到最终用量回执'],
+  [5, 429, '上游限流（429） · 尚未收到最终用量回执'],
+] as const) {
+  test(`localizes the missing final usage receipt in the table (HTTP ${status ?? 'unknown'})`, async () => {
+    const { preview } = await mount(
+      usageLog(
+        { billing_basis: 'incomplete', request_state: 'reconcile' },
+        {
+          type,
+          provider_http_status: status,
+          outcome: null,
+          content: 'Model request reconcile; no final usage receipt',
+        }
+      ),
+      'zh'
+    )
+    assert.equal(preview.textContent, expected)
+  })
+}
 
 test('preserves the recorded outcome of an unsettled request', async () => {
   const { preview } = await mount(

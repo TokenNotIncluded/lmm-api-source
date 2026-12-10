@@ -389,7 +389,7 @@ jobs:
         if: ${{ !cancelled() && (matrix.targets == 'unit' || matrix.targets == 'all') }}
         working-directory: services/extensions
         env:
-          PAYMENT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_test
+          PAYMENT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_test?sslmode=disable
         run: |
           bash ../../scripts/check-go-format.sh .
           go mod verify

@@ -514,13 +514,16 @@ test('the live native page scopes management to ordinary users and replaces unav
     aboutData.textContent ?? '',
     /Open Manage to review account usage, imported counters and available actions\. Empty fields are shown as a dash; unavailable data is never a zero balance\./
   )
-  const userCards = container.querySelectorAll('[data-native-user-id]')
-  for (const [index, card] of Array.from(userCards).entries()) {
+  for (const user of list.items) {
+    const card = container.querySelector(`[data-native-user-id="${user.id}"]`)
+    assert.ok(card)
     const actions = Array.from(card.querySelectorAll('button'), (element) =>
       element.textContent?.trim()
     )
-    assert.equal(actions.includes('Security'), index === 0)
-    assert.equal(actions.includes('Adjust funds'), index === 0)
+    const ordinaryUser = user.platform_role === 'user'
+    assert.equal(actions.includes('Edit · Display name'), ordinaryUser)
+    assert.equal(actions.includes('Security'), ordinaryUser)
+    assert.equal(actions.includes('Adjust balance'), ordinaryUser)
   }
   assert.deepEqual(reads, ['/api/status', '/core/v1/admin/users'])
 })

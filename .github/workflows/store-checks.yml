@@ -78,9 +78,22 @@ jobs:
       - name: Verify all extension modules, including payment persistence
         if: ${{ !cancelled() && inputs.all_modules }}
         env:
-          PAYMENT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_test
+          PAYMENT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_test?sslmode=disable
         run: |
           psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lmm_payments_test'
+          for db in lmm_payments_deadline_test lmm_refund_lookup_ci_test lmm_subscriptions_test; do
+            psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db"
+          done
+          (
+            cd internal/modules/payments/pgtest
+            export PAYMENT_DEADLINE_TEST_DSN=postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_deadline_test?sslmode=disable
+            export PAYMENT_REFUND_LOOKUP_TEST_DSN=postgres://postgres:postgres@127.0.0.1:5432/lmm_refund_lookup_ci_test?sslmode=disable
+            export SUBSCRIPTION_PAYMENT_TEST_DSN=postgres://postgres:postgres@127.0.0.1:5432/lmm_subscriptions_test?sslmode=disable
+            # Coinbase requires the untouched payment database. The remaining
+            # process fixtures initialize their own storage on each run.
+            PAYMENT_COINBASE_TEST_DSN="$PAYMENT_TEST_DSN" go test -mod=readonly -race -count=1 -v -run '^TestCoinbasePostgres' ./...
+            go test -mod=readonly -race -count=1 -v -skip '^TestCoinbasePostgres' ./...
+          )
           go mod verify
           go vet ./...
           go test -mod=readonly -race -count=1 -timeout=12m ./...
