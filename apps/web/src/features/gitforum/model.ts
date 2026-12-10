@@ -128,3 +128,37 @@ export async function inForumScope<T>(
   if (!sameForumScope(scope, current())) throw new ForumSessionChanged()
   return result
 }
+
+// Recover the mobile keyboard's middle-dot typo only in an unfinished code
+// fence followed by a new section. Keep valid fences and stored posts intact.
+export function repairForumCodeFence(body: string): string {
+  const lines = body.split(/(\r\n|\n|\r)/)
+  let open: string | undefined
+  let repairable = false
+  let candidate = -1
+  let ambiguous = false
+  for (let i = 0; i < lines.length; i += 2) {
+    const line = lines[i]
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!open) {
+      if (!fence || (fence[1][0] === '`' && fence[2].includes('`'))) continue
+      open = fence[1]
+      repairable = open === '```' && /^\s*[\w.+#-]+\s*$/.test(fence[2])
+      candidate = -1
+      ambiguous = false
+      continue
+    }
+    if (fence && fence[1][0] === open[0] && fence[1].length >= open.length && !fence[2].trim()) {
+      open = undefined
+      continue
+    }
+    if (repairable && /^ {0,3}···[ \t]*$/.test(line) &&
+        lines[i + 2]?.trim() === '' && /^ {0,3}#{1,6}[ \t]+\S/.test(lines[i + 4] ?? '')) {
+      ambiguous ||= candidate >= 0
+      candidate = i
+    }
+  }
+  if (!open || candidate < 0 || ambiguous) return body
+  lines[candidate] = lines[candidate].replace('···', '```')
+  return lines.join('')
+}

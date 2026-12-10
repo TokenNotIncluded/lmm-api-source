@@ -15,7 +15,7 @@ import { currentForumScope, forumFailure, loadForumContext, submitForum } from '
 import { EntryActions } from './entry-actions'
 import { registerGitForumTranslations } from './i18n'
 import { GitForumWriter } from './index'
-import { sameForumScope, type ForumScope, type ForumSearch } from './model'
+import { repairForumCodeFence, sameForumScope, type ForumScope, type ForumSearch } from './model'
 import {
   readForumComments,
   readForumList,
@@ -155,7 +155,7 @@ function ForumThread({
       <article className='space-y-4 break-words rounded-xl border p-4 sm:p-6'>
         <h1 className='text-2xl font-semibold'>{detail.title}</h1>
         <PostMeta post={detail} />
-        <Markdown publicContent>{detail.body}</Markdown>
+        <Markdown publicContent>{repairForumCodeFence(detail.body)}</Markdown>
         <div className='flex flex-wrap items-center gap-2 border-t pt-4'>
           <LikeButton post={detail} />
           <Button variant='outline' onClick={onComment}>
@@ -190,7 +190,7 @@ function ForumThread({
                 compact
               />
             </div>
-            <Markdown publicContent>{comment.body}</Markdown>
+            <Markdown publicContent>{repairForumCodeFence(comment.body)}</Markdown>
           </article>
         ))}
         <ForumPagination

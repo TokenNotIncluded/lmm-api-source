@@ -47,7 +47,7 @@ try {
           ? { schema: 1, post: id, page: 2, pages: 2, comments: [
               { id: commentId, author: 'Reader', created_at: entry.created_at, body: 'Second page reply', commit_sha: 'c'.repeat(40) },
             ] }
-          : { schema: 1, ...entry, body: '**Rendered Markdown**', comment_pages: 2, comments: [
+          : { schema: 1, ...entry, body: ['**Rendered Markdown**', '', '```python', 'print(1)', '···', '', '### Table after code', '', '| A | B |', '| --- | --- |', '| one | two |', '', 'Inline $E = mc^2$', '', '$$', '\\frac{n(n+1)}{2}', '$$'].join('\n'), comment_pages: 2, comments: [
               { id: '00000000-0000-4000-8000-000000000003', author: 'Reader', created_at: entry.created_at, body: 'Older reply' },
             ] }
       return route.fulfill({ json: data, headers: { 'access-control-allow-origin': '*' } })
@@ -123,6 +123,12 @@ try {
     throw error
   }
   await page.getByText('Rendered Markdown', { exact: true }).waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('article pre > code').filter({ hasText: 'print(1)' }).waitFor()
+  await page.getByRole('heading', { name: 'Table after code' }).waitFor()
+  await page.getByRole('table').getByRole('cell', { name: 'two' }).waitFor()
+  assert.equal(await page.locator('article math').count(), 2)
+  assert.equal(await page.locator('article .katex-display').count(), 1)
   const thread = page.url()
   assert.match(thread, /\bpost=/)
   assert.equal(await page.locator('iframe').count(), 0)

@@ -11,6 +11,7 @@ import {
   inForumScope,
   MAX_BODY_BYTES,
   parseForumSearch,
+  repairForumCodeFence,
   type ForumScope,
   type ForumAttempt,
 } from './model.js'
@@ -235,4 +236,14 @@ describe('GitForum permalinks', () => {
       assert.equal(forumCommitUrl(bad), undefined)
     }
   })
+})
+
+test('repairs only a standalone middle-dot closer in an unfinished typed fence', () => {
+  const body = ['```python', 'print(1)', '···', '', '### 表格', '| A |'].join('\r\n')
+  assert.equal(repairForumCodeFence(body), body.replace('···', '```'))
+  for (const valid of [body + '\r\n```', body.replace('```python', '~~~python'),
+    body.replace('### 表格', 'plain text'), body.replace('···', '...'),
+    body.replace('```python', '```'), body + '\r\n···\r\n\r\n### Another heading']) {
+    assert.equal(repairForumCodeFence(valid), valid)
+  }
 })
