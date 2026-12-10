@@ -384,13 +384,11 @@ impl IdentityStore {
                 .try_get::<i64, _>("email_version")?
                 .checked_add(1)
                 .ok_or(IdentityError::Conflict)?;
-            sqlx::query(
-                "UPDATE core_identity.user_profiles SET email_version=$2 WHERE user_id=$1",
-            )
-            .bind(user)
-            .bind(next_email_version)
-            .execute(&mut *c)
-            .await?;
+            sqlx::query("UPDATE core_identity.user_profiles SET email_version=$2 WHERE user_id=$1")
+                .bind(user)
+                .bind(next_email_version)
+                .execute(&mut *c)
+                .await?;
             sqlx::query(
                 "UPDATE core_identity.email_addresses SET state='verified',
                      email_version=$2,verified_at=clock_timestamp() WHERE user_id=$1",

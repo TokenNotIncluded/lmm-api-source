@@ -32,7 +32,11 @@ fn renderer_uses_the_configured_web_origin_and_encodes_the_existing_proof() {
         assert_eq!(url.path(), "/user/reset");
         assert!(rendered.contains("original request") && rendered.contains("can be used once"));
         assert!(rendered.contains("verification code"));
-        assert!(rendered.lines().any(|line| line == entry["token"].as_str().unwrap()));
+        assert!(
+            rendered
+                .lines()
+                .any(|line| line == entry["token"].as_str().unwrap())
+        );
         assert!(rendered.contains("within 10 minutes"));
     }
 }

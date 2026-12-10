@@ -120,28 +120,43 @@ async fn missing_password_recovery_mail_reaches_smtp_for_legacy_and_verified_use
         let account: i64 = sqlx::query_scalar(
             "INSERT INTO core_identity.accounts(kind) VALUES ('personal') RETURNING id",
         )
-        .fetch_one(&owner).await.unwrap();
+        .fetch_one(&owner)
+        .await
+        .unwrap();
         sqlx::query("INSERT INTO core_identity.users(id,personal_account_id) VALUES (1,$1)")
-            .bind(account).execute(&owner).await.unwrap();
+            .bind(account)
+            .execute(&owner)
+            .await
+            .unwrap();
         let version = if state == "verified" { 1_i64 } else { 0_i64 };
         sqlx::query(
             "INSERT INTO core_identity.user_profiles(user_id,username,email,email_version,
                  password_login_allowed,email_login_allowed)
              VALUES (1,'missingpassword',$1,$2,FALSE,FALSE)",
         )
-        .bind(email.as_str()).bind(version).execute(&owner).await.unwrap();
+        .bind(email.as_str())
+        .bind(version)
+        .execute(&owner)
+        .await
+        .unwrap();
         sqlx::query(
             "INSERT INTO core_identity.email_addresses(email_key,user_id,state,email_version,verified_at)
              VALUES ($1,1,$2,$3,CASE WHEN $2='verified' THEN clock_timestamp() ELSE NULL END)",
         )
         .bind(email.as_str()).bind(state).bind(version).execute(&owner).await.unwrap();
-        delivery.issue(&challenges, Request::PasswordReset, &email).await.unwrap();
+        delivery
+            .issue(&challenges, Request::PasswordReset, &email)
+            .await
+            .unwrap();
         let id = challenge_id(&runtime, &email).await;
         let pending: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM core_identity.email_delivery_outbox
              WHERE challenge_id=$1 AND kind='challenge' AND status='pending'",
         )
-        .bind(&id).fetch_one(&runtime).await.unwrap();
+        .bind(&id)
+        .fetch_one(&runtime)
+        .await
+        .unwrap();
         assert_eq!(pending, 1);
         let (port, capture) = smtp_sink(SinkReply::Accepted).await;
         let lease = delivery.claim().await.unwrap().unwrap();
@@ -151,7 +166,10 @@ async fn missing_password_recovery_mail_reaches_smtp_for_legacy_and_verified_use
         );
         assert!(
             !tokio::time::timeout(Duration::from_secs(3), capture)
-                .await.unwrap().unwrap().is_empty(),
+                .await
+                .unwrap()
+                .unwrap()
+                .is_empty(),
             "accepted recovery must reach SMTP DATA",
         );
         let unchanged: (bool, bool, String, i64) = sqlx::query_as(
@@ -160,7 +178,9 @@ async fn missing_password_recovery_mail_reaches_smtp_for_legacy_and_verified_use
              FROM core_identity.user_profiles p
              JOIN core_identity.email_addresses e ON e.user_id=p.user_id WHERE p.user_id=1",
         )
-        .fetch_one(&owner).await.unwrap();
+        .fetch_one(&owner)
+        .await
+        .unwrap();
         assert_eq!(unchanged, (false, false, state.into(), 0));
     }
 }

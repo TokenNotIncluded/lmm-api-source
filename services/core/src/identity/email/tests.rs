@@ -379,12 +379,11 @@ async fn recovery_requires_a_bound_mailbox_and_current_generations() {
     age_issue_events(&owner).await;
     let legacy_proof = issued(&s, Request::PasswordReset, &email).await;
     assert_eq!(legacy_proof.code.len(), 32);
-    let legacy_state: String = sqlx::query_scalar(
-        "SELECT state FROM core_identity.email_addresses WHERE user_id=1",
-    )
-    .fetch_one(&owner)
-    .await
-    .unwrap();
+    let legacy_state: String =
+        sqlx::query_scalar("SELECT state FROM core_identity.email_addresses WHERE user_id=1")
+            .fetch_one(&owner)
+            .await
+            .unwrap();
     assert_eq!(legacy_state, "legacy_unverified");
     sqlx::query("UPDATE core_identity.email_addresses SET state='verified',verified_at=clock_timestamp(),email_version=1 WHERE user_id=1")
         .execute(&owner).await.unwrap();
@@ -422,10 +421,12 @@ async fn recovery_requires_a_bound_mailbox_and_current_generations() {
         .execute(&owner)
         .await
         .unwrap();
-    sqlx::query("UPDATE core_identity.user_profiles SET password_login_allowed=FALSE WHERE user_id=1")
-        .execute(&owner)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE core_identity.user_profiles SET password_login_allowed=FALSE WHERE user_id=1",
+    )
+    .execute(&owner)
+    .await
+    .unwrap();
     age_issue_events(&owner).await;
     let recovery = issued(&s, Request::PasswordReset, &email).await;
     let mutation = s
@@ -433,13 +434,15 @@ async fn recovery_requires_a_bound_mailbox_and_current_generations() {
         .await
         .unwrap();
     drop(mutation);
-    let methods: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM core_identity.password_logins WHERE user_id=1",
-    )
-    .fetch_one(&owner)
-    .await
-    .unwrap();
-    assert_eq!(methods, 0, "issuing or checking a proof is not a password reset");
+    let methods: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM core_identity.password_logins WHERE user_id=1")
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    assert_eq!(
+        methods, 0,
+        "issuing or checking a proof is not a password reset"
+    );
 }
 
 #[tokio::test]

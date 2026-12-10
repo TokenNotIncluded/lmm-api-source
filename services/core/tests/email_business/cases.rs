@@ -792,7 +792,10 @@ async fn reset_keeps_real_mfa_role_and_rejects_pre_reset_mfa_challenge() {
         .unwrap();
         if legacy {
             sqlx::query("DELETE FROM core_identity.password_logins WHERE user_id=$1")
-                .bind(user).execute(&f.owner).await.unwrap();
+                .bind(user)
+                .execute(&f.owner)
+                .await
+                .unwrap();
             sqlx::query("UPDATE core_identity.user_profiles SET password_login_allowed=FALSE,email_login_allowed=FALSE,email_version=0 WHERE user_id=$1")
                 .bind(user).execute(&f.owner).await.unwrap();
             sqlx::query("UPDATE core_identity.email_addresses SET state='legacy_unverified',email_version=0,verified_at=NULL WHERE user_id=$1")
@@ -801,7 +804,11 @@ async fn reset_keeps_real_mfa_role_and_rejects_pre_reset_mfa_challenge() {
         let proof = issued(&f, Request::PasswordReset, &email).await;
         finish(
             f.store
-                .reset_password_with_email(&f.challenges, &confirmation(&email, &proof), NEW_PASSWORD)
+                .reset_password_with_email(
+                    &f.challenges,
+                    &confirmation(&email, &proof),
+                    NEW_PASSWORD,
+                )
                 .await
                 .unwrap(),
         )
@@ -814,7 +821,10 @@ async fn reset_keeps_real_mfa_role_and_rejects_pre_reset_mfa_challenge() {
         .fetch_one(&f.owner)
         .await
         .unwrap();
-        assert_eq!(persisted, (if legacy { "user" } else { "admin" }.into(), true));
+        assert_eq!(
+            persisted,
+            (if legacy { "user" } else { "admin" }.into(), true)
+        );
         let after_factors: String = sqlx::query_scalar(
             "SELECT row_to_json(m)::text FROM core_identity.mfa_factors m WHERE user_id=$1",
         )
@@ -897,7 +907,6 @@ async fn invalid_password_and_wrong_code_do_not_mutate_identity() {
     assert!(cannot_ddl.is_err());
 }
 
-
 #[tokio::test]
 #[ignore = "requires the disposable PostgreSQL runner"]
 async fn mailbox_recovery_restores_the_same_user_without_a_password_or_key() {
@@ -932,13 +941,11 @@ async fn mailbox_recovery_restores_the_same_user_without_a_password_or_key() {
         .await
         .unwrap();
         if legacy {
-            sqlx::query(
-                "UPDATE core_identity.user_profiles SET email_version=0 WHERE user_id=$1",
-            )
-            .bind(user)
-            .execute(&f.owner)
-            .await
-            .unwrap();
+            sqlx::query("UPDATE core_identity.user_profiles SET email_version=0 WHERE user_id=$1")
+                .bind(user)
+                .execute(&f.owner)
+                .await
+                .unwrap();
             sqlx::query(
                 "UPDATE core_identity.email_addresses SET state='legacy_unverified',
                      email_version=0,verified_at=NULL WHERE user_id=$1",
@@ -988,8 +995,17 @@ async fn mailbox_recovery_restores_the_same_user_without_a_password_or_key() {
         .unwrap();
         assert_eq!(
             rolled_back,
-            (false, false, if legacy { "legacy_unverified" } else { "verified" }.into(),
-                if missing { 0 } else { 1 }),
+            (
+                false,
+                false,
+                if legacy {
+                    "legacy_unverified"
+                } else {
+                    "verified"
+                }
+                .into(),
+                if missing { 0 } else { 1 }
+            ),
         );
         assert_eq!(challenge_state(&f, &proof).await, ("active".into(), 0));
         assert_eq!(
@@ -1015,7 +1031,10 @@ async fn mailbox_recovery_restores_the_same_user_without_a_password_or_key() {
         .fetch_one(&f.owner)
         .await
         .unwrap();
-        assert_eq!(after, (before.0, before.1 + 1, before.2, before.3, before.4));
+        assert_eq!(
+            after,
+            (before.0, before.1 + 1, before.2, before.3, before.4)
+        );
         let recovered: (bool, bool, bool, i64, i64, String) = sqlx::query_as(
             "SELECT pr.password_login_allowed,pr.email_login_allowed,pr.legacy_bcrypt_allowed,
                  pr.email_version,e.email_version,e.state FROM core_identity.user_profiles pr
@@ -1032,7 +1051,10 @@ async fn mailbox_recovery_restores_the_same_user_without_a_password_or_key() {
                 .fetch_one(&f.owner)
                 .await
                 .unwrap();
-        assert_eq!(credentials_after, credential_count, "recovery must not issue a session or key");
+        assert_eq!(
+            credentials_after, credential_count,
+            "recovery must not issue a session or key"
+        );
         let canonical: String = sqlx::query_scalar(
             "SELECT login_name FROM core_identity.password_logins WHERE user_id=$1",
         )
@@ -1049,11 +1071,7 @@ async fn mailbox_recovery_restores_the_same_user_without_a_password_or_key() {
         assert_eq!(challenge_state(&f, &proof).await, ("consumed".into(), 0));
         assert!(
             f.store
-                .reset_password_with_email(
-                    &f.challenges,
-                    &confirmation(&email, &proof),
-                    PASSWORD,
-                )
+                .reset_password_with_email(&f.challenges, &confirmation(&email, &proof), PASSWORD,)
                 .await
                 .is_err(),
         );
@@ -1102,30 +1120,54 @@ async fn recovery_rejects_conflicting_mailboxes_and_inactive_or_privileged_legac
     .execute(&f.owner)
     .await
     .unwrap();
-    sqlx::query("UPDATE core_identity.email_rate_events SET occurred_at=occurred_at-interval '61 seconds'")
-        .execute(&f.owner)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE core_identity.email_rate_events SET occurred_at=occurred_at-interval '61 seconds'",
+    )
+    .execute(&f.owner)
+    .await
+    .unwrap();
     assert!(matches!(
-        f.challenges.issue(Request::PasswordReset, &email).await.unwrap(),
+        f.challenges
+            .issue(Request::PasswordReset, &email)
+            .await
+            .unwrap(),
         IssueOutcome::Suppressed
     ));
     for (name, change) in [
-        ("inactive-user", "UPDATE core_identity.users SET active=FALSE WHERE id=$1"),
-        ("inactive-account", "UPDATE core_identity.accounts SET active=FALSE WHERE id=(SELECT personal_account_id FROM core_identity.users WHERE id=$1)"),
-        ("legacy-admin", "UPDATE core_identity.users SET platform_role='admin' WHERE id=$1"),
+        (
+            "inactive-user",
+            "UPDATE core_identity.users SET active=FALSE WHERE id=$1",
+        ),
+        (
+            "inactive-account",
+            "UPDATE core_identity.accounts SET active=FALSE WHERE id=(SELECT personal_account_id FROM core_identity.users WHERE id=$1)",
+        ),
+        (
+            "legacy-admin",
+            "UPDATE core_identity.users SET platform_role='admin' WHERE id=$1",
+        ),
     ] {
         let email = address(&format!("{name}@example.test"));
         let user = register(&f, name, &email).await;
         sqlx::query("UPDATE core_identity.user_profiles SET email_version=0 WHERE user_id=$1")
-            .bind(user).execute(&f.owner).await.unwrap();
+            .bind(user)
+            .execute(&f.owner)
+            .await
+            .unwrap();
         sqlx::query("UPDATE core_identity.email_addresses SET state='legacy_unverified',email_version=0,verified_at=NULL WHERE user_id=$1")
             .bind(user).execute(&f.owner).await.unwrap();
-        sqlx::query(change).bind(user).execute(&f.owner).await.unwrap();
+        sqlx::query(change)
+            .bind(user)
+            .execute(&f.owner)
+            .await
+            .unwrap();
         sqlx::query("UPDATE core_identity.email_rate_events SET occurred_at=occurred_at-interval '61 seconds'")
             .execute(&f.owner).await.unwrap();
         assert!(matches!(
-            f.challenges.issue(Request::PasswordReset, &email).await.unwrap(),
+            f.challenges
+                .issue(Request::PasswordReset, &email)
+                .await
+                .unwrap(),
             IssueOutcome::Suppressed
         ));
     }
