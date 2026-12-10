@@ -141,7 +141,7 @@ jobs:
 
   # Explicit, read-only validation of the reviewed revision. No release or service changes.
   browser:
-    if: github.event.head_commit.message == 'ci: verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
+    if: github.event.head_commit.message == 'ci - verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
@@ -200,7 +200,7 @@ jobs:
           if-no-files-found: warn
 
   web-suite:
-    if: github.event.head_commit.message == 'ci: verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
+    if: github.event.head_commit.message == 'ci - verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -224,14 +224,14 @@ jobs:
         run: bun run test
 
   extensions-preview:
-    if: github.event.head_commit.message == 'ci: verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
+    if: github.event.head_commit.message == 'ci - verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
     uses: ./.github/workflows/microservice-distribution.yml
     with:
       component: extensions
       source_ref: 'd6630b6bd8cec099fdf6b376f8d4e5c2685e7eb3'
 
   web-preview:
-    if: github.event.head_commit.message == 'ci: verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
+    if: github.event.head_commit.message == 'ci - verify configuration fixes and scoped artifacts for 3ea48e6dce87 (all views)'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
