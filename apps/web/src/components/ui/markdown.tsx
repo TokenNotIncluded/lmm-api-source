@@ -733,6 +733,30 @@ const markdownParser = new Marked({
 
 markdownParser.use(...markdownExtensions)
 
+// Forum authors commonly use single-dollar inline math. Keep legacy
+// double-dollar syntax, and do not pair the dollar signs of ordinary prices.
+const forumMarkdownParser = new Marked({
+  ...markdownOptions,
+  renderer: new Renderer(),
+})
+forumMarkdownParser.use({ renderer: { code: markdownRenderer.code } }, ...markdownExtensions, {
+  extensions: [{
+    level: 'inline',
+    name: 'forumInlineMath',
+    start(source: string) {
+      return source.match(/(?<![\\$])\$(?![\s$])/)?.index
+    },
+    tokenizer(source: string) {
+      const match = /^\$(?![\s$])((?:\\[^\n]|[^$\\\n])+?)\$(?![\d$])/.exec(source)
+      if (!match || /\s$/.test(match[1])) return undefined
+      return { raw: match[0], text: match[1], type: 'forumInlineMath' }
+    },
+    renderer(token) {
+      return renderMath(String(token.text), false)
+    },
+  }],
+})
+
 export function isExternalUrl(href: string): boolean {
   if (!href) return false
   const trimmed = href.trim()
@@ -776,7 +800,7 @@ function renderMarkdown(markdown: string, breaks = false, publicContent = false)
         FORBID_ATTR: ['style', 'id', 'name', 'src', 'srcset', 'poster', 'ping'],
       }
     : sanitizeOptions
-  const parsedHtml = markdownParser.parse(markdown, {
+  const parsedHtml = (publicContent ? forumMarkdownParser : markdownParser).parse(markdown, {
     ...markdownOptions,
     breaks,
   })
