@@ -640,10 +640,11 @@ function PricingWorkspace({
                     >
                       <span
                         aria-hidden='true'
-                        className='text-muted-foreground me-1 sm:hidden'
-                      >
-                        {meter === 'input' ? t('Input') : t('Output')}
-                      </span>
+                        data-meter={
+                          meter === 'input' ? t('Input') : t('Output')
+                        }
+                        className='text-muted-foreground me-1 before:content-[attr(data-meter)] sm:hidden'
+                      />
                       {price?.tiered
                         ? (fractionText(price.tiered.tiers[0]?.rates[meter]) ??
                           '—')
@@ -690,7 +691,7 @@ function PricingWorkspace({
         </TableBody>
       </Table>
       {officialLastPage > 1 && (
-        <div className='flex flex-wrap items-center justify-end gap-3'>
+        <div className='flex flex-wrap items-center justify-center gap-3 sm:justify-end max-sm:[&>button]:min-h-11'>
           <span className='text-muted-foreground text-sm'>
             {t('Page {{current}} of {{total}}', {
               current: officialPage,

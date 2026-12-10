@@ -450,6 +450,13 @@
   .settings-workspace :is(input, textarea, select) {
     font-size: 1rem;
   }
+  /* Allow the final control to scroll clear of the floating feedback button. */
+  .settings-workspace .settings-sheet {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  .settings-workspace :is(input, button, textarea, select) {
+    scroll-margin-block-end: 5rem;
+  }
   .settings-workspace .settings-form-actions > button {
     max-width: 100%;
     height: auto;
