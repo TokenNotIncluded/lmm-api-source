@@ -2,6 +2,7 @@ package composition
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -77,6 +78,40 @@ func TestSupportCustomersRealPostgresAcrossIndependentPools(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.Close()
+	checkCustomerPools(t, first, second)
+}
+
+// Exercise the same concurrent customer tool without requiring a complete
+// assembled deployment. CI owns a fresh, dedicated database for this case.
+func TestSupportCustomersIsolatedPostgres(t *testing.T) {
+	dsn := os.Getenv("LMM_SUPPORT_TEST_DSN")
+	if dsn == "" {
+		t.Skip("requires a fresh lmm_support_ci_test database")
+	}
+	open := func() *sql.DB {
+		t.Helper()
+		db, err := sql.Open("postgres", dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		var name string
+		if err = db.QueryRow("SELECT current_database()").Scan(&name); err != nil || name != "lmm_support_ci_test" {
+			t.Fatal("requires the dedicated support CI database")
+		}
+		return db
+	}
+	first, second := open(), open()
+	if _, err := first.Exec(support.Schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = first.Exec("DROP SCHEMA lmm_support CASCADE") })
+	checkCustomerPools(t, first, second)
+}
+
+func checkCustomerPools(t *testing.T, first, second *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
 	repo, err := support.NewPostgres(first)
 	if err != nil {
 		t.Fatal(err)

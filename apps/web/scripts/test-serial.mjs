@@ -69,13 +69,22 @@ if (sourceTests.length === 0 && scriptTests.length === 0) {
   throw new Error('no web tests found')
 }
 
+const shard = Number(process.env.LMM_WEB_TEST_SHARD ?? '0')
+const count = Number(process.env.LMM_WEB_TEST_SHARDS ?? '1')
+if (
+  !Number.isSafeInteger(shard) || !Number.isSafeInteger(count) ||
+  shard < 0 || shard >= count || count > sourceTests.length + scriptTests.length
+) {
+  throw new Error('Expected a zero-based web test shard within the suite')
+}
 const queue = [
   ...sourceTests.map((test) => [
     process.execPath,
     ['test', '--preload', preload, '--timeout', '15000', test],
   ]),
   ...scriptTests.map((test) => ['node', ['--test', test]]),
-]
+].filter((_, index) => index % count === shard)
+const scheduled = queue.length
 
 async function runQueue() {
   let task
@@ -91,6 +100,8 @@ if (failures.length > 0) {
   process.exit(1)
 }
 
-console.log(
+if (count > 1) {
+  console.log('web test shard passed:', shard, 'of', count, '-', scheduled, 'files')
+} else console.log(
   `web tests passed: ${sourceTests.length} source + ${scriptTests.length} script files`
 )
