@@ -32,11 +32,15 @@ import { GeneralError } from '@/features/errors/general-error'
 import { PrivacyPolicy, UserAgreement } from '@/features/legal'
 import { RelayHome } from '@/features/ssmcp/relay-home'
 import {
+  relayAuthTarget,
+  relayWalletRedirect,
+} from '@/features/ssmcp/relay-navigation'
+import {
   RelayStore,
+  RelayStoreClaim,
   RelayStoreProduct,
   RelayStoreOrders,
 } from '@/features/ssmcp/store'
-import { WALLET_PRODUCT_ID } from '@/features/store/wallet-product'
 import {
   AuthBootstrapPendingError,
   waitForProtectedAuthentication,
@@ -118,7 +122,9 @@ const protectedRoute = createRoute({
     if (!auth.user || !auth.accessToken) {
       throw redirect({
         to: '/sign-in',
-        search: { redirect: location.href },
+        search: {
+          redirect: relayAuthTarget(location.href, window.location.origin),
+        },
         replace: true,
       })
     }
@@ -193,12 +199,13 @@ const router = createRouter({
         createRoute({
           getParentRoute: () => protectedRoute,
           path,
-          beforeLoad: () => {
-            throw redirect({
-              to: '/store/products/$productId',
-              params: { productId: WALLET_PRODUCT_ID },
-              replace: true,
-            })
+          beforeLoad: ({ location }) => {
+            // Read the unparsed query before the router turns 1e3 into 1000.
+            const search =
+              window.location.pathname === location.pathname
+                ? window.location.search
+                : location.searchStr
+            throw redirect(relayWalletRedirect(path, search))
           },
         })
       ),
@@ -206,6 +213,11 @@ const router = createRouter({
         getParentRoute: () => protectedRoute,
         path: '/store/orders',
         component: RelayStoreOrders,
+      }),
+      createRoute({
+        getParentRoute: () => protectedRoute,
+        path: '/store/claim/$token',
+        component: RelayStoreClaim,
       }),
     ]),
     createRoute({

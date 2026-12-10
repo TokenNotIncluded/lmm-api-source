@@ -513,7 +513,9 @@ function ResolvedStoreCheckout({
     /* invalid input remains disabled */
   }
   const disclaimerNeeded = !product.official && !disclaimer.data?.accepted
-  const pickupEmail = email.trim()
+  const mailAvailable = guestAllowed || config.data?.store_pickup_mail_supported !== false
+  const mailUnavailable = product.email_pickup_link && !mailAvailable
+  const pickupEmail = mailAvailable ? email.trim() : ''
   const codeValid =
     code.length >= 8 && new TextEncoder().encode(code).length <= 72
   const emailValid = isStoreEmail(pickupEmail)
@@ -535,6 +537,18 @@ function ResolvedStoreCheckout({
     !!actualMethod &&
     (code ? codeValid : !product.pickup_code_required) &&
     (pickupEmail ? emailValid : !product.email_pickup_link)
+  async function refreshInventory() {
+    const shelves = [
+      'product', 'product-preview', 'catalogue-products', 'catalogue-product',
+      'relay-product', 'relay-catalogue',
+    ]
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ['store', 'orders', user?.id] }),
+      ...shelves.map((key) =>
+        client.invalidateQueries({ queryKey: ['store', key] })
+      ),
+    ])
+  }
   async function checkout(accept = false, retry = false) {
     const checkoutCount = retry ? recovery.record?.selection.quantity : count
     if (
@@ -617,15 +631,7 @@ function ResolvedStoreCheckout({
       }
       setCode('')
       setEmail('')
-      await client.invalidateQueries({
-        queryKey: ['store', 'orders', user?.id],
-      })
-      await client.invalidateQueries({
-        queryKey: ['store', 'product'],
-      })
-      await client.invalidateQueries({
-        queryKey: ['store', 'product-preview'],
-      })
+      await refreshInventory()
     } catch (issue) {
       setError(issue)
       if (
@@ -669,7 +675,21 @@ function ResolvedStoreCheckout({
       )
       setPayment(null)
       setMethod(paymentMethods.includes('balance') ? 'balance' : '')
-      void client.invalidateQueries({ queryKey: ['store', 'orders', user?.id] })
+      void refreshInventory()
+      return
+    }
+    if (!result || result.order.status !== 'pending') return
+    // A refusal can cancel the reservation, and a lost response can hide
+    // a successful payment. Only read the original order, never resubmit it.
+    try {
+      const latest = await orderApi.order(result.order.id)
+      if (latest.status !== 'pending') {
+        setPayment(null)
+        if (latest.status === 'paid') setError(null)
+        void refreshInventory()
+      }
+    } catch {
+      // Leave the original error and recovery record intact.
     }
   }
   if (product.record_kind === 'native') {
@@ -731,7 +751,7 @@ function ResolvedStoreCheckout({
       {guestAllowed && (
         <StoreError error={guest.error} retry={() => void guest.retry()} />
       )}
-      {product.trading_paused && (
+      {(product.trading_paused || mailUnavailable) && (
         <p className='text-muted-foreground text-sm'>
           {t('This product or payment method is currently unavailable.')}
         </p>
@@ -1021,36 +1041,38 @@ function ResolvedStoreCheckout({
               </p>
             )}
           </div>
-          <div className='space-y-2'>
-            <div className='flex items-center justify-between gap-2'>
-              <Label htmlFor='store-pickup-email'>{t('Pickup email')}</Label>
-              <span className='text-muted-foreground text-xs'>
-                {product.email_pickup_link
-                  ? t('Required field', { defaultValue: t('Required') })
-                  : t('Optional')}
-              </span>
+          {mailAvailable && (
+            <div className='space-y-2'>
+              <div className='flex items-center justify-between gap-2'>
+                <Label htmlFor='store-pickup-email'>{t('Pickup email')}</Label>
+                <span className='text-muted-foreground text-xs'>
+                  {product.email_pickup_link
+                    ? t('Required field', { defaultValue: t('Required') })
+                    : t('Optional')}
+                </span>
+              </div>
+              <Input
+                id='store-pickup-email'
+                className='h-11'
+                type='email'
+                autoComplete='email'
+                value={email}
+                maxLength={254}
+                required={product.email_pickup_link}
+                aria-describedby='store-pickup-email-help'
+                aria-invalid={!!pickupEmail && !emailValid}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              <p
+                id='store-pickup-email-help'
+                className='text-muted-foreground text-xs'
+              >
+                {t(
+                  'If filled in, the pickup link will be sent to this email after payment.'
+                )}
+              </p>
             </div>
-            <Input
-              id='store-pickup-email'
-              className='h-11'
-              type='email'
-              autoComplete='email'
-              value={email}
-              maxLength={254}
-              required={product.email_pickup_link}
-              aria-describedby='store-pickup-email-help'
-              aria-invalid={!!pickupEmail && !emailValid}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <p
-              id='store-pickup-email-help'
-              className='text-muted-foreground text-xs'
-            >
-              {t(
-                'If filled in, the pickup link will be sent to this email after payment.'
-              )}
-            </p>
-          </div>
+          )}
           {guestAllowed && (
             <StoreGuestEmailVerification
               state={guestEmail}

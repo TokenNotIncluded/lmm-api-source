@@ -18,6 +18,17 @@ import { CopyStoreValue, StoreError, StoreLoading } from './shared'
 import type { StoreClaim } from './types'
 import { safeStoreUrl } from './utils'
 
+const buyerClaim = import.meta.env.VITE_LMM_WEB_EDITION === 'ssmcp'
+
+function claimSignInHref() {
+  return signInHref(
+    buyerClaim
+      ? { origin: window.location.origin, pathname: '/store/orders', search: '', hash: '' }
+      : window.location,
+    true
+  )
+}
+
 export function StoreClaimPage({ token }: { token: string }) {
   const user = useAuthStore((state) => state.auth.user)
   return (
@@ -70,7 +81,7 @@ function StoreClaimContent({ token }: { token: string }) {
           retry={() => void query.refetch()}
         />
         {query.error instanceof StoreAPIError && query.error.status === 401 && (
-          <Button render={<a href={signInHref(window.location, true)} />}>
+          <Button render={<a href={claimSignInHref()} />}>
             {t('Sign in with the purchasing account')}
           </Button>
         )}
@@ -106,7 +117,7 @@ function StoreClaimContent({ token }: { token: string }) {
       {error instanceof StoreAPIError &&
         (error.status === 401 ||
           error.code === 'STORE_PICKUP_ACCOUNT_REQUIRED') && (
-          <Button render={<a href={signInHref(window.location, true)} />}>
+          <Button render={<a href={claimSignInHref()} />}>
             {t('Sign in with the purchasing account')}
           </Button>
         )}
@@ -132,7 +143,7 @@ function StoreClaimContent({ token }: { token: string }) {
             value={window.location.href}
             label='Copy collection link'
           />
-          <Button render={<a href={signInHref(window.location, true)} />}>
+          <Button render={<a href={claimSignInHref()} />}>
             {t('Sign in')}
           </Button>
         </div>
@@ -224,7 +235,7 @@ function StoreClaimContent({ token }: { token: string }) {
           </Button>
         </form>
       )}
-      {['paid', 'refund_pending', 'refunded'].includes(metadata.status) && (
+      {!buyerClaim && ['paid', 'refund_pending', 'refunded'].includes(metadata.status) && (
         <StorePickupRefunds
           metadata={metadata}
           token={token}

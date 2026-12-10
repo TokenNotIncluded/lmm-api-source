@@ -215,8 +215,8 @@ function StoreSupportWorkspace({ search }: { search: SupportSearch }) {
                     <span className='min-w-0 flex-1 space-y-1'>
                       <span className='block truncate text-sm font-medium'>
                         {role === 'buyer'
-                          ? conversation.seller_name
-                          : conversation.buyer_name}
+                          ? conversation.seller_name || `ID ${conversation.seller_id}`
+                          : conversation.buyer_name || `ID ${conversation.buyer_id}`}
                       </span>
                       <span className='text-muted-foreground block truncate text-sm'>
                         {conversation.subject}

@@ -37,6 +37,7 @@ const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { QueryClient, QueryClientProvider } =
   await import('@tanstack/react-query')
+const { defaultParseSearch } = await import('@tanstack/react-router')
 const { createInstance } = await import('i18next')
 const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { LatestRequestCard } = await import('./latest-request-card')
@@ -97,6 +98,7 @@ for (const [state, expectedStatus] of [
   ['released', 'Incomplete'],
 ] as const) {
   test(`latest ${state} receipt has no failed-response recovery action`, async () => {
+    const requestId = state === 'reserved' ? '123' : `synthetic+&-${state}`
     const view = await renderCard(
       usageLogSchema.parse({
         id: 1,
@@ -104,7 +106,7 @@ for (const [state, expectedStatus] of [
         created_at: 1,
         type: 5,
         content: 'No final usage receipt',
-        request_id: `synthetic-${state}`,
+        request_id: requestId,
         quota: null,
         billing_basis: 'incomplete',
         state,
@@ -125,7 +127,14 @@ for (const [state, expectedStatus] of [
         view.container.textContent ?? '',
         /Failed|Ask AI assistant|Successful API response observed/
       )
-      assert.ok(view.container.querySelector('a[href*="request_id="]'))
+      const details = view.container.querySelector<HTMLAnchorElement>(
+        'a[href^="/usage-logs/common?"]'
+      )
+      assert.ok(details)
+      assert.deepEqual(
+        { ...defaultParseSearch(new URL(details.href).search) },
+        { source: 'native', requestId, startTime: 1000, endTime: 1999 }
+      )
     } finally {
       await view.cleanup()
     }

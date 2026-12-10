@@ -362,12 +362,12 @@ function AuthenticatedStoreOrderRow({
         </>
       )}
       <StoreError error={error} />
-      {!relayOnly && !native && order.buyer_id > 0 && (
+      {!relayOnly && !native && order.buyer_id > 0 && order.buyer_id !== order.seller_id && (
         <StoreContactButton orderId={order.id} buyer={buyer} />
       )}
       {!native && buyer && (
         <div className='flex flex-wrap items-center gap-2'>
-          {!relayOnly && ['paid', 'refund_pending'].includes(order.status) && (
+          {(order.status === 'paid' || (!relayOnly && order.status === 'refund_pending')) && (
             <Button
               size='sm'
               disabled={busy}
@@ -468,7 +468,7 @@ function AuthenticatedStoreOrderRow({
             </Button>
           </div>
         )}
-      {!relayOnly && !native && buyer && link && (
+      {!native && buyer && link && (
         <div className='bg-muted flex flex-wrap items-center justify-between gap-3 rounded-md p-3'>
           <a href={link} className='min-w-0 text-sm break-all underline'>
             {t('Open pickup page')}
@@ -476,7 +476,7 @@ function AuthenticatedStoreOrderRow({
           <CopyStoreValue value={link} label='Copy pickup link' />
         </div>
       )}
-      {!relayOnly && !native && buyer && order.email_pickup_link && (
+      {!native && buyer && order.email_pickup_link && (
         <p className='text-muted-foreground text-xs'>
           {t(
             'The pickup link will be sent to the email provided at checkout. You can always retrieve the link here.'

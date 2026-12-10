@@ -62,10 +62,12 @@ export function useFAQ() {
  * Get dashboard content panel visibility
  */
 export function useDashboardContentVisibility() {
-  const { status } = useStatus()
+  const { status, capabilitiesReady } = useStatus()
   const hasStatus = Boolean(status)
 
   return {
+    greetingPreferences:
+      capabilitiesReady && status?.assistant?.enabled === true,
     apiInfo: hasStatus && status?.api_info_enabled !== false,
     announcements: hasStatus && status?.announcements_enabled !== false,
     faq: hasStatus && status?.faq_enabled !== false,

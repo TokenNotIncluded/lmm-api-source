@@ -196,12 +196,15 @@ export function ApiBaseUrl() {
                 )}
               </p>
               <p className='text-muted-foreground text-xs'>
-                {t('Model prices remain available at GET /v1/pricing.')}
+                {t(
+                  'Limit quota queries to 30 per minute per account. Poll once per minute. On HTTP 429, follow Retry-After if present. Quota queries require a valid key but no developer level.'
+                )}
               </p>
               <p className='text-muted-foreground text-xs'>
-                {t(
-                  'Limit: 30 queries per minute per account. Poll once per minute; on HTTP 429, respect Retry-After. Quota queries require a valid key but no developer level; pricing uses normal relay authentication.'
-                )}
+                <code dir='ltr' className='break-all'>
+                  GET /core/v1/pricing/public
+                </code>{' '}
+                {t('Public prices follow the site visibility settings.')}
               </p>
             </div>
           </details>

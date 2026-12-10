@@ -170,12 +170,12 @@ const root = storeApiRoot
 // Cold-open collection authenticates only this order using the existing
 // HttpOnly cookie. Never refresh a broader session or redirect from this page.
 // An existing bearer remains attached and takes precedence on the server.
-const claimRoot = '/api/user/auth/store-claim'
+const buyerClaim = root === '/api/ssmcp/store'
+const claimRoot = buyerClaim ? `${root}/claim` : '/api/user/auth/store-claim'
 const claimOptions = {
   ...options,
-  skipAuthRefresh: true,
   disableDuplicate: true,
-  withCredentials: true,
+  ...(buyerClaim ? {} : { skipAuthRefresh: true, withCredentials: true }),
 }
 async function allStoreCategories(admin = false): Promise<StoreCategoryList> {
   const items: StoreCategory[] = []

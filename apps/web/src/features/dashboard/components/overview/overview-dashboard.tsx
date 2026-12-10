@@ -47,6 +47,7 @@ export function OverviewDashboard() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
   const {
+    greetingPreferences,
     apiInfo: showApiInfoPanel,
     announcements: showAnnouncementsPanel,
     faq: showFAQPanel,
@@ -60,7 +61,7 @@ export function OverviewDashboard() {
   return (
     <div className='dashboard-editorial overview-dashboard'>
       <div className='overview-intro'>
-        <OverviewGreeting />
+        <OverviewGreeting preferencesEnabled={greetingPreferences} />
         <nav className='overview-quick-actions' aria-label={t('Quick actions')}>
           <Button className='min-h-11' render={<Link to='/keys' />}>
             <KeyRound aria-hidden='true' />

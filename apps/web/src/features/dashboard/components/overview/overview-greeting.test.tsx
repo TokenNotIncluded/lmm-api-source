@@ -97,7 +97,10 @@ function respond(
   }
   return response
 }
-async function mount(overrides: Partial<typeof user> = {}) {
+async function mount(
+  overrides: Partial<typeof user> = {},
+  preferencesEnabled = true
+) {
   useSystemConfigStore.setState({
     config: {
       ...originalConfig,
@@ -120,7 +123,7 @@ async function mount(overrides: Partial<typeof user> = {}) {
     root.render(
       <QueryClientProvider client={client}>
         <I18nextProvider i18n={i18n}>
-          <OverviewGreeting />
+          <OverviewGreeting preferencesEnabled={preferencesEnabled} />
         </I18nextProvider>
       </QueryClientProvider>
     )
@@ -146,6 +149,29 @@ function editButton(container: HTMLElement) {
   assert.ok(button)
   return button
 }
+
+test('disabled greeting preferences skip the API and ignore saved templates', async () => {
+  let requests = 0
+  api.defaults.adapter = async (config) => {
+    requests++
+    return respond(config, 200, { success: true, data: emptyPreference })
+  }
+  const { container, client } = await mount({}, false)
+  await act(async () => {
+    client.setQueryData(queryKey, {
+      ...emptyPreference,
+      templates: { en: 'Cached greeting' },
+    })
+    await client.invalidateQueries({ queryKey })
+  })
+  assert.equal(requests, 0)
+  assert.match(container.textContent ?? '', /Hi, Ada\. It’s/)
+  assert.equal(
+    container.querySelector('[aria-label="Edit overview greeting"]'),
+    null
+  )
+  assert.equal(container.querySelector('[role="alert"]'), null)
+})
 
 test('a missing greeting API silently uses the default and cannot edit or write', async () => {
   const errors: unknown[] = []

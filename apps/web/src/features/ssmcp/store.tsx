@@ -4,7 +4,9 @@ import { useParams, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { refreshCurrentAccount } from '@/features/onboarding/use-auth-user-refresh'
 import { catalogueApi } from '@/features/store/catalogue-api'
+import { StoreClaimPage } from '@/features/store/claim-page'
 import { StoreOrdersPage } from '@/features/store/orders-page'
 import { StoreCheckout } from '@/features/store/product-page'
 import { StoreError, StoreLoading } from '@/features/store/shared'
@@ -13,8 +15,10 @@ import { StoreProductPrice } from '@/features/store/variant-summary'
 import {
   isWalletProduct,
   useWalletProductCopy,
+  WALLET_PRODUCT_ID,
 } from '@/features/store/wallet-product'
 import { StoreWalletProduct } from '@/features/store/wallet-product-page'
+import { WalletOrderStatus } from '@/features/wallet/components/native-wallet-checkout'
 
 import { RelayCatalogue } from './relay-catalogue'
 import { RelayHome } from './relay-home'
@@ -100,10 +104,17 @@ export function RelayStoreProduct() {
             </section>
           )
         ) : (
-          <StoreError
-            error={product.error || new Error('Product not found')}
-            retry={() => void product.refetch()}
-          />
+          <>
+            {productId === WALLET_PRODUCT_ID && viewer !== 'anonymous' && (
+              <WalletOrderStatus
+                onUpdated={() => void refreshCurrentAccount()}
+              />
+            )}
+            <StoreError
+              error={product.error || new Error('Product not found')}
+              retry={() => void product.refetch()}
+            />
+          </>
         )}
       </div>
     </RelayHome>
@@ -113,9 +124,27 @@ export function RelayStoreProduct() {
 export function RelayStoreOrders() {
   return (
     <RelayHome>
-      <div className='mx-auto max-w-3xl'>
+      <div className='mx-auto max-w-3xl space-y-5'>
+        <WalletOrderStatus onUpdated={() => void refreshCurrentAccount()} />
         <StoreOrdersPage />
       </div>
     </RelayHome>
+  )
+}
+
+export function RelayStoreClaim() {
+  const { t } = useTranslation()
+  const { token } = useParams({ strict: false }) as { token: string }
+  return (
+    <main className='mx-auto max-w-2xl space-y-6 px-5 py-8'>
+      <a
+        href='/store/orders'
+        rel='noreferrer'
+        className='text-muted-foreground hover:text-foreground text-sm'
+      >
+        ← {t('Order history')}
+      </a>
+      <StoreClaimPage token={token} />
+    </main>
   )
 }

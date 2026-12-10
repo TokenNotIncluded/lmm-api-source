@@ -195,12 +195,13 @@ async function input(node: HTMLInputElement, value: string) {
     await flush()
   })
 }
-function mockCheckout() {
+function mockCheckout(mailAvailable = true) {
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
   api.get = (async () =>
     result({
       version: 'merchant-store-v1',
       text: 'Terms',
+      store_pickup_mail_supported: mailAvailable,
       accepted: true,
     })) as typeof api.get
   api.post = (async (url: string, body: Record<string, unknown>) => {
@@ -325,6 +326,20 @@ for (const codeRequired of [false, true]) {
       assert.equal(writes[0].body.pickup_email, 'buyer@example.test')
     })
   }
+}
+
+for (const required of [false, true]) {
+  test("disabled pickup mail respects seller requirements " + required, async () => {
+    const writes = mockCheckout(false)
+    await mount(
+      <StoreCheckout product={{ ...product, email_pickup_link: required }} />
+    )
+    assert.equal(document.getElementById('store-pickup-email'), null)
+    assert.equal(button('Place order').disabled, required)
+    await click(button('Place order'))
+    assert.equal(writes.length, required ? 0 : 1)
+    if (!required) assert.equal('pickup_email' in writes[0].body, false)
+  })
 }
 
 test('optional pickup fields submit valid values and trim the email address', async () => {

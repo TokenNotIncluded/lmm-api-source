@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { ArrowUpRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +12,7 @@ import { useStatus } from '@/hooks/use-status'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { SsmcpPage } from './index'
+import { relayAuthTarget } from './relay-navigation'
 
 export function RelayHome({
   homePath = '/ssmcp',
@@ -27,6 +28,8 @@ export function RelayHome({
   const signedIn = useAuthStore((state) => !!state.auth.user)
   const { status, capabilitiesReady } = useStatus()
   const preview = homePath === '/ssmcp-preview'
+  const href = useLocation({ select: (location) => location.href })
+  const redirect = relayAuthTarget(href, window.location.origin, homePath)
   return (
     <div className='bg-background text-foreground min-h-dvh dark:bg-[#0a0c10]'>
       <div className='mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 sm:px-10'>
@@ -64,9 +67,7 @@ export function RelayHome({
                 <Button
                   size='sm'
                   className='rounded-full px-4'
-                  render={
-                    <Link to='/sign-in' search={{ redirect: homePath }} />
-                  }
+                  render={<Link to='/sign-in' search={{ redirect }} />}
                 >
                   {t('Sign in')}
                 </Button>
@@ -75,7 +76,7 @@ export function RelayHome({
           </nav>
         </header>
         <main className='flex-1 py-7 sm:py-12'>
-          {children ?? <SsmcpPage relayOnly signInRedirect={homePath} />}
+          {children ?? <SsmcpPage relayOnly signInRedirect={redirect} />}
         </main>
         <footer className='text-muted-foreground flex flex-wrap items-center gap-x-5 gap-y-3 py-7 text-xs'>
           <a className='hover:text-foreground' href='/terms-of-service'>
@@ -88,7 +89,7 @@ export function RelayHome({
             <Link
               className='hover:text-foreground'
               to='/sign-up'
-              search={{ redirect: homePath }}
+              search={{ redirect }}
             >
               {t('Sign up')}
             </Link>

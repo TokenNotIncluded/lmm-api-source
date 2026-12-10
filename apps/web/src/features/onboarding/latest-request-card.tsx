@@ -1,5 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery } from '@tanstack/react-query'
+import { defaultStringifySearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
@@ -32,6 +33,15 @@ export function LatestRequestCard() {
   if (!user) return null
   const log = query.data
   const status = log ? latestRequestStatus(log) : null
+  // The logs route expects milliseconds and otherwise defaults to today.
+  const detailsSearch = log?.request_id
+    ? defaultStringifySearch({
+        source: 'native',
+        requestId: log.request_id,
+        startTime: log.created_at * 1000,
+        endTime: log.created_at * 1000 + 999,
+      })
+    : ''
   return (
     <section
       className='border-foreground/[0.06] bg-card/70 space-y-4 rounded-xl border px-6 py-5 sm:px-8 sm:py-6'
@@ -84,11 +94,7 @@ export function LatestRequestCard() {
           <div className='flex flex-wrap gap-2.5 pt-1'>
             <Button
               variant='outline'
-              render={
-                <a
-                  href={`/usage-logs/common${log.request_id ? `?request_id=${encodeURIComponent(log.request_id)}` : ''}`}
-                />
-              }
+              render={<a href={`/usage-logs/common${detailsSearch}`} />}
             >
               {t('View details')}
             </Button>

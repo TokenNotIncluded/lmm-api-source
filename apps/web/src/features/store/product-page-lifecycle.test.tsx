@@ -573,6 +573,46 @@ test('a created checkout shows the authoritative quantity and total before payme
   assert.equal(writes()[0].path, '/api/store/orders')
 })
 
+for (const status of ['cancelled', 'paid'] as const) {
+  test('payment error reads the existing order before offering payment again: ' + status, async () => {
+    setSummaryCurrency()
+    const prior = transport
+    const order = {
+      ...recoveredOrder,
+      buyer_id: 41,
+      variant_id: 'fixture-default',
+      payment_method: 'balance',
+    }
+    const path = '/api/store/orders/' + order.id
+    transport = async (req) => {
+      if (req.method === 'post' && req.path === '/api/store/orders') {
+        return { success: true, data: { created: true, order } }
+      }
+      if (req.method === 'post' && req.path === path + '/pay') {
+        return { success: false, code: 'STORE_CONFLICT' }
+      }
+      if (req.method === 'get' && req.path === path) {
+        return { success: true, data: { ...order, status } }
+      }
+      if (status === 'paid' && req.method === 'get' && req.path === '/api/user/self') {
+        return { success: true, data: useAuthStore.getState().auth.user }
+      }
+      return prior(req)
+    }
+    const ui = await mount(<StoreCheckout product={product} />)
+    await ready()
+    await click(button('Place order'))
+    await until(() => !!ui.host.textContent?.includes('Order created'), 'pending order')
+    await click(button('Pay with balance'))
+    await until(
+      () => !!ui.host.textContent?.includes(status === 'paid' ? 'Order paid' : 'cancelled'),
+      'refresh after payment conflict'
+    )
+    assert.equal(ui.host.textContent?.includes('Pay with balance'), false)
+    assert.deepEqual(writes().map((r) => r.path), ['/api/store/orders', path + '/pay'])
+  })
+}
+
 test('member-only checkout recovers a lost creation response without guest access or another purchase', async () => {
   setSummaryCurrency()
   const journal = createStoreCheckoutIntentJournal({

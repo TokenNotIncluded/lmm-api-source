@@ -390,7 +390,12 @@ test('copies distinct protocol addresses and a read-only quota query with a plac
       "curl 'https://public.example.test/gateway/v1/usage' \\\n  -H 'Authorization: Bearer API_KEY'"
     )
     assert.match(details.textContent ?? '', /scope=token, currency=USD/)
-    assert.match(details.textContent ?? '', /GET \/v1\/pricing/)
+    assert.match(details.textContent ?? '', /GET \/core\/v1\/pricing\/public/)
+    assert.match(details.textContent ?? '', /Public prices follow the site/)
+    assert.doesNotMatch(
+      details.textContent ?? '',
+      /GET \/v1\/pricing|pricing uses normal relay authentication/
+    )
     assert.match(details.textContent ?? '', /used_today uses retained UTC logs/)
     assert.equal(payloads.length, 0)
   } finally {

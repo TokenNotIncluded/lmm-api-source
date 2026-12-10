@@ -571,6 +571,99 @@ test('relay shop takes guests back to the selected listing and gives members bot
   client.clear()
 })
 
+test('relay keeps a submitted receipt accessible after top-up is delisted', async () => {
+  const { createRoute, RouterProvider } = await import('@tanstack/react-router')
+  const { RelayStoreProduct } = await import('../ssmcp/store')
+  const { saveNativeCheckout } = await import('./lib/native-checkout')
+  const path = '/store/products/wallet-topup'
+  window.history.replaceState({}, '', path)
+  useAuthStore.getState().auth.setUser({ id: 7, status: 1 } as AuthUser)
+  const channel = {
+    id: '1',
+    provider: 'stripe',
+    environment: 'test',
+    currency: 'USD',
+  } as const
+  const request = {
+    request_key: 'synthetic-payment',
+    channel_id: channel.id,
+    amount_minor: '1000',
+    currency: channel.currency,
+  }
+  const quote = {
+    ...request,
+    account_id: '7',
+    order_id: 'top_42',
+    provider: channel.provider,
+    environment: channel.environment,
+    credit_units: '5000000',
+    credit_unit: 'credit_500k_usd',
+  } as const
+  saveNativeCheckout(
+    JSON.stringify([7, null]),
+    { channel, request, quote, submitted: true },
+    window.sessionStorage
+  )
+  const reads: string[] = []
+  const writes: string[] = []
+  api.post = (async (url: string) => {
+    writes.push(url)
+    throw new Error('Receipt lookup must not issue a payment')
+  }) as typeof api.post
+  api.get = (async (url: string) => {
+    reads.push(url)
+    if (url.endsWith('/products/wallet-topup')) {
+      return { data: { success: false, code: 'STORE_NOT_FOUND' } }
+    }
+    if (url === '/api/user/payments/checkout/top_42') {
+      return {
+        data: {
+          success: true,
+          data: {
+            ...quote,
+            state: 'credit_pending',
+            provider_paid: true,
+            core_credit_confirmed: false,
+          },
+        },
+      }
+    }
+    const data =
+      url === '/api/site/navigation' ? { value: '', revision: 1 } : {}
+    return { data: { success: true, message: '', data } }
+  }) as typeof api.get
+  const root = createRootRoute()
+  const product = createRoute({
+    getParentRoute: () => root,
+    path: '/store/products/$productId',
+    component: RelayStoreProduct,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([product]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  })
+  const client = new QueryClient()
+  await router.load()
+  const container = await render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  )
+  await waitForText(container, /top_42/)
+  const refresh = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent?.trim() === 'Refresh payment status'
+  )
+  assert.ok(refresh)
+  await act(async () => refresh.click())
+  await waitForText(container, /Waiting for wallet credit/)
+  assert.ok(reads.some((url) => url.endsWith('/products/wallet-topup')))
+  assert.ok(reads.includes('/api/user/payments/checkout/top_42'))
+  assert.ok(!reads.includes('/api/user/payments/channels'))
+  assert.equal(container.querySelector('#native-payment-amount'), null)
+  assert.deepEqual(writes, [])
+  client.clear()
+})
+
 test('unknown historical money still requires explicitly confirmed quoted native recharge', async () => {
   window.history.replaceState({}, '', '/store/products/wallet-topup')
   window.sessionStorage.clear()

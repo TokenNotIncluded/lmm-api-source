@@ -47,11 +47,22 @@ const languageNames: Record<GreetingLanguage, string> = {
   vi: 'Tiếng Việt',
 }
 
-export function OverviewGreeting() {
+type GreetingProps = { preferencesEnabled: boolean }
+
+export function OverviewGreeting({ preferencesEnabled }: GreetingProps) {
   const user = useAuthStore((state) => state.auth.user)
-  return user ? <OverviewGreetingSession key={user.id} user={user} /> : null
+  return user ? (
+    <OverviewGreetingSession
+      key={user.id}
+      user={user}
+      preferencesEnabled={preferencesEnabled}
+    />
+  ) : null
 }
-function OverviewGreetingSession({ user }: { user: AuthUser }) {
+function OverviewGreetingSession({
+  user,
+  preferencesEnabled,
+}: GreetingProps & { user: AuthUser }) {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
   const wallet = useWalletCurrency()
@@ -70,6 +81,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
   }, [])
   const preference = useQuery({
     queryKey: ['overview-greeting', user.id],
+    enabled: preferencesEnabled,
     queryFn: async ({ signal }) => {
       const { data, status } = await api.get<{
         success: boolean
@@ -88,8 +100,10 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
     retry: false,
     staleTime: 30_000,
   })
+  // Disabled queries can still contain an earlier preference from the cache.
+  const customization = preferencesEnabled ? preference.data : null
   // Discard the draft before rendering if the server no longer offers the editor.
-  if (preference.data === null && editor !== null) setEditor(null)
+  if (customization === null && editor !== null) setEditor(null)
   const language = overviewLanguage(i18n.resolvedLanguage || i18n.language)
   const level =
     user.role >= ROLE.SUPER_ADMIN
@@ -124,15 +138,15 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
   const defaultTemplate = (locale: string) =>
     t('Hi, $name. It’s $time.', { lng: normalizeInterfaceLanguage(locale) })
   const template =
-    preference.data?.templates[language] || defaultTemplate(language)
+    customization?.templates[language] || defaultTemplate(language)
   const greeting = expandOverviewGreeting(template, valuesFor(language))
   const startEditing = () => {
-    if (!preference.data) return
+    if (!customization) return
     setError(false)
     setEditor({
       language,
-      template: preference.data.templates[language] ?? '',
-      revision: preference.data.revision,
+      template: customization.templates[language] ?? '',
+      revision: customization.revision,
     })
   }
 
@@ -140,7 +154,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
     if (
       !editor ||
       saving ||
-      !preference.data ||
+      !customization ||
       preference.isError ||
       !validGreetingTemplate(editor.template) ||
       useAuthStore.getState().auth.user?.id !== user.id
@@ -179,22 +193,24 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
           <span>
             {valuesFor(language).$date} · {valuesFor(language).$weekday}
           </span>
-          <Button
-            type='button'
-            size='icon'
-            variant='ghost'
-            className='size-11'
-            disabled={!preference.data || preference.isError}
-            onClick={startEditing}
-            aria-label={t('Edit overview greeting')}
-          >
-            <Pencil className='size-4' />
-          </Button>
+          {preferencesEnabled && (
+            <Button
+              type='button'
+              size='icon'
+              variant='ghost'
+              className='size-11'
+              disabled={!customization || preference.isError}
+              onClick={startEditing}
+              aria-label={t('Edit overview greeting')}
+            >
+              <Pencil className='size-4' />
+            </Button>
+          )}
         </div>
         <div className='overview-greeting-quote'>
           <h2 className='overview-greeting-message'>{greeting}</h2>
         </div>
-        {preference.isError && (
+        {preferencesEnabled && preference.isError && (
           <p role='alert' className='text-muted-foreground mt-3 text-xs'>
             {t(
               'Saved greeting could not be loaded. The default greeting is shown.'
@@ -238,7 +254,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
                     setEditor({
                       ...editor,
                       language: selected,
-                      template: preference.data?.templates[selected] ?? '',
+                      template: customization?.templates[selected] ?? '',
                     })
                   }}
                 >
@@ -312,13 +328,13 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
                     type='button'
                     size='sm'
                     variant='outline'
-                    disabled={!preference.data || preference.isFetching}
+                    disabled={!customization || preference.isFetching}
                     onClick={() => {
                       setEditor({
                         language: editor.language,
                         template:
-                          preference.data?.templates[editor.language] ?? '',
-                        revision: preference.data?.revision ?? editor.revision,
+                          customization?.templates[editor.language] ?? '',
+                        revision: customization?.revision ?? editor.revision,
                       })
                       setError(false)
                     }}
@@ -342,7 +358,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
                   disabled={
                     saving ||
                     error ||
-                    !preference.data ||
+                    !customization ||
                     preference.isError ||
                     !validGreetingTemplate(editor.template)
                   }
