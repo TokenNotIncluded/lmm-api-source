@@ -196,7 +196,7 @@ func (t *postgresTx) paidProductQuantity(product string) (int64, error) {
 // Scope before counting/paging; filtering a generic buyer page can hide rows
 // and expose totals for unrelated purchases. Only extension-owned data is read.
 func (p *Postgres) ListSSMCPStoreOrdersPage(ctx context.Context, actor Account, bindings []SSMCPStoreSKU, offset, limit int) ([]LocatedOrder, int64, error) {
-	if actor.Kind != "personal" || !actor.Valid() || offset < 0 || offset > 100000 || !Page(limit) || len(bindings) == 0 || ValidateSSMCPStoreSKUs(bindings) != nil {
+	if actor.Kind != "personal" || !actor.Valid() || offset < 0 || offset > 100000 || !Page(limit) || len(bindings) == 0 || validateMainlandBindings(bindings) != nil {
 		return nil, 0, ErrInvalid
 	}
 	raw, err := json.Marshal(bindings)

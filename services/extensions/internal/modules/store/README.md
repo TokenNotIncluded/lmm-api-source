@@ -179,26 +179,25 @@ service. Existing paid orders, delivery and refund obligations retain their froz
 original evidence; unknown payment results do not justify releasing holds or
 sending a new money-moving request.
 
-## SSMCP traffic store
+## Mainland storefront
 
-The member-only `/api/ssmcp/store` surface wraps the existing Store service.
-Installations select a reviewed list of traffic products through
-`[[store.ssmcp_skus]]` in the Extensions TOML. Every binding requires
-`product_id`, `shop_id`, `variant_id`, `seller_kind` and `seller_id`.
-The seller is the Store personal/team identity, not the Core storage account ID.
-The list must match the installation's reviewed Core relay SKU bindings. An empty
-list leaves this surface unavailable; it never exposes the complete catalogue.
+The store review page lets a platform root administrator select up to 64
+products. The selection starts empty. GET and PUT on
+`/api/store/admin/mainland-products` use `product_ids` and a revision for
+conflict detection. Wallet top-up needs its own selection. Saving uses
+the existing store policy repository and requires no schema change.
 
-Reads and changes require the current personal buyer. The product, shop, variant
-and seller are checked again when creating an order inside the shop transaction.
-Order pages count and filter only that buyer's bound purchases. Existing
-purchase, stock, payment, reconciliation and refund rules remain authoritative.
-No Core database access, migration or new payment state machine is introduced.
+Only the approved public list and product details can be read anonymously
+under `/api/ssmcp/store`. Store records supply the shop, seller and variant IDs.
+To approve new variants, remove the product, save, and select it again.
+Installed relay packs must also match their reviewed `[[store.ssmcp_skus]]`
+bindings. Keep these aligned with the installation's Core relay SKU bindings.
+Selecting a product does not grant relay traffic.
 
-Member request-key recovery uses `store_checkout_recovery_supported`, independently
-of `store_access_supported`. Guest checkout, collections and likes stay disabled
-on this surface. Retain historical bindings while their orders may need recovery
-or refunds; removing a binding hides those orders from the restricted surface.
+Purchases require a personal account. The shop transaction checks the current
+selection again before creating an order. Removing a product preserves
+buyer order recovery, payment, reconciliation and refunds for prior orders.
+Guest checkout, collections and likes remain disabled on this surface.
 
 The matching Nginx templates route only these buyer operations and the existing
 wallet checkout/status paths through the general edition probe. Other Extensions

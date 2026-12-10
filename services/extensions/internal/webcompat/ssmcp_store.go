@@ -41,10 +41,20 @@ func RegisterSSMCPStore(mux RouteRegistrar, auth *Authenticator, service SSMCPSt
 				http.NotFound(w, r)
 				return
 			}
-			self, err := auth.Verify(r.Context(), r)
-			if err != nil {
-				Respond(w, nil, err)
-				return
+			var actor store.Account
+			allowAnonymous := route.action == "catalogue" || route.action == "product"
+			for key := range r.Header {
+				if strings.EqualFold(key, "Authorization") {
+					allowAnonymous = false
+				}
+			}
+			if !allowAnonymous {
+				self, err := auth.Verify(r.Context(), r)
+				if err != nil {
+					Respond(w, nil, err)
+					return
+				}
+				actor = store.Account{Kind: "personal", ID: self.GetUserId()}
 			}
 			if store.Missing(service) {
 				Respond(w, nil, store.ErrUnavailable)
@@ -74,7 +84,7 @@ func RegisterSSMCPStore(mux RouteRegistrar, auth *Authenticator, service SSMCPSt
 					return
 				}
 			}
-			value, err := service.Execute(r.Context(), bearer(r), store.Account{Kind: "personal", ID: self.GetUserId()}, request)
+			value, err := service.Execute(r.Context(), bearer(r), actor, request)
 			Respond(w, value, err)
 		})
 	}

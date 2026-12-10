@@ -282,15 +282,16 @@ func TestMountTransportLegacyCatalogueAndConfigReachOnlyReadyHost(t *testing.T) 
 	if core.calls != 0 || len(service.calls) != 3 {
 		t.Fatal(core.calls, service.calls)
 	}
-	// Fulfill/settle are unregistered; pickup-link only supports its declared
-	// method. None may become an unguarded generic order mutation.
+	// The shared GET {read_action} pattern rejects unknown actions. ServeMux
+	// consequently reports the wrong method for POST before dispatching it.
 	for _, path := range []string{"/api/store/orders/order-1/fulfill", "/api/store/orders/order-1/settle", "/api/store/orders/order-1/pickup-link"} {
-		rec := mountTransportCall(handler, "POST", path, []string{"Bearer " + webToken})
-		want := http.StatusNotFound
-		if strings.HasSuffix(path, "/pickup-link") {
-			want = http.StatusMethodNotAllowed
+		if !strings.HasSuffix(path, "/pickup-link") {
+			if rec := mountTransportCall(handler, "GET", path, []string{"Bearer " + webToken}); rec.Code != http.StatusNotFound || len(service.calls) != 3 {
+				t.Fatal(path, rec.Code, service.calls)
+			}
 		}
-		if rec.Code != want || len(service.calls) != 3 {
+		rec := mountTransportCall(handler, "POST", path, []string{"Bearer " + webToken})
+		if rec.Code != http.StatusMethodNotAllowed || len(service.calls) != 3 {
 			t.Fatal(path, rec.Code, service.calls)
 		}
 	}

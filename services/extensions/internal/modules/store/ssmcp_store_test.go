@@ -116,6 +116,9 @@ func ssmcpSetup(t *testing.T) *ssmcpFixture {
 	}))
 	terms, err := base.Legacy(ctx, sellerToken, seller, LegacyRequest{Action: "save_terms", Body: ssmcpJSON(t, map[string]any{"content": "Synthetic traffic terms", "expected_version": ""})})
 	must(t, err)
+	must(t, repo.Within(ctx, pricePolicyScope, func(tx Tx) error {
+		return tx.Put("commands", mainlandPolicyKey, mainlandPolicy{Revision: "1", Active: []SSMCPStoreSKU{b}})
+	}))
 	scope, err := NewSSMCPStore(base, []SSMCPStoreSKU{b})
 	must(t, err)
 	f := &ssmcpFixture{s: scope, repo: repo, funds: funds, binding: b, checkout: legacyCheckout{ProductID: b.ProductID, VariantID: b.VariantID, Quantity: 1, PaymentMethod: "balance", RequestKey: "ssmcp-request-1", DisclaimerVersion: "merchant-store-v1", SellerTermsVersion: terms.(map[string]any)["version"].(string), AcceptSellerTerms: true}}
@@ -316,8 +319,14 @@ func TestSSMCPStoreBindingsFailClosed(t *testing.T) {
 	}
 	disabled, err := NewSSMCPStore(f.s.service, nil)
 	must(t, err)
-	_, err = disabled.Execute(context.Background(), buyerToken, Account{Kind: "personal", ID: 2}, LegacyRequest{Action: "catalogue", Limit: 30})
-	wantError(t, err, ErrUnavailable)
+	must(t, f.repo.Within(context.Background(), pricePolicyScope, func(tx Tx) error {
+		return tx.Put("commands", mainlandPolicyKey, mainlandPolicy{Revision: "2"})
+	}))
+	value, err := disabled.Execute(context.Background(), buyerToken, Account{Kind: "personal", ID: 2}, LegacyRequest{Action: "catalogue", Limit: 30})
+	must(t, err)
+	if value.(map[string]any)["total"] != 0 {
+		t.Fatal("empty policy must return an empty catalogue")
+	}
 	bindings := []SSMCPStoreSKU{f.binding}
 	scope, err := NewSSMCPStore(f.s.service, bindings)
 	must(t, err)
@@ -325,4 +334,52 @@ func TestSSMCPStoreBindingsFailClosed(t *testing.T) {
 	if _, ok := scope.binding(f.binding.ProductID, f.binding.VariantID); !ok {
 		t.Fatal("caller mutated trusted binding")
 	}
+}
+
+func (t *memoryTx) CheckMainlandSKU(b SSMCPStoreSKU) error {
+	return checkMainlandSKU(&memoryTx{data: t.pricePolicy}, b)
+}
+
+func TestMainlandCatalogueExplicitApprovalAndRemoval(t *testing.T) {
+	f := ssmcpSetup(t)
+	ctx := context.Background()
+	id := f.create(t)
+	set := func(p mainlandPolicy) {
+		must(t, f.repo.Within(ctx, pricePolicyScope, func(tx Tx) error {
+			return tx.Put("commands", mainlandPolicyKey, p)
+		}))
+	}
+	anonymous := func(action, id string) (any, error) {
+		return f.s.Execute(ctx, "", Account{}, LegacyRequest{Action: action, ID: id, Limit: 24})
+	}
+	value, err := anonymous("catalogue", "")
+	must(t, err)
+	if value.(map[string]any)["total"] != 1 {
+		t.Fatal(value)
+	}
+	_, err = anonymous("product", walletTopupID)
+	wantError(t, err, ErrNotFound)
+	_, err = anonymous("my_orders", "")
+	wantError(t, err, ErrForbidden)
+	set(mainlandPolicy{Revision: "2", Wallet: true, History: []SSMCPStoreSKU{f.binding}})
+	value, err = anonymous("catalogue", "")
+	must(t, err)
+	items := value.(map[string]any)["items"].([]map[string]any)
+	if len(items) != 1 || items[0]["id"] != walletTopupID {
+		t.Fatal(value)
+	}
+	for _, action := range []string{"product", "product_terms"} {
+		_, err = f.call(t, action, f.binding.ProductID, nil)
+		wantError(t, err, ErrNotFound)
+	}
+	_, err = anonymous("product", f.binding.ProductID)
+	wantError(t, err, ErrNotFound)
+	_, err = f.call(t, "get_order", id, nil)
+	must(t, err)
+	f.checkout.RequestKey = "new-key"
+	_, err = f.call(t, "create_order", "", f.checkout)
+	wantError(t, err, ErrForbidden)
+	// An in-flight request holding the old binding also fails at commit.
+	_, err = f.s.service.Purchase(ctx, buyerToken, Purchase{ssmcpSKU: &f.binding, ShopID: f.binding.ShopID, VariantID: f.binding.VariantID, Buyer: Account{Kind: "personal", ID: 2}, Key: "late", Quantity: 1})
+	wantError(t, err, ErrForbidden)
 }

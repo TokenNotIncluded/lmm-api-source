@@ -285,6 +285,8 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 		return nil, err
 	}
 	switch r.Action {
+	case "mainland_products", "save_mainland_products":
+		return s.adminMainlandProducts(ctx, token, r)
 	case "save_product_link_presets":
 		return nil, s.saveProductLinkPresets(ctx, token, r.Body)
 	case "set_minimum_price":

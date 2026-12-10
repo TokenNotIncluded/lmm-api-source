@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -31,6 +32,10 @@ func ValidateSSMCPStoreSKUs(bindings []SSMCPStoreSKU) error {
 	if len(bindings) > 64 {
 		return ErrInvalid
 	}
+	return validateMainlandBindings(bindings)
+}
+
+func validateMainlandBindings(bindings []SSMCPStoreSKU) error {
 	seen := map[[2]string]bool{}
 	products := map[string]SSMCPStoreSKU{}
 	for _, b := range bindings {
@@ -54,6 +59,8 @@ func ValidateSSMCPStoreSKUs(bindings []SSMCPStoreSKU) error {
 type SSMCPStore struct {
 	service  *Service
 	bindings []SSMCPStoreSKU
+	orders   []SSMCPStoreSKU
+	wallet   bool
 }
 
 func NewSSMCPStore(service *Service, bindings []SSMCPStoreSKU) (*SSMCPStore, error) {
@@ -76,7 +83,7 @@ func (s *SSMCPStore) binding(product, variant string) (SSMCPStoreSKU, bool) {
 }
 
 func (s *SSMCPStore) permitsOrder(shop string, o Order) bool {
-	for _, b := range s.bindings {
+	for _, b := range s.orders {
 		if b.order(shop, o) {
 			return true
 		}
@@ -103,6 +110,12 @@ func (s *SSMCPStore) buyerOrder(ctx context.Context, token string, actor Account
 }
 
 func (s *SSMCPStore) product(ctx context.Context, token string, user int64, id string) (map[string]any, error) {
+	if id == walletTopupID {
+		if s.wallet {
+			return walletTopupProduct(), nil
+		}
+		return nil, ErrNotFound
+	}
 	configured := false
 	for _, b := range s.bindings {
 		configured = configured || b.ProductID == id
@@ -114,14 +127,14 @@ func (s *SSMCPStore) product(ctx context.Context, token string, user int64, id s
 	if err != nil {
 		return nil, err
 	}
-	if row.Product.Legacy == nil {
-		return nil, ErrUnavailable
+	if !mainlandPublished(row.Product) {
+		return nil, ErrNotFound
 	}
 	allowed := map[string]bool{}
 	for _, b := range s.bindings {
 		if b.ProductID == id {
 			if !b.product(row) {
-				return nil, ErrForbidden
+				return nil, ErrNotFound
 			}
 			allowed[b.VariantID] = true
 		}
@@ -200,18 +213,54 @@ type ssmcpStoreOrderIndex interface {
 	ListSSMCPStoreOrdersPage(context.Context, Account, []SSMCPStoreSKU, int, int) ([]LocatedOrder, int64, error)
 }
 
-// Execute receives an action selected by the HTTP route, never by the client.
-// All spending, replay, settlement and refund transitions remain in Store/Core.
+func mainlandPublished(p Product) bool {
+	m := p.Legacy
+	return m != nil && !m.TestMode && effectiveVisibility(m.Visibility, false) == "public" && p.Published && m.Approved && m.Status == "published"
+}
+
+// Bind the policy to this request only. For installed relay packs, both
+// product approval and the installation's exact SKU binding are required.
+// Old bindings authorize only the original buyer's order operations.
+func (s *SSMCPStore) forPolicy(p mainlandPolicy) *SSMCPStore {
+	current := &SSMCPStore{service: s.service, wallet: p.Wallet, orders: slices.Clone(s.bindings)}
+	reviewed := map[string]bool{}
+	for _, b := range s.bindings {
+		reviewed[b.ProductID] = true
+	}
+	for _, b := range p.Active {
+		if !reviewed[b.ProductID] || slices.Contains(s.bindings, b) {
+			current.bindings = append(current.bindings, b)
+		}
+	}
+	for _, group := range [][]SSMCPStoreSKU{p.Active, p.History} {
+		for _, b := range group {
+			if !reviewed[b.ProductID] {
+				current.orders = append(current.orders, b)
+			}
+		}
+	}
+	return current
+}
+
+// Only explicitly approved public catalogue reads can omit authentication.
 func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r LegacyRequest) (any, error) {
-	if s == nil || s.service == nil || len(s.bindings) == 0 {
+	if s == nil || s.service == nil {
 		return nil, ErrUnavailable
 	}
-	if actor.Kind != "personal" || !actor.Valid() {
-		return nil, ErrForbidden
+	anonymous := actor == (Account{}) && token == "" && (r.Action == "catalogue" || r.Action == "product")
+	if !anonymous {
+		if actor.Kind != "personal" || !actor.Valid() {
+			return nil, ErrForbidden
+		}
+		if _, err := s.service.check(ctx, token, actor, Read); err != nil {
+			return nil, err
+		}
 	}
-	if _, err := s.service.check(ctx, token, actor, Read); err != nil {
+	policy, err := s.service.mainlandPolicy(ctx)
+	if err != nil {
 		return nil, err
 	}
+	s = s.forPolicy(policy)
 	switch r.Action {
 	case "config":
 		full, err := s.service.PublicConfig(ctx)
@@ -238,6 +287,9 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 		}
 		seen := map[string]bool{}
 		items := []map[string]any{}
+		if s.wallet {
+			items = append(items, walletTopupProduct())
+		}
 		for _, b := range s.bindings {
 			if seen[b.ProductID] {
 				continue
@@ -260,11 +312,14 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 		if r.Role != "" && r.Role != "buyer" || r.Offset < 0 || r.Offset > 100000 || !Page(r.Limit) {
 			return nil, ErrInvalid
 		}
+		if len(s.orders) == 0 {
+			return map[string]any{"items": []map[string]any{}, "total": int64(0), "offset": r.Offset, "limit": r.Limit, "has_more": false}, nil
+		}
 		index, ok := s.service.repo.(ssmcpStoreOrderIndex)
 		if !ok {
 			return nil, ErrUnavailable
 		}
-		rows, total, err := index.ListSSMCPStoreOrdersPage(ctx, actor, s.bindings, r.Offset, r.Limit)
+		rows, total, err := index.ListSSMCPStoreOrdersPage(ctx, actor, s.orders, r.Offset, r.Limit)
 		if err != nil {
 			return nil, err
 		}
@@ -305,6 +360,9 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 			if locateErr != nil {
 				return nil, locateErr
 			}
+			if !mainlandPublished(row.Product) {
+				return nil, ErrNotFound
+			}
 			if !binding.product(row) {
 				return nil, ErrForbidden
 			}
@@ -321,4 +379,21 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 		return nil, ErrForbidden
 	}
 	return s.service.Legacy(ctx, token, actor, r)
+}
+
+// Share the policy lock with the admin writer until the order commits. A
+// checkout read that raced with a completed removal cannot create a new order.
+func (t *postgresTx) CheckMainlandSKU(b SSMCPStoreSKU) error {
+	_, err := t.lockedStorePrice(func(tx Tx) (int64, error) { return 0, checkMainlandSKU(tx, b) })
+	return err
+}
+func checkMainlandSKU(tx Tx, b SSMCPStoreSKU) error {
+	policy, err := readMainlandPolicy(tx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(policy.Active, b) {
+		return ErrForbidden
+	}
+	return nil
 }

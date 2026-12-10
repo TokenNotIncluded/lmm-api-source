@@ -319,6 +319,8 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		{pattern: "DELETE /api/store/products/{id}/variants/{child_id}/inventory/{stock_id}", action: "stock_remove", bodyLimit: 4 << 10},
 		{pattern: "PUT /api/store/product-link-presets", action: "save_product_link_presets", bodyLimit: 512 << 10, requiredBody: true},
 		{pattern: "PUT /api/store/config", action: "set_minimum_price", bodyLimit: 4 << 10, requiredBody: true},
+		{pattern: "GET /api/store/admin/mainland-products", action: "mainland_products"},
+		{pattern: "PUT /api/store/admin/mainland-products", action: "save_mainland_products", bodyLimit: 16 << 10, requiredBody: true},
 		{pattern: "GET /api/store/admin/categories", action: "admin_categories", page: true},
 		{pattern: "POST /api/store/admin/categories", action: "save_category", bodyLimit: 4 << 10, requiredBody: true},
 		{pattern: "PUT /api/store/admin/categories/{id}", action: "save_category", bodyLimit: 4 << 10, requiredBody: true},

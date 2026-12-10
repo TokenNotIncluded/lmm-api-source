@@ -79,6 +79,14 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 		if p.ssmcpSKU != nil && (p.ssmcpSKU.ShopID != p.ShopID || p.ssmcpSKU.VariantID != v.ID || p.ssmcpSKU.ProductID != product.ID || p.ssmcpSKU.seller() != shop.Owner) {
 			return ErrForbidden
 		}
+		if p.ssmcpSKU != nil {
+			if !mainlandPublished(product) {
+				return ErrNotFound
+			}
+			if err := tx.CheckMainlandSKU(*p.ssmcpSKU); err != nil {
+				return err
+			}
+		}
 		visible, err := productVisibleTo(LocatedProduct{Owner: shop.Owner, Product: product}, actor)
 		if err != nil {
 			return err

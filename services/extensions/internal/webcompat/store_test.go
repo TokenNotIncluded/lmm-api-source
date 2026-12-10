@@ -234,8 +234,9 @@ type storeReadOnlyRepoFake struct {
 }
 type storeReadOnlyTxFake struct{ repo *storeReadOnlyRepoFake }
 
-func (*storeReadOnlyTxFake) RelayPricePerGiB() (int64, error) { return 0, store.ErrUnavailable }
-func (*storeReadOnlyTxFake) MinimumUnitPrice() (int64, error) { return 0, store.ErrUnavailable }
+func (*storeReadOnlyTxFake) CheckMainlandSKU(store.SSMCPStoreSKU) error { return store.ErrUnavailable }
+func (*storeReadOnlyTxFake) RelayPricePerGiB() (int64, error)           { return 0, store.ErrUnavailable }
+func (*storeReadOnlyTxFake) MinimumUnitPrice() (int64, error)           { return 0, store.ErrUnavailable }
 
 func (r *storeReadOnlyRepoFake) Within(_ context.Context, shop string, fn func(store.Tx) error) error {
 	r.readCalls++

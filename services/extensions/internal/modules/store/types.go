@@ -202,6 +202,7 @@ type Repository interface {
 	Within(context.Context, string, func(Tx) error) error
 }
 type Tx interface {
+	CheckMainlandSKU(SSMCPStoreSKU) error
 	MinimumUnitPrice() (int64, error)
 	RelayPricePerGiB() (int64, error)
 	Get(string, string, any) error

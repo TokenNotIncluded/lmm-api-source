@@ -99,3 +99,23 @@ func TestSSMCPStoreHTTPRegistersOnlyBuyerCheckoutContract(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestMainlandOnlyPublishedCatalogueIsPublic(t *testing.T) {
+	for _, path := range []string{"products", "products/item"} {
+		port := &ssmcpStorePort{}
+		w := ssmcpHTTP(t, port, "GET", "/api/ssmcp/store/"+path, "", "", false)
+		if w.Code != 200 || port.actor != (store.Account{}) || port.calls != 1 {
+			t.Fatal(w.Code, port)
+		}
+		w = ssmcpHTTP(t, port, "GET", "/api/ssmcp/store/"+path, hostToken, "", false)
+		if w.Code != 401 || port.calls != 1 {
+			t.Fatal(w.Code, port)
+		}
+	}
+	for _, path := range []string{"my/orders?role=buyer", "config", "payments/settings", "products/item/terms"} {
+		w := ssmcpHTTP(t, &ssmcpStorePort{}, "GET", "/api/ssmcp/store/"+path, "", "", false)
+		if w.Code != 401 {
+			t.Fatal(path, w.Code)
+		}
+	}
+}
