@@ -152,9 +152,9 @@ For commercial licensing, please contact support@quantumnous.com
     cursor: pointer;
   }
 
-  /* Prevent focus zoom on mobile devices */
+  /* Prevent keyboard focus zoom. Read-only copy fields keep their own type size. */
   @media screen and (max-width: 767px) {
-    input,
+    input:not([readonly]),
     select,
     textarea {
       font-size: max(1rem, 16px) !important;
