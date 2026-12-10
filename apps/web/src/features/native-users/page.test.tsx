@@ -1495,7 +1495,7 @@ test('row balance action retains review and posts one ledger adjustment for that
       button(document.body, 'Review changes').click()
       await pause()
     })
-    assert.deepEqual(writes, [], 'review must not change funds')
+    assert.equal(writes.length, 0, 'review must not change funds')
     await act(async () => {
       button(document.body, 'Confirm').click()
       await pause()
