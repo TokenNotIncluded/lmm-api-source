@@ -12,6 +12,7 @@ import { Markdown } from '@/components/ui/markdown'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { currentForumScope, forumFailure, loadForumContext, submitForum } from './api'
+import { EntryActions } from './entry-actions'
 import { registerGitForumTranslations } from './i18n'
 import { GitForumWriter } from './index'
 import { sameForumScope, type ForumScope, type ForumSearch } from './model'
@@ -55,6 +56,7 @@ export function ForumBrowser({ search }: { search: ForumBrowseSearch }) {
             post={search.post}
             page={page}
             commentPage={search.commentPage ?? 1}
+            selectedComment={search.comment}
             onComment={() => setDraft({ action: 'comment', post: search.post })}
           />
         ) : (
@@ -88,15 +90,16 @@ function ForumList({ page }: { page: number }) {
       {query.data.posts.length ? (
         <ul className='divide-y rounded-xl border'>
           {query.data.posts.map((post) => (
-            <li key={post.id}>
+            <li key={post.id} className='flex items-center gap-1 pr-2 sm:pr-4'>
               <Link
                 to='/forum'
                 search={{ post: post.id, page }}
-                className='block space-y-2 p-4 hover:bg-muted/50 sm:px-6'
+                className='min-w-0 flex-1 space-y-2 rounded-lg py-4 pl-4 hover:bg-muted/50 sm:pl-6'
               >
                 <h2 className='break-words font-medium'>{post.title}</h2>
                 <PostMeta post={post} counts />
               </Link>
+              <EntryActions post={post.id} title={post.title} sha={post.commit_sha} compact />
             </li>
           ))}
         </ul>
@@ -112,11 +115,13 @@ function ForumThread({
   post,
   page,
   commentPage,
+  selectedComment,
   onComment,
 }: {
   post: string
   page: number
   commentPage: number
+  selectedComment?: string
   onComment: () => void
 }) {
   const { t } = useTranslation()
@@ -132,28 +137,59 @@ function ForumThread({
     staleTime: 60_000,
   })
   const detail = thread.data
+  const comments = commentPage === 1 ? detail?.comments : moreComments.data?.comments
+  const target = useRef<HTMLElement>(null)
+  const found = !!detail && comments?.some((item) => item.id === selectedComment)
+  useEffect(() => {
+    if (!found) return
+    // Run after the thread's initial scroll reset and the requested page load.
+    const frame = requestAnimationFrame(() => {
+      target.current?.focus({ preventScroll: true })
+      target.current?.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [selectedComment, commentPage, found])
   if (!detail) return <ForumStatus failed={thread.isError} retry={() => void thread.refetch()} />
-  const comments = commentPage === 1 ? detail.comments : moreComments.data?.comments
   return (
     <>
       <article className='space-y-4 break-words rounded-xl border p-4 sm:p-6'>
         <h1 className='text-2xl font-semibold'>{detail.title}</h1>
         <PostMeta post={detail} />
         <Markdown publicContent>{detail.body}</Markdown>
-        <div className='flex flex-wrap gap-2 border-t pt-4'>
+        <div className='flex flex-wrap items-center gap-2 border-t pt-4'>
           <LikeButton post={detail} />
           <Button variant='outline' onClick={onComment}>
             <MessageSquare aria-hidden='true' />
             {t('Comment')}
           </Button>
+          <div className='ml-auto'>
+            <EntryActions post={post} title={detail.title} sha={detail.commit_sha} />
+          </div>
         </div>
       </article>
       <section aria-label={t('Comment')} className='space-y-4'>
         <h2 className='text-lg font-semibold'>{t('Comment')} · {detail.comment_count}</h2>
         {!comments && <ForumStatus failed={moreComments.isError} retry={() => void moreComments.refetch()} />}
         {comments?.map((comment) => (
-          <article key={comment.id} className='space-y-2 break-words rounded-xl border p-4'>
-            <PostMeta post={comment} />
+          <article
+            key={comment.id}
+            id={`comment-${comment.id}`}
+            ref={comment.id === selectedComment ? target : undefined}
+            tabIndex={-1}
+            aria-current={comment.id === selectedComment ? 'true' : undefined}
+            className='space-y-2 rounded-xl border px-4 pt-2 pb-4 break-words outline-none aria-current:border-primary/40 aria-current:bg-primary/5'
+          >
+            <div className='flex items-center justify-between gap-2'>
+              <PostMeta post={comment} />
+              <EntryActions
+                post={post}
+                title={detail.title}
+                comment={comment.id}
+                commentPage={commentPage}
+                sha={comment.commit_sha}
+                compact
+              />
+            </div>
             <Markdown publicContent>{comment.body}</Markdown>
           </article>
         ))}
@@ -272,7 +308,7 @@ function PostMeta({
 }) {
   const { t, i18n } = useTranslation()
   return (
-    <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs'>
+    <div className='text-muted-foreground flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs [overflow-wrap:anywhere]'>
       <span>{post.author}</span>
       <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(i18n.language)}</time>
       {counts && (

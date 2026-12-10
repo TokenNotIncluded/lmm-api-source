@@ -5,9 +5,11 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const origin = 'http://127.0.0.1:4174'
 const pages = 'https://lightjunction.github.io'
 const id = '00000000-0000-4000-8000-000000000001'
+const commentId = '00000000-0000-4000-8000-000000000002'
+const commit = 'https://github.com/LIghtJUNction/gitforum/commit/'
 const entry = {
   id, title: 'An example discussion', author: 'forum-user',
-  created_at: '2026-12-08T00:00:00Z', likes: 0, comment_count: 0,
+  created_at: '2026-12-08T00:00:00Z', likes: 0, comment_count: 21, commit_sha: 'a'.repeat(40),
 }
 const now = Math.floor(Date.now() / 1000)
 const bundle = {
@@ -23,6 +25,10 @@ const browser = await chromium.launch({ headless: true })
 try {
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (url) => { window.copied = url } },
+    })
     localStorage.setItem('i18nextLng', 'en')
     localStorage.setItem('lmm:source-consent:v2', 'no')
   })
@@ -37,7 +43,13 @@ try {
       assert.equal(request.headers().authorization, undefined)
       const data = url.pathname === '/gitforum/index.json'
         ? { schema: 1, page: 1, pages: 1, posts: [entry] }
-        : { schema: 1, ...entry, body: '**Rendered Markdown**', comment_pages: 1, comments: [] }
+        : url.pathname === `/gitforum/posts/${id}/comments/2.json`
+          ? { schema: 1, post: id, page: 2, pages: 2, comments: [
+              { id: commentId, author: 'Reader', created_at: entry.created_at, body: 'Second page reply', commit_sha: 'c'.repeat(40) },
+            ] }
+          : { schema: 1, ...entry, body: '**Rendered Markdown**', comment_pages: 2, comments: [
+              { id: '00000000-0000-4000-8000-000000000003', author: 'Reader', created_at: entry.created_at, body: 'Older reply' },
+            ] }
       return route.fulfill({ json: data, headers: { 'access-control-allow-origin': '*' } })
     }
     if (url.origin !== origin) return route.abort('blockedbyclient')
@@ -63,7 +75,7 @@ try {
           return route.fulfill({ status: 503, json: { success: false } })
         }
         return send({
-          site_url: pages + '/gitforum/',
+          site_url: `${pages}/gitforum/`,
           repository_url: 'https://github.com/LIghtJUNction/gitforum',
           author: { id: 'a'.repeat(64), name: 'forum-user' },
           ...(url.searchParams.has('post') && { post: { id, title: entry.title }, liked }),
@@ -98,7 +110,12 @@ try {
     }
   })
   page.setDefaultTimeout(15_000)
-  await page.goto(origin + '/forum')
+  await page.goto(`${origin}/forum`)
+  const sharePost = page.getByRole('button', { name: 'Share post', exact: true })
+  const original = page.getByRole('link', { name: 'View original commit', exact: true })
+  await sharePost.click()
+  assert.equal(await page.evaluate(() => window.copied), `${origin}/forum?post=${id}`)
+  assert.equal(await original.getAttribute('href'), commit + 'a'.repeat(40))
   try {
     await page.getByRole('link', { name: /An example discussion/ }).click()
   } catch (error) {
@@ -109,6 +126,10 @@ try {
   const thread = page.url()
   assert.match(thread, /\bpost=/)
   assert.equal(await page.locator('iframe').count(), 0)
+  await sharePost.click()
+  assert.equal(await original.count(), 1)
+  assert.equal(await original.getAttribute('href'), commit + 'a'.repeat(40))
+  assert.equal(await page.evaluate(() => window.copied), `${origin}/forum?post=${id}`)
 
   const retry = page.getByRole('button', { name: 'Retry', exact: true })
   await retry.waitFor()
@@ -157,6 +178,27 @@ try {
   ])
   assert.equal(writes[2].body.body, 'A test comment')
   assert.equal(writes[3].body.title, 'A test post')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: 'Next', exact: true }).click()
+  const reply = page.locator(`#comment-${commentId}`)
+  await reply.waitFor()
+  assert.equal(await reply.getByRole('link').getAttribute('href'), commit + 'c'.repeat(40))
+  const shareComment = reply.getByRole('button', { name: 'Share comment' })
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'share', { value: async ({ url }) => { window.shared = url } })
+  })
+  await shareComment.click()
+  const shared = await page.evaluate(() => window.shared)
+  assert.equal(shared, `${origin}/forum?post=${id}&comment=${commentId}&commentPage=2`)
+  await page.goto(shared)
+  await page.locator(`#comment-${commentId}[aria-current="true"]:focus`).waitFor()
+  assert.ok(await reply.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return box.top >= 0 && box.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth
+  }))
+  assert.equal(writes.length, 4)
+  assert.deepEqual(browserErrors, [])
+  console.log('Post and comment sharing, original commits and paginated mobile deep link passed')
   console.log('Forum read retry, like, revisit, lost unlike receipt, comment and post passed')
 } finally {
   await browser.close()

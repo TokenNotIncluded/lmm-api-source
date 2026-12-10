@@ -14,6 +14,7 @@ import {
   type ForumScope,
   type ForumAttempt,
 } from './model.js'
+import { forumCommitUrl, forumShareUrl, parseForumBrowseSearch } from './read.js'
 
 const post = '4ac2904a-2cfa-4a23-a453-69712865293e'
 const operation = '91da3543-31d9-4c83-a9f3-8f218d1fca45'
@@ -39,8 +40,9 @@ describe('GitForum write intent', () => {
       { post: '../settings', action: 'comment' },
       { post, action: 'delete' },
       { post: [post], action: 'comment' },
-    ])
+    ]) {
       assert.equal(parseForumSearch(input).invalid, true)
+    }
   })
 
   test('retrying a comment retains its operation and original body', () => {
@@ -127,7 +129,7 @@ describe('GitForum write intent', () => {
       createSubmission(
         { action: 'post' },
         operation,
-        title + '😀',
+        `${title}😀`,
         'body',
         false,
       ),
@@ -208,5 +210,29 @@ describe('GitForum session boundary', () => {
       async () => 'receipt',
     )
     assert.equal(result, 'receipt')
+  })
+})
+
+describe('GitForum permalinks', () => {
+  test('share only the content IDs and the required comment page', () => {
+    const origin = 'https://example.com'
+    const base = `${origin}/forum?post=${post}`
+    assert.equal(forumShareUrl(origin, post), base)
+    assert.equal(forumShareUrl(origin, post, operation, 1), `${base}&comment=${operation}`)
+    assert.equal(forumShareUrl(origin, post, operation, 2), `${base}&comment=${operation}&commentPage=2`)
+    const valid = parseForumBrowseSearch({ post, comment: operation, commentPage: 2 })
+    assert.equal(valid.comment, operation)
+    assert.equal(valid.commentPage, 2)
+    assert.equal(parseForumBrowseSearch({ comment: operation }).comment, undefined)
+    assert.equal(parseForumBrowseSearch({ post, comment: 'invalid' }).comment, undefined)
+    assert.throws(() => forumShareUrl(origin, post, '../settings'))
+  })
+
+  test('only full commit hashes produce a direct link to the forum repository', () => {
+    const sha = 'b'.repeat(40)
+    assert.equal(forumCommitUrl(sha), `https://github.com/LIghtJUNction/gitforum/commit/${sha}`)
+    for (const bad of [undefined, 'abc', 'https://example.org/', `${sha}/other`]) {
+      assert.equal(forumCommitUrl(bad), undefined)
+    }
   })
 })

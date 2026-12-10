@@ -5,12 +5,14 @@ import { POST_ID } from './model'
 
 const BASE_URL = 'https://lightjunction.github.io/gitforum/'
 const id = z.string().regex(POST_ID)
+const commit = z.string().regex(/^[0-9a-f]{40}$/)
 const number = z.number().int().positive()
 const count = z.number().int().nonnegative()
 const publicEntry = z.object({
   id,
   author: z.string().min(1).max(320),
   created_at: z.iso.datetime(),
+  commit_sha: commit.optional().catch(undefined),
 })
 const comment = publicEntry.extend({ body: z.string().max(65536) })
 const summary = publicEntry.extend({
@@ -44,6 +46,27 @@ export type ForumBrowseSearch = {
   post?: string
   page?: number
   commentPage?: number
+  comment?: string
+}
+
+export function forumCommitUrl(sha?: string) {
+  if (!sha || !commit.safeParse(sha).success) return undefined
+  return `https://github.com/LIghtJUNction/gitforum/commit/${sha}`
+}
+
+export function forumShareUrl(
+  origin: string,
+  post: string,
+  comment?: string,
+  commentPage?: number,
+) {
+  const url = new URL('/forum', origin)
+  url.searchParams.set('post', id.parse(post))
+  if (comment) {
+    url.searchParams.set('comment', id.parse(comment))
+    if (pageNumber(commentPage)) url.searchParams.set('commentPage', String(commentPage))
+  }
+  return url.href
 }
 
 function pageNumber(value: unknown) {
@@ -56,6 +79,7 @@ export function parseForumBrowseSearch(value: Record<string, unknown>): ForumBro
   const post = id.safeParse(value.post)
   return {
     page: pageNumber(value.page),
+    comment: post.success ? id.safeParse(value.comment).data : undefined,
     post: post.success ? post.data : undefined,
     commentPage: post.success ? pageNumber(value.commentPage) : undefined,
   }
