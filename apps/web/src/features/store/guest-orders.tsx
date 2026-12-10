@@ -21,7 +21,7 @@ import { StoreNativeAmount, StoreNativeNotice } from './native-projection'
 import { STORE_NATIVE_COPY } from './native-projection-values'
 import { StoreAmount, StoreAuthGate, StoreError } from './shared'
 import type { StoreOrder, StorePaymentSession } from './types'
-import { continueStorePayment, safeStoreUrl } from './utils'
+import { continueStorePayment, safeStorePickupUrl } from './utils'
 
 export function StoreGuestOrders({
   lookupSupported = false,
@@ -271,7 +271,7 @@ export function StoreGuestOrderRow({
             onClick={() =>
               void action(async () => {
                 const result = await storeGuestApi.pickupLink(token, order.id)
-                const url = safeStoreUrl(result.pickup_url)
+                const url = safeStorePickupUrl(result.pickup_url)
                 if (!url) throw new Error('Pickup link is unavailable')
                 setPickup(url)
               })

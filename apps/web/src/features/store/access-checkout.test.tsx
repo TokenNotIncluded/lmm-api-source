@@ -1388,6 +1388,8 @@ test('real axios interceptor refuses a captured member checkout after an account
 
 test('guest history reads saved IDs with private credentials and reveals pickup proof only after an explicit read', async () => {
   mockAccess()
+  const path = `/store/claim/${'d'.repeat(64)}.${'e'.repeat(64)}`
+  const selector = 'a[href*="/store/claim/"]'
   sessionStorage.setItem(
     'lmm.store.guest-session.v1',
     JSON.stringify(guestSession)
@@ -1406,17 +1408,19 @@ test('guest history reads saved IDs with private credentials and reveals pickup 
     }
     if (url.endsWith('/pickup-link')) {
       return result({
-        pickup_url:
-          'https://shop.example.test/store/claim/guest-order?token=private-order-proof',
+        pickup_url: path,
       })
     }
     throw new Error(`Unexpected guest read ${url}`)
   }) as typeof api.get
   await mount(<StoreGuestOrders />, true)
   assert.match(document.body.textContent || '', /Frozen variant/)
-  assert.equal(document.querySelector('a[href*="private-order-proof"]'), null)
+  assert.equal(document.querySelector(selector), null)
   await click(button('Get pickup link'))
-  assert.ok(document.querySelector('a[href*="private-order-proof"]'))
+  assert.equal(
+    document.querySelector(selector)?.getAttribute('href'),
+    `https://shop.example.test${path}`
+  )
   const cache = JSON.stringify(
     client
       ?.getQueryCache()
@@ -1424,7 +1428,7 @@ test('guest history reads saved IDs with private credentials and reveals pickup 
       .map((query) => query.state.data)
   )
   assert.equal(cache.includes(guestSession.token), false)
-  assert.equal(cache.includes('private-order-proof'), false)
+  assert.equal(cache.includes(path), false)
 })
 test('guest payment recovery reconciles the original pending orders and refreshes only authoritative server status', async () => {
   const { writes } = mockAccess()

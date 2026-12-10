@@ -25,7 +25,7 @@ import type { StoreOrder, StorePaymentSession } from './types'
 import {
   paymentLabel,
   continueStorePayment,
-  safeStoreUrl,
+  safeStorePickupUrl,
   storeDate,
 } from './utils'
 
@@ -367,7 +367,7 @@ function AuthenticatedStoreOrderRow({
               onClick={() =>
                 void action(async () => {
                   const result = await storeApi.pickupLink(order.id)
-                  const url = safeStoreUrl(result.pickup_url)
+                  const url = safeStorePickupUrl(result.pickup_url)
                   if (!url) throw new Error('Pickup link is unavailable')
                   setLink(url)
                 })

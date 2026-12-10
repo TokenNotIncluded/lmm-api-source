@@ -24,6 +24,27 @@ export function safeStoreUrl(value: string): string | undefined {
     return undefined
   }
 }
+
+// Extensions returns a root-relative path. Both opening and copying it need
+// the full storefront URL, without inheriting the current page's query.
+export function safeStorePickupUrl(
+  value: string | undefined,
+  origin = window.location.origin
+): string | undefined {
+  if (!value || typeof value !== 'string') return undefined
+  const path = value.startsWith(origin + '/')
+    ? value.slice(origin.length)
+    : value
+  if (
+    !/^\/store\/claim\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?(?:[?#].*)?$/.test(
+      path
+    )
+  ) {
+    return undefined
+  }
+  return safeStoreUrl(origin + path)
+}
+
 export function analyzeInventoryItems(items: readonly string[]) {
   // Card values can contain meaningful whitespace or differ only in case.
   // Compare their exact text and keep the first occurrence unchanged.

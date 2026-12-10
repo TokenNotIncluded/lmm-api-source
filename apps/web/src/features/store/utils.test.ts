@@ -9,6 +9,7 @@ import {
   isStoreEmail,
   MAX_IMPORT_BYTES,
   parseInventoryText,
+  safeStorePickupUrl,
   safeStoreUrl,
   storeDate,
   storeTotal,
@@ -110,4 +111,28 @@ test('seller links reject executable protocols, embedded credentials and malform
     safeStoreUrl('https://example.test/help?x=1'),
     'https://example.test/help?x=1'
   )
+})
+
+test('pickup URLs resolve only storefront claim links without changing general link validation', () => {
+  const origin = 'https://shop.example.test:8443'
+  const path = `/store/claim/${'a'.repeat(64)}.${'b'.repeat(64)}`
+  const legacy = `${origin}/store/claim/${'c'.repeat(43)}?source=email#items`
+  assert.equal(safeStorePickupUrl(path, origin), origin + path)
+  assert.equal(safeStorePickupUrl(legacy, origin), legacy)
+  assert.equal(safeStoreUrl(path), undefined)
+  for (const value of [
+    undefined,
+    '',
+    '/store/claim/',
+    '/store/orders',
+    '/store/claim/../orders',
+    '/store/claim/key/extra',
+    '/store/claim/..',
+    '//other.example.test' + path,
+    'https://other.example.test' + path,
+    'https://buyer:pass@shop.example.test:8443' + path,
+    'javascript:alert(1)',
+  ]) {
+    assert.equal(safeStorePickupUrl(value, origin), undefined)
+  }
 })

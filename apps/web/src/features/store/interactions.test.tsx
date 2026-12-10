@@ -3235,6 +3235,36 @@ test('account switching and logout discard an order row payment session without 
   assert.equal(payments, 1)
 })
 
+test('paid orders open and copy the complete pickup URL returned as a store path', async () => {
+  owner(2)
+  const order: StoreOrder = {
+    ...pendingPaymentOrder(),
+    id: 'a'.repeat(64),
+    status: 'paid',
+  }
+  const path = `/store/claim/${order.id}.${'b'.repeat(64)}`
+  const expected = `https://shop.example.test${path}`
+  const reads: string[] = []
+  api.get = (async (url: string) => {
+    reads.push(url)
+    return result({ pickup_url: path })
+  }) as typeof api.get
+  let copied = ''
+  dom.navigator.clipboard.writeText = async (value) => {
+    copied = value
+  }
+  await mount(<StoreOrderRow order={order} buyer locale='en' />)
+  assert.deepEqual(reads, [])
+  await click(button('Get pickup link'))
+  assert.deepEqual(reads, [`/api/store/orders/${order.id}/pickup-link`])
+  assert.equal(
+    document.querySelector('a[href*="/store/claim/"]')?.getAttribute('href'),
+    expected
+  )
+  await click(button('Copy pickup link'))
+  assert.equal(copied, expected)
+})
+
 test('an updated paid order clears a previously prepared payment session', async () => {
   owner(2)
   const pending = pendingPaymentOrder()
@@ -3438,6 +3468,7 @@ test('owner preview fetches only the private endpoint and never falls back to pu
         official: true,
       })
     }
+    if (url === '/api/store/config') return result({})
     assert.equal(url, '/api/store/disclaimer')
     return result({ accepted: true })
   }) as typeof api.get

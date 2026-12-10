@@ -310,8 +310,7 @@ test('six-digit email verification sends only the challenge and code, then reads
     return ordersResult([
       {
         ...summary,
-        pickup_url:
-          'https://shop.example.test/store/claim/server-provided-token',
+        pickup_url: `/store/claim/${'c'.repeat(43)}`,
       },
     ])
   })
@@ -358,7 +357,7 @@ test('six-digit email verification sends only the challenge and code, then reads
   assert.match(requiredLookup().textContent || '', /Verified email order/)
   assert.equal(
     requiredLookup().querySelector('a')?.getAttribute('href'),
-    'https://shop.example.test/store/claim/server-provided-token'
+    `https://shop.example.test/store/claim/${'c'.repeat(43)}`
   )
   assertMemoryOnly(email, challenge, token, summary.product_title)
 })

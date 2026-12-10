@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { storeApi } from './api'
 import { StoreError, StoreLoading } from './shared'
 import type { StoreOrderSummary, StorePage } from './types'
-import { isStoreEmail, safeStoreUrl, storeDate } from './utils'
+import { isStoreEmail, safeStorePickupUrl, storeDate } from './utils'
 
 export function StoreOrderSearch({
   value,
@@ -256,7 +256,7 @@ export function StoreOrderSearch({
           )}
           <div className='divide-y'>
             {orders.items.map((order) => {
-              const pickupUrl = safeStoreUrl(order.pickup_url || '')
+              const pickupUrl = safeStorePickupUrl(order.pickup_url)
               return (
                 <article key={order.id} className='space-y-2 py-4'>
                   <div className='flex flex-wrap justify-between gap-2'>
