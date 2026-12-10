@@ -1424,8 +1424,15 @@ impl Worker {
                 RelayError::Timeout(phase) => Some(*phase),
                 _ => None,
             };
+            // Protocol errors carry static implementation reasons, never upstream
+            // payloads. Preserve failures outside decoder.frame (SSE framing,
+            // output encoding and receipt merging) in the final diagnostic too.
+            let protocol_reason = match failure {
+                RelayError::Protocol(reason) => Some(*reason),
+                _ => None,
+            };
             eprintln!(
-                "core_model_failure code={} limit={limit:?} timeout_phase={timeout_phase:?} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
+                "core_model_failure code={} protocol_reason={protocol_reason:?} limit={limit:?} timeout_phase={timeout_phase:?} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
                 failure.code(),
                 self.report.upstream_status.unwrap_or(0),
                 self.report.upstream_attempted,

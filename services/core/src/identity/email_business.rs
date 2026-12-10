@@ -311,8 +311,9 @@ impl IdentityStore {
         ))
     }
 
-    /// Browser password policy, existing password method only. Completion never
-    /// issues a session, disables MFA, changes role or activates an account.
+    /// Mailbox proof can restore a missing or disabled password for an ordinary
+    /// user. Completion never issues a session, disables MFA, changes role or
+    /// activates an account; privileged recovery keeps its existing policy.
     pub async fn reset_password_with_email(
         &self,
         challenges: &EmailChallenges,
@@ -332,18 +333,30 @@ impl IdentityStore {
         let challenge_id = mutation.challenge_id().to_owned();
         let c = mutation.connection();
         let row = sqlx::query(
-            "SELECT u.id,u.auth_version FROM core_identity.users u
+            r#"SELECT u.id,u.auth_version,e.state AS email_state,pr.email_version
+             FROM core_identity.users u
              JOIN core_identity.accounts a ON a.id=u.personal_account_id
              JOIN core_identity.user_profiles pr ON pr.user_id=u.id
-             JOIN core_identity.password_logins p ON p.user_id=u.id
              JOIN core_identity.email_addresses e ON e.user_id=u.id
              JOIN core_identity.email_challenges ch ON ch.user_id=u.id
              WHERE ch.id=$1 AND ch.purpose='password_reset'
-                 AND e.email_key=$2 AND e.state='verified'
+                 AND e.email_key=$2 AND lower(btrim(pr.email) COLLATE "C")=e.email_key
                  AND e.email_version=pr.email_version AND pr.email_version=ch.email_version
                  AND u.auth_version=ch.user_version AND u.active AND a.active
-                 AND pr.password_login_allowed
-             FOR UPDATE OF u,p,pr NOWAIT FOR SHARE OF a,e NOWAIT",
+                 AND NOT EXISTS (
+                     SELECT 1 FROM core_identity.user_profiles other
+                     WHERE other.user_id<>u.id AND (
+                         lower(btrim(other.email) COLLATE "C")=e.email_key
+                         OR lower(other.username COLLATE "C")=e.email_key))
+                 AND (
+                     (u.platform_role='user'
+                         AND NOT EXISTS (SELECT 1 FROM core_identity.privileged_import_facts f
+                             WHERE f.user_id=u.id)
+                         AND e.state IN ('verified','legacy_unverified'))
+                     OR (e.state='verified' AND pr.password_login_allowed
+                         AND EXISTS (SELECT 1 FROM core_identity.password_logins p
+                             WHERE p.user_id=u.id)))
+             FOR UPDATE OF u,pr,e NOWAIT FOR SHARE OF a NOWAIT"#,
         )
         .bind(&challenge_id)
         .bind(confirmation.email.as_str())
@@ -352,31 +365,60 @@ impl IdentityStore {
         .ok_or(EmailError::InvalidProof)?;
         let user: i64 = row.try_get("id")?;
         let version: i64 = row.try_get("auth_version")?;
-        sqlx::query("UPDATE core_identity.password_logins SET password_hash=$2 WHERE user_id=$1")
-            .bind(user)
-            .bind(hash)
-            .execute(&mut *c)
-            .await?;
+        let next_version = version.checked_add(1).ok_or(IdentityError::Conflict)?;
+        // Login names are internal identifiers, not display names or mailboxes.
+        // A conflict on user_id preserves the original native login name.
+        let canonical = format!("web_{}", &new_secret("")?[..32]);
         sqlx::query(
-            "UPDATE core_identity.user_profiles SET legacy_bcrypt_allowed=FALSE WHERE user_id=$1",
+            "INSERT INTO core_identity.password_logins(login_name,user_id,password_hash)
+             VALUES ($1,$2,$3)
+             ON CONFLICT (user_id) DO UPDATE SET password_hash=EXCLUDED.password_hash",
         )
+        .bind(canonical)
         .bind(user)
+        .bind(hash)
         .execute(&mut *c)
         .await?;
-        // Core session/API-key authorization, Web refresh, OAuth and pending MFA
-        // all compare this generation. No old family is rebound to the new one.
-        let changed = sqlx::query(
-            "UPDATE core_identity.users SET auth_version=auth_version+1
-             WHERE id=$1 AND auth_version=$2",
+        if row.try_get::<String, _>("email_state")? == "legacy_unverified" {
+            let next_email_version = row
+                .try_get::<i64, _>("email_version")?
+                .checked_add(1)
+                .ok_or(IdentityError::Conflict)?;
+            sqlx::query(
+                "UPDATE core_identity.user_profiles SET email_version=$2 WHERE user_id=$1",
+            )
+            .bind(user)
+            .bind(next_email_version)
+            .execute(&mut *c)
+            .await?;
+            sqlx::query(
+                "UPDATE core_identity.email_addresses SET state='verified',
+                     email_version=$2,verified_at=clock_timestamp() WHERE user_id=$1",
+            )
+            .bind(user)
+            .bind(next_email_version)
+            .execute(&mut *c)
+            .await?;
+        }
+        sqlx::query(
+            "UPDATE core_identity.user_profiles SET legacy_bcrypt_allowed=FALSE,
+                 password_login_allowed=TRUE,email_login_allowed=TRUE,email=$2 WHERE user_id=$1",
         )
         .bind(user)
-        .bind(version)
+        .bind(confirmation.email.as_str())
         .execute(&mut *c)
-        .await?
-        .rows_affected();
-        if changed != 1 {
-            return Err(IdentityError::Conflict.into());
-        }
+        .await?;
+        // Opening the password policy already advances auth_version through the
+        // profile trigger. Keep exactly one generation change for either path.
+        // Every old Session, API key, refresh, OAuth and MFA challenge stays stale.
+        let generation: i64 = sqlx::query_scalar(
+            "UPDATE core_identity.users SET auth_version=GREATEST(auth_version,$2)
+             WHERE id=$1 RETURNING auth_version",
+        )
+        .bind(user)
+        .bind(next_version)
+        .fetch_one(&mut *c)
+        .await?;
         sqlx::query(
             "INSERT INTO core_identity.audit(actor_user_id,action,target)
              VALUES ($1,'identity.email_password_reset',
@@ -384,7 +426,7 @@ impl IdentityStore {
         )
         .bind(user)
         .bind(&challenge_id)
-        .bind(version + 1)
+        .bind(generation)
         .execute(c)
         .await?;
         Ok(pending(

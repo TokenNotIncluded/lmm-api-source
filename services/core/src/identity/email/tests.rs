@@ -361,7 +361,7 @@ async fn resends_keep_deadline_attempts_and_cross_purpose_cooldown() {
 
 #[tokio::test]
 #[ignore = "requires the isolated email test runner"]
-async fn legacy_email_never_grants_recovery_and_current_generations_are_required() {
+async fn recovery_requires_a_bound_mailbox_and_current_generations() {
     let (owner, _, s) = fresh().await;
     user(&owner, 1, "Old@Example.test").await;
     let email = address("old@example.test");
@@ -377,10 +377,15 @@ async fn legacy_email_never_grants_recovery_and_current_generations_are_required
     sqlx::query("INSERT INTO core_identity.email_addresses(email_key,user_id,state,email_version) VALUES ($1,1,'legacy_unverified',0)")
         .bind(email.as_str()).execute(&owner).await.unwrap();
     age_issue_events(&owner).await;
-    assert!(matches!(
-        s.issue(Request::PasswordReset, &email).await.unwrap(),
-        IssueOutcome::Suppressed
-    ));
+    let legacy_proof = issued(&s, Request::PasswordReset, &email).await;
+    assert_eq!(legacy_proof.code.len(), 32);
+    let legacy_state: String = sqlx::query_scalar(
+        "SELECT state FROM core_identity.email_addresses WHERE user_id=1",
+    )
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert_eq!(legacy_state, "legacy_unverified");
     sqlx::query("UPDATE core_identity.email_addresses SET state='verified',verified_at=clock_timestamp(),email_version=1 WHERE user_id=1")
         .execute(&owner).await.unwrap();
     sqlx::query("UPDATE core_identity.user_profiles SET email_version=1 WHERE user_id=1")
@@ -408,16 +413,33 @@ async fn legacy_email_never_grants_recovery_and_current_generations_are_required
             .await
             .is_err()
     );
-    // Removing a password method must not let recovery recreate it.
+    // A current mailbox can prove recovery without an existing password or key.
     sqlx::query("DELETE FROM core_identity.password_logins WHERE user_id=1")
         .execute(&owner)
         .await
         .unwrap();
+    sqlx::query("UPDATE core_identity.email_addresses SET email_version=2 WHERE user_id=1")
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE core_identity.user_profiles SET password_login_allowed=FALSE WHERE user_id=1")
+        .execute(&owner)
+        .await
+        .unwrap();
     age_issue_events(&owner).await;
-    assert!(matches!(
-        s.issue(Request::PasswordReset, &email).await.unwrap(),
-        IssueOutcome::Suppressed
-    ));
+    let recovery = issued(&s, Request::PasswordReset, &email).await;
+    let mutation = s
+        .verify(Request::PasswordReset, &email, &recovery.id, &recovery.code)
+        .await
+        .unwrap();
+    drop(mutation);
+    let methods: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core_identity.password_logins WHERE user_id=1",
+    )
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert_eq!(methods, 0, "issuing or checking a proof is not a password reset");
 }
 
 #[tokio::test]

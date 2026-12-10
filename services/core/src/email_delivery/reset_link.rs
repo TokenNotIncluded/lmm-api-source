@@ -85,7 +85,7 @@ impl ResetSite {
         url.set_query(None);
         url.set_fragment(Some(&encoded));
         Ok(Zeroizing::new(format!(
-            "To choose a new LMM password, open this link:\r\n{url}\r\nThis link expires with the original request (within 10 minutes) and can be used once. Opening it does not change your password.\r\nIf you did not request this, ignore this email.\r\n"
+            "Your LMM password recovery verification code:\r\n{token}\r\n\r\nEnter this code on the password recovery page, or open this link:\r\n{url}\r\nThe code and link expire with the original request (within 10 minutes) and can be used once. Opening the link does not change your password.\r\nIf you did not request this, ignore this email.\r\n"
         )))
     }
 }

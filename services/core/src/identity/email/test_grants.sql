@@ -2,7 +2,8 @@
 GRANT USAGE ON SCHEMA core_identity TO email_runtime;
 GRANT SELECT ON core_identity.accounts,core_identity.users,core_identity.user_profiles,
  core_identity.password_logins,core_identity.credentials,core_identity.web_sessions,
- core_identity.session_authentication,core_identity.mfa_factors,core_identity.email_addresses
+ core_identity.session_authentication,core_identity.mfa_factors,core_identity.email_addresses,
+ core_identity.privileged_import_facts
  TO email_runtime;
 -- PostgreSQL row locks require UPDATE privilege, including FOR SHARE.
 GRANT UPDATE(id) ON core_identity.accounts,core_identity.users,core_identity.credentials TO email_runtime;

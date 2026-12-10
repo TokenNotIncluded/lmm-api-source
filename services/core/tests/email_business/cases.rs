@@ -501,7 +501,7 @@ async fn reset_audit_notice_and_finish_failures_roll_back_every_write() {
 
 #[tokio::test]
 #[ignore = "requires the disposable PostgreSQL runner"]
-async fn reset_requires_current_verified_authority_and_enabled_existing_password() {
+async fn reset_requires_current_authority_and_rejects_stale_security_changes() {
     let f = fixture().await;
     f.browser
         .register(&BrowserRegistration {
@@ -595,13 +595,22 @@ async fn reset_requires_current_verified_authority_and_enabled_existing_password
     .execute(&f.owner)
     .await
     .unwrap();
-    assert!(matches!(
-        f.challenges
-            .issue(Request::PasswordReset, &provider_email)
-            .await
-            .unwrap(),
-        IssueOutcome::Suppressed
-    ));
+    let proof = issued(&f, Request::PasswordReset, &provider_email).await;
+    assert_eq!(
+        finish(
+            f.store
+                .reset_password_with_email(
+                    &f.challenges,
+                    &confirmation(&provider_email, &proof),
+                    NEW_PASSWORD,
+                )
+                .await
+                .unwrap(),
+        )
+        .await,
+        provider,
+    );
+    login(&f, provider_email.as_str(), NEW_PASSWORD).await;
 }
 
 #[tokio::test]
@@ -735,113 +744,125 @@ async fn binding_is_transactional_and_retires_old_email_proofs() {
 #[tokio::test]
 #[ignore = "requires the disposable PostgreSQL runner"]
 async fn reset_keeps_real_mfa_role_and_rejects_pre_reset_mfa_challenge() {
-    let f = fixture().await;
-    let email = address("mfa@example.test");
-    let user = register(&f, "mfa", &email).await;
-    sqlx::query("UPDATE core_identity.users SET platform_role='admin' WHERE id=$1")
+    for legacy in [false, true] {
+        let f = fixture().await;
+        let email = address("mfa@example.test");
+        let user = register(&f, "mfa", &email).await;
+        if !legacy {
+            sqlx::query("UPDATE core_identity.users SET platform_role='admin' WHERE id=$1")
+                .bind(user)
+                .execute(&f.owner)
+                .await
+                .unwrap();
+        }
+        let web = login(&f, "mfa", PASSWORD).await;
+        let setup = f.browser.mfa_setup(access(&web)).await.unwrap();
+        let epoch: i64 =
+            sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp()))::bigint")
+                .fetch_one(&f.owner)
+                .await
+                .unwrap();
+        let secret = Secret::try_from_base32(&setup.secret).unwrap();
+        let code = Builder::new()
+            .with_algorithm(Algorithm::SHA1)
+            .with_digits(6)
+            .with_step_duration(30)
+            .with_skew(1)
+            .with_secret(secret.as_bytes())
+            .build()
+            .unwrap()
+            .generate(u64::try_from(epoch).unwrap())
+            .to_string();
+        let assured = f.browser.mfa_enable(access(&web), &code).await.unwrap();
+        let stale = match f
+            .browser
+            .login_with_mfa("mfa", PASSWORD, &BrowserSessionMetadata::default(), BINDING)
+            .await
+            .unwrap()
+        {
+            BrowserLoginOutcome::Challenge(challenge) => challenge,
+            _ => panic!("MFA login must not return a session"),
+        };
+        let factors: String = sqlx::query_scalar(
+            "SELECT row_to_json(m)::text FROM core_identity.mfa_factors m WHERE user_id=$1",
+        )
         .bind(user)
-        .execute(&f.owner)
+        .fetch_one(&f.owner)
         .await
         .unwrap();
-    let web = login(&f, "mfa", PASSWORD).await;
-    let setup = f.browser.mfa_setup(access(&web)).await.unwrap();
-    let epoch: i64 =
-        sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp()))::bigint")
-            .fetch_one(&f.owner)
-            .await
-            .unwrap();
-    let secret = Secret::try_from_base32(&setup.secret).unwrap();
-    let code = Builder::new()
-        .with_algorithm(Algorithm::SHA1)
-        .with_digits(6)
-        .with_step_duration(30)
-        .with_skew(1)
-        .with_secret(secret.as_bytes())
-        .build()
-        .unwrap()
-        .generate(u64::try_from(epoch).unwrap())
-        .to_string();
-    let assured = f.browser.mfa_enable(access(&web), &code).await.unwrap();
-    let stale = match f
-        .browser
-        .login_with_mfa("mfa", PASSWORD, &BrowserSessionMetadata::default(), BINDING)
+        if legacy {
+            sqlx::query("DELETE FROM core_identity.password_logins WHERE user_id=$1")
+                .bind(user).execute(&f.owner).await.unwrap();
+            sqlx::query("UPDATE core_identity.user_profiles SET password_login_allowed=FALSE,email_login_allowed=FALSE,email_version=0 WHERE user_id=$1")
+                .bind(user).execute(&f.owner).await.unwrap();
+            sqlx::query("UPDATE core_identity.email_addresses SET state='legacy_unverified',email_version=0,verified_at=NULL WHERE user_id=$1")
+                .bind(user).execute(&f.owner).await.unwrap();
+        }
+        let proof = issued(&f, Request::PasswordReset, &email).await;
+        finish(
+            f.store
+                .reset_password_with_email(&f.challenges, &confirmation(&email, &proof), NEW_PASSWORD)
+                .await
+                .unwrap(),
+        )
+        .await;
+        let persisted: (String, bool) = sqlx::query_as(
+            "SELECT u.platform_role,pr.second_factor_required FROM core_identity.users u
+             JOIN core_identity.user_profiles pr ON pr.user_id=u.id WHERE u.id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
         .await
-        .unwrap()
-    {
-        BrowserLoginOutcome::Challenge(challenge) => challenge,
-        _ => panic!("MFA login must not return a session"),
-    };
-    let factors: String = sqlx::query_scalar(
-        "SELECT row_to_json(m)::text FROM core_identity.mfa_factors m WHERE user_id=$1",
-    )
-    .bind(user)
-    .fetch_one(&f.owner)
-    .await
-    .unwrap();
-    let proof = issued(&f, Request::PasswordReset, &email).await;
-    finish(
-        f.store
-            .reset_password_with_email(&f.challenges, &confirmation(&email, &proof), NEW_PASSWORD)
+        .unwrap();
+        assert_eq!(persisted, (if legacy { "user" } else { "admin" }.into(), true));
+        let after_factors: String = sqlx::query_scalar(
+            "SELECT row_to_json(m)::text FROM core_identity.mfa_factors m WHERE user_id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+        assert_eq!(after_factors, factors);
+        assert!(f.store.authorize(access(&assured)).await.is_err());
+        assert!(
+            f.browser
+                .complete_mfa_login(
+                    &MfaCompletion {
+                        flow_token: stale.flow_token,
+                        code: setup.backup_codes[0].clone(),
+                    },
+                    BINDING,
+                )
+                .await
+                .is_err()
+        );
+        let fresh = match f
+            .browser
+            .login_with_mfa(
+                "mfa",
+                NEW_PASSWORD,
+                &BrowserSessionMetadata::default(),
+                BINDING,
+            )
             .await
-            .unwrap(),
-    )
-    .await;
-    let persisted: (String, bool) = sqlx::query_as(
-        "SELECT u.platform_role,pr.second_factor_required FROM core_identity.users u
-         JOIN core_identity.user_profiles pr ON pr.user_id=u.id WHERE u.id=$1",
-    )
-    .bind(user)
-    .fetch_one(&f.owner)
-    .await
-    .unwrap();
-    assert_eq!(persisted, ("admin".into(), true));
-    let after_factors: String = sqlx::query_scalar(
-        "SELECT row_to_json(m)::text FROM core_identity.mfa_factors m WHERE user_id=$1",
-    )
-    .bind(user)
-    .fetch_one(&f.owner)
-    .await
-    .unwrap();
-    assert_eq!(after_factors, factors);
-    assert!(f.store.authorize(access(&assured)).await.is_err());
-    assert!(
-        f.browser
+            .unwrap()
+        {
+            BrowserLoginOutcome::Challenge(challenge) => challenge,
+            _ => panic!("password reset bypassed MFA"),
+        };
+        let complete = f
+            .browser
             .complete_mfa_login(
                 &MfaCompletion {
-                    flow_token: stale.flow_token,
+                    flow_token: fresh.flow_token,
                     code: setup.backup_codes[0].clone(),
                 },
                 BINDING,
             )
             .await
-            .is_err()
-    );
-    let fresh = match f
-        .browser
-        .login_with_mfa(
-            "mfa",
-            NEW_PASSWORD,
-            &BrowserSessionMetadata::default(),
-            BINDING,
-        )
-        .await
-        .unwrap()
-    {
-        BrowserLoginOutcome::Challenge(challenge) => challenge,
-        _ => panic!("password reset bypassed MFA"),
-    };
-    let complete = f
-        .browser
-        .complete_mfa_login(
-            &MfaCompletion {
-                flow_token: fresh.flow_token,
-                code: setup.backup_codes[0].clone(),
-            },
-            BINDING,
-        )
-        .await
-        .unwrap();
-    assert!(f.store.authorize(access(&complete)).await.is_ok());
+            .unwrap();
+        assert!(f.store.authorize(access(&complete)).await.is_ok());
+    }
 }
 
 #[tokio::test]
@@ -874,6 +895,240 @@ async fn invalid_password_and_wrong_code_do_not_mutate_identity() {
         .execute(&f.runtime)
         .await;
     assert!(cannot_ddl.is_err());
+}
+
+
+#[tokio::test]
+#[ignore = "requires the disposable PostgreSQL runner"]
+async fn mailbox_recovery_restores_the_same_user_without_a_password_or_key() {
+    let f = fixture().await;
+    for (name, legacy, missing) in [
+        ("legacy_no_password", true, true),
+        ("verified_no_password", false, true),
+        ("verified_disabled", false, false),
+    ] {
+        let email = address(&format!("{name}@example.test"));
+        let user = register(&f, name, &email).await;
+        let original_login: String = sqlx::query_scalar(
+            "SELECT login_name FROM core_identity.password_logins WHERE user_id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+        if missing {
+            sqlx::query("DELETE FROM core_identity.password_logins WHERE user_id=$1")
+                .bind(user)
+                .execute(&f.owner)
+                .await
+                .unwrap();
+        }
+        sqlx::query(
+            "UPDATE core_identity.user_profiles SET password_login_allowed=FALSE,
+                 email_login_allowed=FALSE WHERE user_id=$1",
+        )
+        .bind(user)
+        .execute(&f.owner)
+        .await
+        .unwrap();
+        if legacy {
+            sqlx::query(
+                "UPDATE core_identity.user_profiles SET email_version=0 WHERE user_id=$1",
+            )
+            .bind(user)
+            .execute(&f.owner)
+            .await
+            .unwrap();
+            sqlx::query(
+                "UPDATE core_identity.email_addresses SET state='legacy_unverified',
+                     email_version=0,verified_at=NULL WHERE user_id=$1",
+            )
+            .bind(user)
+            .execute(&f.owner)
+            .await
+            .unwrap();
+        }
+        let before: (i64, i64, String, bool, bool) = sqlx::query_as(
+            "SELECT u.personal_account_id,u.auth_version,u.platform_role,u.active,a.active
+             FROM core_identity.users u
+             JOIN core_identity.accounts a ON a.id=u.personal_account_id WHERE u.id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+        let credential_count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM core_identity.credentials WHERE user_id=$1")
+                .bind(user)
+                .fetch_one(&f.owner)
+                .await
+                .unwrap();
+        let proof = issued(&f, Request::PasswordReset, &email).await;
+        assert_eq!(proof.code.len(), 32);
+        // Failure after preparation must not partly verify mail or create a password.
+        drop(
+            f.store
+                .reset_password_with_email(
+                    &f.challenges,
+                    &confirmation(&email, &proof),
+                    NEW_PASSWORD,
+                )
+                .await
+                .unwrap(),
+        );
+        let rolled_back: (bool, bool, String, i64) = sqlx::query_as(
+            "SELECT pr.password_login_allowed,pr.email_login_allowed,e.state,
+                 (SELECT count(*) FROM core_identity.password_logins p WHERE p.user_id=pr.user_id)
+             FROM core_identity.user_profiles pr
+             JOIN core_identity.email_addresses e ON e.user_id=pr.user_id WHERE pr.user_id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+        assert_eq!(
+            rolled_back,
+            (false, false, if legacy { "legacy_unverified" } else { "verified" }.into(),
+                if missing { 0 } else { 1 }),
+        );
+        assert_eq!(challenge_state(&f, &proof).await, ("active".into(), 0));
+        assert_eq!(
+            finish(
+                f.store
+                    .reset_password_with_email(
+                        &f.challenges,
+                        &confirmation(&email, &proof),
+                        NEW_PASSWORD,
+                    )
+                    .await
+                    .unwrap(),
+            )
+            .await,
+            user,
+        );
+        let after: (i64, i64, String, bool, bool) = sqlx::query_as(
+            "SELECT u.personal_account_id,u.auth_version,u.platform_role,u.active,a.active
+             FROM core_identity.users u
+             JOIN core_identity.accounts a ON a.id=u.personal_account_id WHERE u.id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+        assert_eq!(after, (before.0, before.1 + 1, before.2, before.3, before.4));
+        let recovered: (bool, bool, bool, i64, i64, String) = sqlx::query_as(
+            "SELECT pr.password_login_allowed,pr.email_login_allowed,pr.legacy_bcrypt_allowed,
+                 pr.email_version,e.email_version,e.state FROM core_identity.user_profiles pr
+             JOIN core_identity.email_addresses e ON e.user_id=pr.user_id WHERE pr.user_id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+        assert_eq!(recovered, (true, true, false, 1, 1, "verified".into()));
+        let credentials_after: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM core_identity.credentials WHERE user_id=$1")
+                .bind(user)
+                .fetch_one(&f.owner)
+                .await
+                .unwrap();
+        assert_eq!(credentials_after, credential_count, "recovery must not issue a session or key");
+        let canonical: String = sqlx::query_scalar(
+            "SELECT login_name FROM core_identity.password_logins WHERE user_id=$1",
+        )
+        .bind(user)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+        if !missing {
+            assert_eq!(canonical, original_login);
+        }
+        let web = login(&f, &email.as_str().to_ascii_uppercase(), NEW_PASSWORD).await;
+        assert_eq!(f.store.authorize(access(&web)).await.unwrap().user_id, user);
+        login(&f, name, NEW_PASSWORD).await;
+        assert_eq!(challenge_state(&f, &proof).await, ("consumed".into(), 0));
+        assert!(
+            f.store
+                .reset_password_with_email(
+                    &f.challenges,
+                    &confirmation(&email, &proof),
+                    PASSWORD,
+                )
+                .await
+                .is_err(),
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires the disposable PostgreSQL runner"]
+async fn recovery_rejects_conflicting_mailboxes_and_inactive_or_privileged_legacy_users() {
+    let f = fixture().await;
+    let email = address("clash@example.test");
+    let user = register(&f, "mailbox-owner", &email).await;
+    let proof = issued(&f, Request::PasswordReset, &email).await;
+    let other = register(&f, "other-owner", &address("other@example.test")).await;
+    let before = state(&f, user).await;
+    for column in ["email", "username"] {
+        let sql = if column == "email" {
+            "UPDATE core_identity.user_profiles SET email=$2 WHERE user_id=$1"
+        } else {
+            "UPDATE core_identity.user_profiles SET email='other@example.test',username=$2 WHERE user_id=$1"
+        };
+        sqlx::query(sql)
+            .bind(other)
+            .bind(email.as_str())
+            .execute(&f.owner)
+            .await
+            .unwrap();
+        assert!(
+            f.store
+                .reset_password_with_email(
+                    &f.challenges,
+                    &confirmation(&email, &proof),
+                    NEW_PASSWORD,
+                )
+                .await
+                .is_err(),
+        );
+        assert_eq!(state(&f, user).await, before);
+        assert_eq!(challenge_state(&f, &proof).await, ("active".into(), 0));
+    }
+    sqlx::query(
+        "UPDATE core_identity.email_addresses SET user_id=NULL,state='conflict',
+             email_version=0,verified_at=NULL WHERE user_id=$1",
+    )
+    .bind(user)
+    .execute(&f.owner)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE core_identity.email_rate_events SET occurred_at=occurred_at-interval '61 seconds'")
+        .execute(&f.owner)
+        .await
+        .unwrap();
+    assert!(matches!(
+        f.challenges.issue(Request::PasswordReset, &email).await.unwrap(),
+        IssueOutcome::Suppressed
+    ));
+    for (name, change) in [
+        ("inactive-user", "UPDATE core_identity.users SET active=FALSE WHERE id=$1"),
+        ("inactive-account", "UPDATE core_identity.accounts SET active=FALSE WHERE id=(SELECT personal_account_id FROM core_identity.users WHERE id=$1)"),
+        ("legacy-admin", "UPDATE core_identity.users SET platform_role='admin' WHERE id=$1"),
+    ] {
+        let email = address(&format!("{name}@example.test"));
+        let user = register(&f, name, &email).await;
+        sqlx::query("UPDATE core_identity.user_profiles SET email_version=0 WHERE user_id=$1")
+            .bind(user).execute(&f.owner).await.unwrap();
+        sqlx::query("UPDATE core_identity.email_addresses SET state='legacy_unverified',email_version=0,verified_at=NULL WHERE user_id=$1")
+            .bind(user).execute(&f.owner).await.unwrap();
+        sqlx::query(change).bind(user).execute(&f.owner).await.unwrap();
+        sqlx::query("UPDATE core_identity.email_rate_events SET occurred_at=occurred_at-interval '61 seconds'")
+            .execute(&f.owner).await.unwrap();
+        assert!(matches!(
+            f.challenges.issue(Request::PasswordReset, &email).await.unwrap(),
+            IssueOutcome::Suppressed
+        ));
+    }
 }
 
 #[path = "../email_http/cases.rs"]

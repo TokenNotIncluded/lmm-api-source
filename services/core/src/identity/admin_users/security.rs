@@ -211,18 +211,51 @@ impl AdminUsersStore {
         };
         if changed {
             if let Some(hash) = password_hash {
-                let result = sqlx::query(
-                    "UPDATE core_identity.password_logins SET password_hash=$2 WHERE user_id=$1",
+                let canonical = format!("web_{}", &identity::new_secret("")?[..32]);
+                sqlx::query(
+                    "INSERT INTO core_identity.password_logins(login_name,user_id,password_hash)
+                     VALUES ($1,$2,$3)
+                     ON CONFLICT (user_id) DO UPDATE SET password_hash=EXCLUDED.password_hash",
                 )
+                .bind(canonical)
                 .bind(id)
                 .bind(hash)
                 .execute(&mut *tx)
                 .await?;
-                if result.rows_affected() != 1 {
+                let profile_email: String = sqlx::query_scalar(
+                    "SELECT email FROM core_identity.user_profiles WHERE user_id=$1 FOR UPDATE NOWAIT",
+                )
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(ProfileError::Invalid)?;
+                let email = identity::email::EmailAddress::parse(&profile_email).ok();
+                let profile = sqlx::query(
+                    r#"UPDATE core_identity.user_profiles pr SET legacy_bcrypt_allowed=FALSE,
+                         password_login_allowed=TRUE,
+                         email_login_allowed=pr.email_login_allowed OR (
+                             $2::text IS NOT NULL
+                             AND lower(btrim(pr.email) COLLATE "C")=$2
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM core_identity.user_profiles other
+                                 WHERE other.user_id<>pr.user_id AND (
+                                     lower(btrim(other.email) COLLATE "C")=$2
+                                     OR lower(other.username COLLATE "C")=$2))
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM core_identity.email_addresses e
+                                 WHERE (e.user_id=pr.user_id OR e.email_key=$2)
+                                     AND (e.user_id IS DISTINCT FROM pr.user_id
+                                         OR e.email_key<>$2 OR e.state='conflict'
+                                         OR e.email_version<>pr.email_version)))
+                     WHERE pr.user_id=$1"#,
+                )
+                .bind(id)
+                .bind(email.as_ref().map(identity::email::EmailAddress::as_str))
+                .execute(&mut *tx)
+                .await?;
+                if profile.rows_affected() != 1 {
                     return Err(ProfileError::Invalid);
                 }
-                sqlx::query("UPDATE core_identity.user_profiles SET legacy_bcrypt_allowed=FALSE WHERE user_id=$1")
-                    .bind(id).execute(&mut *tx).await?;
             }
             if input.action == SecurityAction::ResetMfa {
                 sqlx::query("UPDATE core_identity.mfa_factors SET enabled=FALSE,revision=revision+1,key_id=NULL,encrypted_secret=NULL,last_used_step=NULL,failed_attempts=0,locked_until=NULL WHERE user_id=$1")

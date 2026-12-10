@@ -512,14 +512,27 @@ async fn eligible(
         return Ok(false);
     }
     if purpose == "password_reset" {
-        if !current.try_get::<bool, _>("password_login_allowed")? {
-            return Ok(false);
-        }
         let authority = sqlx::query(
-            "SELECT e.user_id FROM core_identity.email_addresses e
-             JOIN core_identity.password_logins p ON p.user_id=e.user_id
-             WHERE e.user_id=$1 AND e.email_key=$2 AND e.state='verified' AND e.email_version=$3
-             FOR SHARE OF e,p NOWAIT",
+            r#"SELECT e.user_id FROM core_identity.email_addresses e
+             JOIN core_identity.users u ON u.id=e.user_id
+             JOIN core_identity.user_profiles pr ON pr.user_id=u.id
+             WHERE e.user_id=$1 AND e.email_key=$2 AND e.email_version=$3
+                 AND e.email_version=pr.email_version
+                 AND lower(btrim(pr.email) COLLATE "C")=e.email_key
+                 AND NOT EXISTS (
+                     SELECT 1 FROM core_identity.user_profiles other
+                     WHERE other.user_id<>u.id AND (
+                         lower(btrim(other.email) COLLATE "C")=e.email_key
+                         OR lower(other.username COLLATE "C")=e.email_key))
+                 AND (
+                     (u.platform_role='user'
+                         AND NOT EXISTS (SELECT 1 FROM core_identity.privileged_import_facts f
+                             WHERE f.user_id=u.id)
+                         AND e.state IN ('verified','legacy_unverified'))
+                     OR (e.state='verified' AND pr.password_login_allowed
+                         AND EXISTS (SELECT 1 FROM core_identity.password_logins p
+                             WHERE p.user_id=u.id)))
+             FOR SHARE OF e NOWAIT"#,
         )
         .bind(user)
         .bind(payload.recipient.as_str())

@@ -236,15 +236,28 @@ impl EmailChallenges {
             }
             Request::PasswordReset => {
                 let row = sqlx::query(
-                    "SELECT u.id AS user_id,u.auth_version AS user_version,pr.email_version
+                    r#"SELECT u.id AS user_id,u.auth_version AS user_version,pr.email_version
                      FROM core_identity.email_addresses e
                      JOIN core_identity.users u ON u.id=e.user_id
                      JOIN core_identity.accounts a ON a.id=u.personal_account_id
                      JOIN core_identity.user_profiles pr ON pr.user_id=u.id
-                     JOIN core_identity.password_logins p ON p.user_id=u.id
-                     WHERE e.email_key=$1 AND e.state='verified' AND e.email_version=pr.email_version
-                         AND u.active AND a.active AND pr.password_login_allowed
-                     FOR SHARE OF e,u,a,pr,p NOWAIT",
+                     WHERE e.email_key=$1 AND e.email_version=pr.email_version
+                         AND lower(btrim(pr.email) COLLATE "C")=e.email_key
+                         AND u.active AND a.active
+                         AND NOT EXISTS (
+                             SELECT 1 FROM core_identity.user_profiles other
+                             WHERE other.user_id<>u.id AND (
+                                 lower(btrim(other.email) COLLATE "C")=e.email_key
+                                 OR lower(other.username COLLATE "C")=e.email_key))
+                         AND (
+                             (u.platform_role='user'
+                                 AND NOT EXISTS (SELECT 1 FROM core_identity.privileged_import_facts f
+                                     WHERE f.user_id=u.id)
+                                 AND e.state IN ('verified','legacy_unverified'))
+                             OR (e.state='verified' AND pr.password_login_allowed
+                                 AND EXISTS (SELECT 1 FROM core_identity.password_logins p
+                                     WHERE p.user_id=u.id)))
+                     FOR SHARE OF e,u,a,pr NOWAIT"#,
                 ).bind(email.as_str()).fetch_optional(c).await?;
                 row.map(|r| {
                     Ok(Subject {

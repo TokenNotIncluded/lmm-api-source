@@ -1511,3 +1511,283 @@ async fn exact_user_detail_retains_full_bigint_source_counters_without_import_ch
     assert_eq!(before, state(&pool).await);
     f.role.cleanup().await;
 }
+
+async fn password_reset_http(
+    f: &Fixture,
+    secret: &str,
+    user: i64,
+    version: &str,
+    password: &str,
+) -> (StatusCode, Value) {
+    let response = router(f.store.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/core/v1/admin/user-security/{user}/password"))
+                .header("authorization", format!("Bearer {secret}"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "expected_auth_version": version,
+                        "password": password,
+                        "reason": "Synthetic missing-password recovery",
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[sqlx::test(migrations = false)]
+async fn admin_password_reset_creates_missing_method_without_replacing_identity_or_balance(
+    pool: PgPool,
+) {
+    let f = fresh(&pool).await;
+    let old = person(&f, &pool, 42, 0, "余图图").await;
+    let (_, account) = fund(&f, &pool, 42).await;
+    let wallet_before = page(&f, &f.admin, search("余图图")).await["items"][0]["wallet"].clone();
+    assert_eq!(wallet_before["available_units"], "1000");
+    let before = f.store.user_security(&f.admin, 42).await.unwrap();
+    assert!(f.identity.authorize(&old.secret).await.is_ok());
+    let (status, changed) =
+        password_reset_http(&f, &f.admin, 42, &before.auth_version, "restored passphrase").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(changed["changed"], true);
+    assert_eq!(changed["user"]["user_id"], "42");
+    let generation = before.auth_version.parse::<i64>().unwrap() + 1;
+    assert_eq!(changed["user"]["auth_version"], generation.to_string());
+    let restored: (String, i64, String, bool, bool, bool) = sqlx::query_as(
+        "SELECT p.login_name,u.personal_account_id,pr.username,pr.password_login_allowed,
+             pr.legacy_bcrypt_allowed,pr.second_factor_required
+         FROM core_identity.users u JOIN core_identity.user_profiles pr ON pr.user_id=u.id
+         JOIN core_identity.password_logins p ON p.user_id=u.id WHERE u.id=42",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(restored.0.starts_with("web_"));
+    assert_eq!(
+        (&restored.1, &restored.2, restored.3, restored.4, restored.5),
+        (&account, &"余图图".to_owned(), true, false, false),
+    );
+    assert!(matches!(f.identity.authorize(&old.secret).await, Err(IdentityError::Unauthorized)));
+    assert_eq!(
+        page(&f, &f.admin, search("余图图")).await["items"][0]["wallet"],
+        wallet_before,
+    );
+    let browser = BrowserAuth::new(f.store.identity.clone(), &[43; 32]).unwrap();
+    let session = browser
+        .login("余图图", "restored passphrase", &BrowserSessionMetadata::default())
+        .await
+        .unwrap();
+    let access = session.data["access_token"].as_str().unwrap();
+    assert_eq!(f.identity.authorize(access).await.unwrap().user_id, 42);
+    let (status, _) =
+        password_reset_http(&f, &f.admin, 42, &before.auth_version, "another passphrase").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(f.identity.authorize(access).await.is_ok());
+    let (status, _) =
+        password_reset_http(&f, &f.admin, 42, &generation.to_string(), "another passphrase").await;
+    assert_eq!(status, StatusCode::OK);
+    let login_after: String = sqlx::query_scalar(
+        "SELECT login_name FROM core_identity.password_logins WHERE user_id=42",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(login_after, restored.0);
+    assert!(f.identity.authorize(access).await.is_err());
+    f.role.cleanup().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn admin_password_recovery_keeps_permission_and_disabled_account_boundaries(pool: PgPool) {
+    let f = fresh(&pool).await;
+    person(&f, &pool, 42, 0, "disabled-target").await;
+    let ordinary = person(&f, &pool, 43, 0, "ordinary-actor").await;
+    let before = state(&pool).await;
+    let (status, _) =
+        password_reset_http(&f, &ordinary.secret, 42, "1", "restored passphrase").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(state(&pool).await, before);
+    let (status, _) =
+        password_reset_http(&f, &f.admin, 901, "1", "restored passphrase").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(state(&pool).await, before);
+    sqlx::query("UPDATE core_identity.users SET active=FALSE WHERE id=42")
+        .execute(&pool).await.unwrap();
+    sqlx::query("UPDATE core_identity.accounts SET active=FALSE WHERE id=(SELECT personal_account_id FROM core_identity.users WHERE id=42)")
+        .execute(&pool).await.unwrap();
+    let disabled = f.store.user_security(&f.admin, 42).await.unwrap();
+    let (status, result) =
+        password_reset_http(&f, &f.admin, 42, &disabled.auth_version, "restored passphrase").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["user"]["active"], false);
+    assert_eq!(result["user"]["account_active"], false);
+    let browser = BrowserAuth::new(f.store.identity.clone(), &[43; 32]).unwrap();
+    assert!(
+        browser
+            .login("disabled-target", "restored passphrase", &BrowserSessionMetadata::default())
+            .await
+            .is_err(),
+    );
+    f.role.cleanup().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn admin_balance_adjustment_preserves_idempotency_and_rejections(pool: PgPool) {
+    let f = fresh(&pool).await;
+    person(&f, &pool, 42, 0, "balance-target").await;
+    let ordinary = person(&f, &pool, 43, 0, "balance-actor").await;
+    fund(&f, &pool, 42).await;
+    let request = AdjustmentRequest {
+        operation_key: "account-recovery-balance-credit-0001".into(),
+        delta_units: "100".into(),
+        reason: "Synthetic administrator correction".into(),
+    };
+    let before = state(&pool).await;
+    assert!(matches!(
+        f.store.adjust_user_balance(&ordinary.secret, 42, &request).await,
+        Err(ProfileError::Forbidden),
+    ));
+    assert_eq!(state(&pool).await, before);
+    let posted = f.store.adjust_user_balance(&f.admin, 42, &request).await.unwrap();
+    assert_eq!(posted.status, "posted");
+    assert!(posted.journal_id.is_some());
+    assert_eq!(
+        f.store.adjust_user_balance(&f.admin, 42, &request).await.unwrap(),
+        posted,
+    );
+    assert_eq!(
+        f.store.user_balance_adjustment(&f.admin, 42, &request.operation_key).await.unwrap(),
+        posted,
+    );
+    let operations: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core_billing.ledger_operations
+         WHERE scope='core-admin-user-adjustment' AND operation_key=$1",
+    )
+    .bind(format!("42:{}", request.operation_key))
+    .fetch_one(&pool).await.unwrap();
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core_identity.audit
+         WHERE action='admin.user.balance.adjust' AND target->>'operation_key'=$1",
+    )
+    .bind(&request.operation_key)
+    .fetch_one(&pool).await.unwrap();
+    assert_eq!((operations, audits), (1, 1));
+    assert_eq!(
+        page(&f, &f.admin, search("balance-target")).await["items"][0]["wallet"]["available_units"],
+        "1100",
+    );
+    let conflicting = AdjustmentRequest {
+        delta_units: "200".into(),
+        ..request.clone()
+    };
+    assert!(matches!(
+        f.store.adjust_user_balance(&f.admin, 42, &conflicting).await,
+        Err(ProfileError::Conflict),
+    ));
+    let debit = AdjustmentRequest {
+        operation_key: "account-recovery-balance-debit-00001".into(),
+        delta_units: "-9999".into(),
+        reason: "Synthetic insufficient-funds rejection".into(),
+    };
+    let rejected = f.store.adjust_user_balance(&f.admin, 42, &debit).await.unwrap();
+    assert_eq!(rejected.status, "rejected");
+    assert!(rejected.journal_id.is_none());
+    assert!(rejected.rejection.is_some());
+    assert_eq!(
+        f.store.adjust_user_balance(&f.admin, 42, &debit).await.unwrap(),
+        rejected,
+    );
+    assert_eq!(
+        page(&f, &f.admin, search("balance-target")).await["items"][0]["wallet"]["available_units"],
+        "1100",
+    );
+    f.role.cleanup().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn admin_password_reset_restores_unique_email_aliases_without_verifying_mail(pool: PgPool) {
+    let f = fresh(&pool).await;
+    for (id, name, bound) in [
+        (42_i64, "legacy-mailbox", true),
+        (43_i64, "profile-mailbox", false),
+    ] {
+        person(&f, &pool, id, 0, name).await;
+        let email = format!("{name}@example.test");
+        if bound {
+            sqlx::query(
+                "INSERT INTO core_identity.email_addresses(email_key,user_id,state,email_version)
+                 VALUES ($1,$2,'legacy_unverified',0)",
+            )
+            .bind(&email).bind(id).execute(&pool).await.unwrap();
+        }
+        let before = f.store.user_security(&f.admin, id).await.unwrap();
+        let (status, _) =
+            password_reset_http(&f, &f.admin, id, &before.auth_version, "restored passphrase").await;
+        assert_eq!(status, StatusCode::OK);
+        let aliases: (bool, bool) = sqlx::query_as(
+            "SELECT password_login_allowed,email_login_allowed
+             FROM core_identity.user_profiles WHERE user_id=$1",
+        )
+        .bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!(aliases, (true, true));
+        let mailbox: Option<String> = sqlx::query_scalar(
+            "SELECT state FROM core_identity.email_addresses WHERE user_id=$1",
+        )
+        .bind(id).fetch_optional(&pool).await.unwrap();
+        assert_eq!(mailbox.as_deref(), bound.then_some("legacy_unverified"));
+        let browser = BrowserAuth::new(f.store.identity.clone(), &[43; 32]).unwrap();
+        let session = browser
+            .login(&email, "restored passphrase", &BrowserSessionMetadata::default())
+            .await.unwrap();
+        assert_eq!(
+            f.identity.authorize(session.data["access_token"].as_str().unwrap()).await.unwrap().user_id,
+            id,
+        );
+    }
+    for (id, name, mailbox_conflict) in [
+        (44_i64, "duplicate-mailbox", false),
+        (46_i64, "conflict-mailbox", true),
+    ] {
+        person(&f, &pool, id, 0, name).await;
+        let email = format!("{name}@example.test");
+        if mailbox_conflict {
+            sqlx::query(
+                "INSERT INTO core_identity.email_addresses(email_key,state,email_version)
+                 VALUES ($1,'conflict',0)",
+            )
+            .bind(&email).execute(&pool).await.unwrap();
+        } else {
+            person(&f, &pool, 45, 0, "other-mailbox").await;
+            sqlx::query("UPDATE core_identity.user_profiles SET email=$1 WHERE user_id=45")
+                .bind(&email).execute(&pool).await.unwrap();
+        }
+        let before = f.store.user_security(&f.admin, id).await.unwrap();
+        assert_eq!(
+            password_reset_http(&f, &f.admin, id, &before.auth_version, "restored passphrase").await.0,
+            StatusCode::OK,
+        );
+        let alias: bool = sqlx::query_scalar(
+            "SELECT email_login_allowed FROM core_identity.user_profiles WHERE user_id=$1",
+        )
+        .bind(id).fetch_one(&pool).await.unwrap();
+        assert!(!alias, "administrator password recovery must not choose a mailbox owner");
+        let browser = BrowserAuth::new(f.store.identity.clone(), &[43; 32]).unwrap();
+        assert!(
+            browser
+                .login(&email, "restored passphrase", &BrowserSessionMetadata::default())
+                .await.is_err(),
+        );
+        browser
+            .login(name, "restored passphrase", &BrowserSessionMetadata::default())
+            .await.unwrap();
+    }
+    f.role.cleanup().await;
+}
