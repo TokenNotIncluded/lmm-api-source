@@ -1,8 +1,7 @@
 // Copyright (C) 2026 LIghtJUNction. AGPL-3.0-or-later.
 
 // Package community serves the legacy community pages that have no Core
-// backend: AI directory, profile share links, onboarding progress and the
-// signal game. It owns only its dedicated lmm_community database. Identity and
+// backend: AI directory, profile share links, onboarding progress. It owns only its dedicated lmm_community database. Identity and
 // platform roles always come from Core; it never moves money.
 package community
 
@@ -97,12 +96,6 @@ func (s *Service) Register(mux modules.RouteRegistrar, auth Verifier) {
 	mux.HandleFunc("PATCH /api/user/self/onboarding/todo", h.onboardingTodo)
 	mux.HandleFunc("POST /api/onboarding/todo/proof", h.onboardingProof)
 
-	mux.HandleFunc("GET /api/games/signal/daily", h.signalDaily)
-	mux.HandleFunc("POST /api/games/signal/attempts", h.signalBegin)
-	mux.HandleFunc("POST /api/games/signal/finish", h.signalFinish)
-	mux.HandleFunc("GET /api/games/signal/leaderboard", h.signalLeaderboard)
-	mux.HandleFunc("GET /api/games/signal/records", h.signalRecords)
-	mux.HandleFunc("POST /api/games/signal/records", h.signalSave)
 
 	mux.HandleFunc("GET /api/rankings", h.rankings)
 	mux.HandleFunc("GET /api/rankings/users", h.userRankings)

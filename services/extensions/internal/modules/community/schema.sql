@@ -70,52 +70,6 @@ CREATE TABLE lmm_community.onboarding_todos (
  updated_at bigint NOT NULL
 );
 
-CREATE TABLE lmm_community.signal_attempts (
- id bigserial PRIMARY KEY,
- token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
- seed bigint NOT NULL CHECK (seed BETWEEN 0 AND 4294967295),
- size integer NOT NULL,
- day text NOT NULL,
- actor text NOT NULL CHECK (actor IN ('human','ai')),
- model_id text NOT NULL DEFAULT '',
- harness text NOT NULL DEFAULT '',
- agent_name text NOT NULL DEFAULT '',
- started_at bigint NOT NULL,
- finished_at bigint NOT NULL DEFAULT 0,
- moves integer NOT NULL DEFAULT 0,
- elapsed_ms bigint NOT NULL DEFAULT 0,
- actions text NOT NULL DEFAULT '',
- created_at bigint NOT NULL
-);
-CREATE INDEX signal_attempts_unfinished ON lmm_community.signal_attempts (created_at) WHERE finished_at=0;
-
-CREATE TABLE lmm_community.signal_records (
- id bigserial PRIMARY KEY,
- user_id bigint NOT NULL CHECK (user_id>0),
- attempt_id bigint UNIQUE REFERENCES lmm_community.signal_attempts(id),
- mode text NOT NULL CHECK (mode IN ('challenge','practice')),
- day text NOT NULL DEFAULT '',
- size integer NOT NULL,
- seed bigint NOT NULL,
- rules_version integer NOT NULL,
- moves integer NOT NULL,
- elapsed_ms bigint NOT NULL,
- hints integer NOT NULL DEFAULT 0,
- actor text NOT NULL,
- model_id text NOT NULL DEFAULT '',
- harness text NOT NULL DEFAULT '',
- agent_name text NOT NULL DEFAULT '',
- participant_key text NOT NULL,
- email text NOT NULL DEFAULT '',
- note text NOT NULL DEFAULT '' CHECK (char_length(note)<=160),
- actions text NOT NULL,
- digest text NOT NULL UNIQUE,
- public boolean NOT NULL,
- player_name text NOT NULL DEFAULT '' CHECK (char_length(player_name)<=80),
- created_at bigint NOT NULL
-);
-CREATE INDEX signal_records_user ON lmm_community.signal_records (user_id, created_at);
-CREATE INDEX signal_records_daily ON lmm_community.signal_records (day, size, public);
 REVOKE ALL ON SCHEMA lmm_community FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA lmm_community FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA lmm_community FROM PUBLIC;

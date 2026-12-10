@@ -1,7 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import {
   ArrowUpRight,
-  CircuitBoard,
   Grid2X2,
   Lightbulb,
   RotateCcw,
@@ -14,7 +13,6 @@ import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { SignalGamePanel } from '@/features/signal-game/panel'
 
 import {
   newLights,
@@ -29,10 +27,9 @@ import './arcade.css'
 
 export function AuthArcade() {
   const { t } = useTranslation()
-  const [game, setGame] = useState('signal')
+  const [game, setGame] = useState('memory')
   const id = useId()
   const games = [
-    { id: 'signal', name: t('Signal path'), icon: CircuitBoard },
     { id: 'memory', name: t('Memory pairs'), icon: Layers },
     { id: 'slide', name: t('Sliding numbers'), icon: Grid2X2 },
     { id: 'lights', name: t('Lights out'), icon: Lightbulb },
@@ -44,7 +41,7 @@ export function AuthArcade() {
           <Sparkles size={14} aria-hidden='true' />
           {t('Take a little break')}
         </span>
-        <span>01 — 04</span>
+        <span>01 — 03</span>
       </div>
       <div
         className='arcade-picker'
@@ -66,9 +63,6 @@ export function AuthArcade() {
         ))}
       </div>
       <div className='arcade-surface'>
-        <div id={`${id}-signal`} hidden={game !== 'signal'}>
-          {game === 'signal' && <SignalGamePanel />}
-        </div>
         <div id={`${id}-memory`} hidden={game !== 'memory'}>
           <MemoryGame />
         </div>

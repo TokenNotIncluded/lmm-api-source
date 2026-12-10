@@ -27,7 +27,6 @@ const GROUP_LABELS: Record<string, string> = {
   auth: 'Account',
   workbench: 'Workspace',
   admin: 'Administration',
-  signal: 'Signal game',
   settings: 'Settings',
 }
 

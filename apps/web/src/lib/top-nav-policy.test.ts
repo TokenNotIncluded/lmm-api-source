@@ -19,14 +19,12 @@ const extraKeys = [
   'developers',
   'scripts',
   'webmcp',
-  'signal',
 ] as const
 const extraRoutes = [
   '/ai-directory',
   '/developers',
   '/scripts',
   '/webmcp',
-  '/games/signal',
 ]
 const makeLinks = (
   raw: unknown,
@@ -61,7 +59,6 @@ test('both surfaces retain their established route order with legacy/missing con
       '/scripts',
       '/developers',
       '/webmcp',
-      '/games/signal',
       '/rankings',
       '/security',
     ])
@@ -72,7 +69,6 @@ test('both surfaces retain their established route order with legacy/missing con
       '/developers',
       '/scripts',
       '/webmcp',
-      '/games/signal',
       '/security',
     ])
   }

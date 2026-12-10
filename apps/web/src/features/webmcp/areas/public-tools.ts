@@ -368,7 +368,7 @@ export const publicToolsTools: WebMcpToolFactory = ({ router }) => [
     name: 'lmm_public_tools_navigate',
     title: 'Open a public tools page',
     description:
-      'Open one of the public pages covered by this tool group: pricing, rankings, status, AI directory, security, scripts, WebMCP or the signal game. Navigates the current tab.',
+      'Open one of the public pages covered by this tool group: pricing, rankings, status, AI directory, security, scripts and WebMCP. Navigates the current tab.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -382,7 +382,6 @@ export const publicToolsTools: WebMcpToolFactory = ({ router }) => [
             '/security',
             '/scripts',
             '/webmcp',
-            '/games/signal',
           ],
         },
       },
@@ -400,7 +399,6 @@ export const publicToolsTools: WebMcpToolFactory = ({ router }) => [
         '/security',
         '/scripts',
         '/webmcp',
-        '/games/signal',
       ] as const)
       if (!page) throw new TypeError('page is required')
       ensureNotAborted(options.signal)

@@ -35,7 +35,6 @@ export type HeaderNavModules = {
   developers: boolean
   scripts: boolean
   webmcp: boolean
-  signal: boolean
   challenges: boolean
   home: boolean
   console: boolean
@@ -51,7 +50,6 @@ const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
   developers: true,
   scripts: true,
   webmcp: true,
-  signal: true,
   challenges: true,
   home: true,
   console: true,

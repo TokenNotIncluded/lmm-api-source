@@ -4,30 +4,6 @@
   "description": "Web Model Context Protocol server for LMM platform",
   "tools": [
     {
-      "name": "lmm_signal_state",
-      "description": "Read the game board and current round"
-    },
-    {
-      "name": "lmm_signal_start",
-      "description": "Start a game as an identified AI participant"
-    },
-    {
-      "name": "lmm_signal_rotate",
-      "description": "Rotate game tiles in bounded batches"
-    },
-    {
-      "name": "lmm_signal_hint",
-      "description": "Use a hint in practice mode only"
-    },
-    {
-      "name": "lmm_signal_records",
-      "description": "Read game records and the leaderboard"
-    },
-    {
-      "name": "lmm_signal_submit",
-      "description": "Submit a completed result using the signed-in account"
-    },
-    {
       "name": "lmm_site_info",
       "description": "Site information and public page links"
     },

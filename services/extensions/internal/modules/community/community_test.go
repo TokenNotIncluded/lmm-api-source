@@ -17,45 +17,6 @@ import (
 	_ "github.com/lib/pq"
 )
 
-func solve(seed uint32, size int) []int {
-	c := signalGenerate(seed, size)
-	tiles := append([]int(nil), c.Tiles...)
-	var actions []int
-	for _, i := range c.Route {
-		for n := 0; n < 4 && tiles[i] != c.Solution[i]; n++ {
-			tiles[i] = signalRotate(tiles[i])
-			actions = append(actions, i)
-			if signalWon(tiles, size) {
-				return actions
-			}
-		}
-	}
-	return actions
-}
-
-func TestSignalReplay(t *testing.T) {
-	seed, err := signalDailySeed("2026-11-03", 5)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actions := solve(seed, 5)
-	if hints, err := signalReplay(seed, 5, actions, false); err != nil || hints != 0 {
-		t.Fatalf("solution rejected: %v", err)
-	}
-	if _, err := signalReplay(seed, 5, actions[:len(actions)-1], false); err == nil {
-		t.Fatal("unfinished board accepted")
-	}
-	if _, err := signalReplay(seed, 5, append(actions, 0), false); err == nil {
-		t.Fatal("moves after completion accepted")
-	}
-	if _, err := signalReplay(seed, 5, []int{-1}, false); err == nil {
-		t.Fatal("challenge hint accepted")
-	}
-	if _, err := signalDailySeed("2026-13-01", 5); err == nil {
-		t.Fatal("invalid day accepted")
-	}
-}
-
 func TestValidation(t *testing.T) {
 	if _, err := ValidateDirectoryLinks([]byte(`[{"id":"a","name":"A","url":"https://a.example.com","category":"chat","summary":"","description":"","enabled":true}]`)); err != nil {
 		t.Fatal(err)
@@ -177,7 +138,7 @@ func TestPostgresHTTP(t *testing.T) {
 		return rec.Code, out
 	}
 	t.Cleanup(func() {
-		for _, q := range []string{`DELETE FROM lmm_community.profile_shares WHERE user_id>=900001`, `DELETE FROM lmm_community.onboarding_todos WHERE user_id>=900001`, `DELETE FROM lmm_community.signal_records WHERE user_id>=900001`, `DELETE FROM lmm_community.directory_settings`} {
+		for _, q := range []string{`DELETE FROM lmm_community.profile_shares WHERE user_id>=900001`, `DELETE FROM lmm_community.onboarding_todos WHERE user_id>=900001`, `DELETE FROM lmm_community.directory_settings`} {
 			_, _ = db.Exec(q)
 		}
 	})
@@ -235,29 +196,6 @@ func TestPostgresHTTP(t *testing.T) {
 	_, out = call("PATCH", "/api/user/self/onboarding/todo", "user", "")
 	if out["data"].(map[string]any)["current_step"] != "configure_client" {
 		t.Fatalf("onboarding: %v", out)
-	}
-	_, out = call("POST", "/api/games/signal/attempts", "", `{"size":5,"actor":"human","model_id":"","harness":"","agent_name":""}`)
-	attempt := out["data"].(map[string]any)
-	day := attempt["day"].(string)
-	seed, _ := signalDailySeed(day, 5)
-	actions, _ := json.Marshal(solve(seed, 5))
-	if code, _ := call("POST", "/api/games/signal/finish", "", `{"token":"`+attempt["token"].(string)+`","actions":`+string(actions)+`}`); code != 409 {
-		t.Fatalf("countdown not enforced: %d", code)
-	}
-	svc.now = func() time.Time { return time.Now().Add(5 * time.Second) }
-	if code, out := call("POST", "/api/games/signal/finish", "", `{"token":"`+attempt["token"].(string)+`","actions":`+string(actions)+`}`); code != 200 {
-		t.Fatalf("finish: %d %v", code, out)
-	}
-	if code, out := call("POST", "/api/games/signal/records", "user", `{"mode":"challenge","size":5,"seed":0,"rules_version":2,"token":"`+attempt["token"].(string)+`","publish":true,"email":"","note":"hi","actor":"human","model_id":"","harness":"","agent_name":""}`); code != 200 {
-		t.Fatalf("save: %d %v", code, out)
-	}
-	_, out = call("GET", "/api/games/signal/leaderboard?size=5&day="+day, "", "")
-	found := false
-	for _, e := range out["data"].(map[string]any)["entries"].([]any) {
-		found = found || e.(map[string]any)["player"] == float64(900001)
-	}
-	if !found {
-		t.Fatalf("leaderboard: %v", out)
 	}
 	if code, out := call("GET", "/api/rankings", "", ""); code != 503 || out["success"] != false {
 		t.Fatalf("rankings must fail explicitly: %d", code)

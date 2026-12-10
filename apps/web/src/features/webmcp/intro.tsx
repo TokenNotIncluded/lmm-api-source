@@ -315,12 +315,6 @@ export function WebMcpPage() {
         <a className='text-sm underline underline-offset-4' href='/scripts'>
           {t('Public scripts')}
         </a>
-        <a
-          className='text-sm underline underline-offset-4'
-          href='/games/signal#ai-guide'
-        >
-          {t('Let an AI play through WebMCP')}
-        </a>
       </div>
     </main>
   )

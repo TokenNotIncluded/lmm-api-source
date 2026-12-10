@@ -207,7 +207,6 @@ const NON_BLOCKING_PUBLIC_PATHS = [
   '/pricing',
   '/developers',
   '/status',
-  '/games/signal',
   '/privacy-policy',
   '/user-agreement',
   '/terms',

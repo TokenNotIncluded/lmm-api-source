@@ -1086,12 +1086,14 @@ func (s *Service) publicLegacyViewFor(row LocatedProduct, public bool, viewer in
 	return view, err
 }
 
-// The notice is the preserved main merchant-store-v1 public contract.
+// The notice is the merchant-store-v1 purchase disclaimer.
 const legacyDisclaimerText = `Third-party products are sold and delivered by the listed merchant. Please read the description, delivery conditions, price and merchant contact details before ordering. The official badge identifies products sold by a current platform administrator; other products are independent merchant products.
 
 The platform provides listing review, payment records and delivery links. A listing review is not a guarantee of product quality, suitability, legality or continued availability. Contact the merchant first about product issues, and keep your order number and payment record when requesting platform assistance. The platform may pause products or investigate reports.
 
 Digital text and activation codes may be revealed immediately after confirmed payment. Do not share your private delivery link or pickup code. Check the merchant's stated terms before buying; any refund request must be handled according to the applicable order and payment terms.
+
+Some products are eligible for refunds and some are not. Ask the seller about the refund terms for this product before placing an order. The platform does not guarantee a refund.
 
 Payments credited to a merchant's platform balance cannot be withdrawn and may only be used for consumption on the platform. External merchant gateways receive the payment directly, while the platform charges the merchant a service fee in credits.
 

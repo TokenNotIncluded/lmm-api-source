@@ -56,7 +56,7 @@ var moduleRegistrations = []moduleRegistration{
 	{descriptor: modules.Descriptor{Name: "operations", Version: "1.0.0", NavigationPaths: []string{"/rss", "/scripts", "/operations/releases"}}},
 	{descriptor: modules.Descriptor{Name: "gitstore", Version: "0.1.0", NavigationPaths: []string{"/store/git"}}},
 	{descriptor: modules.Descriptor{Name: "gitforum", Version: "0.1.0", NavigationPaths: []string{"/forum"}}},
-	{descriptor: modules.Descriptor{Name: "community", Version: "1.0.0", NavigationPaths: []string{"/ai-directory", "/rankings", "/games/signal"}}},
+	{descriptor: modules.Descriptor{Name: "community", Version: "1.0.0", NavigationPaths: []string{"/ai-directory", "/rankings"}}},
 	{descriptor: modules.Descriptor{Name: "acquisition", Version: "1.0.0", NavigationPaths: []string{"/operations/sources"}}},
 }
 

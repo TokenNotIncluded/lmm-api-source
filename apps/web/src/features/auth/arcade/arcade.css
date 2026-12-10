@@ -25,7 +25,7 @@
 }
 .arcade-picker {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
   margin-bottom: 1.25rem;
 }
@@ -75,33 +75,11 @@
     0 24px 70px -45px color-mix(in oklch, var(--foreground) 25%, transparent),
     inset 0 1px color-mix(in oklch, var(--foreground) 5%, transparent);
 }
-.auth-editorial .auth-arcade .arcade-surface .signal-game {
-  min-height: 0;
-  max-width: none;
-  margin: 0;
-  padding: 1.5rem;
-  border-radius: 0;
-  background: transparent;
-}
-.auth-editorial .auth-arcade .signal-game-heading h2,
 .auth-editorial .arcade-game-heading h2 {
   font-size: 1.6rem;
   line-height: 1.2;
   font-weight: 580;
   letter-spacing: -0.04em;
-}
-.auth-arcade .signal-game-score {
-  margin-top: 1rem;
-}
-.auth-arcade .signal-game-board-wrap {
-  width: min(100%, 18rem);
-}
-.auth-arcade .signal-game-link {
-  margin-top: 1.25rem;
-  font-size: 0.75rem;
-}
-.auth-arcade .signal-game-note {
-  display: none;
 }
 .arcade-footer {
   display: flex;
@@ -220,7 +198,6 @@
     padding: 0.85rem;
     gap: 0.5rem;
   }
-  .auth-editorial .auth-arcade .signal-game,
   .arcade-game {
     padding: 1rem;
   }

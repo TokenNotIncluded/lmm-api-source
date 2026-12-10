@@ -25,7 +25,7 @@ func ValidateNavigation(raw string) error {
 	if json.Unmarshal([]byte(raw), &fields) != nil || fields == nil {
 		return errInvalid
 	}
-	for _, key := range []string{"directory", "developers", "guide", "scripts", "webmcp", "signal", "challenges", "home", "console", "docs", "about", "pricing", "rankings", "security"} {
+	for _, key := range []string{"directory", "developers", "guide", "scripts", "webmcp", "challenges", "home", "console", "docs", "about", "pricing", "rankings", "security"} {
 		value, exists := fields[key]
 		if !exists {
 			continue

@@ -158,7 +158,6 @@ export const toHeaderNavFormValues = (config: HeaderNavModulesConfig) => ({
   developers: config.developers ?? HEADER_NAV_DEFAULT.developers,
   scripts: config.scripts ?? HEADER_NAV_DEFAULT.scripts,
   webmcp: config.webmcp ?? HEADER_NAV_DEFAULT.webmcp,
-  signal: config.signal ?? HEADER_NAV_DEFAULT.signal,
   home:
     config.home === undefined ? HEADER_NAV_DEFAULT.home : Boolean(config.home),
   console:
@@ -205,7 +204,6 @@ export function applyHeaderNavFormValues(
     developers: values.developers,
     scripts: values.scripts,
     webmcp: values.webmcp,
-    signal: values.signal,
     home: values.home,
     console: values.console,
     docs: values.docs,

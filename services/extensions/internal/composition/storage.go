@@ -335,12 +335,10 @@ func storageTables(component string) []storageTable {
 	case "community":
 		add("lmm_community.navigation", "SELECT", "UPDATE")
 		add("lmm_community.contract", "SELECT")
-		for _, name := range []string{"directory_settings", "directory_ads", "directory_ad_intents", "onboarding_todos", "signal_records"} {
+		for _, name := range []string{"directory_settings", "directory_ads", "directory_ad_intents", "onboarding_todos"} {
 			add("lmm_community."+name, "SELECT", "INSERT", "UPDATE")
 		}
-		for _, name := range []string{"profile_shares", "signal_attempts"} {
-			add("lmm_community."+name, "SELECT", "INSERT", "UPDATE", "DELETE")
-		}
+		add("lmm_community.profile_shares", "SELECT", "INSERT", "UPDATE", "DELETE")
 	case "payments":
 		add("public.payment_storage_guard", "SELECT")
 		add("public.payment_orders", "SELECT", "INSERT", "UPDATE")

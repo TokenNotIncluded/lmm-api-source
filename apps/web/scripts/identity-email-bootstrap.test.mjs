@@ -166,7 +166,7 @@ test('bootstrap failure still excludes tracking on both reset routes', () => {
 })
 
 test('ordinary non-auth pages retain their URL without analytics or reset CSP', () => {
-  for (const path of ['/', '/pricing?tab=models', '/store', '/games/signal']) {
+  for (const path of ['/', '/pricing?tab=models', '/store']) {
     const { window, elements } = page(path)
     assert.equal(window.location.href, `https://console.example.test${path}`)
     assert.equal(elements.filter((el) => el.tag === 'script').length, 0)

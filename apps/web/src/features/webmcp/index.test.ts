@@ -39,8 +39,6 @@ test('registers safe read/navigation tools and aborts them on cleanup', async ()
     await new Promise((resolve) => setTimeout(resolve, 0))
     const names = registered.map((tool) => tool.name)
     for (const name of [
-      'lmm_signal_state',
-      'lmm_signal_submit',
       'lmm_site_info',
       'lmm_site_map',
       'lmm_page_outline',

@@ -56,7 +56,6 @@ const headerNavSchema = z.object({
   developers: z.boolean(),
   scripts: z.boolean(),
   webmcp: z.boolean(),
-  signal: z.boolean(),
   home: z.boolean(),
   console: z.boolean(),
   pricingEnabled: z.boolean(),
@@ -131,7 +130,6 @@ export function HeaderNavigationSection({
     { key: 'developers', title: t('Developers') },
     { key: 'scripts', title: t('Scripts') },
     { key: 'webmcp', title: 'WebMCP' },
-    { key: 'signal', title: t('Signal path') },
     {
       key: 'console',
       title: t('Console'),

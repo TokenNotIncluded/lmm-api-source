@@ -41,7 +41,6 @@ const ROUTES = {
   developers: { title: 'Developers', href: '/developers' },
   scripts: { title: 'Scripts', href: '/scripts' },
   webmcp: { title: 'WebMCP', href: '/webmcp' },
-  signal: { title: 'Signal path', href: '/games/signal' },
   rankings: { title: 'Rankings', href: '/rankings' },
   security: { title: 'Security', href: '/security' },
   docs: { title: 'Docs', href: '' },
@@ -55,7 +54,6 @@ const SURFACE_ORDER: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> = {
     'scripts',
     'developers',
     'webmcp',
-    'signal',
     'rankings',
     'security',
     'docs',
@@ -67,7 +65,6 @@ const SURFACE_ORDER: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> = {
     'developers',
     'scripts',
     'webmcp',
-    'signal',
     'security',
   ],
 }

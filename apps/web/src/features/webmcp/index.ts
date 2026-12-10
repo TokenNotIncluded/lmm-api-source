@@ -34,7 +34,6 @@ it under the terms of the GNU Affero General Public License as
 published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
-import { signalGameTools } from '@/features/signal-game/webmcp'
 import { api } from '@/lib/api'
 import { readPublicOAuthMetadata } from '@/lib/public-oauth-metadata'
 import { useAuthStore } from '@/stores/auth-store'
@@ -93,7 +92,6 @@ export const SITE_PAGES = {
   '/scripts': 'Public installer scripts',
   '/security': 'Security policy and disclosure',
   '/webmcp': 'WebMCP tools for browser agents',
-  '/games/signal': 'Signal puzzle game and leaderboard',
   '/privacy-policy': 'Privacy policy',
   '/terms-of-service': 'Terms of service',
   '/user-agreement': 'User agreement',
@@ -150,7 +148,6 @@ const PUBLIC_PATHS = new Set([
   '/scripts',
   '/security',
   '/webmcp',
-  '/games/signal',
   '/privacy-policy',
   '/terms-of-service',
   '/user-agreement',
@@ -194,7 +191,6 @@ function safeAccountStatus() {
 
 function coreTools(router: WebMcpRouter): ModelContextTool[] {
   return [
-    ...signalGameTools(),
     {
       name: 'lmm_site_info',
       title: 'LMM site information',

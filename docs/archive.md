@@ -111,7 +111,6 @@
 - [assistant-tool-policy.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/assistant-tool-policy.md)
 - [assistant-ui-preferences.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/assistant-ui-preferences.md)
 - [frontend-design.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/frontend-design.md)
-- [signal-path.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/games/signal-path.md)
 - [home-directory-navigation.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/home-directory-navigation.md)
 - [mobile-scroll-chrome.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/mobile-scroll-chrome.md)
 - [shaders.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/shaders.md)
