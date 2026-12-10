@@ -1,5 +1,8 @@
 name: Store integration checks
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/store-checks.yml']
   workflow_dispatch:
     inputs:
       run_gitstore_browser:
@@ -59,7 +62,7 @@ jobs:
           go-version: '1.27.2'
           cache-dependency-path: services/extensions/go.sum
       - name: Verify Store ownership, archival and recovery
-        if: ${{ !inputs.all_modules }}
+        if: ${{ github.event_name != 'push' && !inputs.all_modules }}
         run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/support ./internal/modules/gitstorefunds ./internal/modules/wallet ./internal/webcompat
       - name: Exercise real Store persistence and recovery with isolated PostgreSQL
         if: ${{ !cancelled() }}
@@ -76,7 +79,7 @@ jobs:
           psql "$LMM_STORE_TEST_DSN" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lmm_support_ci_test'
           go test -mod=readonly -race -count=1 -v -run '^(TestSupportCustomersIsolatedPostgres|TestPostgres.*)$' ./internal/webcompat ./internal/composition
       - name: Verify all extension modules, including payment persistence
-        if: ${{ !cancelled() && inputs.all_modules }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || inputs.all_modules) }}
         env:
           PAYMENT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_test?sslmode=disable
         run: |
@@ -132,7 +135,7 @@ jobs:
       - name: Check Web types
         run: bun run typecheck:web
   web-suite:
-    if: inputs.all_modules
+    if: github.event_name == 'push' || inputs.all_modules
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
