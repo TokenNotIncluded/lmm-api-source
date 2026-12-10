@@ -259,13 +259,13 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
         <Link
           to='/usage-logs/$section'
           params={{ section: 'common' }}
-          search={(previous) => ({
-            ...previous,
+          search={{
+            ...searchParams,
             source: 'native',
             startTime: Date.now() - 7 * 86400_000,
             endTime: Date.now(),
             page: 1,
-          })}
+          }}
         />
       }
     >
