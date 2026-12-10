@@ -3,7 +3,7 @@ import { GitCommitHorizontal, Share2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 
 import { forumCommitUrl, forumShareUrl } from './read'
@@ -53,24 +53,34 @@ export function EntryActions({
         type='button'
         variant='ghost'
         size='icon'
+        className={compact ? undefined : 'sm:w-auto sm:gap-2 sm:px-3'}
         aria-label={shareLabel}
         title={shareLabel}
         onClick={() => void share()}
       >
         <Share2 aria-hidden='true' />
+        {!compact && <span className='hidden sm:inline'>{shareLabel}</span>}
       </Button>
       {href && (
-        <Button
-          variant='ghost'
-          size='icon'
+        <a
+          href={href}
+          target='_blank'
+          rel='noopener noreferrer'
           aria-label={commitLabel}
-          title={commitLabel}
-          className={compact ? undefined : 'sm:w-auto sm:px-3'}
-          render={<a href={href} target='_blank' rel='noopener noreferrer' />}
+          title={`${commitLabel} · ${sha?.slice(0, 7)}`}
+          className={buttonVariants({
+            variant: 'ghost',
+            size: 'icon',
+            className: 'sm:w-auto sm:gap-2 sm:px-3',
+          })}
         >
-          <GitCommitHorizontal aria-hidden='true' />
-          {!compact && <span className='hidden sm:inline'>{commitLabel}</span>}
-        </Button>
+          <GitCommitHorizontal aria-hidden='true' className='size-5' />
+          {compact ? (
+            <code className='hidden text-xs sm:inline'>{sha?.slice(0, 7)}</code>
+          ) : (
+            <span className='hidden sm:inline'>{commitLabel}</span>
+          )}
+        </a>
       )}
     </div>
   )
