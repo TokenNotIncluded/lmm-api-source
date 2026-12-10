@@ -308,14 +308,14 @@ export function SupportTicket({
                                 key={category.value}
                                 value={category.value}
                                 aria-description={t(category.descriptionKey)}
-                                className='bg-muted/45 text-muted-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary h-auto min-h-12 w-full min-w-0 justify-start gap-2 rounded-lg px-3 py-2 text-start text-wrap [overflow-wrap:anywhere]'
+                                className='bg-muted/45 text-muted-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary h-auto min-h-12 w-full min-w-0 justify-start gap-2 rounded-lg px-3 py-2 text-start [overflow-wrap:anywhere] whitespace-normal'
                               >
                                 <HugeiconsIcon
                                   icon={category.icon}
                                   strokeWidth={1.8}
                                   className='size-4 shrink-0'
                                 />
-                                <span className='min-w-0 text-sm font-medium'>
+                                <span className='min-w-0 text-sm leading-snug font-medium whitespace-normal'>
                                   {t(category.labelKey)}
                                 </span>
                               </ToggleGroupItem>

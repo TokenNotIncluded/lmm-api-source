@@ -99,13 +99,13 @@ export function ConsoleLocation() {
       <Button
         type='button'
         variant='ghost'
-        className='text-muted-foreground h-11 min-w-11 gap-2 px-3 md:hidden'
+        className='text-muted-foreground h-11 min-w-11 shrink gap-2 px-2 md:hidden'
         aria-label={t('Search')}
         aria-haspopup='dialog'
         onClick={() => setOpen(true)}
       >
         <Search aria-hidden='true' />
-        <span className='truncate'>{t('Search')}</span>
+        <span className='truncate max-[365px]:sr-only'>{t('Search')}</span>
       </Button>
     </>
   )

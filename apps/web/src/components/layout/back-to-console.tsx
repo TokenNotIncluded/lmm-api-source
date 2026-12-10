@@ -12,13 +12,14 @@ export function BackToConsole({ className }: { className?: string }) {
       to='/dashboard/$section'
       params={{ section: 'overview' }}
       referrerPolicy='no-referrer'
+      title={t('Back to Dashboard')}
       className={cn(
-        'text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 min-w-0 items-center gap-2 rounded-md max-sm:gap-1 px-2 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none',
+        'text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 min-w-11 items-center gap-2 rounded-md px-2 max-sm:gap-1 max-sm:px-1 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none',
         className
       )}
     >
       <ArrowLeft className='size-4 shrink-0' aria-hidden='true' />
-      <span className='min-w-0 text-start leading-tight [overflow-wrap:anywhere] whitespace-normal'>
+      <span className='min-w-0 text-start leading-tight [overflow-wrap:anywhere] whitespace-normal max-sm:line-clamp-2 max-sm:text-xs'>
         {t('Back to Dashboard')}
       </span>
     </Link>
