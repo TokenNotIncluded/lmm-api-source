@@ -31,13 +31,16 @@ export function StoreWalletProduct({
   useSystemConfig({ autoLoad: !!user })
   return (
     <div className='mx-auto w-full max-w-5xl space-y-5 pb-10 sm:space-y-8'>
-      <a
-        className='text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 text-sm hover:underline'
-        href='/store'
-      >
-        <ArrowLeft className='size-4 rtl:rotate-180' aria-hidden='true' />
-        {t('Back to store')}
-      </a>
+      <div className='flex items-center justify-between gap-2'>
+        <a
+          className='text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 text-sm hover:underline'
+          href='/store'
+        >
+          <ArrowLeft className='size-4 rtl:rotate-180' aria-hidden='true' />
+          {t('Back to store')}
+        </a>
+        <div data-feedback-slot='' className='flex shrink-0' />
+      </div>
       <div className='grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(22rem,1.15fr)] md:grid-rows-[auto_1fr] md:gap-x-10 lg:gap-x-16'>
         <section className='min-w-0 space-y-5 md:pt-3'>
           <div className='flex items-center gap-3'>
