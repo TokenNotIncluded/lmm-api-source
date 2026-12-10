@@ -116,6 +116,11 @@ type OpenRequest struct {
 }
 
 func (s *Service) Open(ctx context.Context, token string, r OpenRequest) (Conversation, error) {
+	return s.open(ctx, token, r, "")
+}
+
+// Only OpenWeb supplies a product ID resolved by the store directory.
+func (s *Service) open(ctx context.Context, token string, r OpenRequest, productID string) (Conversation, error) {
 	if !r.Buyer.Valid() || !store.Text(r.Subject, 200) || !store.Key(r.Key) {
 		return Conversation{}, store.ErrInvalid
 	}
@@ -152,8 +157,25 @@ func (s *Service) Open(ctx context.Context, token string, r OpenRequest) (Conver
 	hash := store.ID(r)
 	err = s.repo.Within(ctx, r.ShopID, func(tx Tx) error {
 		if err := tx.Get("conversations", id, &c); err == nil {
+			if productID != "" {
+				if c.ShopID != r.ShopID || c.Buyer != r.Buyer || c.Seller != owner || c.OrderID != r.OrderID || (c.ProductID != "" && c.ProductID != productID) {
+					return store.ErrConflict
+				}
+				// A listing can be renamed. Replay the original subject only
+				// for the same product inquiry, never for an order or native Open.
+				if r.OrderID == "" && c.ProductID == productID {
+					original := r
+					original.Subject = c.Subject
+					hash = store.ID(original)
+				}
+			}
 			if c.RequestHash != hash {
 				return store.ErrConflict
+			}
+			if productID != "" && c.ProductID == "" {
+				// Older web requests linked the product in a second transaction.
+				c.ProductID = productID
+				return tx.Put("conversations", id, c)
 			}
 			return nil
 		} else if !errors.Is(err, store.ErrNotFound) {
@@ -169,7 +191,7 @@ func (s *Service) Open(ctx context.Context, token string, r OpenRequest) (Conver
 		} else if err != nil {
 			return err
 		}
-		c = Conversation{ShopID: r.ShopID, ID: id, Buyer: r.Buyer, Seller: owner, CustomerID: customerID, OrderID: r.OrderID, Subject: r.Subject, RequestHash: hash, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+		c = Conversation{ShopID: r.ShopID, ProductID: productID, ID: id, Buyer: r.Buyer, Seller: owner, CustomerID: customerID, OrderID: r.OrderID, Subject: r.Subject, RequestHash: hash, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
 		return tx.Put("conversations", id, c)
 	})
 	return c, err

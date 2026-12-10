@@ -57,6 +57,7 @@ jobs:
       - name: Verify Store ownership, archival and recovery
         run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/support ./internal/modules/gitstorefunds ./internal/modules/wallet ./internal/webcompat
       - name: Exercise real Store persistence and recovery with isolated PostgreSQL
+        if: ${{ !cancelled() }}
         working-directory: services/extensions/internal/modules/store/pgtest
         env:
           LMM_STORE_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_store_test?sslmode=disable
@@ -86,7 +87,7 @@ jobs:
         run: |
           shopt -s nullglob
           failed=0
-          for spec in src/features/{store,ssmcp,wallet,onboarding}/*.test.ts{,x} src/features/auth/lib/auth-redirect.test.ts; do
+          for spec in src/features/{store,ssmcp,wallet,onboarding}/*.test.ts{,x} src/features/auth/lib/auth-redirect.test.ts src/features/dashboard/components/overview/overview-greeting.test.tsx src/features/keys/components/__tests__/api-keys-mutate-drawer.test.tsx; do
             if [[ -f "$spec" ]] && ! bun test --preload ./scripts/test-preload.mjs --timeout 20000 "$spec"; then
               echo "::error file=$spec::Failed $spec"
               failed=1
@@ -111,6 +112,7 @@ jobs:
       - name: Verify release and native package manifests
         run: |
           python3 -B deployment/native/test_management_routes.py
+          python3 -B deployment/native/test_site_edition.py
           python3 -B scripts/test-distribution.py
           python3 -B -m unittest discover -s packaging/linux -p test_build.py
 

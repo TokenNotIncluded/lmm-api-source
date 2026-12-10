@@ -242,6 +242,62 @@ func (s *SSMCPStore) forPolicy(p mainlandPolicy) *SSMCPStore {
 	return current
 }
 
+// Pickup stays buyer-only here even when a full-store listing allowed
+// anonymous collection. The frozen order can outlive the active selection.
+func (s *SSMCPStore) checkPickupOrder(ctx context.Context, token string, actor Account, id string) error {
+	row, err := s.buyerOrder(ctx, token, actor, id)
+	if err != nil {
+		return err
+	}
+	o := row.Order
+	if o.Legacy == nil || !slices.Contains(s.orders, SSMCPStoreSKU{
+		ProductID: o.Legacy.ProductID, ShopID: row.ShopID, VariantID: o.VariantID,
+		SellerKind: o.Seller.Kind, SellerID: o.Seller.ID,
+	}) {
+		return ErrForbidden
+	}
+	if (o.State != Paid && o.State != Fulfilled && o.State != SettlementPending && o.State != Settled) || o.RefundState == "requested" {
+		return ErrConflict
+	}
+	return nil
+}
+
+func (s *SSMCPStore) claim(ctx context.Context, token string, actor Account, r LegacyRequest) (any, error) {
+	var in struct {
+		Code string `json:"pickup_code"`
+	}
+	collect := r.Action == "claim"
+	if collect && legacyDecode(r.Body, &in) != nil {
+		return nil, ErrInvalid
+	}
+	canonical, err := s.service.canonicalPickupToken(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	id, suffix, ok := strings.Cut(canonical, ".")
+	if !ok || len(id) != 64 || len(suffix) != 64 {
+		return nil, ErrNotFound
+	}
+	if _, err := hex.DecodeString(id + suffix); err != nil {
+		return nil, ErrNotFound
+	}
+	if err := s.checkPickupOrder(ctx, token, actor, id); err != nil {
+		return nil, err
+	}
+	value, err := s.service.Pickup(ctx, token, actor.ID, canonical, in.Code, collect)
+	if err != nil {
+		return nil, err
+	}
+	if value["order_id"] != id {
+		return nil, ErrConflict
+	}
+	if !collect {
+		value["pickup_login_required"] = true
+		value["pickup_login_satisfied"] = true
+	}
+	return value, nil
+}
+
 // Only explicitly approved public catalogue reads can omit authentication.
 func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r LegacyRequest) (any, error) {
 	if s == nil || s.service == nil {
@@ -268,7 +324,7 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 			return nil, err
 		}
 		view := map[string]any{"store_catalogue_supported": true, "store_access_supported": false, "store_checkout_recovery_supported": true, "store_collections_supported": false, "store_likes_supported": false}
-		for _, key := range []string{"credits_per_usd", "minimum_unit_price_quota", "disclaimer_version", "disclaimer_text", "store_terms_supported", "product_purchase_limits_supported"} {
+		for _, key := range []string{"credits_per_usd", "minimum_unit_price_quota", "disclaimer_version", "disclaimer_text", "store_terms_supported", "store_pickup_mail_supported", "product_purchase_limits_supported"} {
 			view[key] = full[key]
 		}
 		return view, nil
@@ -370,6 +426,13 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 			return nil, err
 		}
 		r.ssmcpSKU = &binding
+	case "claim_metadata", "claim":
+		return s.claim(ctx, token, actor, r)
+	case "pickup_link":
+		if err := s.checkPickupOrder(ctx, token, actor, r.ID); err != nil {
+			return nil, err
+		}
+		return s.service.legacyPickupLink(ctx, token, actor, r.ID)
 	case "get_order", "pay_order", "cancel_order", "reconcile_order", "refunds", "request_refund", "cancel_refund":
 		if _, err := s.buyerOrder(ctx, token, actor, r.ID); err != nil {
 			return nil, err

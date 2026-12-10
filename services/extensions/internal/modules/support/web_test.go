@@ -149,6 +149,43 @@ func TestOpenWebProductIsStableAndUsesStoredPartiesAndSubject(t *testing.T) {
 	want(t, err, store.ErrInvalid)
 }
 
+func TestOpenWebProductRenameKeepsOriginalConversation(t *testing.T) {
+	ctx := context.Background()
+	f := newWebFixture(t)
+	first := f.open(t)
+	message, err := f.s.SendWeb(ctx, buyerToken, 2, first.ID, "before-rename", "A question about this product")
+	must(t, err)
+	f.dir.product.Product.Title = "Renamed listing"
+	reopened := f.open(t)
+	if reopened.ID != first.ID || reopened.Subject != first.Subject || reopened.LastMessageID != message.ID {
+		t.Fatalf("unexpected conversation after rename: %+v", reopened)
+	}
+	// A caller-supplied subject still participates in ordinary Open replay.
+	_, err = f.s.Open(ctx, buyerToken, OpenRequest{
+		ShopID: "shop", Buyer: store.Account{Kind: "personal", ID: 2},
+		Subject: f.dir.product.Product.Title, Key: store.ID("web-product-support", "product", int64(2)),
+	})
+	want(t, err, store.ErrConflict)
+}
+
+func TestOpenWebRegisteredProductRequiresVerifiedViewer(t *testing.T) {
+	f := newWebFixture(t)
+	f.dir.product.Product.LegacyPublic = json.RawMessage(`{"visibility":"registered"}`)
+	c := f.open(t)
+	if c.BuyerID != 2 || c.ProductID != "product" {
+		t.Fatal(c)
+	}
+	_, err := f.s.OpenWeb(context.Background(), "unknown", 2, "product", "")
+	want(t, err, store.ErrUnauthorized)
+	f.dir.product.Product.Legacy = &store.LegacyProductMetadata{Approved: true, Status: "published", Visibility: "registered"}
+	if f.open(t).ID != c.ID {
+		t.Fatal("registered product did not reuse the same conversation")
+	}
+	f.dir.product.Product.Legacy.Visibility = "private"
+	_, err = f.s.OpenWeb(context.Background(), buyerToken, 2, "product", "")
+	want(t, err, store.ErrNotFound)
+}
+
 func TestOpenWebOrderParticipantsShareOneConversation(t *testing.T) {
 	for _, sellerFirst := range []bool{false, true} {
 		t.Run(fmt.Sprint(sellerFirst), func(t *testing.T) {

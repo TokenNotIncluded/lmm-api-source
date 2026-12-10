@@ -146,7 +146,11 @@ func (s *Service) OpenWeb(ctx context.Context, token string, actor int64, produc
 		if err != nil {
 			return WebConversation{}, err
 		}
-		if !product.Product.Published {
+		if !product.Product.Published || product.Product.ID != productID {
+			return WebConversation{}, store.ErrNotFound
+		}
+		// webActor has already verified the current personal account.
+		if m := product.Product.Legacy; m != nil && (!m.Approved || m.Status != "published" || !contactVisibility(m.Visibility, m.TestMode)) {
 			return WebConversation{}, store.ErrNotFound
 		}
 		if len(product.Product.LegacyPublic) > 0 {
@@ -154,14 +158,16 @@ func (s *Service) OpenWeb(ctx context.Context, token string, actor int64, produc
 			if json.Unmarshal(product.Product.LegacyPublic, &snapshot) != nil || snapshot == nil {
 				return WebConversation{}, store.ErrUnavailable
 			}
-			if raw, exists := snapshot["visibility"]; exists {
-				var visibility string
-				if string(raw) == "null" || json.Unmarshal(raw, &visibility) != nil {
-					return WebConversation{}, store.ErrUnavailable
-				}
-				if visibility != "" && visibility != "public" {
-					return WebConversation{}, store.ErrNotFound
-				}
+			var visibility string
+			var testMode bool
+			if raw, exists := snapshot["visibility"]; exists && (string(raw) == "null" || json.Unmarshal(raw, &visibility) != nil) {
+				return WebConversation{}, store.ErrUnavailable
+			}
+			if raw, exists := snapshot["test_mode"]; exists && json.Unmarshal(raw, &testMode) != nil {
+				return WebConversation{}, store.ErrUnavailable
+			}
+			if !contactVisibility(visibility, testMode) {
+				return WebConversation{}, store.ErrNotFound
 			}
 		}
 		if product.Owner.Kind != "personal" || product.Owner.ID == actor {
@@ -170,19 +176,17 @@ func (s *Service) OpenWeb(ctx context.Context, token string, actor int64, produc
 		request.ShopID, request.Subject = product.ShopID, product.Product.Title
 		request.Key = store.ID("web-product-support", productID, actor)
 	}
-	c, err := s.Open(ctx, token, request)
+	c, err := s.open(ctx, token, request, productID)
 	if err != nil {
 		return WebConversation{}, err
 	}
-	err = s.repo.Within(ctx, request.ShopID, func(tx Tx) error {
-		if err := tx.Get("conversations", c.ID, &c); err != nil {
-			return err
-		}
-		c.ProductID = productID
-		return tx.Put("conversations", c.ID, c)
-	})
-	return webConversation(c), err
+	return webConversation(c), nil
 }
+
+func contactVisibility(visibility string, testMode bool) bool {
+	return visibility == "public" || visibility == "registered" || (visibility == "" && !testMode)
+}
+
 func (s *Service) ListWeb(ctx context.Context, token string, actor int64, role, status string, unread bool, offset, limit int) ([]WebThread, error) {
 	if err := s.webActor(ctx, token, actor); err != nil {
 		return nil, err

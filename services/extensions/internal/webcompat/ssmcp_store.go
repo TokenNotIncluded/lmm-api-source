@@ -30,16 +30,26 @@ func RegisterSSMCPStore(mux RouteRegistrar, auth *Authenticator, service SSMCPSt
 		{pattern: "POST /api/ssmcp/store/orders/{id}/pay", action: "pay_order", bodyLimit: 4 << 10, requiredBody: true},
 		{pattern: "POST /api/ssmcp/store/orders/{id}/cancel", action: "cancel_order", bodyLimit: 4 << 10},
 		{pattern: "POST /api/ssmcp/store/orders/{id}/reconcile", action: "reconcile_order", bodyLimit: 4 << 10},
-		{pattern: "GET /api/ssmcp/store/orders/{id}/{read_action}", action: "refunds"},
+		{pattern: "GET /api/ssmcp/store/orders/{id}/{read_action}"},
+		{pattern: "GET /api/ssmcp/store/claim/{token}", action: "claim_metadata"},
+		{pattern: "POST /api/ssmcp/store/claim/{token}", action: "claim", bodyLimit: 4 << 10, requiredBody: true},
 		{pattern: "POST /api/ssmcp/store/orders/{id}/refunds", action: "request_refund", bodyLimit: 64 << 10, requiredBody: true},
 		{pattern: "POST /api/ssmcp/store/orders/{id}/refunds/{child_id}/cancel", action: "cancel_refund", bodyLimit: 4 << 10, requiredBody: true},
 	}
 	for _, route := range routes {
 		mux.HandleFunc(route.pattern, func(w http.ResponseWriter, r *http.Request) {
 			// One read-action segment avoids ServeMux ambiguity with by-request-key/{id}.
-			if route.action == "refunds" && r.PathValue("read_action") != "refunds" {
-				http.NotFound(w, r)
-				return
+			route := route
+			if route.action == "" {
+				switch r.PathValue("read_action") {
+				case "pickup-link":
+					route.action = "pickup_link"
+				case "refunds":
+					route.action = "refunds"
+				default:
+					http.NotFound(w, r)
+					return
+				}
 			}
 			var actor store.Account
 			allowAnonymous := route.action == "catalogue" || route.action == "product"
@@ -72,6 +82,10 @@ func RegisterSSMCPStore(mux RouteRegistrar, auth *Authenticator, service SSMCPSt
 			if err != nil {
 				Respond(w, nil, err)
 				return
+			}
+			if route.action == "claim_metadata" || route.action == "claim" {
+				// The domain resolves legacy aliases and checks the embedded order.
+				request.ID = r.PathValue("token")
 			}
 			if route.action == "my_orders" && request.Role != "buyer" {
 				Respond(w, nil, store.ErrForbidden)

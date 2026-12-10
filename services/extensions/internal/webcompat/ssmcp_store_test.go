@@ -119,3 +119,39 @@ func TestMainlandOnlyPublishedCatalogueIsPublic(t *testing.T) {
 		}
 	}
 }
+
+func TestSSMCPStoreHTTPBuyerPickup(t *testing.T) {
+	order := strings.Repeat("a", 64)
+	token := order + "." + strings.Repeat("b", 64)
+	for _, tc := range []struct{ method, path, body, action, id string }{
+		{"GET", "orders/" + order + "/pickup-link", "", "pickup_link", order},
+		{"GET", "claim/" + token, "", "claim_metadata", token},
+		{"POST", "claim/" + token, `{"pickup_code":"synthetic-code"}`, "claim", token},
+	} {
+		path := "/api/ssmcp/store/" + tc.path
+		port := &ssmcpStorePort{}
+		w := ssmcpHTTP(t, port, tc.method, path, "", tc.body, false)
+		if w.Code != 401 || port.calls != 0 {
+			t.Fatal(tc.action, w.Code, port.calls)
+		}
+		w = ssmcpHTTP(t, port, tc.method, path, webToken, tc.body, true)
+		if w.Code != 403 || port.calls != 0 {
+			t.Fatal(tc.action, w.Code, port.calls)
+		}
+		w = ssmcpHTTP(t, port, tc.method, path+"?order_id=other", webToken, tc.body, false)
+		if w.Code != 422 || port.calls != 0 {
+			t.Fatal(tc.action, w.Code, port.calls)
+		}
+		w = ssmcpHTTP(t, port, tc.method, path, webToken, tc.body, false)
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || port.calls != 1 || port.actor != (store.Account{Kind: "personal", ID: 17}) || port.token != webToken || port.request.Action != tc.action || port.request.ID != tc.id || string(port.request.Body) != tc.body {
+			t.Fatal(tc.action, w.Code, port.calls)
+		}
+	}
+	for _, body := range []string{"", `{"pickup_code":"a","pickup_code":"b"}`, strings.Repeat("x", 4097)} {
+		port := &ssmcpStorePort{}
+		w := ssmcpHTTP(t, port, "POST", "/api/ssmcp/store/claim/"+token, webToken, body, false)
+		if w.Code != 422 || port.calls != 0 {
+			t.Fatal(w.Code, port.calls)
+		}
+	}
+}

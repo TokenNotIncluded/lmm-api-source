@@ -383,3 +383,89 @@ func TestMainlandCatalogueExplicitApprovalAndRemoval(t *testing.T) {
 	_, err = f.s.service.Purchase(ctx, buyerToken, Purchase{ssmcpSKU: &f.binding, ShopID: f.binding.ShopID, VariantID: f.binding.VariantID, Buyer: Account{Kind: "personal", ID: 2}, Key: "late", Quantity: 1})
 	wantError(t, err, ErrForbidden)
 }
+
+func TestSSMCPStoreBuyerPickupAfterRemoval(t *testing.T) {
+	ctx := context.Background()
+	f := ssmcpSetup(t)
+	// The ordinary store allows sharing this product's pickup link. The
+	// mainland route still requires the original personal buyer on every read.
+	must(t, f.repo.Within(ctx, f.binding.ShopID, func(tx Tx) error {
+		var p Product
+		if err := tx.Get("products", f.binding.ProductID, &p); err != nil {
+			return err
+		}
+		p.Legacy.PickupLoginRequired = false
+		return tx.Put("products", p.ID, p)
+	}))
+	f.checkout.PickupCode = "synthetic-code"
+	id := f.create(t)
+	_, err := f.call(t, "pickup_link", id, nil)
+	wantError(t, err, ErrConflict)
+	_, err = f.call(t, "pay_order", id, map[string]any{})
+	must(t, err)
+	// No installed SKU or active listing remains. Only the stored history
+	// authorizes this buyer to recover the order.
+	f.s, err = NewSSMCPStore(f.s.service, nil)
+	must(t, err)
+	policy := func(history ...SSMCPStoreSKU) {
+		t.Helper()
+		must(t, f.repo.Within(ctx, pricePolicyScope, func(tx Tx) error {
+			return tx.Put("commands", mainlandPolicyKey, mainlandPolicy{Revision: "2", History: history})
+		}))
+	}
+	policy(f.binding)
+	link, err := f.call(t, "pickup_link", id, nil)
+	must(t, err)
+	token, ok := strings.CutPrefix(link.(map[string]any)["pickup_url"].(string), "/store/claim/")
+	if !ok || !strings.HasPrefix(token, id+".") {
+		t.Fatal("pickup URL did not identify the paid order")
+	}
+	code := map[string]string{"pickup_code": f.checkout.PickupCode}
+	meta, err := f.call(t, "claim_metadata", token, nil)
+	must(t, err)
+	view := meta.(map[string]any)
+	if view["order_id"] != id || view["pickup_login_required"] != true || view["pickup_login_satisfied"] != true || view["pickup_code_required"] != true || view["fixed_content"] != nil {
+		t.Fatal("unexpected pickup metadata")
+	}
+	requests := []LegacyRequest{
+		{Action: "pickup_link", ID: id},
+		{Action: "claim_metadata", ID: token},
+		{Action: "claim", ID: token, Body: ssmcpJSON(t, code)},
+	}
+	for _, request := range requests {
+		for _, who := range []struct {
+			token string
+			actor Account
+		}{{"", Account{}}, {sellerToken, Account{"personal", 1}}, {otherToken, Account{"personal", 3}}} {
+			_, err = f.s.Execute(ctx, who.token, who.actor, request)
+			wantError(t, err, ErrForbidden)
+		}
+	}
+	policy()
+	for _, request := range requests {
+		_, err = f.s.Execute(ctx, buyerToken, Account{"personal", 2}, request)
+		wantError(t, err, ErrForbidden)
+	}
+	policy(f.binding)
+	_, err = f.call(t, "claim_metadata", "invalid", nil)
+	wantError(t, err, ErrNotFound)
+	_, err = f.call(t, "claim", token, map[string]string{"pickup_code": "incorrect"})
+	wantError(t, err, ErrForbidden)
+	_, err = f.call(t, "claim", token, map[string]string{"order_id": id})
+	wantError(t, err, ErrInvalid)
+	for range 2 {
+		result, err := f.call(t, "claim", token, code)
+		must(t, err)
+		delivery := result.(map[string]any)
+		if delivery["order_id"] != id || delivery["fixed_content"] != "synthetic private delivery" {
+			t.Fatal("pickup did not return the original delivery")
+		}
+	}
+	if f.funds.execCalls.Load() != 1 || f.funds.captureCalls.Load() != 1 {
+		t.Fatal("pickup repeated a financial operation")
+	}
+	_, err = f.call(t, "request_refund", id, map[string]any{"request_key": "pickup-refund", "reason": "Synthetic refund", "mode": "full"})
+	must(t, err)
+	_, err = f.call(t, "claim", token, code)
+	wantError(t, err, ErrConflict)
+}

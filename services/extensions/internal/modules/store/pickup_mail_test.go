@@ -90,3 +90,35 @@ func TestPickupMailFrozenTransactionAndLegacyPickup(t *testing.T) {
 		t.Fatal("mail/free claim touched money")
 	}
 }
+
+func TestOptionalPickupEmailBindsOnlyWhenRequested(t *testing.T) {
+	ctx := context.Background()
+	f, policy := limitFixture(t, 100, 10)
+	req := Purchase{ShopID: f.shop.ID, VariantID: f.variant.ID, Buyer: Account{"personal", 2}, Quantity: 1, Key: "optional-mail", Policy: policy, PickupEmail: "buyer@example.test"}
+	_, err := f.s.Purchase(ctx, buyerToken, req)
+	wantError(t, err, ErrUnavailable)
+	cfg := PickupSMTPConfig{Host: "smtp.example.test", Port: 465, TLSMode: "implicit", From: "store@example.test", Origin: "https://store.example.test", KeyFile: "/private/mail"}
+	sender, err := NewPickupSMTP(cfg, "", nil)
+	must(t, err)
+	must(t, f.s.WithPickupMail(sender, []byte(strings.Repeat("k", 32)), cfg.Origin))
+	bad := req
+	bad.PickupEmail = "invalid"
+	_, err = f.s.Purchase(ctx, buyerToken, bad)
+	wantError(t, err, ErrInvalid)
+	order, err := f.s.Purchase(ctx, buyerToken, req)
+	must(t, err)
+	again, err := f.s.Purchase(ctx, buyerToken, req)
+	must(t, err)
+	if !order.Legacy.EmailPickupLink || order.ID != again.ID {
+		t.Fatal("optional mail must be frozen on the original order")
+	}
+	req.PickupEmail = ""
+	_, err = f.s.Purchase(ctx, buyerToken, req)
+	wantError(t, err, ErrConflict)
+	req.Key = "no-mail"
+	without, err := f.s.Purchase(ctx, buyerToken, req)
+	must(t, err)
+	if without.Legacy.EmailPickupLink {
+		t.Fatal("no mail should be scheduled without an address")
+	}
+}
