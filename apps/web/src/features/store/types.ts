@@ -233,6 +233,7 @@ export interface StoreConfig {
   store_self_purchase_supported?: boolean
   store_terms_supported?: boolean
   store_pickup_mail_supported?: boolean
+  store_random_delivery_supported?: boolean
   store_catalogue_supported?: boolean
   store_categories_supported?: boolean
   store_svg_media_supported?: boolean

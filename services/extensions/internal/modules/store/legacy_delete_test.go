@@ -52,3 +52,16 @@ func TestLegacyDeleteActiveProduct(t *testing.T) {
 		})
 	}
 }
+
+func TestLegacyDeliveryCapabilities(t *testing.T) {
+	s := &Service{repo: newRepo()}
+	config, err := s.PublicConfig(context.Background())
+	must(t, err)
+	if config["store_random_delivery_supported"] != false {
+		t.Fatal("unsupported random delivery must not be offered by the seller form")
+	}
+	in := LegacyProductInput{Title: "Synthetic listing", PriceQuota: 500000, Template: "card-key", PaymentMethods: []string{"balance"}, PickupLoginRequired: true, DeliveryStrategy: "sequential"}
+	must(t, validateLegacyInput(in))
+	in.DeliveryStrategy = "random"
+	wantError(t, validateLegacyInput(in), ErrUnavailable)
+}
