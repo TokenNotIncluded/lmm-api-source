@@ -128,7 +128,7 @@ func TestOnlyCanonicalOfficialOriginAndLegacyTopupAmount(t *testing.T) {
 		}
 	}
 	v, e := s.TopupLink(context.Background(), "live-session", 1000000)
-	if e != nil || v.URL != "https://wallet.example/wallet?topup_amount=1000000" || !v.PaymentConfirmationRequired || v.AmountUnit != "LEGACY" {
+	if e != nil || v.URL != "https://wallet.example/store/products/wallet-topup?topup_amount=1000000" || !v.PaymentConfirmationRequired || v.AmountUnit != "LEGACY" {
 		t.Fatal(v, e)
 	}
 	for _, bad := range []int{0, -1, 1000001} {

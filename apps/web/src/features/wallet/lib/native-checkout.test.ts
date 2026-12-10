@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  externalTopupChannel,
   nativeAmountMinor,
   nativeCreditUSDDisplay,
   nativeRequestedCreditUnits,
@@ -336,4 +337,32 @@ test('discounted credit quote binds its code and frozen amount across restoratio
   const saved = { ...discounted, quote: frozen }
   saveNativeCheckout('discount-owner', saved, storage)
   assert.deepEqual(readNativeCheckout('discount-owner', storage), saved)
+})
+
+test('wallet funding filters internal tender names but keeps external channels', () => {
+  for (const payment_type of [' Balance ', 'WALLET', 'credits', 'quota']) {
+    assert.equal(
+      externalTopupChannel({
+        ...pending.channel,
+        provider: 'epay',
+        payment_type,
+      }),
+      false
+    )
+  }
+  for (const payment_type of ['alipay', 'wxpay', 'epay', undefined]) {
+    assert.equal(
+      externalTopupChannel({
+        ...pending.channel,
+        provider: 'epay',
+        payment_type,
+      }),
+      true
+    )
+  }
+  assert.equal(
+    nativeChannelSchema.safeParse({ ...pending.channel, provider: 'balance' })
+      .success,
+    false
+  )
 })

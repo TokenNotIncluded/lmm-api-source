@@ -9,6 +9,7 @@ import {
   storeVariantPrice,
   selectedStoreVariant,
 } from './variant-utils'
+import { isWalletProduct, WALLET_PRODUCT_ID } from './wallet-product'
 
 export const STORE_COLLECTION_REASON_LABELS: Record<
   StoreCollectionUnavailableReason,
@@ -24,6 +25,14 @@ export function storeCartCapacity(
   product: StoreCatalogueProduct,
   variantId: string
 ): number {
+  if (isWalletProduct(product)) {
+    return product.status === 'published' &&
+      !product.trading_paused &&
+      variantId === WALLET_PRODUCT_ID &&
+      storeVariantCapacity(product, variantId) > 0
+      ? 1
+      : 0
+  }
   if (product.record_kind === 'native') return 0
   const price = storeVariantPrice(product, variantId)
   if (!price || product.status !== 'published' || product.trading_paused) {

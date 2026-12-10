@@ -48,6 +48,7 @@ impl OfferSource {
                 binding_sha256: binding(c, false),
                 configured: self.topup_prepare
                     && c.enabled()
+                    && c.external_topup()
                     && !(c.provider == "creem" && c.verification.product_id.is_empty()),
                 min_amount_minor: c.min_amount_minor().to_string(),
                 max_amount_minor: c.max_amount_minor.to_string(),

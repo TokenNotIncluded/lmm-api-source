@@ -91,6 +91,8 @@ import {
   storeVariantUnlimitedSupply,
   storeVariantPrice,
 } from './variant-utils'
+import { isWalletProduct, WALLET_PRODUCT_ID } from './wallet-product'
+import { StoreWalletProduct } from './wallet-product-page'
 
 export function StoreProductPage({
   id,
@@ -137,6 +139,16 @@ export function StoreProductPage({
   const product: StoreCatalogueProduct = query.data
   if (ownerPreview && product.seller_id !== user?.id) {
     return <StoreError error={new Error('Product not found')} />
+  }
+  if (id === WALLET_PRODUCT_ID || product.record_kind === 'wallet_topup') {
+    if (
+      ownerPreview ||
+      !isWalletProduct(product) ||
+      product.status !== 'published'
+    ) {
+      return <StoreError error={new Error('Product not found')} />
+    }
+    return <StoreWalletProduct product={product} />
   }
   const headerImage = storeProductHeaderImage(product.image_urls || [])
   const galleryImages = storeProductGalleryImages(product.image_urls || [])
@@ -257,6 +269,20 @@ export function StoreCheckout(props: StoreCheckoutProps) {
   const user = useAuthStore((state) => state.auth.user)
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
   const bootstrapState = useAuthStore((state) => state.auth.bootstrapState)
+  // Wallet credit is quoted by Core. Never fall through to the merchant
+  // checkout, even if a stale client passes a balance method with the SKU.
+  if (
+    props.product.id === WALLET_PRODUCT_ID ||
+    props.product.record_kind === 'wallet_topup'
+  ) {
+    return (
+      <StoreError
+        error={
+          new Error('This product or payment method is currently unavailable.')
+        }
+      />
+    )
+  }
   if (props.product.record_kind === 'native') {
     return <StoreNativeProduct product={props.product} />
   }

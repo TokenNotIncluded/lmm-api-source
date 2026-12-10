@@ -85,7 +85,7 @@ function StoreOrders({ user }: { user: AuthUser }) {
         </Button>
       </div>
       {!relayOnly && (
-        <div className='flex gap-2'>
+        <div className='flex flex-wrap gap-2'>
           <Button
             size='sm'
             variant={role === 'buyer' ? 'secondary' : 'ghost'}
@@ -105,6 +105,13 @@ function StoreOrders({ user }: { user: AuthUser }) {
             }}
           >
             {t('My sales')}
+          </Button>
+          <Button
+            variant='ghost'
+            size='sm'
+            render={<a href='/wallet?show_history=true' />}
+          >
+            {t('Billing History')}
           </Button>
         </div>
       )}

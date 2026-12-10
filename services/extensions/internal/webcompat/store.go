@@ -144,6 +144,7 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 			Respond(w, nil, err)
 			return
 		}
+		query.IncludeWalletTopup = true
 		items, err := service.CatalogueForViewer(r.Context(), bearer(r), actor, query)
 		if err != nil {
 			Respond(w, nil, err)

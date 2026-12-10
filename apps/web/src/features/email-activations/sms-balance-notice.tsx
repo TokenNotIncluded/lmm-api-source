@@ -57,9 +57,15 @@ export function SmsBalanceNotice({
           )}
         </p>
         <div className='mt-1 flex flex-wrap items-center gap-2'>
-          <Button size='sm' render={<a href='/wallet' />}>
-            {t('Wallet')}
-          </Button>
+          {status === 'below-minimum' || serverDenied ? (
+            <Button size='sm' render={<a href='/store' />}>
+              {t('Store')}
+            </Button>
+          ) : (
+            <Button size='sm' render={<a href='/wallet' />}>
+              {t('Wallet')}
+            </Button>
+          )}
           <Button
             type='button'
             variant='outline'

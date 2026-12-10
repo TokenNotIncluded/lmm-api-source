@@ -25,22 +25,33 @@ func productLikesView(count int64, liked bool) map[string]any {
 	return map[string]any{"supported": true, "count": count, "liked": liked}
 }
 
+func (s *Service) productLikeScope(ctx context.Context, productID string, userID int64) (string, error) {
+	if productID == walletTopupID {
+		return "@wallet-topup", nil
+	}
+	row, err := s.LocateProduct(ctx, productID)
+	if err != nil {
+		return "", err
+	}
+	if _, err = s.publicLegacyViewFor(row, true, userID); err != nil {
+		return "", err
+	}
+	return row.ShopID, nil
+}
+
 // ProductLikes returns the public like count and whether the optional viewer
 // currently likes the published product.
 func (s *Service) ProductLikes(ctx context.Context, productID string, userID int64) (map[string]any, error) {
 	if userID < 0 || !Text(productID, 128) {
 		return nil, ErrInvalid
 	}
-	row, err := s.LocateProduct(ctx, productID)
+	scope, err := s.productLikeScope(ctx, productID, userID)
 	if err != nil {
-		return nil, err
-	}
-	if _, err = s.publicLegacyViewFor(row, true, userID); err != nil {
 		return nil, err
 	}
 	var count int64
 	var liked bool
-	err = s.repo.Within(ctx, row.ShopID, func(tx Tx) error {
+	err = s.repo.Within(ctx, scope, func(tx Tx) error {
 		stats, ok := tx.(productLikeStats)
 		if !ok {
 			return ErrUnavailable
@@ -67,16 +78,13 @@ func (s *Service) SetProductLike(ctx context.Context, token string, userID int64
 	if _, err := s.check(ctx, token, Account{Kind: "personal", ID: userID}, Read); err != nil {
 		return nil, err
 	}
-	row, err := s.LocateProduct(ctx, productID)
+	scope, err := s.productLikeScope(ctx, productID, userID)
 	if err != nil {
-		return nil, err
-	}
-	if _, err = s.publicLegacyViewFor(row, true, userID); err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC().Unix()
 	id := productLikeID(productID, userID)
-	err = s.repo.Within(ctx, row.ShopID, func(tx Tx) error {
+	err = s.repo.Within(ctx, scope, func(tx Tx) error {
 		item := productLike{ProductID: productID, UserID: userID, Liked: liked, UpdatedAt: now}
 		var existing productLike
 		switch err := tx.Get("product_likes", id, &existing); {

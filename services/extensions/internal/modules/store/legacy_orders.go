@@ -211,6 +211,11 @@ func (s *Service) legacyOrder(ctx context.Context, token string, actor Account, 
 		if legacyDecode(r.Body, &in) != nil || !Key(in.RequestKey) || in.Quantity < 1 {
 			return nil, ErrInvalid
 		}
+		if in.ProductID == walletTopupID || in.VariantID == walletTopupID {
+			// The merchant order endpoint only supports balance or free orders.
+			// Both are forbidden for wallet funding, including discounted orders.
+			return nil, ErrForbidden
+		}
 		if in.PaymentMethod != "balance" && in.PaymentMethod != "free" {
 			return nil, ErrUnavailable
 		}

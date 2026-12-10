@@ -152,9 +152,6 @@ export function CommandMenu() {
                     <CommandItem
                       key={`${navItem.url}-${i}`}
                       value={`${navItem.title} ${navItem.url}`}
-                      keywords={
-                        navItem.url === '/wallet' ? [t('Top up')] : undefined
-                      }
                       disabled={navItem.disabled}
                       onSelect={() => {
                         runCommand(() =>

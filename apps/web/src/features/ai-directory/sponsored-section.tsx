@@ -461,11 +461,11 @@ function AdvertisementDialog({
               </Button>
             </DialogFooter>
             <Link
-              to='/wallet'
+              to='/store'
               onClick={() => changeOpen(false)}
               className='text-primary text-center text-xs underline-offset-4 hover:underline'
             >
-              {t('Need more credits? Open wallet')}
+              {t('Browse products')}
             </Link>
           </>
         )}

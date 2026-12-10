@@ -32,7 +32,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
-import { NativeWalletCheckout } from './components/native-wallet-checkout'
+import { WalletOrderStatus } from './components/native-wallet-checkout'
 import { WalletStatsCard } from './components/wallet-stats-card'
 import { useCheckoutOwnerKey } from './hooks/use-checkout-scope'
 import { walletProjection } from './lib/wallet-projection'
@@ -43,8 +43,6 @@ import './wallet-layout.css'
 
 interface WalletProps {
   initialShowHistory?: boolean
-  initialTopupAmount?: number
-  paymentReturn?: 'return' | 'cancel'
   preview?: boolean
 }
 
@@ -120,43 +118,34 @@ function NativeWallet({
           </div>
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <div className='wallet-page mx-auto flex w-full max-w-6xl flex-col gap-5 pb-8 sm:gap-6'>
+          <div className='wallet-page mx-auto flex w-full max-w-4xl flex-col gap-5 pb-8 sm:gap-6'>
             {refreshFailed ? <p role='alert'>{t('Refresh failed')}</p> : null}
-            <div className='wallet-overview-grid grid gap-5 sm:gap-6'>
-              <WalletStatsCard
-                user={user}
-                balanceAction={
-                  <Button
-                    variant='outline'
-                    disabled={
-                      preview || !nativeCreditsAvailable || !commerceScope()
-                    }
-                    onClick={() => setTransferOpen(true)}
-                  >
-                    {t('Transfer')}
-                  </Button>
-                }
-              />
-              <div id='wallet-checkout' className='grid min-w-0 scroll-mt-4'>
-                {nativeCreditsAvailable ? (
-                  <NativeWalletCheckout onUpdated={() => void refresh()} />
-                ) : (
-                  <section className='wallet-checkout bg-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6'>
-                    <h2 className='text-base font-semibold tracking-tight'>
-                      {t('Add funds')}
-                    </h2>
-                    <p className='text-muted-foreground text-sm leading-7'>
-                      {t(
-                        'Wallet data is unavailable. Payments and transfers are disabled until it is restored.'
-                      )}
-                    </p>
-                    <div className='mt-auto flex flex-wrap gap-2'>
-                      <Button disabled>{t('Add funds')}</Button>
-                    </div>
-                  </section>
+            <WalletStatsCard
+              user={user}
+              balanceAction={
+                <Button
+                  variant='outline'
+                  disabled={
+                    preview || !nativeCreditsAvailable || !commerceScope()
+                  }
+                  onClick={() => setTransferOpen(true)}
+                >
+                  {t('Transfer')}
+                </Button>
+              }
+            />
+            {nativeCreditsAvailable ? (
+              <WalletOrderStatus onUpdated={() => void refresh()} />
+            ) : (
+              <p
+                role='status'
+                className='text-muted-foreground text-sm leading-6'
+              >
+                {t(
+                  'Wallet data is unavailable. Payments and transfers are disabled until it is restored.'
                 )}
-              </div>
-            </div>
+              </p>
+            )}
             <div className='space-y-3'>
               {user ? (
                 <ConsoleDisclosure

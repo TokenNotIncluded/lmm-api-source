@@ -5,9 +5,14 @@ import { STORE_FIXED_CONTENT_COPY as fixedCopy } from './delivery-template'
 import { StoreNativeAmount } from './native-projection'
 import { StoreAmount } from './shared'
 import type { StoreProduct, StoreVariant } from './types'
+import { isWalletProduct, useWalletProductCopy } from './wallet-product'
 
 export function StoreProductPrice({ product }: { product: StoreProduct }) {
   const { t } = useTranslation()
+  const wallet = useWalletProductCopy()
+  if (isWalletProduct(product)) {
+    return <span className='text-base font-medium'>{wallet.amount}</span>
+  }
   if (product.record_kind === 'native') {
     return (
       <span className='inline-flex flex-wrap gap-x-3 gap-y-1'>

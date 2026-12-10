@@ -225,7 +225,7 @@ func TestWebKeyRecoveryBalanceTopupAndRecipientReceipt(t *testing.T) {
 	}
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, webRequest("POST", "/api/wallet/topup-link", `{"amount":3}`, "https://web.example", true))
-	if w.Code != 200 || responseJSON(t, w)["data"].(map[string]any)["url"] != "https://web.example/wallet?topup_amount=3" {
+	if w.Code != 200 || responseJSON(t, w)["data"].(map[string]any)["url"] != "https://web.example/store/products/wallet-topup?topup_amount=3" {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	token := strings.Repeat("b", 64)

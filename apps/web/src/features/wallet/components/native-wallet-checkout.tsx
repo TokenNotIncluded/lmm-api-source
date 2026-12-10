@@ -21,6 +21,7 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { useCheckoutOwnerKey } from '../hooks/use-checkout-scope'
 import {
+  externalTopupChannel,
   nativeAmountDisplay,
   nativeAmountMinor,
   nativeCreditUSDDisplay,
@@ -33,6 +34,7 @@ import {
   type NativeCheckout,
   type PendingNativeCheckout,
 } from '../lib/native-checkout'
+import { getWalletTopupPrefill } from '../lib/topup-link'
 import {
   checkoutNativePayment,
   getNativePaymentChannels,
@@ -87,10 +89,25 @@ export function NativeWalletCheckout({ onUpdated }: NativeWalletCheckoutProps) {
   )
 }
 
+// Some older payment providers return directly to /wallet. A submitted
+// order can refresh its receipt there, without loading any purchase controls.
+export function WalletOrderStatus({ onUpdated }: NativeWalletCheckoutProps) {
+  const owner = useCheckoutOwnerKey()
+  return (
+    <NativeWalletCheckoutForm
+      key={owner}
+      owner={owner}
+      onUpdated={onUpdated}
+      statusOnly
+    />
+  )
+}
+
 function NativeWalletCheckoutForm({
   owner,
   onUpdated,
-}: NativeWalletCheckoutProps & { owner: string }) {
+  statusOnly = false,
+}: NativeWalletCheckoutProps & { owner: string; statusOnly?: boolean }) {
   const { t, i18n } = useTranslation()
   const currencyConfig = useSystemConfigStore((state) => state.config.currency)
   const [restored] = useState(() => restore(owner))
@@ -103,7 +120,12 @@ function NativeWalletCheckoutForm({
   const [channelsFailed, setChannelsFailed] = useState(false)
   const [channelVersion, setChannelVersion] = useState(0)
   const [selectedID, setSelectedID] = useState('')
-  const [amountDraft, setAmountDraft] = useState<string | null>(null)
+  const [amountDraft, setAmountDraft] = useState<string | null>(() => {
+    if (statusOnly || restored.pending || typeof window === 'undefined') {
+      return null
+    }
+    return getWalletTopupPrefill(window.location.search)?.toFixed(2) ?? null
+  })
   const [result, setResult] = useState<NativeCheckout | null>(null)
   const [error, setError] = useState<'unknown' | 'auth' | 'invalid' | null>(
     null
@@ -203,10 +225,15 @@ function NativeWalletCheckoutForm({
   }, [])
 
   useEffect(() => {
+    if (statusOnly) return
     const controller = new AbortController()
     void getNativePaymentChannels(controller.signal)
       .then((data) => {
-        if (isCurrent()) setChannels(data.available ? data.channels : [])
+        if (isCurrent()) {
+          setChannels(
+            data.available ? data.channels.filter(externalTopupChannel) : []
+          )
+        }
       })
       .catch(() => {
         if (isCurrent() && !controller.signal.aborted) setChannelsFailed(true)
@@ -215,7 +242,7 @@ function NativeWalletCheckoutForm({
         if (isCurrent() && !controller.signal.aborted) setChannelsLoading(false)
       })
     return () => controller.abort()
-  }, [channelVersion, isCurrent])
+  }, [channelVersion, isCurrent, statusOnly])
 
   useEffect(() => {
     if (!finished || !result || !isCurrent()) return
@@ -293,9 +320,9 @@ function NativeWalletCheckoutForm({
   }
   const review = () =>
     run(async () => {
+      if (statusOnly || !selected || !externalTopupChannel(selected)) return
       let next = pending
       if (!next) {
-        if (!selected) return
         const credits = requestedCreditUnits
         const minor = selected.credit_quantity
           ? credits && '0'
@@ -320,7 +347,13 @@ function NativeWalletCheckoutForm({
     })
   const confirm = () =>
     run(async () => {
-      if (!pending?.quote) return
+      if (
+        statusOnly ||
+        !pending?.quote ||
+        !externalTopupChannel(pending.channel)
+      ) {
+        return
+      }
       const next = { ...pending, quote: pending.quote, submitted: true }
       if (!remember(next)) return
       navigateOrder.current = next.quote.order_id
@@ -416,7 +449,9 @@ function NativeWalletCheckoutForm({
       return t('Payment received. Waiting for wallet credit.')
     }
     if (result?.state === 'awaiting_payment') {
-      return t('Ready to pay. Open the payment page to continue.')
+      return statusOnly || (pending && !externalTopupChannel(pending.channel))
+        ? t('Pending')
+        : t('Ready to pay. Open the payment page to continue.')
     }
     return t('Preparing your payment. You can refresh this order later.')
   }
@@ -431,6 +466,46 @@ function NativeWalletCheckoutForm({
     }
   }
 
+  if (
+    statusOnly ||
+    (pending?.submitted && !externalTopupChannel(pending.channel))
+  ) {
+    if (!pending?.submitted || !quote) return null
+    return (
+      <section className='flex flex-wrap items-center justify-between gap-3 text-sm'>
+        <div className='min-w-0'>
+          <p className='text-muted-foreground'>
+            {t('Order ID')}: {quote.order_id}
+          </p>
+          <p role='status'>{error ? t('Refresh failed') : statusMessage()}</p>
+        </div>
+        <Button
+          variant='outline'
+          disabled={busy}
+          onClick={() => void refresh()}
+        >
+          {t('Refresh payment status')}
+        </Button>
+      </section>
+    )
+  }
+  if (pending && !externalTopupChannel(pending.channel)) {
+    return (
+      <div className='space-y-3'>
+        <p role='alert'>
+          {t('This product or payment method is currently unavailable.')}
+        </p>
+        {pending.quote && (
+          <p>
+            {t('Order ID')}: {pending.quote.order_id}
+          </p>
+        )}
+        <Button variant='outline' onClick={startAgain}>
+          {t('Cancel')}
+        </Button>
+      </div>
+    )
+  }
   return (
     <section
       aria-labelledby='native-checkout-title'
@@ -441,7 +516,7 @@ function NativeWalletCheckoutForm({
           id='native-checkout-title'
           className='text-base font-semibold tracking-tight'
         >
-          {t('Add funds')}
+          {t('External payment')}
         </h2>
         <p className='text-muted-foreground max-w-prose text-sm leading-6'>
           {t('Review the exact charge and wallet credit before paying.')}
@@ -565,25 +640,21 @@ function NativeWalletCheckoutForm({
                   >
                     {!minimumCreditUnits && selected
                       ? t('Minimum {{amount}}', {
-                          amount:
-                            paymentCurrency(selected) +
-                            ' ' +
-                            nativeAmountDisplay(minimum),
+                          amount: `${paymentCurrency(
+                            selected
+                          )} ${nativeAmountDisplay(minimum)}`,
                         })
                       : creditCurrency === 'CNY'
                         ? t('Minimum {{amount}}', {
-                            amount:
-                              'CNY ' +
-                              formatMinimumQuotaInCurrency(
-                                Number(minimum),
-                                'CNY',
-                                {
-                                  showSymbol: false,
-                                  locale:
-                                    i18n.resolvedLanguage || i18n.language,
-                                },
-                                currencyConfig
-                              ),
+                            amount: `CNY ${formatMinimumQuotaInCurrency(
+                              Number(minimum),
+                              'CNY',
+                              {
+                                showSymbol: false,
+                                locale: i18n.resolvedLanguage || i18n.language,
+                              },
+                              currencyConfig
+                            )}`,
                           })
                         : t('Minimum wallet credit is USD {{amount}}.', {
                             amount: nativeCreditUSDDisplay(minimum),
@@ -626,7 +697,7 @@ function NativeWalletCheckoutForm({
             ) : null}
             <Button
               type='submit'
-              className='mt-auto min-h-11 w-full'
+              className='mt-auto min-h-12 w-full rounded-xl'
               disabled={
                 busy ||
                 belowMinimum ||

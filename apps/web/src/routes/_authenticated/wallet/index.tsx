@@ -16,14 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 
+import { WALLET_PRODUCT_ID } from '@/features/store/wallet-product'
 import { Wallet } from '@/features/wallet'
-import { parseWalletTopupAmount } from '@/features/wallet/lib/topup-link'
+import {
+  getWalletTopupPrefill,
+  parseWalletTopupAmount,
+} from '@/features/wallet/lib/topup-link'
 
 const walletSearchSchema = z.object({
   show_history: z.boolean().optional(),
+  tab: z.enum(['recharge', 'topup']).optional().catch(undefined),
   pay: z.enum(['return', 'cancel']).optional().catch(undefined),
   topup_amount: z.preprocess(
     parseWalletTopupAmount,
@@ -32,17 +37,34 @@ const walletSearchSchema = z.object({
 })
 
 export const Route = createFileRoute('/_authenticated/wallet/')({
+  beforeLoad: ({ search, location }) => {
+    if (search.show_history && !search.pay) return
+    // The router parses JSON numbers such as 1e3. Old amount links must
+    // contain exactly one plain integer before they may prefill a form.
+    const rawSearch =
+      typeof window !== 'undefined' &&
+      window.location.pathname === location.pathname
+        ? window.location.search
+        : location.searchStr
+    const amount = getWalletTopupPrefill(rawSearch, search.topup_amount)
+    if (search.pay || amount) {
+      // A payment return may only resume the current account's saved order.
+      throw redirect({
+        to: '/store/products/$productId',
+        params: { productId: WALLET_PRODUCT_ID },
+        search: search.pay ? undefined : { topup_amount: amount },
+        replace: true,
+      })
+    }
+    if (search.tab || location.hash === 'wallet-checkout') {
+      throw redirect({ to: '/store', replace: true })
+    }
+  },
   component: RouteComponent,
   validateSearch: walletSearchSchema,
 })
 
 function RouteComponent() {
-  const { show_history, topup_amount, pay } = Route.useSearch()
-  return (
-    <Wallet
-      paymentReturn={pay}
-      initialShowHistory={show_history}
-      initialTopupAmount={topup_amount}
-    />
-  )
+  const { show_history } = Route.useSearch()
+  return <Wallet initialShowHistory={show_history} />
 }

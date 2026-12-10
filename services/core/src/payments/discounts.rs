@@ -195,7 +195,7 @@ impl PaymentsStore {
         units(credits)?;
         let code = normalize_optional(raw_code)?;
         let channel = self.channels.get(&channel_id).ok_or(Error::Unavailable)?;
-        if !channel.enabled() {
+        if !channel.enabled() || !channel.external_topup() {
             return Err(Error::Denied);
         }
         let policy = channel.credit_quote.as_ref().ok_or(Error::Invalid)?;

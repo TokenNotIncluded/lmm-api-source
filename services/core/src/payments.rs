@@ -97,6 +97,19 @@ impl Channel {
         self.verification.enabled.unwrap_or(true)
     }
 
+    /// Only external providers can fund wallet credit. EPay has a configurable
+    /// method name, so reserve internal tenders even under that provider.
+    /// This rule is specific to top-ups, not subscriptions or past callbacks.
+    fn external_topup(&self) -> bool {
+        match self.provider.as_str() {
+            "stripe" | "creem" | "coinbase" | "waffo" | "waffo_pancake" => true,
+            "epay" => !["balance", "wallet", "credits", "quota"]
+                .iter()
+                .any(|method| self.verification.payment_type.eq_ignore_ascii_case(method)),
+            _ => false,
+        }
+    }
+
     pub(crate) fn min_amount_minor(&self) -> i64 {
         self.verification.min_amount_minor.unwrap_or(1)
     }
@@ -373,7 +386,10 @@ impl PaymentsStore {
         let mut tx = self.begin().await?;
         let intent = Self::intent(&mut tx, intent_id).await?;
         let channel = self.channel(&intent)?;
-        if channel.provider != "epay" || intent.refund_fenced || intent.credit_journal_id.is_some()
+        if channel.provider != "epay"
+            || !channel.external_topup()
+            || intent.refund_fenced
+            || intent.credit_journal_id.is_some()
         {
             return Err(Error::Denied);
         }
@@ -943,6 +959,9 @@ impl PaymentsStore {
             .channels
             .get(&request.payment_channel_id)
             .ok_or(Error::Unavailable)?;
+        if !channel.external_topup() {
+            return Err(Error::Denied);
+        }
         let request_hash = if request.requested_credit_units == 0 {
             hash(json!([
                 request.account_id,

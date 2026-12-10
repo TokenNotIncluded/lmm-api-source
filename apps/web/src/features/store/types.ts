@@ -89,7 +89,7 @@ export type StoreVariantInput = Pick<
   'name' | 'price_quota' | 'template' | 'enabled'
 > & { price_quota: number; fixed_content?: string }
 export interface StoreProduct {
-  record_kind?: 'native' | 'legacy'
+  record_kind?: 'native' | 'legacy' | 'wallet_topup'
   price?: StorePrice
   category_id?: string
   category?: Pick<StoreCategory, 'id' | 'name'> & { active?: boolean }

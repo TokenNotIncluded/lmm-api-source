@@ -19,7 +19,7 @@ export function StoreNavigation({
   const panelId = useId()
   return (
     <nav aria-label={t('Store navigation')} className='flex flex-col gap-2'>
-      <div className='flex items-center gap-1 sm:gap-2'>
+      <div className='flex items-center gap-0.5 sm:gap-2'>
         {[
           ['/store/git', 'Git Store'],
           ['/store', 'Shop'],
@@ -31,7 +31,7 @@ export function StoreNavigation({
             key={href}
             href={href}
             aria-current={path === href ? 'page' : undefined}
-            className='text-muted-foreground hover:text-foreground focus-visible:outline-ring aria-[current=page]:bg-foreground aria-[current=page]:text-background flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-full px-2 py-2 text-center text-xs leading-4 transition-colors focus-visible:outline-2 motion-reduce:transition-none sm:flex-none sm:px-5 sm:text-sm'
+            className='text-muted-foreground hover:text-foreground focus-visible:outline-ring aria-[current=page]:bg-foreground aria-[current=page]:text-background flex min-h-11 min-w-0 flex-auto items-center justify-center rounded-full px-1 py-2 text-center text-xs leading-4 text-balance [overflow-wrap:anywhere] transition-colors focus-visible:outline-2 motion-reduce:transition-none sm:flex-initial sm:px-5 sm:text-sm'
           >
             {t(label)}
           </a>

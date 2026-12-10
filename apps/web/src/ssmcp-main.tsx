@@ -13,13 +13,11 @@ import {
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
-import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { AuthBootstrapPending } from '@/components/auth-bootstrap-pending'
 import { AuthCookieRecovery } from '@/components/auth-cookie-recovery'
 import { PageLoadingState } from '@/components/loading-state'
-import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { DirectionProvider } from '@/context/direction-provider'
 import { ThemeProvider } from '@/context/theme-provider'
@@ -37,8 +35,8 @@ import {
   RelayStore,
   RelayStoreProduct,
   RelayStoreOrders,
-  RelayStorePayment,
 } from '@/features/ssmcp/store'
+import { WALLET_PRODUCT_ID } from '@/features/store/wallet-product'
 import {
   AuthBootstrapPendingError,
   waitForProtectedAuthentication,
@@ -54,7 +52,7 @@ import appI18n from './i18n/config'
 
 import './styles/index.css'
 
-function RelayRoot() {
+export function RelayRoot() {
   const navigate = useNavigate()
   useEffect(() => {
     const reconciler = createAuthSessionReconciler({
@@ -69,8 +67,9 @@ function RelayRoot() {
           window.location.pathname,
           window.location.search
         )
-      )
+      ) {
         return
+      }
       void reconciler.handle(event)
     })
     return () => {
@@ -161,18 +160,6 @@ const authRoutes = [
     component: ResetPasswordConfirm,
   }),
 ]
-function RelayAccountHome() {
-  const { t } = useTranslation()
-  return (
-    <RelayHome
-      headerAction={
-        <Button variant='outline' render={<a href='/store/payment' />}>
-          {t('Top up')}
-        </Button>
-      }
-    />
-  )
-}
 
 const router = createRouter({
   defaultPendingComponent: PageLoadingState,
@@ -189,7 +176,7 @@ const router = createRouter({
       createRoute({
         getParentRoute: () => protectedRoute,
         path: '/ssmcp',
-        component: RelayAccountHome,
+        component: () => <RelayHome />,
       }),
       createRoute({
         getParentRoute: () => protectedRoute,
@@ -197,11 +184,22 @@ const router = createRouter({
         validateSearch: StoreProductRoute.options.validateSearch,
         component: RelayStoreProduct,
       }),
+      ...['/store/payment', '/wallet'].map((path) =>
+        createRoute({
+          getParentRoute: () => protectedRoute,
+          path,
+          beforeLoad: () => {
+            throw redirect({
+              to: '/store/products/$productId',
+              params: { productId: WALLET_PRODUCT_ID },
+              replace: true,
+            })
+          },
+        })
+      ),
       ...[
         { path: '/store', component: RelayStore },
         { path: '/store/orders', component: RelayStoreOrders },
-        { path: '/store/payment', component: RelayStorePayment },
-        { path: '/wallet', component: RelayStorePayment },
       ].map(({ path, component }) =>
         createRoute({
           getParentRoute: () => protectedRoute,

@@ -13,6 +13,7 @@ import { StoreMerchantIdentity } from './merchant-identity'
 import { StoreError, StoreLoading } from './shared'
 import { currentStoreViewer, useStoreViewer } from './store-viewer'
 import { StoreProductPrice } from './variant-summary'
+import { isWalletProduct, useWalletProductCopy } from './wallet-product'
 
 export function StoreFavoritesPage() {
   const viewer = useStoreViewer()
@@ -126,6 +127,7 @@ function FavoriteItem({
   const { t } = useTranslation()
   const client = useQueryClient()
   const product = item.product
+  const wallet = useWalletProductCopy()
   const remove = useMutation({
     mutationFn: () => {
       if (currentStoreViewer() !== viewer) {
@@ -151,7 +153,7 @@ function FavoriteItem({
             className='hover:underline'
             href={`/store/products/${encodeURIComponent(product.id)}`}
           >
-            {product.title}
+            {isWalletProduct(product) ? wallet.title : product.title}
           </a>
         ) : (
           t('Unavailable product')

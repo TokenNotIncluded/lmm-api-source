@@ -185,4 +185,28 @@ func TestPostgresAccountCollectionsAndCleanup(t *testing.T) {
 	if count != 1 {
 		t.Fatal("cleanup changed another account")
 	}
+
+	// Core-quoted products have no merchant inventory rows. Saving and then
+	// cleaning the collections must neither remove them nor issue money commands.
+	const topup = "wallet-topup"
+	call("buyer", "save_favorite", "", map[string]any{"product_id": topup})
+	call("buyer", "save_cart", "", map[string]any{"product_id": topup, "variant_id": topup, "quantity": 1})
+	if _, err := request("buyer", "save_cart", "", map[string]any{"product_id": topup, "variant_id": topup, "quantity": 2}); !errors.Is(err, store.ErrPurchaseLimit) {
+		t.Fatalf("multiple top-ups in a cart row: %v", err)
+	}
+	call("buyer", "cleanup_collections", "", nil)
+	for _, action := range []string{"cart", "favorites"} {
+		rows := items("buyer", action)
+		if len(rows) != 1 || rows[0].(map[string]any)["valid"] != true ||
+			rows[0].(map[string]any)["product"].(map[string]any)["id"] != topup || ledger.effects != 0 {
+			t.Fatalf("saved wallet product %s: %v", action, rows)
+		}
+	}
+	liked, err := s.SetProductLike(ctx, "buyer", 2, topup, true)
+	must(t, err)
+	public, err := s.ProductLikes(ctx, topup, 0)
+	must(t, err)
+	if liked["liked"] != true || public["liked"] != false || public["count"] != int64(1) {
+		t.Fatal("incorrect wallet product like state", liked, public)
+	}
 }

@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
-import { ArrowUpRight, Ellipsis } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, WalletCards } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -18,6 +18,7 @@ import {
   type StoreTrafficPage,
 } from './traffic-page'
 import { StoreProductPrice } from './variant-summary'
+import { isWalletProduct, useWalletProductCopy } from './wallet-product'
 
 export function StoreCatalogueProductCard({
   product,
@@ -31,7 +32,13 @@ export function StoreCatalogueProductCard({
   trafficPage?: StoreTrafficPage
 }) {
   const { t } = useTranslation()
-  const impressionRef = useStoreProductImpression(trafficPage, product)
+  const wallet = isWalletProduct(product)
+  const walletCopy = useWalletProductCopy()
+  const { title, description } = wallet ? walletCopy : product
+  const impressionRef = useStoreProductImpression(
+    wallet ? undefined : trafficPage,
+    product
+  )
   const [actionsOpen, setActionsOpen] = useState(false)
   const actionsId = useId()
   const href = `/store/products/${product.id}`
@@ -63,13 +70,42 @@ export function StoreCatalogueProductCard({
           list && 'sm:row-span-2 sm:flex-row'
         )}
       >
-        <StoreProductCardMedia
-          images={product.image_urls || []}
-          title={product.title}
-          list={list}
-          featured={featured && !list}
-          href={href}
-        />
+        {wallet ? (
+          <a
+            href={href}
+            aria-label={title}
+            className={cn(
+              'group/cover bg-primary/[0.06] focus-visible:outline-ring relative grid aspect-[16/9] w-full place-items-center overflow-hidden rounded-2xl focus-visible:outline-2',
+              featured && !list && 'aspect-[16/10]',
+              list && 'sm:w-44 sm:shrink-0 sm:self-start'
+            )}
+          >
+            <span
+              aria-hidden='true'
+              className='relative grid w-2/5 max-w-36 place-items-center'
+            >
+              <span className='bg-primary/20 absolute inset-0 -translate-y-[9%] -rotate-12 rounded-[12%/18%] transition-transform motion-safe:group-hover/cover:-rotate-[16deg]' />
+              <span className='bg-primary text-primary-foreground relative flex aspect-[1.6] w-full flex-col justify-between rounded-[12%/18%] p-[10%]'>
+                <WalletCards
+                  className='size-[45%] self-end'
+                  strokeWidth={1.6}
+                />
+                <span className='flex h-[8%] gap-[5%]'>
+                  <span className='w-2/5 rounded-full bg-current opacity-90' />
+                  <span className='w-1/5 rounded-full bg-current opacity-50' />
+                </span>
+              </span>
+            </span>
+          </a>
+        ) : (
+          <StoreProductCardMedia
+            images={product.image_urls || []}
+            title={title}
+            list={list}
+            featured={featured && !list}
+            href={href}
+          />
+        )}
         <div className='flex min-w-0 flex-1 flex-col gap-2.5'>
           <StoreBadges product={product} />
           <h2 className='line-clamp-2 text-xl leading-snug font-semibold tracking-tight break-words'>
@@ -77,12 +113,12 @@ export function StoreCatalogueProductCard({
               href={href}
               className='focus-visible:outline-ring rounded-sm underline-offset-4 hover:underline focus-visible:outline-2'
             >
-              {product.title}
+              {title}
             </a>
           </h2>
-          {product.description && (
+          {description && (
             <p className='text-muted-foreground line-clamp-2 text-sm leading-6 break-words'>
-              {product.description}
+              {description}
             </p>
           )}
           <StoreCatalogueTags product={product} />
@@ -113,6 +149,11 @@ export function StoreCatalogueProductCard({
         </Button>
       </div>
       <div className='flex min-w-0 items-center justify-between gap-2'>
+        {wallet && (
+          <span className='text-muted-foreground text-xs'>
+            {t('External payment')}
+          </span>
+        )}
         <StoreMerchantIdentity
           seller={product.seller}
           sellerId={product.seller_id}

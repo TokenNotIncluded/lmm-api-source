@@ -453,7 +453,7 @@ func TestStoreTransportCatalogueForwardsMainFiltersAndFalsePresence(t *testing.T
 	rec := httptest.NewRecorder()
 	storeTransportMux(t, core, service).ServeHTTP(rec, storeTransportRequest("GET", "/api/store/products?"+params.Encode(), nil))
 	q := service.catalogueQuery
-	if rec.Code != 200 || core.calls != 0 || !reflect.DeepEqual(service.calls, []string{"catalogue_query"}) || q.Seller != 99 || q.Text != "50%_! coffee" || q.Sort != "comprehensive" || q.CategoryID != params.Get("category_id") || q.Tag != "tag name" || q.Stock != "out_of_stock" || q.AutoDelivery == nil || *q.AutoDelivery || q.AIProcessing == nil || !*q.AIProcessing || q.GuestPurchase == nil || *q.GuestPurchase || q.Offset != 24 || q.Limit != 1 {
+	if rec.Code != 200 || core.calls != 0 || !reflect.DeepEqual(service.calls, []string{"catalogue_query"}) || !q.IncludeWalletTopup || q.Seller != 99 || q.Text != "50%_! coffee" || q.Sort != "comprehensive" || q.CategoryID != params.Get("category_id") || q.Tag != "tag name" || q.Stock != "out_of_stock" || q.AutoDelivery == nil || *q.AutoDelivery || q.AIProcessing == nil || !*q.AIProcessing || q.GuestPurchase == nil || *q.GuestPurchase || q.Offset != 24 || q.Limit != 1 {
 		t.Fatalf("status=%d calls=%v query=%+v", rec.Code, service.calls, q)
 	}
 	data := supportEnvelope(t, rec)["data"].(map[string]any)

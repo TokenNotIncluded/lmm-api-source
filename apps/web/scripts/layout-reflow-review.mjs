@@ -54,7 +54,7 @@ const targets = [
       '.users-page form:has(#native-user-keyword) details > summary',
     expandedFilter: '#native-user-team',
   },
-  { path: '/wallet', persona: 'l1', ready: '#wallet-checkout' },
+  { path: '/wallet', persona: 'l1', ready: '#wallet-balance' },
   { path: '/developers', persona: 'l1', ready: '#request-builder-title' },
   {
     path: '/system-settings/site/system-info',

@@ -532,6 +532,6 @@ func (h *Handler) topup(w http.ResponseWriter, r *http.Request) {
 		webError(w, e)
 		return
 	}
-	t.URL = h.origin + "/wallet?topup_amount=" + strconv.Itoa(in.Amount)
+	t.URL = h.origin + "/store/products/wallet-topup?topup_amount=" + strconv.Itoa(in.Amount)
 	webOK(w, t)
 }

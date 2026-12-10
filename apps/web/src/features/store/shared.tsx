@@ -169,7 +169,7 @@ export function StoreBadges({ product }: { product: StoreProduct }) {
   const unlimited = product.unlimited_supply && product.sale_limit == null
   return (
     <div className='flex flex-wrap items-center gap-2 text-xs empty:hidden'>
-      {unlimited && (
+      {unlimited && product.record_kind !== 'wallet_topup' && (
         <span className='bg-muted text-muted-foreground rounded px-2 py-1'>
           {t('Unlimited supply')}
         </span>

@@ -94,6 +94,12 @@ export type NativeQuote = z.infer<typeof nativeQuoteSchema>
 export type NativeCheckout = z.infer<typeof nativeCheckoutSchema>
 export type PendingNativeCheckout = z.infer<typeof pendingSchema>
 
+export function externalTopupChannel(channel: NativeChannel) {
+  return !['balance', 'wallet', 'credits', 'quota'].includes(
+    channel.payment_type?.trim().toLowerCase() ?? ''
+  )
+}
+
 export function nativeAmountMinor(value: string): string | null {
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim())
   if (!match) return null

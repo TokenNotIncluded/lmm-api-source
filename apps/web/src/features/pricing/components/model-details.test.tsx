@@ -187,12 +187,16 @@ describe('ModelDetails group pricing', () => {
     await unmount(rendered)
   })
 
-  test('offers a direct add-funds path from the mobile-friendly detail header', async () => {
+  test('links to the store without a separate top-up action in the detail header', async () => {
     const rendered = await renderModelDetails()
 
-    const addFundsLink = rendered.container.querySelector('a[href="/wallet"]')
-    assert.ok(addFundsLink)
-    assert.equal(addFundsLink.textContent?.includes('Add Funds'), true)
+    const storeLink = rendered.container.querySelector('a[href="/store"]')
+    assert.equal(storeLink?.textContent, 'Store')
+    assert.equal(rendered.container.querySelector('a[href="/wallet"]'), null)
+    assert.doesNotMatch(
+      rendered.container.textContent ?? '',
+      /Add Funds|Top up/i
+    )
 
     const copyModelButton = rendered.container.querySelector(
       '[aria-label="Copy model name"]'

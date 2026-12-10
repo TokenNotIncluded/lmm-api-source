@@ -86,6 +86,34 @@ func TestPostgresProductVisibilityBeforePagination(t *testing.T) {
 			t.Fatalf("restricted detail %s viewer %d: %v", tc.visibility, tc.user, err)
 		}
 	}
+	// A built-in product participates in Store pagination without hiding
+	// merchant items or appearing twice, even at the exact page boundary.
+	for _, sort := range []string{"comprehensive", "sales", "newest"} {
+		q := store.CatalogueQuery{Limit: 10, Sort: sort, IncludeWalletTopup: true}
+		full, err := s.CatalogueForViewer(ctx, "buyer", 2, q)
+		must(t, err)
+		want := map[string]bool{ids["registered"]: true, ids["public"]: true, "wallet-topup": true}
+		if len(full) != len(want) {
+			t.Fatalf("%s: unexpected catalogue size %d", sort, len(full))
+		}
+		q.Limit = 1
+		for i, row := range full {
+			q.Offset = i
+			page, err := s.CatalogueForViewer(ctx, "buyer", 2, q)
+			must(t, err)
+			id := row["id"].(string)
+			if !want[id] || len(page) != 1 || page[0]["id"] != id {
+				t.Fatalf("%s: unexpected page %d: %v", sort, i, page)
+			}
+			delete(want, id)
+		}
+		q.Offset = len(full)
+		page, err := s.CatalogueForViewer(ctx, "buyer", 2, q)
+		must(t, err)
+		if len(page) != 0 {
+			t.Fatalf("%s: duplicate item after page boundary: %v", sort, page)
+		}
+	}
 	if _, err := s.CatalogueForViewer(ctx, "buyer", 1, store.CatalogueQuery{Limit: 10}); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("forged catalogue viewer: %v", err)
 	}

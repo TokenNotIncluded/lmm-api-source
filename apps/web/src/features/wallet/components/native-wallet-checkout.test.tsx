@@ -42,7 +42,8 @@ const { useAuthStore } = await import('@/stores/auth-store')
 const { useSystemConfigStore } = await import('@/stores/system-config-store')
 const { readNativeCheckout, saveNativeCheckout } =
   await import('../lib/native-checkout')
-const { NativeWalletCheckout } = await import('./native-wallet-checkout')
+const { NativeWalletCheckout, WalletOrderStatus } =
+  await import('./native-wallet-checkout')
 const i18n = createInstance()
 await i18n
   .use(initReactI18next)
@@ -91,6 +92,87 @@ async function enterAmount(value: string) {
     await flush()
   })
 }
+
+test('wallet refreshes a submitted order without exposing checkout or fetching channels', async () => {
+  const oldGet = api.get
+  const oldPost = api.post
+  dom.sessionStorage.clear()
+  login(36, 'status-only')
+  const owner = '[36,"status-only"]'
+  const channel = {
+    id: '1',
+    provider: 'stripe',
+    environment: 'test',
+    currency: 'USD',
+  } as const
+  const request = {
+    channel_id: '1',
+    currency: 'USD',
+    amount_minor: '1000',
+    request_key: 'wallet-status-only',
+  } as const
+  const quote = {
+    ...request,
+    order_id: 'top_36',
+    account_id: '36',
+    provider: channel.provider,
+    environment: channel.environment,
+    credit_units: '5000000',
+    credit_unit: 'credit_500k_usd',
+  } as const
+  saveNativeCheckout(
+    owner,
+    { channel, request, quote, submitted: true },
+    dom.sessionStorage
+  )
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const reads: string[] = []
+  let writes = 0
+  api.get = (async (url: string) => {
+    reads.push(url)
+    return {
+      data: {
+        success: true,
+        data: {
+          ...quote,
+          state: 'credited',
+          provider_paid: true,
+          core_credit_confirmed: true,
+        },
+      },
+    }
+  }) as typeof api.get
+  api.post = (async () => {
+    writes++
+    throw new Error('Unexpected payment write')
+  }) as typeof api.post
+  try {
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <WalletOrderStatus />
+        </I18nextProvider>
+      )
+    })
+    await click('Refresh payment status')
+    assert.match(container.textContent ?? '', /Funds have reached your wallet/)
+    assert.equal(container.querySelector('a, form, input, select'), null)
+    assert.doesNotMatch(
+      container.textContent ?? '',
+      /Start another payment|Review payment/
+    )
+    await click('Refresh payment status')
+    assert.deepEqual(reads, Array(2).fill('/api/user/payments/checkout/top_36'))
+    assert.equal(writes, 0)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    api.get = oldGet
+    api.post = oldPost
+    dom.sessionStorage.clear()
+  }
+})
 
 test('unavailable native payment channels cannot start a quote, including after refresh', async () => {
   const oldGet = api.get

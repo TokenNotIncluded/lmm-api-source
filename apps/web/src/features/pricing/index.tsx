@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { Wallet } from 'lucide-react'
+import { Store } from 'lucide-react'
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -55,7 +55,7 @@ const LazyModelCompareDialog = lazy(() =>
 /** A searchable model catalog, grouped by vendor for price comparison. */
 export function Pricing() {
   const { t } = useTranslation()
-  const funding = usePurchaseEntry()
+  const entry = usePurchaseEntry()
   const [selectedModelName, setSelectedModelName] = useState<string | null>(
     null
   )
@@ -258,17 +258,19 @@ export function Pricing() {
                 className='h-auto min-h-11 max-w-full px-4 py-2.5 text-sm whitespace-normal sm:px-5'
                 render={
                   <Link
-                    to={funding.to}
+                    to={entry.to}
                     search={
-                      funding.to === '/sign-in'
-                        ? { redirect: '/wallet' }
+                      entry.to === '/sign-in'
+                        ? { redirect: '/store' }
                         : undefined
                     }
                   />
                 }
               >
-                <Wallet className='size-4' aria-hidden='true' />
-                {t(funding.label)}
+                {entry.to === '/store' && (
+                  <Store className='size-4' aria-hidden='true' />
+                )}
+                {t(entry.label)}
               </Button>
             </div>
           </div>

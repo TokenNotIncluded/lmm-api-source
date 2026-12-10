@@ -118,7 +118,7 @@ export function SidebarModulesSection({
     personal: {
       topup: {
         title: t('Wallet'),
-        description: t('Top up balance and view billing history.'),
+        description: t('Balance and payment management'),
       },
       personal: {
         title: t('Profile'),

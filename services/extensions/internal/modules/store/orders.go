@@ -26,6 +26,9 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 	if !Key(p.Key) || p.Quantity <= 0 || !p.Buyer.Valid() {
 		return Order{}, ErrInvalid
 	}
+	if p.VariantID == walletTopupID {
+		return Order{}, ErrForbidden
+	}
 	actor, err := s.check(ctx, token, p.Buyer, Spend)
 	if err != nil {
 		return Order{}, err

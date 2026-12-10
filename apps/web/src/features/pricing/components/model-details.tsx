@@ -50,8 +50,8 @@ import {
   Layers,
   Maximize2,
   Sparkles,
+  Store,
   Timer,
-  WalletCards,
 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -631,10 +631,10 @@ function ModelHeader(props: { model: PricingModel }) {
             variant='outline'
             size='sm'
             className='min-h-11 gap-1.5 px-2.5 text-xs sm:min-h-7 sm:px-2'
-            render={<a href='/wallet' aria-label={t('Add Funds')} />}
+            render={<a href='/store' />}
           >
-            <WalletCards className='size-3.5' aria-hidden='true' />
-            {t('Add Funds')}
+            <Store className='size-3.5' aria-hidden='true' />
+            {t('Store')}
           </Button>
           <CopyButton
             value={model.model_name || ''}

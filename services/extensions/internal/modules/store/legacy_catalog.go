@@ -21,7 +21,10 @@ type CatalogueQuery struct {
 	Offset, Limit                             int
 	AutoDelivery, AIProcessing, GuestPurchase *bool
 	FundsReady                                bool
-	viewerID                                  int64
+	// Only the Store frontend supports Core-quoted products. Merchant-only
+	// consumers such as the assistant require a fixed product price.
+	IncludeWalletTopup bool
+	viewerID           int64
 }
 type LegacyRequest struct {
 	ssmcpSKU            *SSMCPStoreSKU
@@ -200,6 +203,13 @@ func (s *Service) catalogueQuery(ctx context.Context, q CatalogueQuery) ([]map[s
 	if q.CategoryID != "" && !categoryID(q.CategoryID) {
 		return nil, ErrInvalid
 	}
+	if q.IncludeWalletTopup && matchesWalletTopup(q) {
+		return s.catalogueWithWalletTopup(ctx, q)
+	}
+	return s.merchantCatalogue(ctx, q)
+}
+
+func (s *Service) merchantCatalogue(ctx context.Context, q CatalogueQuery) ([]map[string]any, error) {
 	idx, ok := s.repo.(legacyReadIndex)
 	if !ok {
 		if q.viewerID == 0 && q.Sort == "comprehensive" && q.CategoryID == "" && q.Tag == "" && q.Stock == "" && q.AutoDelivery == nil && q.AIProcessing == nil && q.GuestPurchase == nil {

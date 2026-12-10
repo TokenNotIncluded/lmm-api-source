@@ -12,8 +12,8 @@ export const heroSmsTranslations = {
   en: {
     'Activation details': 'Activation details',
     'Activation refreshed': 'Activation refreshed',
-    'Add quota in Wallet, then retry the purchase or reorder action.':
-      'Add quota in Wallet, then retry the purchase or reorder action.',
+    'Buy credits in the store, then try again.':
+      'Buy credits in the store, then try again.',
     'All statuses': 'All statuses',
     'Allow authenticated users to purchase HeroSMS temporary email activations from the console.':
       'Allow authenticated users to purchase HeroSMS temporary email activations from the console.',
@@ -177,8 +177,7 @@ export const heroSmsTranslations = {
   'zh-CN': {
     'Activation details': '接码详情',
     'Activation refreshed': '已刷新接码状态',
-    'Add quota in Wallet, then retry the purchase or reorder action.':
-      '先在钱包充值额度，再重试购买或重新下单。',
+    'Buy credits in the store, then try again.': '请在商店购买站内余额后重试。',
     'All statuses': '全部状态',
     'Allow authenticated users to purchase HeroSMS temporary email activations from the console.':
       '允许已认证用户在控制台购买 HeroSMS 临时邮箱接码。',
@@ -337,8 +336,7 @@ export const heroSmsTranslations = {
   'zh-TW': {
     'Activation details': '接碼詳情',
     'Activation refreshed': '已重新整理接碼狀態',
-    'Add quota in Wallet, then retry the purchase or reorder action.':
-      '先在錢包儲值額度，再重試購買或重新下單。',
+    'Buy credits in the store, then try again.': '請到商店購買站內餘額後再試。',
     'All statuses': '全部狀態',
     'Allow authenticated users to purchase HeroSMS temporary email activations from the console.':
       '允許已驗證使用者在主控台購買 HeroSMS 臨時郵箱接碼。',
@@ -497,8 +495,8 @@ export const heroSmsTranslations = {
   fr: {
     'Activation details': 'Détails de l’activation',
     'Activation refreshed': 'Activation actualisée',
-    'Add quota in Wallet, then retry the purchase or reorder action.':
-      'Ajoutez du quota dans le Portefeuille, puis réessayez l’achat ou la nouvelle commande.',
+    'Buy credits in the store, then try again.':
+      'Achetez des crédits dans la boutique, puis réessayez.',
     'All statuses': 'Tous les statuts',
     'Allow authenticated users to purchase HeroSMS temporary email activations from the console.':
       'Autoriser les utilisateurs authentifiés à acheter des activations e-mail temporaires HeroSMS depuis la console.',
@@ -668,8 +666,8 @@ export const heroSmsTranslations = {
   ja: {
     'Activation details': '認証受信の詳細',
     'Activation refreshed': '認証受信を更新しました',
-    'Add quota in Wallet, then retry the purchase or reorder action.':
-      'Wallet でクォータを追加してから、購入または再注文をやり直してください。',
+    'Buy credits in the store, then try again.':
+      'ストアでクレジットを購入してから、もう一度お試しください。',
     'All statuses': 'すべての状態',
     'Allow authenticated users to purchase HeroSMS temporary email activations from the console.':
       '認証済みユーザーがコンソールから HeroSMS の一時メール認証受信を購入できるようにします。',
@@ -832,8 +830,8 @@ export const heroSmsTranslations = {
   ru: {
     'Activation details': 'Детали активации',
     'Activation refreshed': 'Активация обновлена',
-    'Add quota in Wallet, then retry the purchase or reorder action.':
-      'Пополните квоту в Wallet, затем повторите покупку или повторный заказ.',
+    'Buy credits in the store, then try again.':
+      'Купите кредиты в магазине и повторите попытку.',
     'All statuses': 'Все статусы',
     'Allow authenticated users to purchase HeroSMS temporary email activations from the console.':
       'Разрешить аутентифицированным пользователям покупать временные почтовые активации HeroSMS из консоли.',
@@ -1000,8 +998,8 @@ export const heroSmsTranslations = {
   vi: {
     'Activation details': 'Chi tiết kích hoạt',
     'Activation refreshed': 'Đã làm mới kích hoạt',
-    'Add quota in Wallet, then retry the purchase or reorder action.':
-      'Nạp thêm quota trong Wallet rồi thử lại thao tác mua hoặc đặt lại.',
+    'Buy credits in the store, then try again.':
+      'Mua tín dụng trong cửa hàng, sau đó thử lại.',
     'All statuses': 'Tất cả trạng thái',
     'Allow authenticated users to purchase HeroSMS temporary email activations from the console.':
       'Cho phép người dùng đã xác thực mua kích hoạt email tạm thời HeroSMS từ console.',

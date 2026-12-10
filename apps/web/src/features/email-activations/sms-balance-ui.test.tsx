@@ -257,6 +257,8 @@ describe('SMS balance notice and action boundaries', () => {
     assert.match(markup, /Current balance: 9\.999998 USD/)
     assert.doesNotMatch(markup, /1\.428571|\{\{/)
     assert.match(markup, /Existing orders can still receive codes/)
+    assert.match(markup, /href="\/store"/)
+    assert.doesNotMatch(markup, /href="\/wallet"/)
     assert.doesNotMatch(button(markup, 'Refresh balance'), /disabled/)
   })
 

@@ -37,6 +37,7 @@ import { storeQuantity } from './quantity'
 import { StoreAmount, StoreError, StoreLoading } from './shared'
 import { currentStoreViewer, useStoreViewer } from './store-viewer'
 import { storeVariantPrice } from './variant-utils'
+import { isWalletProduct, useWalletProductCopy } from './wallet-product'
 
 type CartDisplayItem = Omit<StoreCartItem, 'created_at' | 'updated_at'>
 
@@ -394,10 +395,13 @@ function CartRow({
   const price = reviewed
     ? storeVariantPrice(reviewed, item.variant_id)
     : unitPrice
-  const title = (reviewed ?? product)?.title
+  const wallet = product && isWalletProduct(product)
+  const copy = useWalletProductCopy()
+  const title = wallet ? copy.title : (reviewed ?? product)?.title
   const target = storeCartCheckoutUrl(item)
   const requiresLogin =
-    viewer === 'anonymous' && reviewed?.purchase_login_required !== false
+    viewer === 'anonymous' &&
+    (wallet || reviewed?.purchase_login_required !== false)
   const locked = disabled || update.isPending || review.isPending
   return (
     <article className='grid gap-4 py-4 sm:grid-cols-[minmax(0,1fr)_15rem]'>
@@ -416,8 +420,10 @@ function CartRow({
         </h3>
         {product && (
           <p className='text-muted-foreground text-sm'>
-            {storeCartVariantName(product, item.variant_id) ??
-              t('Unavailable variant')}
+            {wallet
+              ? copy.description
+              : (storeCartVariantName(product, item.variant_id) ??
+                t('Unavailable variant'))}
           </p>
         )}
         {product && <StoreCatalogueTags product={product} />}
@@ -442,7 +448,7 @@ function CartRow({
           </p>
         )}
         <StoreError error={update.error || review.error} />
-        {reviewed && (
+        {reviewed && !wallet && (
           <div className='bg-muted space-y-2 p-3 text-sm'>
             <p>
               {t(
@@ -471,66 +477,91 @@ function CartRow({
         )}
       </div>
       <div className='space-y-3'>
-        <div className='flex items-center gap-1'>
-          <Button
-            variant='outline'
-            size='sm'
-            className='size-11'
-            aria-label={t('Decrease cart quantity')}
-            disabled={locked || item.quantity <= 1}
-            onClick={() => update.mutate(item.quantity - 1)}
-          >
-            −
-          </Button>
-          <Input
-            aria-label={t('Cart quantity')}
-            className='h-11 w-20 text-center tabular-nums'
-            inputMode='numeric'
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-            disabled={locked}
-            maxLength={16}
-          />
-          <Button
-            variant='outline'
-            size='sm'
-            className='size-11'
-            aria-label={t('Increase cart quantity')}
-            disabled={locked || item.quantity >= capacity}
-            onClick={() => update.mutate(item.quantity + 1)}
-          >
-            +
-          </Button>
-          <Button
-            variant='ghost'
-            size='sm'
-            disabled={
-              locked ||
-              value === undefined ||
-              value > capacity ||
-              value === item.quantity
-            }
-            onClick={() => {
-              if (value !== undefined) update.mutate(value)
-            }}
-          >
-            {t('Update')}
-          </Button>
-        </div>
-        <p className='text-muted-foreground text-xs'>
-          {t('Available to buy: {{count}}', { count: capacity })}
-        </p>
+        {!wallet && (
+          <>
+            <div className='flex items-center gap-1'>
+              <Button
+                variant='outline'
+                size='sm'
+                className='size-11'
+                aria-label={t('Decrease cart quantity')}
+                disabled={locked || item.quantity <= 1}
+                onClick={() => update.mutate(item.quantity - 1)}
+              >
+                −
+              </Button>
+              <Input
+                aria-label={t('Cart quantity')}
+                className='h-11 w-20 text-center tabular-nums'
+                inputMode='numeric'
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+                disabled={locked}
+                maxLength={16}
+              />
+              <Button
+                variant='outline'
+                size='sm'
+                className='size-11'
+                aria-label={t('Increase cart quantity')}
+                disabled={locked || item.quantity >= capacity}
+                onClick={() => update.mutate(item.quantity + 1)}
+              >
+                +
+              </Button>
+              <Button
+                variant='ghost'
+                size='sm'
+                disabled={
+                  locked ||
+                  value === undefined ||
+                  value > capacity ||
+                  value === item.quantity
+                }
+                onClick={() => {
+                  if (value !== undefined) update.mutate(value)
+                }}
+              >
+                {t('Update')}
+              </Button>
+            </div>
+            <p className='text-muted-foreground text-xs'>
+              {t('Available to buy: {{count}}', { count: capacity })}
+            </p>
+          </>
+        )}
         <div className='flex flex-wrap gap-2'>
-          <Button
-            size='sm'
-            variant='outline'
-            disabled={
-              locked || !product || item.quantity > capacity || !item.valid
-            }
-            onClick={() => review.mutate()}
-          >
-            {t('Review item for checkout')}
-          </Button>
+          {wallet &&
+          item.valid &&
+          item.quantity === 1 &&
+          capacity === 1 &&
+          !locked ? (
+            <Button
+              size='sm'
+              render={
+                <a
+                  href={
+                    requiresLogin
+                      ? `/sign-in?redirect=${encodeURIComponent(target)}`
+                      : target
+                  }
+                />
+              }
+            >
+              {requiresLogin ? t('Sign in and continue checkout') : copy.amount}
+            </Button>
+          ) : (
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={
+                locked || !product || item.quantity > capacity || !item.valid
+              }
+              onClick={() => review.mutate()}
+            >
+              {t('Review item for checkout')}
+            </Button>
+          )}
           <Button
             size='sm'
             variant='ghost'

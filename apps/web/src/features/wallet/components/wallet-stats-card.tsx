@@ -61,7 +61,9 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
     )
   }
 
-  const balance = nativeQuotaDisplay(projection.available, t('Credits'))
+  const balance = financialAvailable
+    ? nativeQuotaDisplay(projection.available, t('Credits'))
+    : t('Unavailable')
   const usage = projection.history
     ? formatCumulativeUserUsage(
         props.user,
@@ -91,27 +93,23 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
       <p className='mt-3 text-3xl leading-tight font-medium tracking-tight tabular-nums sm:text-4xl'>
         {reference ? `≈ ${reference}` : balance}
       </p>
-      {(!financialAvailable || currency !== 'CREDIT') && (
+      {financialAvailable && currency !== 'CREDIT' && (
         <p
           className='text-muted-foreground mt-1.5 text-sm tabular-nums'
           data-wallet-credit-balance
         >
-          {!financialAvailable
-            ? t('Unavailable')
-            : reference
-              ? balance
-              : t('Reference value unavailable')}
+          {reference ? balance : t('Reference value unavailable')}
         </p>
       )}
       <NativeWalletDetails user={props.user} />
-      <dl className='mt-auto space-y-3 pt-5 text-sm'>
+      <dl className='mt-5 grid gap-3 text-sm sm:grid-cols-2 sm:gap-8'>
         {[
           [t('Total Usage'), usage],
           [t('API Requests'), requests],
         ].map(([label, value]) => (
           <div
             key={label}
-            className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'
+            className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 sm:flex-col'
           >
             <dt className='text-muted-foreground'>{label}</dt>
             <dd className='font-medium tabular-nums'>{value}</dd>

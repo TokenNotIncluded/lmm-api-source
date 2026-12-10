@@ -156,7 +156,7 @@ func (s *Service) TopupLink(ctx context.Context, session string, amount int) (To
 	if _, e := s.Balance(ctx, session); e != nil {
 		return Topup{}, e
 	}
-	return Topup{URL: s.origin + "/wallet?topup_amount=" + strconv.Itoa(amount), Amount: amount, AmountUnit: "LEGACY", PaymentConfirmationRequired: true}, nil
+	return Topup{URL: s.origin + "/store/products/wallet-topup?topup_amount=" + strconv.Itoa(amount), Amount: amount, AmountUnit: "LEGACY", PaymentConfirmationRequired: true}, nil
 }
 func (s *Service) Create(ctx context.Context, session string, in CreateInput) (Transfer, error) {
 	if in.AmountCredits <= 0 || !validKey(in.RequestKey) {

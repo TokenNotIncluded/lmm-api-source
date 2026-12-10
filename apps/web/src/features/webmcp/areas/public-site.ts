@@ -153,7 +153,7 @@ export const publicSiteTools: WebMcpToolFactory = () => [
     name: 'lmm_home_read',
     title: 'Read the LMM home page summary',
     description:
-      'Read what LMM is in one call: the products behind the single endpoint, the connection methods, the public entry points and whether sign-up or a top-up is needed next. Read-only.',
+      'Read what LMM is in one call: the products behind the single endpoint, the connection methods, the public entry points and how to get started. Read-only.',
     inputSchema: EMPTY_INPUT_SCHEMA,
     annotations: { readOnlyHint: true },
     execute: async (_rawInput, options) => {
@@ -183,9 +183,9 @@ export const publicSiteTools: WebMcpToolFactory = () => [
           },
           {
             step: 2,
-            action: 'Top up credit for API usage',
-            path: '/wallet',
-            note: 'Signed-in users can create keys immediately. The wallet shows the balance available to pay for requests.',
+            action: 'Browse the store',
+            path: '/store',
+            note: 'Account credit is a store product paid for with an external payment method. Signed-in users can create keys immediately.',
           },
           {
             step: 3,

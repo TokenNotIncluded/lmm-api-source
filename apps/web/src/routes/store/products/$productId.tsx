@@ -1,10 +1,20 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, type SearchSchemaInput } from '@tanstack/react-router'
 
 import { StoreProductPage } from '@/features/store/product-page'
+import { parseWalletTopupAmount } from '@/features/wallet/lib/topup-link'
 
 export const Route = createFileRoute('/store/products/$productId')({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: SearchSchemaInput & {
+      owner_preview?: unknown
+      variant_id?: unknown
+      quantity?: unknown
+      cart_item_id?: unknown
+      topup_amount?: unknown
+    }
+  ) => ({
+    topup_amount: parseWalletTopupAmount(search.topup_amount),
     owner_preview:
       search.owner_preview === true || search.owner_preview === 'true',
     variant_id:

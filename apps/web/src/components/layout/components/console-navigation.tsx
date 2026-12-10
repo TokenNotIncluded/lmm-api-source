@@ -22,7 +22,6 @@ import {
   ChevronUp,
   CoinsIcon,
   Ellipsis,
-  PlusIcon,
   Search,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -198,7 +197,7 @@ export function ConsoleNavSection({ group }: { group: NavGroupProps }) {
 }
 
 /**
- * Persistent balance + top-up entry for the sidebar footer.
+ * Persistent balance and wallet entry for the sidebar footer.
  *
  * The header badge is the primary entry; this mirrors it at the end of the
  * navigation rail so the affordance survives a collapsed, icon-only sidebar
@@ -220,7 +219,7 @@ export function ConsoleBalanceEntry() {
             : (user?.quota ?? 0)
         )
       )
-  const walletAction = projection.native ? t('Wallet') : t('Top up')
+  const walletAction = t('Wallet')
   const reference = walletReferenceValue(
     projection.available,
     currency,
@@ -251,12 +250,6 @@ export function ConsoleBalanceEntry() {
               {visibleBalance}
             </span>
           </span>
-          {!projection.native && (
-            <PlusIcon
-              aria-hidden='true'
-              className='text-muted-foreground size-3.5 shrink-0'
-            />
-          )}
           <span className='sr-only'>{walletAction}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>

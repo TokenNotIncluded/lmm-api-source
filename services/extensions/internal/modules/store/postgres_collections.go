@@ -75,11 +75,12 @@ WHERE p.id=c.product_id AND s.body->'owner'->>'kind'='personal' AND
 ((` + visibility + ` IN ('public','registered') AND ` + status + ` IN ('published','paused') AND (p.body->'legacy' IS NULL OR COALESCE((p.body->'legacy'->>'approved')::boolean,false))) OR
 (` + visibility + `='private' AND (s.body->'owner'->>'id')::bigint=$1 AND ` + status + ` IN ('draft','pending','published','paused')))`
 	cart, err := tx.ExecContext(ctx, `DELETE FROM lmm_store.cart_items c WHERE c.user_id=$1 AND
-(NOT EXISTS (`+retained+`) OR NOT EXISTS (SELECT 1 FROM lmm_store.variants v WHERE v.id=c.variant_id AND v.body->>'product_id'=c.product_id AND (v.body->'legacy' IS NULL OR COALESCE((v.body->'legacy'->>'enabled')::boolean,false))))`, userID)
+NOT (c.product_id=$2 AND c.variant_id=$2 AND c.quantity=1) AND
+(NOT EXISTS (`+retained+`) OR NOT EXISTS (SELECT 1 FROM lmm_store.variants v WHERE v.id=c.variant_id AND v.body->>'product_id'=c.product_id AND (v.body->'legacy' IS NULL OR COALESCE((v.body->'legacy'->>'enabled')::boolean,false))))`, userID, walletTopupID)
 	if err != nil {
 		return 0, 0, err
 	}
-	favorites, err := tx.ExecContext(ctx, `DELETE FROM lmm_store.favorites c WHERE c.user_id=$1 AND NOT EXISTS (`+retained+`)`, userID)
+	favorites, err := tx.ExecContext(ctx, `DELETE FROM lmm_store.favorites c WHERE c.user_id=$1 AND c.product_id<>$2 AND NOT EXISTS (`+retained+`)`, userID, walletTopupID)
 	if err != nil {
 		return 0, 0, err
 	}

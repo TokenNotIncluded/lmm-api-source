@@ -18,7 +18,7 @@ export function usePurchaseEntry() {
   const { status, capabilitiesReady } = useStatus()
 
   if (isConsoleActivated(user)) {
-    return { to: '/wallet', label: 'Add Funds' } as const
+    return { to: '/store', label: 'Store' } as const
   }
   if (user) {
     return { to: '/wallet', label: 'Check access status' } as const

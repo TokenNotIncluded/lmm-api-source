@@ -70,6 +70,9 @@ func (s *Service) ProductForBuyer(ctx context.Context, token string, user int64,
 			return nil, err
 		}
 	}
+	if id == walletTopupID {
+		return walletTopupProduct(), nil
+	}
 	row, err := s.LocateProduct(ctx, id)
 	if err != nil {
 		return nil, err

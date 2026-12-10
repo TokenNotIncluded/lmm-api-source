@@ -10,7 +10,6 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '@/components/ui/button'
 import { canOfferRegistration } from '@/features/auth/lib/registration'
 import { useStatus } from '@/hooks/use-status'
 import { useAuthStore } from '@/stores/auth-store'
@@ -22,9 +21,9 @@ const STEPS = [
     { to: '/sign-up' as const, label: 'Create an account' },
   ],
   [
-    'Top up credit',
+    'Store',
     'Pay for requests with your account balance.',
-    { to: '/wallet' as const, label: 'Open wallet' },
+    { to: '/store' as const, label: 'Browse products' },
   ],
   [
     'Copy your key',
@@ -43,53 +42,38 @@ export function PurchaseJourney() {
   )
 
   return (
-    <div className='space-y-6'>
-      {/* The single action this panel exists for: never let it hide. */}
-      <Button
-        size='lg'
-        render={
-          <Link
-            to={user ? '/wallet' : '/sign-in'}
-            search={user ? undefined : { redirect: '/wallet' }}
-          />
-        }
-      >
-        {user ? t('Top up credit') : t('Sign in to top up')}
-        <ArrowRight data-icon='inline-end' />
-      </Button>
-      <ol
-        className={
-          steps.length === 3
-            ? 'grid gap-6 md:grid-cols-3 md:gap-8'
-            : 'grid gap-6 md:grid-cols-2 md:gap-8'
-        }
-      >
-        {steps.map(([title, description, action], index) => (
-          <li key={title} className='flex min-w-0 flex-col gap-3'>
-            <div className='flex min-w-0 gap-4'>
-              <span
-                className='text-muted-foreground border-border flex size-9 shrink-0 items-center justify-center rounded-full border font-mono text-sm'
-                aria-hidden='true'
-              >
-                {index + 1}
-              </span>
-              <div>
-                <h3 className='text-base font-semibold'>{t(title)}</h3>
-                <p className='text-muted-foreground mt-2 text-sm leading-6'>
-                  {t(description)}
-                </p>
-              </div>
-            </div>
-            <Link
-              to={action.to}
-              className='lmm-text-link self-end font-medium tracking-tight'
+    <ol
+      className={
+        steps.length === 3
+          ? 'grid gap-6 md:grid-cols-3 md:gap-8'
+          : 'grid gap-6 md:grid-cols-2 md:gap-8'
+      }
+    >
+      {steps.map(([title, description, action], index) => (
+        <li key={title} className='flex min-w-0 flex-col gap-3'>
+          <div className='flex min-w-0 gap-4'>
+            <span
+              className='text-muted-foreground border-border flex size-9 shrink-0 items-center justify-center rounded-full border font-mono text-sm'
+              aria-hidden='true'
             >
-              {t(action.label)}
-              <ArrowRight aria-hidden='true' />
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </div>
+              {index + 1}
+            </span>
+            <div>
+              <h3 className='text-base font-semibold'>{t(title)}</h3>
+              <p className='text-muted-foreground mt-2 text-sm leading-6'>
+                {t(description)}
+              </p>
+            </div>
+          </div>
+          <Link
+            to={action.to}
+            className='lmm-text-link self-end font-medium tracking-tight'
+          >
+            {t(action.label)}
+            <ArrowRight aria-hidden='true' />
+          </Link>
+        </li>
+      ))}
+    </ol>
   )
 }

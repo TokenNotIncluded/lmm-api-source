@@ -123,6 +123,15 @@ func (s *Service) collections(ctx context.Context, actor Account, r LegacyReques
 // Pausing a product suspends checkout but keeps an account's saved reference.
 // A privacy change immediately removes its content from collection responses.
 func (s *Service) collectionProduct(ctx context.Context, actor Account, ref collectionReference, cart bool) (map[string]any, string, error) {
+	if ref.ProductID == walletTopupID {
+		if cart && ref.VariantID != walletTopupID {
+			return nil, "unavailable", nil
+		}
+		if cart && ref.Quantity != 1 {
+			return nil, "purchase_limit", nil
+		}
+		return walletTopupProduct(), "", nil
+	}
 	row, err := s.LocateProduct(ctx, ref.ProductID)
 	if errors.Is(err, ErrNotFound) {
 		return nil, "not_visible", nil

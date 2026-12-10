@@ -91,6 +91,7 @@ const { QueryClient, QueryClientProvider } =
 const { createInstance } = await import('i18next')
 const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { Wallet } = await import('./index')
+const { StoreWalletProduct } = await import('../store/wallet-product-page')
 const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
 const i18n = createInstance()
@@ -171,7 +172,7 @@ async function renderWallet(
     pendingSubscription?: unknown
     pendingPancakeSubscription?: unknown
     selfQuota?: number
-    paymentReturn?: 'return' | 'cancel'
+    storeProduct?: boolean
     nativeChannels?: unknown
     resetVouchers?: unknown[] | Promise<unknown[]>
     checkinStatus?: Record<string, unknown>
@@ -328,7 +329,11 @@ async function renderWallet(
   })
   const container = await render(
     <QueryClientProvider client={queryClient}>
-      <Wallet preview={options.preview} paymentReturn={options.paymentReturn} />
+      {options.storeProduct ? (
+        <StoreWalletProduct />
+      ) : (
+        <Wallet preview={options.preview} />
+      )}
     </QueryClientProvider>
   )
   if (options.openSections !== false) {
@@ -362,7 +367,8 @@ test('unavailable ledger facts disable wallet writes without inventing zero amou
     null
   )
   assert.doesNotMatch(container.textContent ?? '', /Subscriptions/)
-  for (const label of ['Add funds', 'Transfer']) {
+  assert.doesNotMatch(container.textContent ?? '', /Add funds|Review payment/)
+  for (const label of ['Transfer']) {
     const button = [
       ...container.querySelectorAll<HTMLButtonElement>('button'),
     ].find((item) => item.textContent?.trim() === label)
@@ -475,6 +481,7 @@ test('native recharge stays disabled for unavailable or unreadable wallet facts 
     }) as typeof api.post
     const { container, queryClient } = await renderWallet(true, {
       quota,
+      storeProduct: true,
       nativeChannels: channels,
       user: {
         financial_projection_available: financial,
@@ -493,8 +500,34 @@ test('native recharge stays disabled for unavailable or unreadable wallet facts 
   }
 })
 
+test('wallet shows the balance and transfers without loading checkout or rendering a top-up entry', async () => {
+  const { container, reads, queryClient } = await renderWallet(true, {
+    quota: 199671,
+    user: {
+      wallet_unit: 'core_credit',
+      financial_projection_available: true,
+      wallet_money_basis: 'unknown',
+    },
+  })
+  assert.match(
+    container.querySelector('#wallet-balance')?.textContent ?? '',
+    /199,671 Credits/
+  )
+  assert.equal(
+    container.querySelector('#native-payment-amount, #wallet-checkout'),
+    null
+  )
+  assert.equal(reads.includes('/api/user/payments/channels'), false)
+  assert.doesNotMatch(
+    container.textContent ?? '',
+    /Add funds|Wallet top-up|Review payment/
+  )
+  assert.match(container.textContent ?? '', /Transfer/)
+  queryClient.clear()
+})
+
 test('unknown historical money still requires explicitly confirmed quoted native recharge', async () => {
-  window.history.replaceState({}, '', '/wallet')
+  window.history.replaceState({}, '', '/store/products/wallet-topup')
   window.sessionStorage.clear()
   const posts: Array<{ url: string; data: Record<string, string> }> = []
   api.post = (async (url: string, data: Record<string, string>) => {
@@ -519,6 +552,7 @@ test('unknown historical money still requires explicitly confirmed quoted native
   }) as typeof api.post
   const { container, queryClient } = await renderWallet(true, {
     quota: 199671,
+    storeProduct: true,
     user: {
       financial_projection_available: true,
       usage_projection_available: false,
@@ -532,6 +566,13 @@ test('unknown historical money still requires explicitly confirmed quoted native
     nativeChannels: {
       available: true,
       channels: [
+        {
+          id: '9',
+          provider: 'epay',
+          payment_type: ' Balance ',
+          environment: 'test',
+          currency: 'USD',
+        },
         { id: '1', provider: 'stripe', environment: 'test', currency: 'USD' },
       ],
     },
@@ -543,34 +584,28 @@ test('unknown historical money still requires explicitly confirmed quoted native
     assert.ok(value, label)
     return value
   }
+  assert.match(container.textContent ?? '', /199,671 Credits/)
+  assert.match(container.textContent ?? '', /Wallet top-up/)
   assert.match(
-    container.querySelector('#wallet-balance')?.textContent ?? '',
-    /199,671 Credits/
+    container.textContent ?? '',
+    /cannot pay with your wallet balance/
   )
-  assert.match(
-    container.querySelector('#wallet-balance')?.textContent ?? '',
-    /Reference value unavailable/
+  const select = container.querySelector<HTMLSelectElement>(
+    '#native-payment-channel'
+  )
+  assert.ok(select)
+  assert.deepEqual(
+    [...select.options].map((option) => option.value),
+    ['1']
   )
   assert.equal(posts.length, 0)
-  assert.equal(
-    [...container.querySelectorAll('button')].some(
-      (b) => b.textContent?.trim() === 'Subscribe Now'
-    ),
-    false
-  )
-  assert.equal(container.querySelector('#native-redeem-code'), null)
-  assert.equal(button('Transfer').disabled, false)
-  const preview = container.querySelector<HTMLAnchorElement>(
-    'a[href="/core/v1/affiliate/claim"]'
-  )
-  assert.equal(preview, null)
-  assert.equal(container.querySelector('#transfer-amount'), null)
   await act(async () => {
     button('Review payment').click()
     await new Promise((r) => setTimeout(r, 20))
   })
   assert.equal(posts.length, 1)
-  assert.match(posts[0].url, /\/quote$/)
+  assert.equal(posts[0].url, '/api/user/payments/quote')
+  assert.equal(posts[0].data.channel_id, '1')
   assert.match(container.textContent ?? '', /5,000,000 Credits/)
   assert.match(container.textContent ?? '', /USD 10\.00/)
   await act(async () => {
@@ -578,6 +613,7 @@ test('unknown historical money still requires explicitly confirmed quoted native
     await new Promise((r) => setTimeout(r, 20))
   })
   assert.equal(posts.length, 2)
+  assert.equal(posts[1].url, '/api/user/payments/checkout')
   assert.equal(posts[1].data.request_key, posts[0].data.request_key)
   assert.equal(posts[1].data.expected_credit_units, '5000000')
   assert.equal(posts[1].data.amount_minor, '1000')
@@ -717,10 +753,8 @@ test('Wallet layout preview preserves the signed-in account and mounts no financ
       throw new Error('Preview must not request financial data')
     },
   })
-  assert.match(
-    container.querySelector('#wallet-checkout')?.textContent ?? '',
-    /Wallet data is unavailable/
-  )
+  assert.match(container.textContent ?? '', /Wallet data is unavailable/)
+  assert.equal(container.querySelector('#wallet-checkout'), null)
   assert.equal(requests.length, 0)
   assert.equal(useAuthStore.getState().auth.user?.id, 7)
   for (const button of container.querySelectorAll('button')) {

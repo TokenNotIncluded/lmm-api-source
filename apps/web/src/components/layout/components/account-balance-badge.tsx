@@ -25,7 +25,7 @@ import { toIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-/** The balance and top-up link stay visible at compact viewport widths. */
+/** The balance and wallet link stay visible at compact viewport widths. */
 export function AccountBalanceBadge({
   className,
   compactMobile = false,
@@ -42,7 +42,7 @@ export function AccountBalanceBadge({
     : formatQuota(
         user?.financial_projection_available === false ? 0 : (user?.quota ?? 0)
       )
-  const walletAction = projection.native ? t('Wallet') : t('Top up')
+  const walletAction = t('Wallet')
   const reference = walletReferenceValue(
     projection.available,
     currency,
@@ -73,11 +73,6 @@ export function AccountBalanceBadge({
             )}
             {visibleBalance}
           </span>
-          {!projection.native && (
-            <span aria-hidden='true' className='text-muted-foreground shrink-0'>
-              +
-            </span>
-          )}
         </Link>
       )}
       <div

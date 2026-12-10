@@ -67,6 +67,9 @@ const { useStoreViewer } = await import('./store-viewer')
 const { StoreCartPage } = await import('./cart-page')
 const { StoreFavoritesPage } = await import('./favorites-page')
 const { StorePage } = await import('./store-page')
+const { StoreProductPage, StoreCheckout } = await import('./product-page')
+const { WALLET_PRODUCT_ID, walletProductTranslations } =
+  await import('./wallet-product')
 const { RelayTraffic } = await import('@/features/ssmcp/traffic')
 const { SellerCatalogueEditor } = await import('./seller-catalogue-editor')
 const {
@@ -506,10 +509,7 @@ test('large catalogue cards follow freshly sorted server results, while list mod
     [...document.querySelectorAll('article h2')].map((heading) =>
       heading.textContent?.trim()
     ),
-    [...cards]
-      .reverse()
-      .map((card) => card.title)
-
+    [...cards].reverse().map((card) => card.title)
   )
   assert.equal(
     [...document.querySelectorAll('button')].filter(
@@ -1287,5 +1287,166 @@ test('a guest catalogue projection is never borrowed as the signed-in accounts l
   assert.equal(
     requests.filter((request) => request.url.endsWith('/likes')).length,
     0
+  )
+})
+
+function walletFixture(): StoreCatalogueProduct {
+  const id = WALLET_PRODUCT_ID
+  return {
+    ...product,
+    id,
+    record_kind: 'wallet_topup',
+    seller_id: 0,
+    official: true,
+    title: 'Wallet top-up',
+    price_quota: null,
+    payment_methods: [],
+    default_variant_id: id,
+    unlimited_supply: true,
+    max_quantity_per_order: 1,
+    variants: [
+      {
+        ...required(product.variants?.[0]),
+        id,
+        product_id: id,
+        price_quota: null,
+        unlimited_supply: true,
+      },
+    ],
+  }
+}
+
+test('the official top-up uses a localized catalogue card with an amount choice, no merchant price', async () => {
+  const wallet = walletFixture()
+  mockRequests(({ url }) =>
+    url === '/api/store/products' ? page([wallet, product]) : page([])
+  )
+  await mount(<StorePage />)
+  const card = required(
+    document.querySelector('[data-store-product-id="wallet-topup"]')
+  )
+  assert.equal(
+    document.querySelectorAll('[data-store-product-id="wallet-topup"]').length,
+    1
+  )
+  assert.equal(
+    card.querySelector('h2 a')?.getAttribute('href'),
+    '/store/products/wallet-topup'
+  )
+  assert.match(card.textContent ?? '', /Choose amount/)
+  assert.doesNotMatch(card.textContent ?? '', /No data provided|User ID: 0/)
+  try {
+    for (const [locale, texts] of Object.entries(walletProductTranslations)) {
+      await act(async () => {
+        await i18n.changeLanguage(locale)
+      })
+      assert.equal(
+        card.querySelector('h2')?.textContent,
+        texts['Wallet top-up']
+      )
+    }
+  } finally {
+    await act(async () => {
+      await i18n.changeLanguage('en')
+    })
+  }
+})
+
+test('wallet cart item opens amount selection with no quantity edit or balance order', async () => {
+  const wallet = walletFixture()
+  owner(5)
+  const reads = mockRequests(({ url }) =>
+    url === '/api/store/cart'
+      ? page([
+          {
+            id: 'line',
+            product_id: wallet.id,
+            variant_id: wallet.id,
+            quantity: 1,
+            product: wallet,
+            valid: true,
+          },
+        ])
+      : page([])
+  )
+  await mount(<StoreCartPage />)
+  assert.match(
+    document.body.textContent ?? '',
+    /cannot pay with your wallet balance/
+  )
+  assert.equal(document.querySelector('[aria-label="Cart quantity"]'), null)
+  assert.ok(document.querySelector('a[href^="/store/products/wallet-topup?"]'))
+  assert.ok(reads.every(({ method }) => method === 'GET'))
+})
+
+test('a merchant checkout with the reserved wallet SKU cannot render a balance payment', async () => {
+  owner(7)
+  const reads = mockRequests()
+  await mount(
+    <StoreCheckout
+      product={{ ...walletFixture(), payment_methods: ['balance'] }}
+    />
+  )
+  assert.match(document.body.textContent ?? '', /currently unavailable/)
+  assert.doesNotMatch(
+    document.body.textContent ?? '',
+    /Place order|Pay with balance/
+  )
+  assert.equal(reads.length, 0)
+})
+
+test('signed-in wallet product requests only external channels and never enters merchant checkout', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 7,
+    username: 'buyer-7',
+    role: 1,
+    status: 1,
+    wallet_unit: 'core_credit',
+    financial_projection_available: true,
+    quota: 500000,
+  })
+  const reads = mockRequests(({ url }) => {
+    if (url === '/api/store/products/wallet-topup') {
+      return result(walletFixture())
+    }
+    if (url === '/api/user/payments/channels') {
+      return result({
+        available: true,
+        channels: [
+          {
+            id: 'bad',
+            provider: 'epay',
+            payment_type: 'balance',
+            environment: 'live',
+            currency: 'USD',
+          },
+          {
+            id: 'good',
+            provider: 'stripe',
+            environment: 'live',
+            currency: 'USD',
+          },
+        ],
+      })
+    }
+    if (url === '/api/status') return result({})
+    return page([])
+  })
+  await mount(<StoreProductPage id='wallet-topup' />)
+  await act(flush)
+  assert.deepEqual(
+    [
+      ...document.querySelectorAll<HTMLOptionElement>(
+        '#native-payment-channel option'
+      ),
+    ].map((item) => item.value),
+    ['good']
+  )
+  assert.match(document.body.textContent ?? '', /Review payment/)
+  assert.doesNotMatch(document.body.textContent ?? '', /Place order/)
+  assert.ok(
+    reads.every(
+      ({ method, url }) => method === 'GET' && !url.endsWith('/disclaimer')
+    )
   )
 })

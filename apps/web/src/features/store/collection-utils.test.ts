@@ -119,3 +119,21 @@ test('cart capacity honors shared sales ceilings and paused fixed variants', () 
     0
   )
 })
+
+test('the official wallet SKU is one variable-price cart item and never a zero-price merchant variant', () => {
+  const id = 'wallet-topup'
+  const variant = product.variants?.[0]
+  assert.ok(variant)
+  const wallet: StoreCatalogueProduct = {
+    ...product,
+    id,
+    record_kind: 'wallet_topup',
+    price_quota: null,
+    variants: [{ ...variant, id, product_id: id, price_quota: null }],
+  }
+  assert.equal(storeCartCapacity(wallet, id), 1)
+  assert.equal(storeCartCapacity(wallet, 'other'), 0)
+  assert.equal(storeCartCapacity({ ...wallet, status: 'paused' }, id), 0)
+  assert.equal(storeCartCapacity({ ...wallet, record_kind: 'legacy' }, id), 0)
+  assert.equal(storeCartCapacity({ ...wallet, id: 'merchant-copy' }, id), 0)
+})

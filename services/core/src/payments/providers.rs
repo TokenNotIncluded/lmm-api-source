@@ -1478,6 +1478,51 @@ mod tests {
         assert!(!c.validate());
     }
 
+    #[tokio::test]
+    async fn topup_rejects_internal_tenders_even_on_an_epay_channel() {
+        use crate::{internal_rpc::pb, payments::offers::OfferSource};
+
+        // Both direct calls must reject the channel before opening a transaction.
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgresql://synthetic:synthetic@127.0.0.1:1/synthetic")
+            .unwrap();
+        pool.close().await;
+        for method in ["Balance", "wallet", "CREDITS", "quota"] {
+            assert!(!channel(method).external_topup());
+            let external = channel("epay");
+            let mut reserved = external.clone();
+            reserved.id = 8;
+            reserved.verification.payment_type = method.into();
+            let source = OfferSource {
+                store: PaymentsStore::new(pool.clone(), vec![external, reserved]).unwrap(),
+                topup_prepare: true,
+                subscription_orders: true,
+            };
+            let offers = source.topups();
+            assert!(offers[0].configured);
+            assert!(!offers[1].configured);
+            assert!(matches!(
+                source.store.quote_discount("fixture", 8, 500_000, "").await,
+                Err(Error::Denied)
+            ));
+            let request = pb::PrepareTopupRequest {
+                mutation: Some(pb::MutationContext {
+                    idempotency_key: "reserved_tender_test".into(),
+                    expected_version: None,
+                }),
+                account_id: 1,
+                payment_channel_id: 8,
+                currency: "CNY".into(),
+                amount_minor: 100,
+                requested_credit_units: 0,
+            };
+            assert_eq!(
+                source.store.prepare("fixture", request).await,
+                Err(Error::Denied)
+            );
+        }
+    }
+
     #[test]
     fn waffo_both_environments_require_independent_account_binding() {
         let mut c = channel("waffo");

@@ -100,7 +100,8 @@ export const SITE_PAGES = {
   '/forgot-password': 'Reset a forgotten password',
   '/dashboard': 'Account dashboard overview',
   '/dashboard/overview': 'Account dashboard overview',
-  '/wallet': 'Wallet balance and top-up',
+  '/wallet': 'Wallet balance and order history',
+  '/store': 'Browse store products',
 
   '/usage-logs': 'API usage logs',
   '/profile': 'Profile and security settings',

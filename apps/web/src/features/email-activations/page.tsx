@@ -191,9 +191,7 @@ function describeHeroSmsError(
     return {
       tone: 'destructive',
       title: t('Insufficient quota'),
-      description: t(
-        'Add quota in Wallet, then retry the purchase or reorder action.'
-      ),
+      description: t('Buy credits in the store, then try again.'),
     }
   }
 
