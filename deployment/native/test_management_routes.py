@@ -47,7 +47,9 @@ def backend(name):
 
 
 @unittest.skipUnless(shutil.which('nginx'), 'local nginx is required')
-class NativeManagementRoutes(unittest.TestCase):
+class NativeRouteFixture(unittest.TestCase):
+    api_fallback = ''
+
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory(prefix='lmm-management-routes-')
@@ -69,6 +71,7 @@ class NativeManagementRoutes(unittest.TestCase):
             'set $lmm_access_policy_original_uri 0; '
             'location @lmm_extensions_backend {proxy_set_header X-Test-Policy-Path $lmm_access_policy_original_uri; '
             f'proxy_pass http://127.0.0.1:{cls.go.server_port};}} '
+            f'{cls.api_fallback} '
             'location ^~ /core/ {return 503;} location / {return 418;} } }')
         (cls.path / 'nginx.conf').write_text(config)
         args = [shutil.which('nginx'), '-p', str(cls.path), '-c', str(cls.path / 'nginx.conf')]
@@ -109,6 +112,8 @@ class NativeManagementRoutes(unittest.TestCase):
         connection.close()
         return status, raw
 
+
+class NativeManagementRoutes(NativeRouteFixture):
     def test_exact_routes_preserve_method_uri_session_and_body(self):
         for method, path, target in (
             ('GET', '/api/option/assistant-model', 'core'),
@@ -191,38 +196,6 @@ class NativeManagementRoutes(unittest.TestCase):
             self.assertEqual(self.request('OPTIONS', path)[0], 418)
             self.assertEqual(self.request('POST', path)[0], 405)
             self.assertEqual(self.request('GET', path + '/unowned')[0], 418)
-        self.assertEqual(len(self.go.calls), before)
-
-    def test_gitforum_preserves_identity_and_restricts_write_routes(self):
-        post = '12345678-1234-4234-8234-123456789abc'
-        for method, path, body in (
-            ('GET', '/api/gitforum/context?post=' + post, None),
-            ('POST', '/api/gitforum/posts', '{"id":"' + post + '","title":"hello","body":"text"}'),
-            ('POST', '/api/gitforum/posts/' + post + '/comments', '{"body":"reply"}'),
-            ('PUT', '/api/gitforum/posts/' + post + '/like', '{"liked":false}'),
-        ):
-            with self.subTest(method=method, path=path):
-                status, raw = self.request(method, path, body)
-                self.assertEqual(status, 200)
-                self.assertEqual(json.loads(raw), {
-                    'backend': 'go', 'method': method, 'path': path,
-                    'authorization': 'Bearer synthetic-native-route-session',
-                    'body': body or '', 'policy_path': path.split('?')[0],
-                })
-        before = len(self.go.calls)
-        for method, path, expected in (
-            ('POST', '/api/gitforum/context', 405),
-            ('GET', '/api/gitforum/posts', 405),
-            ('GET', '/api/gitforum/posts/' + post + '/comments', 405),
-            ('POST', '/api/gitforum/posts/' + post + '/like', 405),
-            ('OPTIONS', '/api/gitforum/posts', 418),
-            ('POST', '/api/gitforum/posts/' + post.upper() + '/comments', 418),
-            ('POST', '/api/gitforum/posts/' + post + '/comments/unowned', 418),
-            ('PUT', '/api/gitforum/posts/invalid/like', 418),
-            ('GET', '/api/gitforum/context/unowned', 418),
-        ):
-            with self.subTest(method=method, path=path):
-                self.assertEqual(self.request(method, path)[0], expected)
         self.assertEqual(len(self.go.calls), before)
 
     def test_store_and_assistant_settings_reach_extensions_with_original_identity(self):
@@ -422,6 +395,46 @@ class NativeManagementRoutes(unittest.TestCase):
         status, raw = self.request('POST', '/api/gitstore/products/' + 'a' * 64 + '/stock', body)
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)['body'], body)
+
+
+class NativeGitForumRoutes(NativeRouteFixture):
+    # Match the Core fallback used by the public API server.
+    api_fallback = 'location ^~ /api/ {return 404;}'
+
+    def test_gitforum_preserves_identity_and_restricts_write_routes(self):
+        post = '12345678-1234-4234-8234-123456789abc'
+        for method, path, body in (
+            ('GET', '/api/gitforum/context?post=' + post, None),
+            ('POST', '/api/gitforum/posts', '{"id":"' + post + '","title":"hello","body":"text"}'),
+            ('POST', '/api/gitforum/posts/' + post + '/comments', '{"body":"reply"}'),
+            ('PUT', '/api/gitforum/posts/' + post + '/like', '{"liked":true}'),
+            ('PUT', '/api/gitforum/posts/' + post + '/like', '{"liked":false}'),
+        ):
+            with self.subTest(method=method, path=path):
+                status, raw = self.request(method, path, body)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(raw), {
+                    'backend': 'go', 'method': method, 'path': path,
+                    'authorization': 'Bearer synthetic-native-route-session',
+                    'body': body or '', 'policy_path': path.split('?')[0],
+                })
+        before = len(self.go.calls)
+        for method, path, expected in (
+            ('POST', '/api/gitforum/context', 405),
+            ('GET', '/api/gitforum/posts', 405),
+            ('GET', '/api/gitforum/posts/' + post + '/comments', 405),
+            ('POST', '/api/gitforum/posts/' + post + '/like', 405),
+            ('OPTIONS', '/api/gitforum/posts', 418),
+            ('OPTIONS', '/api/gitforum/posts/' + post + '/like', 418),
+            ('OPTIONS', '/api/gitforum/posts/' + post + '/comments', 418),
+            ('POST', '/api/gitforum/posts/' + post.upper() + '/comments', 404),
+            ('POST', '/api/gitforum/posts/' + post + '/comments/unowned', 404),
+            ('PUT', '/api/gitforum/posts/invalid/like', 404),
+            ('GET', '/api/gitforum/context/unowned', 404),
+        ):
+            with self.subTest(method=method, path=path):
+                self.assertEqual(self.request(method, path)[0], expected)
+        self.assertEqual(len(self.go.calls), before)
 
 
 if __name__ == '__main__':
