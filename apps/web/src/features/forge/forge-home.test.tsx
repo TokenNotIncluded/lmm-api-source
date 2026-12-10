@@ -280,7 +280,7 @@ for (const reduced of [false, true]) {
         Array.from(home.children, (element) => element.className),
         ['lmm-cinema']
       )
-      assert.equal(home.querySelectorAll('[data-cinema-panel]').length, 5)
+      assert.equal(home.querySelectorAll('[data-cinema-panel]').length, 4)
       assert.ok(home.querySelector('[data-film]'))
       assert.ok(home.querySelector('[data-motion-toggle]'))
       assert.equal(home.querySelector('a[href="#lmm-connect-title"]'), null)
@@ -352,7 +352,10 @@ describe('ForgeHome configured destinations', () => {
           path
         )
       }
-      assert.ok(rendered.container.querySelector('a[href="/ssmcp"]'))
+      assert.equal(
+        rendered.container.querySelector('.lmm-home a[href="/ssmcp"]'),
+        null
+      )
     } finally {
       await unmountHome(rendered)
     }
@@ -382,17 +385,31 @@ describe('ForgeHome configured destinations', () => {
 })
 
 describe('Primary account action', () => {
-  test('leads with SSMCP and keeps a separate sign-in action', async () => {
+  test('leads with the account action and removes the tool market from the homepage', async () => {
     const rendered = await renderHome(null)
     try {
       const actions = rendered.container.querySelectorAll(
         '.lmm-intro-actions a'
       )
-      assert.equal(actions[0]?.getAttribute('href'), '/ssmcp')
-      assert.ok(actions[0]?.textContent?.includes('Open ssmcpd'))
       assert.equal(
-        actions[1]?.getAttribute('href'),
+        actions[0]?.getAttribute('href'),
         '/sign-in?redirect=%2Fdashboard'
+      )
+      assert.equal(actions[0]?.textContent?.trim(), 'Sign in')
+      const home = rendered.container.querySelector('.lmm-home')!
+      assert.equal(home.querySelector('a[href="/ssmcp"]'), null)
+      assert.equal(home.textContent?.includes('Tool market'), false)
+      assert.equal(rendered.container.textContent?.includes('ssmcpd'), false)
+      assert.ok(
+        Array.from(rendered.container.querySelectorAll('a[href="/"]')).some(
+          (link) => link.textContent?.trim() === 'Home'
+        )
+      )
+      assert.deepEqual(
+        Array.from(home.querySelectorAll('[data-cinema-panel]'), (panel) =>
+          panel.getAttribute('data-cinema-panel')
+        ),
+        ['0', '1', '2', '3']
       )
     } finally {
       await unmountHome(rendered)

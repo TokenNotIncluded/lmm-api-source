@@ -64,7 +64,6 @@ export const HOME_SEQUENCES = [
     'ollamaMark',
   ],
   ['shop', 'vending', 'stall'],
-  ['socket', 'gyroscope', 'mobius', 'trefoil', 'helix', 'ribbon'],
   ['earth', 'moon', 'mars', 'sun', 'solarSystem', 'galaxy', 'blackHole'],
   ['pelicanBicycle', 'spacexRocket', 'atomicExplosion', 'rotatingChair'],
 ] as const satisfies readonly (readonly SculptureId[])[]
@@ -80,7 +79,10 @@ export function sequenceAt(chapter: number, seconds: number) {
     HOME_SEQUENCES[
       Math.max(
         0,
-        Math.min(4, Math.floor(Number.isFinite(chapter) ? chapter : 0))
+        Math.min(
+          HOME_SEQUENCES.length - 1,
+          Math.floor(Number.isFinite(chapter) ? chapter : 0)
+        )
       )
     ]
   const time = Math.max(0, Number.isFinite(seconds) ? seconds : 0)

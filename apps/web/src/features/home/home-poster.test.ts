@@ -82,7 +82,7 @@ test('the motion field renders offline and other chapters keep their own scene',
     assert.equal(element.dataset.ready, 'true')
     assert.equal(element.dataset.sculpture, 'signalOrbit')
     assert.ok(pixels().some((n, i) => i % 4 !== 3 && n !== 7))
-    poster.draw(4, pointer, 0, true)
+    poster.draw(3, pointer, 0, true)
     assert.equal(element.dataset.sculpture, 'pelicanBicycle')
   } finally {
     view.close()
@@ -100,7 +100,7 @@ test('page and mobile canvas clocks are independent and survive pause', () => {
     assert.equal(second.element.dataset.sculpture, 'signalOrbit')
     for (let i = 0; i < 10; i++) first.poster.draw(0, pointer, 10, true)
     assert.equal(first.element.dataset.sculpture, 'signalSphere')
-    first.poster.draw(4, pointer, 0.08)
+    first.poster.draw(3, pointer, 0.08)
     assert.equal(first.element.dataset.sculpture, 'pelicanBicycle')
     first.poster.draw(0, pointer, 0, true)
     assert.equal(first.element.dataset.sculpture, 'signalSphere')

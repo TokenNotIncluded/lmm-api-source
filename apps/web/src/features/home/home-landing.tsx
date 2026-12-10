@@ -35,7 +35,6 @@ type HomeLandingProps = {
   brandName: string
   navigation: Pick<HeaderNavModules, 'developers' | 'directory'>
   t: TFunction
-  toolMarketAction: ReactNode
   primaryAction: ReactNode
   storeAction: ReactNode
   pricingAction: ReactNode
@@ -61,7 +60,6 @@ export function HomeLanding({
   brandName,
   navigation,
   t,
-  toolMarketAction,
   primaryAction,
   storeAction,
   pricingAction,
@@ -120,7 +118,6 @@ export function HomeLanding({
             <p className='lmm-home-eyebrow'>{t('AI community hub')}</p>
             <h1 id='lmm-home-title'>{headline}</h1>
             <div className='lmm-intro-actions'>
-              {toolMarketAction}
               {primaryAction}
               {pricingAction}
             </div>
@@ -133,9 +130,8 @@ export function HomeLanding({
             {[
               { label: 'Home', chapter: 0 },
               { label: 'Store', chapter: 1 },
-              { label: 'Tool market', chapter: 2 },
-              { label: 'Ecosystem', chapter: 3 },
-              { label: 'Future', chapter: 4 },
+              { label: 'Ecosystem', chapter: 2 },
+              { label: 'Future', chapter: 3 },
             ].map(({ label, chapter }) => (
               <li
                 key={label}
@@ -176,21 +172,6 @@ export function HomeLanding({
             />
             <p className='lmm-home-eyebrow'>
               <span className='lmm-chapter-number'>03</span>
-              {t('Tool market')}
-            </p>
-            <h2>{t('Put more tools in your AI’s hands.')}</h2>
-            <a className='lmm-core-link lmm-world-primary' href='/ssmcp'>
-              {t('Open ssmcpd')} <Arrow />
-            </a>
-          </section>
-          <section className='lmm-scene-panel' data-cinema-panel='3'>
-            <canvas
-              className='lmm-chapter-film'
-              data-chapter-film='3'
-              aria-hidden='true'
-            />
-            <p className='lmm-home-eyebrow'>
-              <span className='lmm-chapter-number'>04</span>
               {t('Ecosystem')}
             </p>
             <h2>{t('One ecosystem. Many ways in.')}</h2>
@@ -207,14 +188,14 @@ export function HomeLanding({
               )}
             </div>
           </section>
-          <section className='lmm-scene-panel' data-cinema-panel='4'>
+          <section className='lmm-scene-panel' data-cinema-panel='3'>
             <canvas
               className='lmm-chapter-film'
-              data-chapter-film='4'
+              data-chapter-film='3'
               aria-hidden='true'
             />
             <p className='lmm-home-eyebrow'>
-              <span className='lmm-chapter-number'>05</span>
+              <span className='lmm-chapter-number'>04</span>
               {t('Future')}
             </p>
             <h2>{t('The next world is ours to build.')}</h2>

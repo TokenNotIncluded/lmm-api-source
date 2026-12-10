@@ -23,9 +23,9 @@ import { palette, Shape, type Vec3 } from './sculptures/geometry'
 test('the opening motion field preserves the provider marks and later chapters', () => {
   assert.deepEqual(
     HOME_SEQUENCES.map((list) => list.length),
-    [13, 3, 6, 7, 4]
+    [13, 3, 7, 4]
   )
-  assert.equal(new Set(HOME_SEQUENCES.flat()).size, 33)
+  assert.equal(new Set(HOME_SEQUENCES.flat()).size, 27)
   assert.deepEqual(HOME_SEQUENCES[0], [
     'signalOrbit',
     'signalSphere',
@@ -43,14 +43,6 @@ test('the opening motion field preserves the provider marks and later chapters',
   ])
   assert.deepEqual(HOME_SEQUENCES[1], ['shop', 'vending', 'stall'])
   assert.deepEqual(HOME_SEQUENCES[2], [
-    'socket',
-    'gyroscope',
-    'mobius',
-    'trefoil',
-    'helix',
-    'ribbon',
-  ])
-  assert.deepEqual(HOME_SEQUENCES[3], [
     'earth',
     'moon',
     'mars',
@@ -59,7 +51,7 @@ test('the opening motion field preserves the provider marks and later chapters',
     'galaxy',
     'blackHole',
   ])
-  assert.deepEqual(HOME_SEQUENCES[4], [
+  assert.deepEqual(HOME_SEQUENCES[3], [
     'pelicanBicycle',
     'spacexRocket',
     'atomicExplosion',
@@ -82,6 +74,12 @@ test('retired scenes are absent and scene clocks continue across morphs', () => 
     'dandelion',
     'dragonfly',
     'moonFarSide',
+    'socket',
+    'gyroscope',
+    'mobius',
+    'trefoil',
+    'helix',
+    'ribbon',
   ]) {
     assert.equal(ids.has(id), false)
   }
@@ -276,8 +274,17 @@ test('gyroscope rings tilt out of their original planes, not just spin in place'
   assert.ok(max - min > 0.5)
 })
 
+const abstractScenes = [
+  'socket',
+  'gyroscope',
+  'mobius',
+  'trefoil',
+  'helix',
+  'ribbon',
+] as const
+
 test('AI marks and abstract scenes stay inside phone and desktop frames through their motion', () => {
-  for (const id of [...HOME_SEQUENCES[0], ...HOME_SEQUENCES[2]]) {
+  for (const id of [...HOME_SEQUENCES[0], ...abstractScenes]) {
     const model = getSculpture(id)
     const [yaw, pitch] = model.view ?? [0, 0]
     for (const [width, height] of [
@@ -309,7 +316,7 @@ test('AI marks and abstract scenes stay inside phone and desktop frames through 
 })
 
 test('abstract scenes keep their complete surfaces within the phone point budget', () => {
-  for (const id of HOME_SEQUENCES[2]) {
+  for (const id of abstractScenes) {
     assert.ok(getSculpture(id).points.length <= 22000, id)
   }
 })

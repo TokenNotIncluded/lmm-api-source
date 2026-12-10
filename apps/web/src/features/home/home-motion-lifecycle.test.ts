@@ -106,12 +106,12 @@ function fixture({ graphics = true, observers = true } = {}) {
   view.document.body.innerHTML = `<main>
     <section data-cinema><div data-cinema-inner style="top: 64px"><canvas data-film></canvas>
       ${Array.from(
-        { length: 5 },
+        { length: 4 },
         (_, index) => `<section data-cinema-panel="${index}">
         ${index ? `<canvas data-chapter-film="${index}"></canvas>` : ''}
         <h2>Chapter ${index}</h2><a href="/chapter-${index}">Open ${index}</a></section>`
       ).join('')}
-      <ol>${[0, 2, 1, 3, 4].map((index) => `<li><button data-cinema-jump="${index}">Chapter ${index}</button></li>`).join('')}</ol>
+      <ol>${[0, 2, 1, 3].map((index) => `<li><button data-cinema-jump="${index}">Chapter ${index}</button></li>`).join('')}</ol>
     </div></section>
     <button data-motion-toggle><span data-play-label>Resume</span><span data-pause-label>Pause</span></button>
     <section data-story>
@@ -262,7 +262,7 @@ function fixture({ graphics = true, observers = true } = {}) {
       assert.equal(inner.dataset.chapter, String(chapter))
     },
     scroll(chapter: number) {
-      sectionTop = 64 - ((3780 - 836) * chapter) / 4
+      sectionTop = 64 - ((3780 - 836) * chapter) / 3
       view.document.dispatchEvent(new view.Event('scroll'))
     },
     stop() {
@@ -294,6 +294,7 @@ test('the poster paints with one owned loop, suspends offscreen and resumes when
     // the decoded image's point-sampled artwork.
     assert.ok((page.paints.get(page.canvases[0]) ?? 0) > 0)
     assert.equal(page.root.dataset.motion, 'playing')
+    assert.equal(page.root.style.getPropertyValue('--home-chapters'), '4')
     assert.equal(page.frames.size, 1)
     page.visible(false)
     assert.equal(page.frames.size, 0)
@@ -394,12 +395,12 @@ test('reduced motion stops animation and exposes all chapters and the useful con
   }
 })
 
-test('all five manual chapters are keyboard accessible and native scrolling takes over', () => {
+test('all four manual chapters are keyboard accessible and native scrolling takes over', () => {
   const page = fixture()
   try {
     page.mount()
     page.tick()
-    for (const chapter of [1, 2, 3, 4, 0]) {
+    for (const chapter of [1, 2, 3, 0]) {
       const button = page.root.querySelector<HTMLButtonElement>(
         `[data-cinema-jump="${chapter}"]`
       )!
@@ -410,11 +411,13 @@ test('all five manual chapters are keyboard accessible and native scrolling take
       assert.equal(page.inner.dataset.chapter, String(chapter))
       assert.deepEqual(
         panels(page.root).map((panel) => panel.inert),
-        Array.from({ length: 5 }, (_, index) => index !== chapter)
+        Array.from({ length: 4 }, (_, index) => index !== chapter)
       )
+      const progress = Number(button.style.getPropertyValue('--chapter-progress'))
+      assert.ok(progress > 0 && progress <= 1)
       assert.ok(page.scrollOffsets.length > 0)
     }
-    for (const chapter of [1, 2, 3, 4, 0]) {
+    for (const chapter of [1, 2, 3, 0]) {
       page.scroll(chapter)
       page.advanceToChapter(chapter)
       assert.equal(page.inner.dataset.chapter, String(chapter))
@@ -450,7 +453,7 @@ for (const [width, height] of [
         1,
         'offscreen chapter canvases are not rendered'
       )
-      for (const chapter of [1, 2, 3, 4, 0]) {
+      for (const chapter of [1, 2, 3, 0]) {
         const button = page.root.querySelector<HTMLButtonElement>(
           `[data-cinema-jump="${chapter}"]`
         )
@@ -495,7 +498,7 @@ for (const [width, height] of [
 }
 
 for (const options of [{ graphics: false }, { observers: false }]) {
-  test(`static fallback preserves all five chapters when ${options.graphics === false ? 'canvas' : 'observers'} is unavailable`, () => {
+  test(`static fallback preserves all four chapters when ${options.graphics === false ? 'canvas' : 'observers'} is unavailable`, () => {
     const page = fixture(options)
     try {
       page.mount()
@@ -530,6 +533,7 @@ test('cleanup releases every canvas, observer, frame and preference listener', (
     assert.equal(page.disconnected, 2)
     assert.equal(page.preferenceListeners, 0)
     assert.equal(page.root.dataset.motion, undefined)
+    assert.equal(page.root.style.getPropertyValue('--home-chapters'), '')
     assert.ok(
       page.canvases.every((canvas) => canvas.width === 0 && canvas.height === 0)
     )

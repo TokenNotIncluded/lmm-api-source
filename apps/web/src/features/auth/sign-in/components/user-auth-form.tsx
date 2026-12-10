@@ -500,7 +500,7 @@ export function UserAuthForm({
             to='/forgot-password'
             className='text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center rounded-sm text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4'
           >
-            {t('Forgot password?')}
+            {t('Recover account by email')}
           </Link>
         </div>
 

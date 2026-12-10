@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Blocks } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -69,20 +69,9 @@ export function ForgeHome() {
         brandName={systemName}
         navigation={navigation}
         t={t}
-        toolMarketAction={
-          <Button
-            size='lg'
-            className='lmm-tools-action'
-            render={<Link to='/ssmcp' />}
-          >
-            <Blocks data-icon='inline-start' aria-hidden='true' />
-            {t('Open ssmcpd')}
-          </Button>
-        }
         primaryAction={
           <Button
             size='lg'
-            variant='outline'
             className='lmm-account-action'
             render={
               <Link

@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -32,15 +32,29 @@ export function NativeUserSecurity({
   userId,
   onUpdated,
   onAccessDenied,
+  open: controlledOpen,
+  onOpenChange,
+  initialAction,
 }: {
   scope: NativeUsersScope
   userId: string
   onUpdated: () => void
   onAccessDenied: () => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  initialAction?: SecurityAction
 }) {
   const { t } = useTranslation()
   const auth = useAuthStore((state) => state.auth)
-  const [open, setOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = controlledOpen ?? localOpen
+  const setOpen = useCallback(
+    (value: boolean) => {
+      setLocalOpen(value)
+      onOpenChange?.(value)
+    },
+    [onOpenChange]
+  )
   const [snapshot, setSnapshot] = useState<SecuritySnapshot>()
   const [action, setAction] = useState<SecurityAction>('revoke_credentials')
   const [reason, setReason] = useState('')
@@ -68,6 +82,7 @@ export function NativeUserSecurity({
     actor,
     sessionId,
     role,
+    setOpen,
   ])
   useEffect(() => {
     const captured = { userId: actor, sessionId, role }
@@ -88,7 +103,7 @@ export function NativeUserSecurity({
           !controller.signal.aborted
         ) {
           setSnapshot(value)
-          setAction(value.active ? 'disable' : 'enable')
+          setAction(initialAction ?? (value.active ? 'disable' : 'enable'))
         }
       },
       (error: unknown) => {
@@ -111,7 +126,7 @@ export function NativeUserSecurity({
       controller.abort()
       activeOperation.generation++
     }
-  }, [open, actor, sessionId, role, userId, onAccessDenied, t])
+  }, [open, actor, sessionId, role, userId, initialAction, onAccessDenied, setOpen, t])
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -176,14 +191,16 @@ export function NativeUserSecurity({
   }
   return (
     <>
-      <Button
-        type='button'
-        size='sm'
-        variant='outline'
-        onClick={() => setOpen(true)}
-      >
-        {t('Security')}
-      </Button>
+      {controlledOpen === undefined && (
+        <Button
+          type='button'
+          size='sm'
+          variant='outline'
+          onClick={() => setOpen(true)}
+        >
+          {t('Security')}
+        </Button>
+      )}
       <Dialog
         open={open}
         onOpenChange={(value) => {

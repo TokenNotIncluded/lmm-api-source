@@ -57,17 +57,20 @@ type ResetState =
   | { kind: 'ready'; email: string; token: string }
   | { kind: 'complete' }
 
-export function ResetPasswordConfirm() {
+export function ResetPasswordConfirm({ email }: { email?: string } = {}) {
   const { t } = useTranslation()
   const [reset, setReset] = useState<ResetState>(() =>
-    window.__lmmEmailReset
-      ? { kind: 'ready', ...window.__lmmEmailReset }
-      : { kind: 'invalid' }
+    email
+      ? { kind: 'ready', email, token: '' }
+      : window.__lmmEmailReset
+        ? { kind: 'ready', ...window.__lmmEmailReset }
+        : { kind: 'invalid' }
   )
+  const [code, setCode] = useState('')
   // Clear after initialization so React StrictMode can initialize twice.
   useEffect(() => {
-    delete window.__lmmEmailReset
-  }, [])
+    if (email === undefined) delete window.__lmmEmailReset
+  }, [email])
   const submissionLocked = useRef(false)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -83,6 +86,11 @@ export function ResetPasswordConfirm() {
 
   async function handleSubmit(values: z.infer<typeof resetPasswordFormSchema>) {
     if (reset.kind !== 'ready' || submissionLocked.current || isActive) return
+    const token = email === undefined ? reset.token : code.trim().toLowerCase()
+    if (email !== undefined && !/^[a-f0-9]{32}$/.test(token)) {
+      setFailed(true)
+      return
+    }
 
     submissionLocked.current = true
     startCountdown()
@@ -91,11 +99,12 @@ export function ResetPasswordConfirm() {
     try {
       const res = await resetPassword({
         email: reset.email,
-        token: reset.token,
+        token,
         new_password: values.password,
       })
       if (res.success) {
         form.reset()
+        setCode('')
         setReset({ kind: 'complete' })
       } else {
         submissionLocked.current = false
@@ -109,8 +118,7 @@ export function ResetPasswordConfirm() {
     }
   }
 
-  return (
-    <AuthLayout reloadDocument>
+  const content = (
       <div className='w-full space-y-8'>
         <div className='space-y-2'>
           <h2 className='text-center text-2xl font-semibold tracking-tight sm:text-left'>
@@ -119,7 +127,9 @@ export function ResetPasswordConfirm() {
           <p className='text-muted-foreground text-left text-sm sm:text-base'>
             {reset.kind === 'complete'
               ? t('auth.resetPasswordConfirm.success')
-              : t('auth.resetPasswordConfirm.description')}
+              : email === undefined
+                ? t('auth.resetPasswordConfirm.description')
+                : t('Paste the code from your email, then choose a new password.')}
           </p>
         </div>
 
@@ -144,10 +154,27 @@ export function ResetPasswordConfirm() {
                 onSubmit={form.handleSubmit(handleSubmit)}
                 className='space-y-4'
               >
-                <div className='space-y-2'>
-                  <Label htmlFor='email'>{t('Email')}</Label>
-                  <Input id='email' type='email' value={reset.email} disabled />
-                </div>
+                {email === undefined ? (
+                  <div className='space-y-2'>
+                    <Label htmlFor='email'>{t('Email')}</Label>
+                    <Input id='email' type='email' value={reset.email} disabled />
+                  </div>
+                ) : (
+                  <div className='space-y-2'>
+                    <Label htmlFor='recovery-code'>{t('Email verification code')}</Label>
+                    <Input
+                      id='recovery-code'
+                      name='recovery-code'
+                      autoComplete='one-time-code'
+                      autoCapitalize='none'
+                      spellCheck={false}
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                      disabled={loading}
+                      required
+                    />
+                  </div>
+                )}
                 <FormField
                   control={form.control}
                   name='password'
@@ -222,6 +249,6 @@ export function ResetPasswordConfirm() {
           </Button>
         </div>
       </div>
-    </AuthLayout>
   )
+  return email === undefined ? <AuthLayout reloadDocument>{content}</AuthLayout> : content
 }

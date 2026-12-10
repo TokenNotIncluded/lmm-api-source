@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { BrandLogo } from '@/components/brand-logo'
 import { PublicLayout } from '@/components/layout/components/public-layout'
@@ -34,6 +35,7 @@ type ForgePublicShellProps = {
 }
 
 export function ForgePublicShell(props: ForgePublicShellProps) {
+  const { t } = useTranslation()
   const { systemName, logo } = useSystemConfig()
   const usesDefaultBrand =
     logo === DEFAULT_LOGO && systemName === DEFAULT_SYSTEM_NAME
@@ -41,7 +43,9 @@ export function ForgePublicShell(props: ForgePublicShellProps) {
   const isHome = useRouterState({
     select: (state) => state.location.pathname === '/',
   })
-  const navLinks = useTopNavLinks('public')
+  const navLinks = useTopNavLinks('public').map((link) =>
+    isHome && link.href === '/' ? { ...link, title: t('Home') } : link
+  )
 
   useEffect(() => {
     const previousTitle = document.title

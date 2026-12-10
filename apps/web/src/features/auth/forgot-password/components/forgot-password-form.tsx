@@ -41,6 +41,7 @@ import {
   PASSWORD_RESET_EMAIL_RESEND_SECONDS,
 } from '@/features/auth/constants'
 import { useTurnstile } from '@/features/auth/hooks/use-turnstile'
+import { ResetPasswordConfirm } from '@/features/auth/reset-password-confirm'
 import { useCountdown } from '@/hooks/use-countdown'
 import { cn } from '@/lib/utils'
 
@@ -52,6 +53,7 @@ export function ForgotPasswordForm({
   const pendingRequest = useRef(false)
   const [isLoading, setIsLoading] = useState(false)
   const [result, setResult] = useState<'accepted' | 'failed' | null>(null)
+  const [recoveryEmail, setRecoveryEmail] = useState('')
   const [turnstileWidgetKey, setTurnstileWidgetKey] = useState(0)
 
   const {
@@ -72,6 +74,7 @@ export function ForgotPasswordForm({
     resolver: zodResolver(forgotPasswordFormSchema),
     defaultValues: { email: '' },
   })
+  const currentEmail = form.watch('email')
   const turnstileReady = !isTurnstileEnabled || Boolean(turnstileToken)
 
   async function onSubmit(data: z.infer<typeof forgotPasswordFormSchema>) {
@@ -85,6 +88,7 @@ export function ForgotPasswordForm({
       if (res?.success) {
         startCountdown()
         setResult('accepted')
+        setRecoveryEmail(data.email)
       } else {
         setResult('failed')
       }
@@ -99,6 +103,7 @@ export function ForgotPasswordForm({
   }
 
   return (
+    <div className='space-y-8'>
     <Form {...form}>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
@@ -131,7 +136,7 @@ export function ForgotPasswordForm({
         >
           {isActive
             ? t('Resend ({{seconds}}s)', { seconds: secondsLeft })
-            : t('Send reset email')}
+            : t('Send recovery code')}
           {isLoading ? <Loader2 className='animate-spin' /> : <ArrowRight />}
         </Button>
 
@@ -159,5 +164,9 @@ export function ForgotPasswordForm({
         )}
       </form>
     </Form>
+    {recoveryEmail && currentEmail === recoveryEmail && (
+      <ResetPasswordConfirm key={recoveryEmail} email={recoveryEmail} />
+    )}
+    </div>
   )
 }

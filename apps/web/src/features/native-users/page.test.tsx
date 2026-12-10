@@ -30,6 +30,7 @@ for (const key of [
   'requestAnimationFrame',
   'cancelAnimationFrame',
   'getComputedStyle',
+  'sessionStorage',
 ] as const) {
   Object.defineProperty(globalThis, key, {
     configurable: true,
@@ -1381,4 +1382,131 @@ test('user filters notify navigation and restore browser history without losing 
     source: 'native',
     scope: 'all',
   })
+})
+
+async function selectUserAction(row: HTMLElement, label: string) {
+  const trigger = row.querySelector<HTMLButtonElement>('button[aria-label="Actions"]')
+  assert.ok(trigger)
+  await act(async () => {
+    trigger.click()
+    await pause()
+  })
+  const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((candidate) => candidate.textContent === label)
+  assert.ok(item, label)
+  await act(async () => {
+    item.click()
+    await pause()
+  })
+  await act(pause)
+}
+async function fillUserAction(id: string, value: string) {
+  const input = document.getElementById(id)
+  assert.ok(input instanceof HTMLInputElement)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set?.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+test('row actions reset the selected user password without expanding details', async () => {
+  login()
+  const selectedUser = nativeUserFixture({ id: '42', username: 'second-user' })
+  const snapshot = {
+    contract: 'core.admin-user-security.v1',
+    user_id: selectedUser.id,
+    auth_version: selectedUser.auth_version,
+    active: true,
+    account_active: true,
+    mfa_enabled: false,
+  }
+  const writes: { url: string | undefined; payload: unknown }[] = []
+  api.defaults.adapter = async (config) => {
+    let data: unknown
+    if (config.url === '/api/status') data = nativeStatusFixture
+    else if (config.url === '/core/v1/admin/users') data = nativeListFixture([nativeUserFixture(), selectedUser])
+    else if (config.url === '/core/v1/admin/user-security/42') data = snapshot
+    else if (config.url === '/core/v1/admin/user-security/42/password' && config.method === 'post') {
+      writes.push({ url: config.url, payload: JSON.parse(String(config.data)) })
+      data = { changed: true, user: snapshot }
+    } else throw new Error(`Unexpected request ${config.method} ${config.url}`)
+    return { config, data, headers: {}, status: 200, statusText: 'OK' }
+  }
+  const container = await mount()
+  const row = container.querySelector<HTMLElement>('[data-native-user-id="42"]')
+  assert.ok(row)
+  await selectUserAction(row, 'Reset password')
+  assert.equal(row.querySelector('.native-user-expanded-row')?.hasAttribute('hidden'), true)
+  const select = document.getElementById('security-action-42')
+  assert.ok(select instanceof HTMLSelectElement)
+  assert.equal(select.value, 'reset_password')
+  await fillUserAction('security-reason-42', 'Verified account recovery request')
+  await fillUserAction('security-password-42', 'replacement pass')
+  await fillUserAction('security-confirm-password-42', 'replacement pass')
+  assert.deepEqual(writes, [])
+  await act(async () => {
+    button(document.body, 'Confirm').click()
+    await pause()
+  })
+  assert.deepEqual(writes, [{
+    url: '/core/v1/admin/user-security/42/password',
+    payload: {
+      expected_auth_version: selectedUser.auth_version,
+      reason: 'Verified account recovery request',
+      password: 'replacement pass',
+    },
+  }])
+})
+
+test('row balance action retains review and posts one ledger adjustment for that user', async () => {
+  login()
+  const selectedUser = nativeUserFixture({ id: '42' })
+  const storageKey = 'lmm-admin-adjustment:901:42'
+  sessionStorage.removeItem(storageKey)
+  const writes: { url: string | undefined; payload: Record<string, string> }[] = []
+  api.defaults.adapter = async (config) => {
+    let data: unknown
+    if (config.url === '/api/status') data = nativeStatusFixture
+    else if (config.url === '/core/v1/admin/users') data = nativeListFixture([selectedUser])
+    else if (config.url === '/core/v1/admin/user-balances/42/adjustments' && config.method === 'post') {
+      const payload = JSON.parse(String(config.data)) as Record<string, string>
+      writes.push({ url: config.url, payload })
+      data = {
+        contract: 'core.admin-user-adjustment.v1',
+        operation_key: payload.operation_key,
+        user_id: selectedUser.id,
+        delta_units: payload.delta_units,
+        status: 'posted',
+        journal_id: '87',
+        rejection: null,
+      }
+    } else throw new Error(`Unexpected request ${config.method} ${config.url}`)
+    return { config, data, headers: {}, status: 200, statusText: 'OK' }
+  }
+  try {
+    const container = await mount()
+    const row = container.querySelector<HTMLElement>('[data-native-user-id="42"]')
+    assert.ok(row)
+    await selectUserAction(row, 'Adjust balance')
+    assert.equal(row.querySelector('.native-user-expanded-row')?.hasAttribute('hidden'), true)
+    await fillUserAction('adjustment-amount-42', '20')
+    await fillUserAction('adjustment-reason-42', 'Support correction')
+    await act(async () => {
+      button(document.body, 'Review changes').click()
+      await pause()
+    })
+    assert.deepEqual(writes, [], 'review must not change funds')
+    await act(async () => {
+      button(document.body, 'Confirm').click()
+      await pause()
+    })
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].url, '/core/v1/admin/user-balances/42/adjustments')
+    assert.equal(writes[0].payload.delta_units, '20')
+    assert.equal(writes[0].payload.reason, 'Support correction')
+    assert.match(writes[0].payload.operation_key, /^[a-zA-Z0-9_-]{32,64}$/)
+    assert.equal(sessionStorage.getItem(storageKey), null)
+  } finally {
+    sessionStorage.removeItem(storageKey)
+  }
 })

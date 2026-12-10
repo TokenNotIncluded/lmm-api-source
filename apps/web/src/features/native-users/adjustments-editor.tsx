@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -41,16 +41,28 @@ export function NativeBalanceAdjustment({
   wallet,
   onUpdated,
   onAccessDenied,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   scope: NativeUsersScope
   userId: string
   wallet: Extract<NativeUser['wallet'], { status: 'available' }>
   onUpdated: () => void
   onAccessDenied: () => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const { t } = useTranslation()
   const auth = useAuthStore((state) => state.auth)
-  const [open, setOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = controlledOpen ?? localOpen
+  const setOpen = useCallback(
+    (value: boolean) => {
+      setLocalOpen(value)
+      onOpenChange?.(value)
+    },
+    [onOpenChange]
+  )
   const [amount, setAmount] = useState('')
   const { config } = useWalletCurrency()
   const [currency, setCurrency] = useState<WalletDisplayCurrency>('CREDIT')
@@ -69,9 +81,10 @@ export function NativeBalanceAdjustment({
   const storageKey = `lmm-admin-adjustment:${scope.userId}:${userId}`
   useEffect(() => {
     if (!isCurrentNativeUsersScope(scope)) setOpen(false)
-  }, [auth.user?.id, auth.user?.role, auth.session?.sid, scope])
-  function show() {
-    if (!isCurrentNativeUsersScope(scope)) return
+  }, [auth.user?.id, auth.user?.role, auth.session?.sid, scope, setOpen])
+  const { userId: actor, sessionId, role } = scope
+  useEffect(() => {
+    if (!open || !isCurrentNativeUsersScope({ userId: actor, sessionId, role })) return
     setNotice('')
     setStorageBlocked(false)
     try {
@@ -92,13 +105,11 @@ export function NativeBalanceAdjustment({
         )
         setReason(saved.reason)
       }
-      setOpen(true)
     } catch {
-      setOpen(true)
       setStorageBlocked(true)
       setNotice(t('Request failed'))
     }
-  }
+  }, [open, storageKey, actor, sessionId, role, t])
   const amountInCredits =
     currency === 'CREDIT'
       ? /^(?:0|[1-9][0-9]{0,18})$/.test(amount)
@@ -245,9 +256,18 @@ export function NativeBalanceAdjustment({
   }
   return (
     <>
-      <Button type='button' variant='outline' size='sm' onClick={show}>
-        {t('Adjust funds')}
-      </Button>
+      {controlledOpen === undefined && (
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          onClick={() => {
+            if (isCurrentNativeUsersScope(scope)) setOpen(true)
+          }}
+        >
+          {t('Adjust balance')}
+        </Button>
+      )}
       <Dialog
         open={open}
         onOpenChange={(value) => {
@@ -257,7 +277,7 @@ export function NativeBalanceAdjustment({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {t('Adjust funds')} · {userId}
+              {t('Adjust balance')} · {userId}
             </DialogTitle>
             <DialogDescription>
               {t('Review the change to this personal wallet in Core credits.')}

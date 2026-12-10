@@ -230,10 +230,12 @@ async function scrollProgress(home, progress) {
     const inner = root.querySelector('[data-cinema-inner]')
     const rect = cinema.getBoundingClientRect()
     const top = Number.parseFloat(getComputedStyle(inner).top) || 0
+    const lastChapter = root.querySelectorAll('[data-cinema-panel]').length - 1
     const distance =
       rect.top -
       top +
-      ((rect.height - inner.getBoundingClientRect().height) * value) / 4
+      ((rect.height - inner.getBoundingClientRect().height) * value) /
+        lastChapter
     let parent = cinema.parentElement
     while (
       parent &&
@@ -312,6 +314,7 @@ try {
         data = {
           system_name: 'LMM',
           register_enabled: true,
+          password_login_enabled: true,
           assistant: { enabled: !!assistantEnabled },
           backend_capabilities: { bounty_public_read: false },
         }
@@ -362,7 +365,7 @@ try {
       }
       assert.equal(await page.locator('html').getAttribute('lang'), language)
       assert.equal(await home.locator('h1').count(), 1)
-      assert.equal(await home.locator('[data-cinema-panel]').count(), 5)
+      assert.equal(await home.locator('[data-cinema-panel]').count(), 4)
       assert.equal(await home.locator('canvas[data-film]').count(), 1)
       assert.equal(await home.locator('[data-account-action]').count(), 1)
       assert.ok(
@@ -374,13 +377,14 @@ try {
           .evaluateAll((buttons) =>
             buttons.map((button) => Number(button.dataset.cinemaJump))
           ),
-        [0, 1, 2, 3, 4]
+        [0, 1, 2, 3]
       )
       await waitForChapter(page, 0)
       evidence.checks.initial = await chapterState(home, 0, immersive)
-      const primary = home.locator('.lmm-intro-actions a[href="/ssmcp"]')
+      const primary = home.locator('.lmm-intro-actions [data-account-action]')
       await primary.waitFor()
-      assert.equal(await home.locator('.lmm-intro-actions a').count(), 3)
+      assert.equal(await home.locator('.lmm-intro-actions a').count(), 2)
+      assert.equal(await page.locator('a[href="/ssmcp"]').count(), 0)
       for (const action of await home.locator('.lmm-intro-actions a').all()) {
         await action.scrollIntoViewIfNeeded()
         await assertTarget(action, `${name}: intro action`)
@@ -422,7 +426,7 @@ try {
       }
 
       evidence.checks.chapters = []
-      for (const chapter of [1, 2, 3, 4]) {
+      for (const chapter of [1, 2, 3]) {
         const jump = home.locator(`[data-cinema-jump="${chapter}"]`)
         await jump.scrollIntoViewIfNeeded()
         await assertTarget(jump, `${name}: chapter ${chapter}`)
@@ -481,8 +485,12 @@ try {
       const beforeNavigation = await paints(page)
       await primary.focus()
       await primary.press('Enter')
-      await page.waitForURL('**/ssmcp')
-      await page.locator('#traffic-settings').waitFor()
+      await page.waitForURL(
+        (url) =>
+          url.pathname === '/sign-in' &&
+          url.searchParams.get('redirect') === '/dashboard'
+      )
+      await page.locator('input[autocomplete="username"]').waitFor()
       assert.equal(
         await page.locator('[data-film], [data-chapter-film]').count(),
         0

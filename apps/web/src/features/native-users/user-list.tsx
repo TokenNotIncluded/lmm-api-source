@@ -11,7 +11,7 @@ import {
   Columns3,
   History,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -91,6 +91,11 @@ function UserRecord({
 }) {
   const { t, i18n } = useTranslation()
   const [expanded, setExpanded] = useState(initialExpandedId === user.id)
+  const [securityDialog, setSecurityDialog] = useState<'security' | 'reset_password' | null>(null)
+  const [balanceOpen, setBalanceOpen] = useState(false)
+  const onSecurityOpenChange = useCallback((open: boolean) => {
+    if (!open) setSecurityDialog(null)
+  }, [])
   const profile = (value: string | null) =>
     value === null ? t('Unavailable') : value || '—'
   const time = (value: number | null) =>
@@ -363,6 +368,23 @@ function UserRecord({
               <Ellipsis aria-hidden='true' />
             </DropdownMenuTrigger>
             <DropdownMenuContent align='end'>
+              {user.platform_role === 'user' && (
+                <>
+                  <DropdownMenuItem
+                    className='min-h-11 sm:min-h-8'
+                    onClick={() => setSecurityDialog('reset_password')}
+                  >
+                    {t('Reset password')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className='min-h-11 sm:min-h-8'
+                    disabled={wallet.status !== 'available'}
+                    onClick={() => setBalanceOpen(true)}
+                  >
+                    {t('Adjust balance')}
+                  </DropdownMenuItem>
+                </>
+              )}
               {user.username && (
                 <DropdownMenuItem
                   className='min-h-11 sm:min-h-8'
@@ -392,6 +414,30 @@ function UserRecord({
             </DropdownMenuContent>
           </DropdownMenu>
           </div>
+          {user.platform_role === 'user' && (
+            <>
+              <NativeUserSecurity
+                scope={scope}
+                userId={user.id}
+                open={securityDialog !== null}
+                onOpenChange={onSecurityOpenChange}
+                initialAction={securityDialog === 'reset_password' ? 'reset_password' : undefined}
+                onUpdated={onUpdated}
+                onAccessDenied={onAccessDenied}
+              />
+              {wallet.status === 'available' && (
+                <NativeBalanceAdjustment
+                  scope={scope}
+                  userId={user.id}
+                  wallet={wallet}
+                  open={balanceOpen}
+                  onOpenChange={setBalanceOpen}
+                  onUpdated={onUpdated}
+                  onAccessDenied={onAccessDenied}
+                />
+              )}
+            </>
+          )}
         </TableCell>
       </TableRow>
       <tr className='native-user-expanded-row' hidden={!expanded}>
@@ -421,20 +467,23 @@ function UserRecord({
                       onUpdated={onUpdated}
                       onAccessDenied={onAccessDenied}
                     />
-                    <NativeUserSecurity
-                      scope={scope}
-                      userId={user.id}
-                      onUpdated={onUpdated}
-                      onAccessDenied={onAccessDenied}
-                    />
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      onClick={() => setSecurityDialog('security')}
+                    >
+                      {t('Security')}
+                    </Button>
                     {wallet.status === 'available' && (
-                      <NativeBalanceAdjustment
-                        scope={scope}
-                        userId={user.id}
-                        wallet={wallet}
-                        onUpdated={onUpdated}
-                        onAccessDenied={onAccessDenied}
-                      />
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='outline'
+                        onClick={() => setBalanceOpen(true)}
+                      >
+                        {t('Adjust balance')}
+                      </Button>
                     )}
                   </>
                 )}

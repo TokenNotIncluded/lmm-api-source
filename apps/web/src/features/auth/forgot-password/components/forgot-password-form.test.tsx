@@ -128,6 +128,7 @@ test('a reset request can be resent with the same address after the Core issue w
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     assert.equal(email.value, address)
+    assert.ok(host.querySelector('input[name="recovery-code"]'), 'accepted requests expose the code recovery form')
     assert.equal(button.disabled, true)
     assert.match(button.textContent ?? '', /60s/)
     await advance(30)
@@ -141,6 +142,11 @@ test('a reset request can be resent with the same address after the Core issue w
     await submit()
     assert.deepEqual(attempts, [address, address])
     assert.equal(PASSWORD_RESET_COUNTDOWN, 30)
+    await act(async () => {
+      setValue.call(email, 'another-account@example.test')
+      email.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    assert.equal(host.querySelector('input[name="recovery-code"]'), null, 'changing the address removes the previous account recovery form')
   } finally {
     releaseFirstResponse()
     await act(async () => root.unmount())

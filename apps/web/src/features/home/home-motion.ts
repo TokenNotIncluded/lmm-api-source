@@ -25,6 +25,8 @@ export function mountHomeMotion(root: HTMLElement) {
     navigator as Navigator & { connection?: { saveData?: boolean } }
   ).connection
   const panels = [...root.querySelectorAll<HTMLElement>('[data-cinema-panel]')]
+  const lastChapter = panels.length - 1
+  root.style.setProperty('--home-chapters', String(panels.length))
   const buttons = [
     ...root.querySelectorAll<HTMLButtonElement>('[data-cinema-jump]'),
   ]
@@ -134,7 +136,7 @@ export function mountHomeMotion(root: HTMLElement) {
               ((Number.parseFloat(getComputedStyle(inner).top) || 0) -
                 rect.top) /
                 Math.max(1, rect.height - box.height)
-            ) * 4
+            ) * lastChapter
           : 0
     if (!layout) {
       progress = 0
@@ -241,7 +243,12 @@ export function mountHomeMotion(root: HTMLElement) {
       panel.setAttribute('aria-hidden', String(!shown))
     })
     buttons.forEach((button) => {
-      const selected = Number(button.dataset.cinemaJump) === active
+      const chapter = Number(button.dataset.cinemaJump)
+      const selected = chapter === active
+      button.style.setProperty(
+        '--chapter-progress',
+        String(clamp((layout ? progress : stackedChapter) - chapter + 1))
+      )
       button.setAttribute('aria-pressed', String(selected))
       button.closest('li')?.toggleAttribute('data-active', selected)
     })
@@ -333,12 +340,13 @@ export function mountHomeMotion(root: HTMLElement) {
       (event.currentTarget as HTMLElement).dataset.cinemaJump
     )
     if (layout) {
-      manual = clamp(value, 4)
+      manual = clamp(value, lastChapter)
       const rect = cinema.getBoundingClientRect()
       const distance =
         rect.top -
         (Number.parseFloat(getComputedStyle(inner).top) || 0) +
-        ((rect.height - inner.getBoundingClientRect().height) * manual) / 4
+        ((rect.height - inner.getBoundingClientRect().height) * manual) /
+          lastChapter
       let parent = cinema.parentElement
       while (
         parent &&
@@ -450,7 +458,10 @@ export function mountHomeMotion(root: HTMLElement) {
     root.removeEventListener('focusout', refresh)
     reduced.removeEventListener('change', preference)
     toggle?.removeEventListener('click', pause)
-    buttons.forEach((button) => button.removeEventListener('click', jump))
+    buttons.forEach((button) => {
+      button.removeEventListener('click', jump)
+      button.style.removeProperty('--chapter-progress')
+    })
     panels.forEach((panel) => {
       panel.inert = false
       panel.removeAttribute('aria-hidden')
@@ -459,6 +470,7 @@ export function mountHomeMotion(root: HTMLElement) {
       panel.inert = false
       panel.removeAttribute('aria-hidden')
     })
+    root.style.removeProperty('--home-chapters')
     delete root.dataset.motion
     delete root.dataset.cinemaLayout
     delete inner.dataset.chapter

@@ -120,13 +120,13 @@ after(async () => {
   }
 })
 
-async function render(valid = true) {
-  if (valid) window.__lmmEmailReset = { email, token }
+async function render(valid = true, inline = false) {
+  if (valid && !inline) window.__lmmEmailReset = { email, token }
   root = createRoot(host)
   await act(async () => {
     root?.render(
       <StrictMode>
-        <ResetPasswordConfirm />
+        <ResetPasswordConfirm email={inline ? email : undefined} />
       </StrictMode>
     )
     await flush()
@@ -263,3 +263,28 @@ for (const failure of ['legacy string', 'business failure', 'HTTP 503']) {
     )
   })
 }
+
+test('email recovery accepts a pasted code without link credentials and submits once', async () => {
+  await render(false, true)
+  assert.equal(window.__lmmEmailReset, undefined)
+  const codeInput = host.querySelector<HTMLInputElement>('input[name="recovery-code"]')
+  assert.ok(codeInput)
+  assert.equal(codeInput.autocomplete, 'one-time-code')
+  assert.notEqual(codeInput.inputMode, 'numeric')
+  assert.deepEqual(requests, [])
+  await fill('password', ' chosen password ')
+  await fill('confirmPassword', ' chosen password ')
+  await fill('recovery-code', '123456')
+  await submit()
+  assert.deepEqual(requests, [], 'a malformed code must not consume a recovery attempt')
+  await fill('recovery-code', `  ${token.toUpperCase()}  `)
+  await submit(2)
+  assert.deepEqual(requests, [{
+    url: '/api/user/reset',
+    payload: { email, token, new_password: ' chosen password ' },
+  }])
+  assert.match(host.textContent ?? '', /auth.resetPasswordConfirm.success/)
+  assert.equal(host.querySelectorAll('input').length, 0)
+  assert.equal(localStorage.length, 0)
+  assert.equal(sessionStorage.length, 0)
+})

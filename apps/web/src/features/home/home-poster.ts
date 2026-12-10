@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
-import { getSculpture, sequenceAt } from './home-sculptures'
+import { getSculpture, HOME_SEQUENCES, sequenceAt } from './home-sculptures'
 import {
   hash,
   mix as lerp,
@@ -79,7 +79,7 @@ export function createHomePoster(
     { length: count * 2 },
     (_, i) => hash(i) - 0.5
   )
-  const ages = new Float64Array(5)
+  const ages = new Float64Array(HOME_SEQUENCES.length)
   const position: Vec3 = [0, 0, 0]
   let bitmap: ImageData | undefined,
     pixels: Uint32Array | undefined,
@@ -161,11 +161,11 @@ export function createHomePoster(
       }
       refreshTheme()
       const chapter = Math.min(
-        4,
+        ages.length - 1,
         Math.max(0, Number.isFinite(progress) ? progress : 0)
       )
       const from = Math.floor(chapter),
-        to = Math.min(4, from + 1),
+        to = Math.min(ages.length - 1, from + 1),
         pageMix = smooth(chapter - from)
       const seconds = still
         ? 0

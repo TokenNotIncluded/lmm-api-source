@@ -143,9 +143,9 @@ Review the saved screenshots as well as the measured results. Report each execut
 
 The homepage follows the owner's [Motion Skills collection](https://github.com/LIghtJUNction/motion-skills) for attention, subtraction and purposeful motion. Existing particle geometry carries the visual identity; titles, actions and quiet space establish the hierarchy. The application owns rendering, navigation and accessible controls.
 
-- The homepage uses one neutral charcoal stage, measured typography, a primary account action, and secondary tool/pricing entrances. Its dedicated homepage-canvas.css owns the layout without importing the retired homepage cascade.
-- The opening orbit, sphere and three-plane field share 4,608 immutable sample identities. They precede the existing provider marks and four feature chapters. The renderer draws at most 4,800 samples in a compact canvas or 12,000 in a wide canvas. A flat ground and depth contrast replace the former halo; continuous morphs retain a quiet silhouette.
-- Desktop chapter navigation follows the same Home, Store, Tool market, Ecosystem and Future order as native scrolling. Small screens, windows no taller than 760px, reduced-motion preferences and an unavailable renderer use readable stacked sections. Pause, hidden-page and offscreen behavior remain owned by one animation loop.
+- The homepage uses one neutral charcoal stage, measured typography, a primary account action and secondary pricing entrance. Its dedicated homepage-canvas.css owns the layout without importing the retired homepage cascade.
+- The opening orbit, sphere and three-plane field share 4,608 immutable sample identities. They precede the existing provider marks and three feature chapters. The renderer draws at most 4,800 samples in a compact canvas or 12,000 in a wide canvas. A flat ground and depth contrast replace the former halo; continuous morphs retain a quiet silhouette.
+- Desktop chapter navigation follows the same Home, Store, Ecosystem and Future order as native scrolling. A quiet line beneath each chapter follows the same scroll progress as the sculpture, and the scroll distance derives from the number of displayed chapters. Small screens, windows no taller than 760px, reduced-motion preferences and an unavailable renderer use readable stacked sections. Pause, hidden-page and offscreen behavior remain owned by one animation loop.
 - Homepage headings stay sharp while chapters crossfade over 180ms. Each chapter uses a title and its destination; explanatory paragraphs and repeated feature lists are omitted. Compact layouts bring the main action into view with shorter top spacing. Operational pages keep working text sharp: 220ms opacity and small positional changes. Data rows appear together. Avoid whole-page filters, decorative table cascades and animation that delays a control.
 - Menus and popovers use 150ms, 4px travel and a 0.98 scale; sheets use 200ms and a 16px offset. Existing Base UI focus management, Escape handling and restoration stay authoritative. Reduced motion disables the associated animation.
 - Coarse pointers receive at least 44px button and tab targets. Hover, focus and pressed states remain distinct without changing surrounding layout. Inputs use the same short transition rhythm and retain readable mobile text.
@@ -218,23 +218,23 @@ This section consolidates the useful browser constraints from sixteen former gui
 
 - [observed] The default preset uses a soft `--radius` of 0.75rem. The shared `--cut-size` token remains available to brand geometry; console page titles and homepage section headings use plain type without a prefixed cut mark. Named presets and the user's radius axis continue to override the default.
 - [observed] The console sidebar uses a theme-derived tonal surface in both modes. The selected destination uses the secondary container/foreground pair and rounded corners, with an unclipped keyboard focus ring.
-- [observed] Homepage and console titles use weight 600 with tight tracking. The homepage uses the shared light/dark surface, one primary SSMCP action, an outlined account action and visible keyboard focus rings.
+- [observed] Homepage and console titles use weight 600 with tight tracking. The homepage uses its neutral charcoal stage, one primary account action, a secondary pricing link and visible keyboard focus rings.
 - [observed] `--font-sans` names the bundled family `'Public Sans Variable'` first, followed by a deterministic CJK sans stack. The user's font axis selects the body face through `--font-body`.
 - [observed] Console cards and the sidebar shell use flat tonal surfaces without decorative borders or shadows. Passive cards stay still on hover; selection and focus remain attached to the relevant controls.
 
 ### Global homepage
 
-The global homepage helps visitors open SSMCP or reach their account from one
-static hero. A short row of ordinary links exposes the store, model pricing and
-the enabled developer and directory destinations. Navigation settings continue
-to control optional links, and the account action keeps its existing signed-in
-and sign-in destinations. The configured site identity and footer remain visible.
+The global homepage leads with sign-in or the authenticated console destination.
+Pricing remains a secondary link. Its four chapters cover Home, Store, Ecosystem
+and Future; the homepage does not promote the tool market. Navigation settings
+continue to control the optional developer, directory and pricing links.
 
-The hero uses the shared theme, plain typography and responsive spacing. All
-actions remain in normal document flow at narrow and short viewport sizes.
-There is no chapter navigation, scroll-triggered route change, canvas artwork or
-animation runtime. Reduced motion also disables control transitions and
-transforms. Tutorials and installation commands remain in their feature pages.
+The existing point field keeps the provider, store and exploratory sculptures.
+Working text stays sharp, while chapter navigation shows the actual progression
+through the shared scene. Desktop layouts use the existing sticky stage; phones,
+short screens and reduced-motion preferences retain readable stacked sections.
+Pause, hidden-page and offscreen handling stay with the existing animation loop.
+These are implementation decisions; browser review records the rendered result.
 
 ### Mainland edition
 

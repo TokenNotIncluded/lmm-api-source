@@ -546,6 +546,7 @@ test('without a legal requirement the password login path is unchanged', async (
   await fillCredentials(host)
 
   assert.equal(host.querySelectorAll('a[href="/forgot-password"]').length, 1)
+  assert.equal(host.querySelector('a[href="/forgot-password"]')?.textContent, 'Recover account by email')
 
   assert.equal(
     host.textContent?.includes('I have read and agree to the'),
@@ -773,6 +774,7 @@ for (const status of [
     assert.equal(host.querySelector('input[name="username"]'), null)
     assert.equal(host.querySelector('input[name="password"]'), null)
     assert.equal(host.querySelectorAll('a[href="/forgot-password"]').length, 1)
+  assert.equal(host.querySelector('a[href="/forgot-password"]')?.textContent, 'Recover account by email')
     const consent = host.querySelector('#legal-consent')
     assert.ok(consent)
     await click(consent as HTMLElement)
