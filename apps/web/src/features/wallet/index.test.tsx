@@ -526,6 +526,51 @@ test('wallet shows the balance and transfers without loading checkout or renderi
   queryClient.clear()
 })
 
+test('relay shop takes guests back to the selected listing and gives members both checkout actions', async () => {
+  const { RelayCatalogue } = await import('../ssmcp/relay-catalogue')
+  window.history.replaceState({}, '', '/ssmcp-preview')
+  const reads: string[] = []
+  const items = [
+    { id: 'wallet-topup', record_kind: 'wallet_topup', payment_methods: [] },
+    {
+      id: 'relay-pack',
+      title: 'Relay traffic',
+      payment_methods: ['balance'],
+      price_quota: 500000,
+    },
+  ]
+  api.get = (async (url: string) => {
+    reads.push(url)
+    return { data: { success: true, data: { items, has_more: false } } }
+  }) as typeof api.get
+  const client = new QueryClient()
+  const container = await render(
+    <QueryClientProvider client={client}>
+      <RelayCatalogue embedded />
+    </QueryClientProvider>
+  )
+  const actions = () =>
+    Array.from(container.querySelectorAll('article a')).map((link) =>
+      link.getAttribute('href')
+    )
+  await waitForText(container, /Sign in to buy/)
+  const targets = ['/store/products/wallet-topup', '/store/products/relay-pack']
+  assert.deepEqual(
+    actions(),
+    targets.map((target) => `/sign-in?redirect=${encodeURIComponent(target)}`)
+  )
+  await act(async () => {
+    useAuthStore.getState().auth.setUser({ id: 7, status: 1 } as AuthUser)
+  })
+  await waitForText(container, /Buy now/)
+  assert.deepEqual(actions(), targets)
+  assert.match(container.textContent ?? '', /Choose amount/)
+  assert.match(container.textContent ?? '', /Pay with balance/)
+  assert.ok(reads.includes('/api/ssmcp/store/products'))
+  assert.ok(!reads.includes('/api/store/products'))
+  client.clear()
+})
+
 test('unknown historical money still requires explicitly confirmed quoted native recharge', async () => {
   window.history.replaceState({}, '', '/store/products/wallet-topup')
   window.sessionStorage.clear()

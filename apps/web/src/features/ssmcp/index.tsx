@@ -111,7 +111,6 @@ export function SsmcpPage({
     },
   })
   if (relayOnly) {
-    const preview = signInRedirect === '/ssmcp-preview'
     return (
       <div className='space-y-9 sm:space-y-12'>
         <section className='relative isolate grid min-w-0 items-center gap-5 py-2 sm:py-7 md:grid-cols-[minmax(0,1.2fr)_1fr]'>
@@ -159,7 +158,7 @@ export function SsmcpPage({
           </div>
           <RelayThreads />
         </section>
-        <RelayCatalogue embedded preview={preview} />
+        <RelayCatalogue embedded />
         <section className='border-border/60 divide-border/60 divide-y border-y'>
           <details className='group py-4'>
             <summary className='flex min-h-9 cursor-pointer items-center justify-between gap-2 font-medium'>
