@@ -27,6 +27,9 @@ try {
     localStorage.setItem('lmm:source-consent:v2', 'no')
   })
   const writes = []
+  let liked = false
+  let failRead = true
+  let loseReceipt = false
   await context.route('**/*', (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -56,15 +59,25 @@ try {
       case '/api/notice':
         return send('')
       case '/api/gitforum/context':
+        if (url.searchParams.has('post') && failRead) {
+          return route.fulfill({ status: 503, json: { success: false } })
+        }
         return send({
           site_url: pages + '/gitforum/',
           repository_url: 'https://github.com/LIghtJUNction/gitforum',
           author: { id: 'a'.repeat(64), name: 'forum-user' },
-          ...(url.searchParams.has('post') && { post: { id, title: entry.title }, liked: false }),
+          ...(url.searchParams.has('post') && { post: { id, title: entry.title }, liked }),
         })
       default:
         if (url.pathname.startsWith('/api/gitforum/posts')) {
           writes.push({ path: url.pathname, method: request.method(), body: request.postDataJSON() })
+          if (url.pathname.endsWith('/like')) {
+            liked = request.postDataJSON().liked
+            if (loseReceipt) {
+              loseReceipt = false
+              return route.fulfill({ status: 502, json: { success: false } })
+            }
+          }
           return send({
             path: 'example.md', content_url: 'https://github.com/example/forum/blob/main/example.md',
             blob_sha: 'b'.repeat(40), replayed: false, published: false,
@@ -97,8 +110,25 @@ try {
   assert.match(thread, /\bpost=/)
   assert.equal(await page.locator('iframe').count(), 0)
 
-  await page.getByRole('button', { name: /^Like/ }).click()
-  await page.getByRole('button', { name: /^Unlike/ }).waitFor()
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  await retry.waitFor()
+  assert.equal(writes.length, 0)
+  failRead = false
+  await retry.click()
+  const like = page.getByRole('button', { name: 'Like · 0', exact: true })
+  const unlike = page.getByRole('button', { name: 'Unlike · 1', exact: true })
+  await like.waitFor()
+  assert.equal(writes.length, 0)
+  await like.click()
+  await unlike.waitFor()
+  await page.getByRole('link', { name: 'Read forum', exact: true }).click()
+  await page.getByRole('link', { name: /An example discussion/ }).click()
+  await unlike.waitFor()
+  loseReceipt = true
+  await unlike.click()
+  await like.waitFor()
+  assert.equal(liked, false)
+  assert.deepEqual(writes.map(({ body }) => body), [{ liked: true }, { liked: false }])
   assert.equal(page.url(), thread)
 
   await page.getByRole('button', { name: 'Comment', exact: true }).click()
@@ -121,13 +151,13 @@ try {
 
   assert.deepEqual(writes.map(({ method, path }) => [method, path]), [
     ['PUT', `/api/gitforum/posts/${id}/like`],
+    ['PUT', `/api/gitforum/posts/${id}/like`],
     ['POST', `/api/gitforum/posts/${id}/comments`],
     ['POST', '/api/gitforum/posts'],
   ])
-  assert.equal(writes[0].body.liked, true)
-  assert.equal(writes[1].body.body, 'A test comment')
-  assert.equal(writes[2].body.title, 'A test post')
-  console.log('Forum browse, like, comment and new post completed on one control-panel URL')
+  assert.equal(writes[2].body.body, 'A test comment')
+  assert.equal(writes[3].body.title, 'A test post')
+  console.log('Forum read retry, like, revisit, lost unlike receipt, comment and post passed')
 } finally {
   await browser.close()
 }

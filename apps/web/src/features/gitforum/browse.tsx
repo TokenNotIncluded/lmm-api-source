@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Heart, MessageSquare } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -168,12 +168,13 @@ function ForumThread({
   )
 }
 
+type LikeIntent = { scope: ForumScope; liked: boolean }
+
 function LikeButton({ post }: { post: ForumDetail }) {
   const { t } = useTranslation()
+  const client = useQueryClient()
   const userId = useAuthStore((state) => state.auth.user?.id)
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
-  const [result, setResult] = useState<{ scope: ForumScope; liked: boolean; initial: boolean }>()
-  const retry = useRef<{ scope: ForumScope; liked: boolean; initial: boolean }>(undefined)
   const status = useQuery({
     queryKey: ['gitforum', 'viewer-like', userId, sessionId, post.id],
     queryFn: async ({ signal }) => {
@@ -189,45 +190,75 @@ function LikeButton({ post }: { post: ForumDetail }) {
     retry: false,
     staleTime: 60_000,
   })
-  const current = result && result.scope.userId === userId && result.scope.sessionId === sessionId
-    ? result
-    : undefined
   const mutation = useMutation({
-    mutationFn: async () => {
-      const scope = currentForumScope()
-      if (!scope) throw new Error('Missing forum session')
+    mutationFn: async ({ scope, liked }: LikeIntent) => {
       const signal = new AbortController().signal
-      let intent = retry.current
-      if (!intent || !sameForumScope(intent.scope, scope)) {
-        const actual = current?.liked ?? status.data ?? (await status.refetch()).data
-        if (typeof actual !== 'boolean') throw new Error('Missing like state')
-        intent = { scope, liked: !actual, initial: current?.initial ?? actual }
-        retry.current = intent
+      try {
+        await submitForum(scope, signal, {
+          method: 'put',
+          path: `/api/gitforum/posts/${post.id}/like`,
+          body: { liked },
+        })
+      } catch (error) {
+        if (!forumFailure(error).uncertain || !sameForumScope(scope, currentForumScope())) {
+          throw error
+        }
+        // A lost receipt can follow a successful write. Read once before offering a retry.
+        const actual = await loadForumContext(scope, signal, post.id).catch(() => undefined)
+        if (actual?.liked !== liked) throw error
       }
-      await submitForum(scope, signal, {
-        method: 'put',
-        path: `/api/gitforum/posts/${post.id}/like`,
-        body: { liked: intent.liked },
-      })
-      retry.current = undefined
-      return intent
     },
-    onSuccess: setResult,
-    onError: (error) => toast.error(t(forumFailure(error).message)),
+    onSuccess: async (_, { scope, liked }) => {
+      const key = ['gitforum', 'viewer-like', scope.userId, scope.sessionId, post.id]
+      await client.cancelQueries({ queryKey: key, exact: true })
+      if (!sameForumScope(scope, currentForumScope())) return
+      const previous = client.getQueryData<boolean>(key)
+      client.setQueryData(key, liked)
+      if (previous === liked) return
+      const adjust = (count: number) => Math.max(0, count + (liked ? 1 : -1))
+      client.setQueryData<ForumDetail>(['gitforum', 'post', post.id], (detail) =>
+        detail && { ...detail, likes: adjust(detail.likes) },
+      )
+      client.setQueriesData<Awaited<ReturnType<typeof readForumList>>>(
+        { queryKey: ['gitforum', 'list'] },
+        (list) => list && {
+          ...list,
+          posts: list.posts.map((item) =>
+            item.id === post.id ? { ...item, likes: adjust(item.likes) } : item,
+          ),
+        },
+      )
+    },
+    onError: (error, { scope }) => {
+      if (sameForumScope(scope, currentForumScope())) toast.error(t(forumFailure(error).message))
+    },
   })
-  const liked = current?.liked ?? status.data
-  const count = current
-    ? Math.max(0, post.likes + Number(current.liked) - Number(current.initial))
-    : post.likes
+  if (status.isError) {
+    return (
+      <Button variant='outline' disabled={status.isFetching} onClick={() => void status.refetch()}>
+        <Heart aria-hidden='true' />
+        {t('Retry')}
+      </Button>
+    )
+  }
+  const liked = status.data
+  const retry =
+    mutation.isError && forumFailure(mutation.error).uncertain &&
+    mutation.variables.scope.userId === userId && mutation.variables.scope.sessionId === sessionId
+      ? mutation.variables
+      : undefined
   return (
     <Button
       variant='outline'
       aria-pressed={Boolean(liked)}
-      disabled={!sessionId || mutation.isPending || status.isPending}
-      onClick={() => mutation.mutate()}
+      disabled={!sessionId || mutation.isPending || status.isPending || status.isFetching}
+      onClick={() => {
+        if (!userId || !sessionId || liked === undefined) return
+        mutation.mutate(retry ?? { scope: { userId, sessionId }, liked: !liked })
+      }}
     >
       <Heart aria-hidden='true' className={liked ? 'fill-current' : undefined} />
-      {t(liked ? 'Unlike' : 'Like')} · {count}
+      {t(retry ? 'Retry submission' : liked ? 'Unlike' : 'Like')} · {post.likes}
     </Button>
   )
 }

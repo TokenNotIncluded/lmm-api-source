@@ -114,6 +114,12 @@ export function forumFailure(error: unknown): {
       uncertain: false,
       retryAfter: 0,
     }
+  if (status === 404)
+    return {
+      message: 'Unable to load the forum.',
+      uncertain: false,
+      retryAfter: 0,
+    }
   if (status === 409)
     return {
       message:
