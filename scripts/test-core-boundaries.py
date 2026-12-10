@@ -43,7 +43,7 @@ OFFLINE_TOKEN_SHA256 = {
     # URL, owner, empty-database and transaction checks remain in place.
     # Reviewed checkin history adds a compiled owner plan and explicit SELECT
     # grants; runtime still cannot import history or inspect owner receipts.
-    'services/extensions/internal/freshinstall/install.go': '386312d32ada567f5512c4370daa100db1fb33998c256777c1cffc97135f9446',
+    'services/extensions/internal/freshinstall/install.go': '5327685054073318364f9840a1bdc83b3ecf882199d0d4ab7f11bf4b8cff9b84',
     OFFLINE_WALLET_CLI: '87cf633970571aef5b7abc5b3788c30e6bc62c77b1799815faa845f4e9c1ded7',
     OFFLINE_WALLET_UPGRADE: '923244ef59326a37b79ee2bd7a00132a492cf6e8535854356a77f92f7d092aba',
     'services/extensions/internal/freshinstall/cli.go': '014929777131a77c2fe599d53b90d7b65f7ccf6be7f51d4355cc57ac18dd2ae8',
@@ -55,7 +55,7 @@ STORE_READ_QUERIES = {'services/extensions/internal/modules/store/purchase_limit
 
 COMPOSITION_BUNDLE = "services/extensions/internal/composition/storage_bundle.go"
 BUNDLE_POLICY_TOKEN_SHA256 = "b39c25bc002b666ec19316028b7fa91e93d1775f27aa70a3dfe35b4272ec2061"
-STORAGE_TOKEN_SHA256 = "4692c635f5b9b3f2b416077bca07164202e02346403a569fa787464d37628bba"
+STORAGE_TOKEN_SHA256 = "814a5afffc258cd2284b4437dc407b09bc5d7bde822f141466fba840da600e7e"
 COMPOSITION_STORAGE = "services/extensions/internal/composition/storage.go"
 COMPOSITION_PAYMENTS = "services/extensions/internal/composition/payments.go"
 COMPOSITION_ASSISTANT = "services/extensions/internal/composition/assistant.go"
@@ -82,7 +82,7 @@ SQL_METHODS = {
 MODULE_STORAGE_FILES = {
     "community": (
         "service.go", "acquisition_read.go", "directory.go", "directory_ad_payment.go",
-        "onboarding.go", "profile_share.go", "signal.go",
+        "onboarding.go", "profile_share.go",
     ),
     "acquisition": (
         "service.go", "activity.go", "corrections.go", "cost.go", "details.go",
@@ -465,7 +465,7 @@ REVIEWED_BORROWED_SQL = {
             "QueryRowContext",
             "QueryRowContext"
         ],
-        "sha256": "4147953ce184901d26951498515725c8bb315592114c43b13e871c77c4da4371"
+        "sha256": "c19ef49d11d4ded41f28f3e7f92bb22e01d8b95b850372619e99fd65801d4b02"
     },
     "services/extensions/internal/modules/checkins/service.go": {
         "namespace": "lmm_checkins",
