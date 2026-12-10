@@ -86,9 +86,9 @@ jobs:
           done
           (
             cd internal/modules/payments/pgtest
-            export PAYMENT_DEADLINE_TEST_DSN=postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_deadline_test?sslmode=disable
-            export PAYMENT_REFUND_LOOKUP_TEST_DSN=postgres://postgres:postgres@127.0.0.1:5432/lmm_refund_lookup_ci_test?sslmode=disable
-            export SUBSCRIPTION_PAYMENT_TEST_DSN=postgres://postgres:postgres@127.0.0.1:5432/lmm_subscriptions_test?sslmode=disable
+            export PAYMENT_DEADLINE_TEST_DSN="postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_deadline_test?sslmode=disable"
+            export PAYMENT_REFUND_LOOKUP_TEST_DSN="postgres://postgres:postgres@127.0.0.1:5432/lmm_refund_lookup_ci_test?sslmode=disable"
+            export SUBSCRIPTION_PAYMENT_TEST_DSN="postgres://postgres:postgres@127.0.0.1:5432/lmm_subscriptions_test?sslmode=disable"
             # Coinbase requires the untouched payment database. The remaining
             # process fixtures initialize their own storage on each run.
             PAYMENT_COINBASE_TEST_DSN="$PAYMENT_TEST_DSN" go test -mod=readonly -race -count=1 -v -run '^TestCoinbasePostgres' ./...

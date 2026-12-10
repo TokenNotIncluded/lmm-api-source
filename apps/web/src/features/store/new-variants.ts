@@ -1,19 +1,21 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { STORE_FIXED_CONTENT_COPY as fixedCopy } from './delivery-template'
 import { STORE_PUBLISHING_COPY as copy } from './publishing-copy'
+import { STORE_QUANTITY_ERROR } from './quantity'
 import type { StoreVariantInput } from './types'
 
 export interface StoreNewVariantDraft extends StoreVariantInput {
   key: string
 }
-export const STORE_MAX_VARIANTS = 200
+// The initial create request includes the default variant.
+export const STORE_MAX_VARIANTS = 30
 
 export function storeNewVariantsError(
   variants: StoreVariantInput[],
   minimum: number | undefined
 ): string | undefined {
   if (variants.length < 1 || variants.length > STORE_MAX_VARIANTS) {
-    return copy.variantsLimit
+    return STORE_QUANTITY_ERROR
   }
   const names = new Set<string>()
   for (const variant of variants) {
@@ -35,7 +37,7 @@ export function storeNewVariantsError(
       variant.template === 'fixed-content' &&
       (!variant.fixed_content?.trim() ||
         variant.fixed_content.includes('\0') ||
-        new TextEncoder().encode(variant.fixed_content).length > 128 * 1024)
+        new TextEncoder().encode(variant.fixed_content).length > 16000)
     ) {
       return fixedCopy.invalid
     }

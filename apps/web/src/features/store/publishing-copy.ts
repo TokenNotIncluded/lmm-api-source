@@ -15,5 +15,4 @@ export const STORE_PUBLISHING_COPY = {
   variantsHelp:
     'Give each specification its own name, price and delivery content. All specifications are saved with this draft.',
   invalidVariants: 'Enter unique variant names and valid prices.',
-  variantsLimit: 'A product can have at most 200 specifications.',
 } as const

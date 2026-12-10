@@ -30,12 +30,9 @@ test('new specification validation preserves exact prices and detects ambiguous 
   }
   assert.ok(storeNewVariantsError([variant()], undefined))
   assert.ok(storeNewVariantsError([variant()], 500001))
-  assert.ok(
-    storeNewVariantsError(
-      Array.from({ length: 201 }, (_, i) => variant(String(i))),
-      0
-    )
-  )
+  const full = Array.from({ length: 30 }, (_, i) => variant(String(i)))
+  assert.equal(storeNewVariantsError(full, 0), undefined)
+  assert.ok(storeNewVariantsError([...full, variant('Extra')], 0))
 })
 test('new fixed specifications require private content and never leak it to stock templates', () => {
   assert.ok(
@@ -53,6 +50,14 @@ test('new fixed specifications require private content and never leak it to stoc
     fixed_content: 'private delivery',
   }
   assert.equal(storeNewVariantsError([fixed], 0), undefined)
+  const atLimit = { ...fixed, fixed_content: '规'.repeat(5333) + 'a' }
+  assert.equal(storeNewVariantsError([atLimit], 0), undefined)
+  assert.ok(
+    storeNewVariantsError(
+      [{ ...atLimit, fixed_content: atLimit.fixed_content + 'b' }],
+      0
+    )
+  )
   assert.equal(storeNewVariantInput(fixed).fixed_content, 'private delivery')
   assert.deepEqual(
     storeNewVariantInput({ ...fixed, template: 'card-key' }),

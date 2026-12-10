@@ -95,7 +95,7 @@ function NavigationEditor({ scope }: { scope: NativeUsersScope }) {
       <HeaderNavigationSection
         config={config}
         initialSerialized={serializeHeaderNavModules(config)}
-        onSave={(draft) => save.mutate({ value: draft, expected: value })}
+        onSave={(draft) => save.mutateAsync({ value: draft, expected: value })}
         saving={save.isPending}
       />
     </fieldset>

@@ -1021,6 +1021,27 @@ const debugAdapter: AxiosAdapter = async (config) => {
       })
     )
   }
+  if (method === 'GET' && path === '/core/v1/oauth-clients') {
+    return response(config, [])
+  }
+  if (method === 'GET' && path === '/api/checkin/capabilities') {
+    return response(config, envelope({ enabled: false }))
+  }
+  if (method === 'GET' && path === '/api/ssmcp/traffic') {
+    return response(
+      config,
+      envelope({ free_remaining_bytes: 1024 ** 3, paid_remaining_bytes: 0 })
+    )
+  }
+  if (method === 'GET' && path === '/api/site/edition') {
+    return {
+      ...response(config, envelope({ edition: 'full', ssmcp_available: false })),
+      headers: {
+        'cache-control': 'private, no-store',
+        'x-lmm-site-edition': 'full',
+      },
+    }
+  }
   if (method === 'GET' && path === '/api/setup') {
     return response(config, envelope({ status: true }))
   }

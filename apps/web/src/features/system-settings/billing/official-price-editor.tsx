@@ -1,5 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -183,6 +184,22 @@ function Editor({
     try {
       await action()
     } catch (cause) {
+      if (
+        (isAxiosError(cause) && cause.response?.status === 409) ||
+        (cause instanceof Error &&
+          cause.message ===
+            'The routing snapshot changed. Reload before continuing.')
+      ) {
+        // The digest belongs to the old revision. Refresh the baseline without
+        // replacing the operator's draft or replaying the publication.
+        setPreview(null)
+        try {
+          await onPublished?.()
+        } catch {
+          setError(t('Failed to load data'))
+          return
+        }
+      }
       setError(
         getServerErrorMessage(cause) ??
           (cause instanceof Error ? cause.message : t('Failed to save'))

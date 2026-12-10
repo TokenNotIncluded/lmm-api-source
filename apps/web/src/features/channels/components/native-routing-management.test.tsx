@@ -3809,6 +3809,135 @@ for (const section of ['models', 'vendors'] as const) {
   })
 }
 
+test('a restored channel search never revives batch targets or hides the next section', async () => {
+  const config: NativeConfiguration = fixture()
+  api.request = (async () => ({
+    data: { success: true, data: config },
+  })) as typeof api.request
+  const container = await mount('channels')
+  await until(() => container.querySelectorAll('[role=checkbox]').length === 2)
+  const search = required(
+    container.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  )
+  await act(async () =>
+    required(
+      container.querySelector<HTMLButtonElement>('[role=checkbox]')
+    ).click()
+  )
+  assert.ok(container.querySelector('[data-slot=channel-batch-actions]'))
+  await changeInput(search, 'missing')
+  await changeInput(search, '')
+  assert.equal(
+    container.querySelector('[data-slot=channel-batch-actions]'),
+    null
+  )
+  await changeInput(search, 'Private provider')
+  await act(async () => button(container, 'Model routing').click())
+  assert.equal(
+    required(
+      container.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+    ).value,
+    ''
+  )
+  assert.ok(container.textContent?.includes('model-a'))
+})
+
+test('vendor fields validate UTF-8 lengths, normalized duplicates and submit the bound version', async () => {
+  const config: NativeConfiguration = fixture()
+  config.bindings.vendors = {
+    1: { id: 1, name: 'Existing vendor', description: 'Published' },
+  }
+  const writes: unknown[] = []
+  api.request = (async (options: { method: string; data?: unknown }) => {
+    if (options.method === 'GET') {
+      return { data: { success: true, data: config } }
+    }
+    writes.push(options.data)
+    return {
+      data: { success: true, data: { version: { routing: 2, pricing: 1 } } },
+    }
+  }) as typeof api.request
+  const container = await mount('vendors')
+  await until(() => !!container.textContent?.includes('Existing vendor'))
+  await act(async () => button(container, 'Create').click())
+  const form = required(container.querySelector('form'))
+  const name = required(
+    form.querySelector<HTMLInputElement>('[name=vendor-name]')
+  )
+  const note = required(
+    form.querySelector<HTMLTextAreaElement>('[name=vendor-description]')
+  )
+  const save = button(form, 'Save')
+  assert.equal(save.disabled, true)
+  await changeInput(name, ' existing VENDOR ')
+  assert.equal(save.disabled, true)
+  assert.match(form.textContent ?? '', /Duplicate/)
+  await changeInput(name, '厂'.repeat(43))
+  assert.equal(save.disabled, true)
+  const valid = '厂'.repeat(42) + 'AB'
+  await changeInput(name, valid)
+  assert.equal(save.disabled, false)
+  const updateNote = async (text: string) =>
+    act(async () => {
+      required(
+        Object.getOwnPropertyDescriptor(
+          dom.HTMLTextAreaElement.prototype,
+          'value'
+        )?.set
+      ).call(note, text)
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  await updateNote('文'.repeat(1366))
+  assert.equal(save.disabled, true)
+  await updateNote('说明')
+  assert.equal(save.disabled, false)
+  await act(async () => save.click())
+  await until(() => writes.length === 1)
+  assert.deepEqual(writes[0], {
+    expected_version: config.version,
+    vendor: { id: 2, name: valid, description: '说明' },
+  })
+})
+
+test('vendor edits preserve stale drafts and reload only after confirmation', async () => {
+  let config: NativeConfiguration = fixture()
+  config.bindings.vendors = {
+    1: { id: 1, name: 'Existing vendor', description: '' },
+  }
+  let writes = 0
+  api.request = (async (options: { method: string }) => {
+    if (options.method !== 'GET') writes++
+    return { data: { success: true, data: config } }
+  }) as typeof api.request
+  const container = await mount('vendors')
+  await until(() => !!container.textContent?.includes('Existing vendor'))
+  await act(async () => button(container, 'Edit').click())
+  const form = required(container.querySelector('form'))
+  const name = required(
+    form.querySelector<HTMLInputElement>('[name=vendor-name]')
+  )
+  await changeInput(name, 'Unsaved vendor')
+  config = {
+    ...config,
+    version: { routing: 2, pricing: 1 },
+    routing: { ...config.routing, version: 2 },
+    bindings: {
+      ...config.bindings,
+      vendors: { 1: { id: 1, name: 'Updated vendor', description: '' } },
+    },
+  }
+  await act(async () => button(container, 'Refresh').click())
+  await until(() => !!form.textContent?.includes('Configuration changed.'))
+  assert.equal(name.value, 'Unsaved vendor')
+  assert.equal(button(form, 'Save').disabled, true)
+  await act(async () => button(form, 'Reload editor').click())
+  const dialog = required(document.querySelector('[data-slot=dialog-content]'))
+  await act(async () => button(dialog, 'Leave').click())
+  assert.equal(name.value, 'Updated vendor')
+  assert.equal(button(form, 'Save').disabled, false)
+  assert.equal(writes, 0)
+})
+
 test('channel edits preserve stale drafts and require explicit reload after a configuration version changes', async () => {
   let config: NativeConfiguration = fixture()
   let writes = 0

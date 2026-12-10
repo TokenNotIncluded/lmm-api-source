@@ -278,7 +278,14 @@ async function install(context, state, theme) {
     let status = 200
     if (p === '/api/user/auth/refresh') result = json(bundle)
     else if (p === '/api/user/self') result = json(user)
-    else if (p === '/api/hero-sms/capabilities') {
+    else if (p === '/api/user/self/handle') {
+      assert.equal(method, 'GET')
+      result = json({
+        handle: user.username,
+        needs_setup: false,
+        next_change_at: null,
+      })
+    } else if (p === '/api/hero-sms/capabilities') {
       assert.equal(method, 'GET')
       result = json({ purchases_available: false })
     } else if (p === '/api/setup') result = json({ status: true })
@@ -323,7 +330,53 @@ async function install(context, state, theme) {
           : { success: false, message: 'Synthetic announcement failure' }
     } else if (p === '/core/v1/admin/routing/pricing-source-snapshot') {
       result = json(null)
+    } else if (p === '/core/v1/admin/routing/configuration/preview') {
+      assert.equal(method, 'POST')
+      assert.deepEqual(body.expected_version, state.configuration.version)
+      assert.equal(body.routing.version, body.expected_version.routing + 1)
+      assert.equal(body.prices.version, body.expected_version.pricing + 1)
+      assert.deepEqual(body.routing.routes, state.configuration.routing.routes)
+      assert.deepEqual(body.prices.rules, state.configuration.prices.rules)
+      assert.ok(body.bindings.official_prices.models)
+      const digest = createHash('sha256')
+        .update(JSON.stringify(body))
+        .digest('hex')
+      state.reviewed = { ...body, confirmation_digest: digest }
+      result = json({ ...state.reviewed, saved: false })
+    } else if (
+      p === '/core/v1/admin/routing/configuration' &&
+      method === 'PUT'
+    ) {
+      assert.deepEqual(body, state.reviewed)
+      assert.deepEqual(body.expected_version, state.configuration.version)
+      state.reviewed = null
+      report.writes.push({ path: p, body })
+      const version = {
+        routing: body.routing.version,
+        pricing: body.prices.version,
+      }
+      // The competing writer publishes different rates at the next revision.
+      const bindings = structuredClone(body.bindings)
+      const models = bindings.official_prices.models
+      if (state.rejectPricing) {
+        models['gpt-test-01'].rates.input = 3250000
+        status = 409
+        result = { success: false, message: 'Synthetic version conflict' }
+      } else {
+        result = json({ version })
+      }
+      const rules = body.prices.rules.map((rule) =>
+        models[rule.model] ? { ...rule, rates: models[rule.model].rates } : rule
+      )
+      state.configuration = {
+        ...state.configuration,
+        version,
+        routing: body.routing,
+        prices: { ...body.prices, rules },
+        bindings,
+      }
     } else if (p === '/core/v1/admin/routing/configuration') {
+      assert.equal(method, 'GET')
       result = json(state.configuration)
     } else if (p === '/core/v1/admin/routing/prices/preview') {
       assert.equal(method, 'POST')
@@ -546,6 +599,7 @@ try {
         colorScheme: theme,
         reducedMotion: 'reduce',
       })
+      context.setDefaultTimeout(6000)
       const state = fixture()
       await install(context, state, theme)
       const page = await context.newPage()
@@ -556,111 +610,141 @@ try {
       const go = (route) => page.goto(origin + route)
       const btn = (key) =>
         page.getByRole('button', { name: t(key), exact: true })
-      const priceAction = async (key) => {
-        await btn('Actions').first().click()
-        await page.getByRole('menuitem', { name: t(key), exact: true }).click()
-      }
       await check(`${label}-pricing`, async () => {
         await go('/system-settings/billing/model-pricing')
-        await page
-          .getByRole('cell', { name: 'gpt-test-01', exact: false })
-          .waitFor()
-        assert.equal(await page.locator('tbody tr').count(), 20)
-        await capture(page, `${label}-pricing`)
+        const model = 'gpt-test-01'
+        const row = page.getByRole('row').filter({
+          has: page.getByRole('cell', { name: model, exact: true }),
+        })
         const table = page.locator('[data-slot="table-container"]').first()
-        const actionButton = btn('Actions').first()
-        const tableBox = await table.boundingBox()
-        const actionBox = await actionButton.boundingBox()
-        assert.ok(tableBox && actionBox)
-        assert.ok(actionBox.x >= tableBox.x - 1)
-        assert.ok(
-          actionBox.x + actionBox.width <= tableBox.x + tableBox.width + 1
-        )
-        assert.equal(await table.evaluate((element) => element.scrollLeft), 0)
-        await actionButton.click()
-        for (const action of ['Edit', 'Copy', 'Remove']) {
-          await page
-            .getByRole('menuitem', { name: t(action), exact: true })
-            .waitFor()
+        const dialog = page.getByRole('dialog')
+        const action = (key) =>
+          row.getByRole('button', { name: t(key), exact: true })
+        const inDialog = (key) =>
+          dialog.getByRole('button', { name: t(key), exact: true })
+        const rate = (key) =>
+          dialog.getByRole('textbox', { name: t(key), exact: true })
+        const input = rate('Input price (USD / 1M tokens)')
+        const writes = () =>
+          state.requests.filter(
+            (r) =>
+              r.method === 'PUT' &&
+              r.path === '/core/v1/admin/routing/configuration'
+          ).length
+        const visible = async (button) => {
+          await button.waitFor()
+          const box = await button.boundingBox()
+          assert.ok(box && box.width > 0 && box.height > 0)
+          assert.ok(box.x >= -1 && box.x + box.width <= width + 1)
+          assert.equal(await button.isEnabled(), true)
         }
-        assert.equal(await table.evaluate((element) => element.scrollLeft), 0)
+        const visibleInTable = async (button) => {
+          await visible(button)
+          const bounds = await table.boundingBox()
+          const box = await button.boundingBox()
+          assert.ok(bounds && box)
+          assert.ok(box.x >= bounds.x - 1)
+          assert.ok(box.x + box.width <= bounds.x + bounds.width + 1)
+          assert.equal(await table.evaluate((el) => el.scrollLeft), 0)
+        }
+        const close = async () => {
+          await page.keyboard.press('Escape')
+          await dialog.waitFor({ state: 'hidden' })
+        }
+        const preview = async (kind) => {
+          const before = writes()
+          await inDialog('Apply').click()
+          await inDialog('Preview changes').click()
+          await dialog.getByText(t(kind), { exact: true }).waitFor()
+          assert.equal(await dialog.locator('dd').innerText(), model)
+          await visible(inDialog('Publish prices'))
+          assert.equal(writes(), before)
+        }
+        const publish = async (micros) => {
+          const before = writes()
+          await inDialog('Publish prices').click()
+          await dialog.getByText(t('Published'), { exact: true }).waitFor()
+          assert.equal(writes(), before + 1)
+          assert.equal(state.configuration.prices.rules[0].rates.input, micros)
+          assert.equal(
+            state.configuration.bindings.official_prices.models[model].rates
+              .input,
+            micros
+          )
+          await close()
+          await visibleInTable(action('Edit'))
+        }
+        await action('Add price').waitFor()
+        assert.equal(await page.locator('tbody tr').count(), 20)
+        await visibleInTable(action('Add price'))
+        await visible(btn('Add Model'))
+        await capture(page, `${label}-pricing`)
+        await btn('Add Model').click()
+        await dialog.getByLabel(t('Model ID'), { exact: true }).fill(model)
+        await inDialog('Open').click()
+        await input.waitFor()
         await capture(page, `${label}-price-actions`)
-        await page.keyboard.press('Escape')
-        await page.getByRole('menu').waitFor({ state: 'hidden' })
+        await close()
         assert.equal(
-          await actionButton.evaluate(
-            (element) => element === document.activeElement
+          await btn('Add Model').evaluate(
+            (el) => el === document.activeElement
           ),
           true
         )
-        await btn('Next').click()
-        await page
-          .getByRole('cell', { name: 'gpt-test-24', exact: false })
-          .waitFor()
+        await btn('Next page').click()
+        await page.getByRole('cell', { name: 'gpt-test-24' }).waitFor()
         assert.equal(await page.locator('tbody tr').count(), 4)
-        await page
-          .getByRole('textbox', { name: t('Search models'), exact: true })
-          .fill('gpt-test-01')
-        await page
-          .getByRole('cell', { name: 'gpt-test-01', exact: false })
-          .waitFor()
+        const search = page.getByRole('textbox', {
+          name: t('Search models'),
+          exact: true,
+        })
+        await search.fill(model)
+        await action('Add price').waitFor()
         assert.equal(await page.locator('tbody tr').count(), 1)
-        await priceAction('Edit')
-        await page.getByRole('dialog').waitFor()
+        await action('Add price').click()
+        await input.waitFor()
         await capture(page, `${label}-price-editor`)
         assert.equal(
-          await page
-            .getByRole('dialog')
-            .evaluate((element) => getComputedStyle(element).opacity),
+          await dialog.evaluate((el) => getComputedStyle(el).opacity),
           '1'
         )
-        await page
-          .getByRole('dialog')
-          .getByRole('textbox', {
-            name: t('Input price (USD / 1M tokens)'),
-            exact: true,
-          })
-          .fill('2.000001')
-        await btn('Apply to draft').click()
-        await btn('Preview changes').click()
-        await page.getByRole('dialog').waitFor()
+        assert.equal(await input.inputValue(), '')
+        await input.fill('2.000001')
+        await rate('Output price (USD / 1M tokens)').fill('6')
+        await rate('Cache read (USD / 1M tokens)').fill('0.5')
+        await rate('Cache write (USD / 1M tokens)').fill('1')
+        await rate('Request fee (USD / request)').fill('0')
+        await preview('New')
         await capture(page, `${label}-price-preview`)
-        await btn('Confirm and publish').click()
-        await page.getByRole('dialog').waitFor({ state: 'hidden' })
-        assert.equal(state.configuration.prices.rules[0].rates.input, 2000001)
-        await priceAction('Edit')
-        await page
-          .getByRole('dialog')
-          .getByRole('textbox', {
-            name: t('Input price (USD / 1M tokens)'),
-            exact: true,
-          })
-          .fill('4.5')
-        await btn('Apply to draft').click()
+        await publish(2000001)
+        await action('Edit').click()
+        assert.equal(await input.inputValue(), '2.000001')
+        await inDialog('Preview price removal').click()
+        await dialog.getByText(t('Removed'), { exact: true }).waitFor()
+        assert.equal(await dialog.locator('dd').innerText(), model)
+        assert.equal(writes(), 1)
+        await input.fill('4.5')
+        await preview('Updated')
         state.rejectPricing = true
-        await btn('Preview changes').click()
-        await btn('Confirm and publish').click()
-        await page.getByRole('dialog').getByRole('alert').waitFor()
+        await inDialog('Publish prices').click()
+        await dialog.getByRole('alert').waitFor()
+        await inDialog('Reload saved version').waitFor()
         await capture(page, `${label}-price-failed-publish`)
-        await page
-          .getByRole('dialog')
-          .getByRole('button', { name: t('Cancel'), exact: true })
-          .click()
-        await priceAction('Edit')
-        assert.equal(
-          await page
-            .getByRole('dialog')
-            .getByRole('textbox', {
-              name: t('Input price (USD / 1M tokens)'),
-              exact: true,
-            })
-            .inputValue(),
-          '4.5'
-        )
-        await page
-          .getByRole('dialog')
-          .getByRole('button', { name: t('Cancel'), exact: true })
-          .click()
+        assert.equal(await input.inputValue(), '4.5')
+        assert.equal(await inDialog('Publish prices').count(), 0)
+        assert.equal(writes(), 2)
+        assert.equal(state.configuration.prices.rules[0].rates.input, 3250000)
+        state.rejectPricing = false
+        await inDialog('Reload saved version').click()
+        assert.equal(await input.inputValue(), '3.25')
+        assert.equal(await dialog.getByRole('alert').count(), 0)
+        await input.fill('4.5')
+        await preview('Updated')
+        await publish(4500000)
+        assert.equal(writes(), 3)
+        await action('Edit').click()
+        assert.equal(await input.inputValue(), '4.5')
+        await close()
       })
       await check(`${label}-payment`, async () => {
         const start = state.requests.length

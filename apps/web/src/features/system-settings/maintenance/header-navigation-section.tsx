@@ -17,8 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useMemo } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import * as z from 'zod'
 
@@ -41,6 +40,7 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
+import { useSettingsForm } from '../hooks/use-settings-form'
 import { useUpdateOption } from '../hooks/use-update-option'
 import {
   HEADER_NAV_DEFAULT,
@@ -70,7 +70,7 @@ const headerNavSchema = z.object({
 type HeaderNavigationSectionProps = {
   config: HeaderNavModulesConfig
   initialSerialized: string
-  onSave?: (value: string) => void
+  onSave?: (value: string) => Promise<unknown>
   saving?: boolean
 }
 
@@ -82,39 +82,31 @@ export function HeaderNavigationSection({
 }: HeaderNavigationSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
-  const formDefaults = useMemo(() => toHeaderNavFormValues(config), [config])
-
-  const form = useForm<HeaderNavFormValues>({
-    resolver: zodResolver(headerNavSchema),
-    defaultValues: formDefaults,
-  })
+  const { form, handleSubmit, isDirty, isSubmitting } =
+    useSettingsForm<HeaderNavFormValues>({
+      resolver: zodResolver(headerNavSchema),
+      defaultValues: toHeaderNavFormValues(config),
+      onSubmit: async (values) => {
+        const payload = applyHeaderNavFormValues(config, values)
+        const serialized = serializeHeaderNavModules(payload)
+        if (serialized === initialSerialized) return
+        if (onSave) {
+          await onSave(serialized)
+          return
+        }
+        await updateOption.mutateAsync({
+          key: 'HeaderNavModules',
+          value: serialized,
+        })
+      },
+    })
 
   const watchedValues = useWatch({ control: form.control })
 
-  useEffect(() => {
-    form.reset(formDefaults)
-  }, [formDefaults, form])
-
-  const onSubmit = async (values: HeaderNavFormValues) => {
-    const payload = applyHeaderNavFormValues(config, values)
-
-    const serialized = serializeHeaderNavModules(payload)
-    if (serialized === initialSerialized) {
-      return
-    }
-
-    if (onSave) {
-      onSave(serialized)
-      return
-    }
-    await updateOption.mutateAsync({
-      key: 'HeaderNavModules',
-      value: serialized,
-    })
-  }
-
   const resetToDefault = () => {
-    form.reset(toHeaderNavFormValues(HEADER_NAV_DEFAULT))
+    form.reset(toHeaderNavFormValues(HEADER_NAV_DEFAULT), {
+      keepDefaultValues: true,
+    })
   }
 
   const simpleModules: Array<{
@@ -192,11 +184,12 @@ export function HeaderNavigationSection({
   return (
     <SettingsSection title={t('Header navigation')}>
       <Form {...form}>
-        <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
+        <SettingsForm onSubmit={handleSubmit}>
           <SettingsPageFormActions
-            onSave={form.handleSubmit(onSubmit)}
+            onSave={handleSubmit}
             onReset={resetToDefault}
-            isSaving={saving || updateOption.isPending}
+            isSaveDisabled={!isDirty}
+            isSaving={isSubmitting || saving || updateOption.isPending}
             resetLabel='Reset to default'
             saveLabel='Save navigation'
           />

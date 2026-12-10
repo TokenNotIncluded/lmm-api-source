@@ -794,7 +794,11 @@ test('native payment capabilities feed the seller product balance choice', async
   owner(9)
   api.get = (async (url: string) => {
     if (url === '/api/store/config') {
-      return result({ minimum_unit_price_quota: 0 })
+      return result({
+        minimum_unit_price_quota: 0,
+        store_pickup_mail_supported: false,
+        store_random_delivery_supported: false,
+      })
     }
     if (url === '/api/store/my/products') {
       return result({ items: [], has_more: false })
@@ -814,6 +818,11 @@ test('native payment capabilities feed the seller product balance choice', async
       external_eligible: false,
     })
   }) as typeof api.get
+  const writes: Record<string, unknown>[] = []
+  api.post = (async (_url: string, body: Record<string, unknown>) => {
+    writes.push(body)
+    return result(product)
+  }) as typeof api.post
   await mount(<StoreSellerPage />)
   await click(button('New product'))
   const balance = document
@@ -821,12 +830,39 @@ test('native payment capabilities feed the seller product balance choice', async
     ?.parentElement?.querySelector<HTMLElement>('[role="switch"]')
   assert.ok(balance)
   assert.notEqual(balance.getAttribute('aria-disabled'), 'true')
+  assert.equal(balance.getAttribute('aria-checked'), 'true')
+  assert.equal(document.querySelector('#store-pickup-email-preview'), null)
+  assert.equal(
+    document.querySelector('#store-delivery option[value="random"]'),
+    null
+  )
+  await input(document.querySelector<HTMLInputElement>('#store-title')!, 'Keys')
+  await storePublishingSelect(
+    document.querySelector<HTMLSelectElement>(
+      'select[aria-label="Price currency"]'
+    )!,
+    'CREDIT'
+  )
+  await input(document.querySelector<HTMLInputElement>('#store-price')!, '100')
+  assert.equal(button('Save draft').disabled, false)
+  await click(balance)
+  assert.equal(balance.getAttribute('aria-checked'), 'false')
+  assert.equal(button('Save draft').disabled, true)
+  assert.match(
+    document.body.textContent || '',
+    /Please select a payment method/
+  )
   await click(balance)
   assert.equal(balance.getAttribute('aria-checked'), 'true')
   assert.doesNotMatch(
     document.body.textContent || '',
     /Configure seller payment methods before submitting this product\./
   )
+  await click(button('Save draft'))
+  assert.equal(writes.length, 1)
+  assert.deepEqual(writes[0].payment_methods, ['balance'])
+  assert.equal(writes[0].delivery_strategy, 'sequential')
+  assert.equal(writes[0].email_pickup_link, false)
 })
 
 for (const role of [1, 10, 100]) {

@@ -1353,6 +1353,18 @@ test('owner edits wallet presets independently in the selected currency', async 
   }
   await changeCurrency('CNY')
   assert.equal(input().placeholder, 'Channel defaults')
+  const save = container.querySelector<HTMLButtonElement>(
+    '#wallet-presets-editor button[type="submit"]'
+  )
+  assert.ok(save)
+  assert.equal(save.disabled, true)
+  await edit('wallet-presets-amounts', '12')
+  await edit('wallet-presets-amounts', '')
+  assert.equal(input().placeholder, '')
+  assert.equal(save.disabled, false)
+  await click('Reset')
+  assert.equal(input().placeholder, 'Channel defaults')
+  assert.equal(save.disabled, true)
   await edit('wallet-presets-amounts', '6.67, 6.670')
   assert.equal(input().getAttribute('aria-invalid'), 'true')
   await edit('wallet-presets-amounts', '6.67, 6.67')
@@ -1394,4 +1406,38 @@ test('owner edits wallet presets independently in the selected currency', async 
       .map((request) => request.url),
     [`${endpoint}/CNY`, `${endpoint}/CNY`, `${endpoint}/USDC`]
   )
+})
+
+test('a failed preset write keeps the draft unless its exact amounts are read back', async () => {
+  let latest = ['500']
+  const { container, requests } = await mount(
+    (request) => {
+      if (request.url === '/api/user/payments/channels') {
+        return success({ available: false, channels: [] })
+      }
+      if (request.method === 'get') return success({ USD: latest })
+      return rejected(503)
+    },
+    100,
+    NativePaymentGateways
+  )
+  await click('Wallet top-up presets')
+  const input = () =>
+    container.querySelector<HTMLInputElement>('#wallet-presets-amounts')!
+  await until(() => input()?.value === '5.00')
+  await edit('wallet-presets-amounts', '9.5')
+  await click('Save')
+  await until(() =>
+    Boolean(container.querySelector('#wallet-presets-editor [role="alert"]'))
+  )
+  assert.equal(input().value, '9.5')
+  latest = ['950']
+  await click('Save')
+  await until(() => input().value === '9.50' && !input().disabled)
+  assert.equal(
+    container.querySelector('#wallet-presets-editor [role="status"]')
+      ?.textContent,
+    'Settings saved'
+  )
+  assert.equal(requests.filter((request) => request.method === 'put').length, 2)
 })

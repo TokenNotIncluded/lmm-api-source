@@ -450,6 +450,16 @@
   .settings-workspace :is(input, textarea, select) {
     font-size: 1rem;
   }
+  .settings-workspace .settings-form-actions > button {
+    max-width: 100%;
+    height: auto;
+    padding-inline: 0.75rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .settings-workspace .settings-form-actions > button:last-child {
+    min-width: min(7rem, 100%);
+  }
   .settings-workspace .settings-configure-action {
     min-height: 2.75rem;
     padding-inline: 0.5rem;

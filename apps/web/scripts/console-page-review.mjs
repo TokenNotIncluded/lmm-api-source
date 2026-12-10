@@ -211,6 +211,11 @@ try {
     ['l1', selectRoutes(userRoutes), 390],
     ['admin', selectRoutes(adminRoutes), 390],
   ]) {
+    if (
+      process.env.CONSOLE_REVIEW_WIDTH &&
+      Number(process.env.CONSOLE_REVIEW_WIDTH) !== width
+    )
+      continue
     if (routes.length === 0) continue
     const context = await browser.newContext({
       viewport: { width, height: width === 390 ? 844 : 1000 },
@@ -227,6 +232,25 @@ try {
     await context.route('**/*', async (route) => {
       const url = new URL(route.request().url())
       if (url.origin !== origin) return route.abort('blockedbyclient')
+      if (url.pathname === '/.well-known/oauth-authorization-server') {
+        return route.fulfill({
+          json: {
+            issuer: origin,
+            authorization_endpoint: origin + '/api/oauth2/authorize',
+            lmm_client_ids_supported: ['lmm-pi'],
+            scopes_supported: ['profile'],
+            lmm_isolated_loopback_test: true,
+          },
+        })
+      }
+      if (url.pathname === '/.well-known/oauth-protected-resource/api/oauth2') {
+        return route.fulfill({
+          json: {
+            resource: origin + '/api/oauth2',
+            authorization_servers: [origin],
+          },
+        })
+      }
       if (url.pathname === '/api/status') {
         return route.fulfill({
           json: {
@@ -251,7 +275,12 @@ try {
     page.on('pageerror', (error) => errors.push(String(error.stack ?? error)))
     page.on('console', (message) => {
       if (message.type() === 'error') {
-        errors.push(message.text())
+        const resource = message.location().url
+        errors.push(
+          resource
+            ? message.text() + ' ' + new URL(resource, origin).pathname
+            : message.text()
+        )
       }
     })
     await page.goto(
@@ -372,6 +401,7 @@ try {
   )
   await browser.close()
 }
+assert.ok(report.length > 0, 'No matching review routes')
 const failures = report.filter(
   (entry) =>
     entry.error ||

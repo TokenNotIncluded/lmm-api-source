@@ -329,17 +329,20 @@ for (const codeRequired of [false, true]) {
 }
 
 for (const required of [false, true]) {
-  test("disabled pickup mail respects seller requirements " + required, async () => {
-    const writes = mockCheckout(false)
-    await mount(
-      <StoreCheckout product={{ ...product, email_pickup_link: required }} />
-    )
-    assert.equal(document.getElementById('store-pickup-email'), null)
-    assert.equal(button('Place order').disabled, required)
-    await click(button('Place order'))
-    assert.equal(writes.length, required ? 0 : 1)
-    if (!required) assert.equal('pickup_email' in writes[0].body, false)
-  })
+  test(
+    'disabled pickup mail respects seller requirements ' + required,
+    async () => {
+      const writes = mockCheckout(false)
+      await mount(
+        <StoreCheckout product={{ ...product, email_pickup_link: required }} />
+      )
+      assert.equal(document.getElementById('store-pickup-email'), null)
+      assert.equal(button('Place order').disabled, required)
+      await click(button('Place order'))
+      assert.equal(writes.length, required ? 0 : 1)
+      if (!required) assert.equal('pickup_email' in writes[0].body, false)
+    }
+  )
 }
 
 test('optional pickup fields submit valid values and trim the email address', async () => {
@@ -452,4 +455,59 @@ test('seller pickup controls are field previews with required switches and save 
   assert.ok(saved)
   assert.equal(saved.pickup_code_required, false)
   assert.equal(saved.email_pickup_link, false)
+})
+
+test('legacy seller settings require explicit changes when capabilities turn off', async () => {
+  const writes: Record<string, unknown>[] = []
+  api.put = (async (_url: string, body: Record<string, unknown>) => {
+    writes.push(body)
+    return result(product)
+  }) as typeof api.put
+  await mount(
+    <StoreProductEditor
+      product={{
+        ...product,
+        email_pickup_link: true,
+        delivery_strategy: 'random',
+      }}
+      pickupMailSupported={false}
+      randomDeliverySupported={false}
+      allowedMethods={['balance']}
+      minimumPriceQuota={500000}
+      onClose={() => {}}
+      onSaved={async () => {}}
+    />
+  )
+  const delivery = document.querySelector<HTMLSelectElement>('#store-delivery')
+  assert.ok(delivery)
+  assert.equal(delivery.value, 'random')
+  assert.equal(delivery.disabled, false)
+  assert.equal(button('Save draft').disabled, true)
+  const form = delivery.form
+  assert.ok(form)
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flush()
+  })
+  assert.equal(writes.length, 0)
+  await act(async () => {
+    delivery.value = 'sequential'
+    delivery.dispatchEvent(new Event('change', { bubbles: true }))
+    await flush()
+  })
+  assert.equal(button('Save draft').disabled, true)
+  const email = document.querySelector<HTMLElement>(
+    '[role="switch"][aria-label="Require a pickup email"]'
+  )
+  assert.equal(email?.getAttribute('aria-checked'), 'true')
+  const toggle = email
+    ?.closest('label')
+    ?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+  assert.ok(toggle)
+  await click(toggle)
+  assert.equal(button('Save draft').disabled, false)
+  await click(button('Save draft'))
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].delivery_strategy, 'sequential')
+  assert.equal(writes[0].email_pickup_link, false)
 })

@@ -23,14 +23,14 @@ export function NativeChannelSortFields({
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className='flex flex-wrap gap-3'>
-      <label htmlFor={`${id}-sort`} className='space-y-1 text-sm'>
+    <div className='grid min-w-0 gap-3 @min-[40rem]/routing:grid-cols-3'>
+      <label htmlFor={`${id}-sort`} className='min-w-0 space-y-1 text-sm'>
         <span>{t('Sort by')}</span>
         <select
           disabled={disabled}
           id={`${id}-sort`}
           value={value.sort}
-          className='border-input bg-background block h-11 rounded-md border px-3'
+          className='border-input bg-background block h-11 w-full min-w-0 rounded-md border px-3'
           onChange={(e) =>
             onChange({
               ...value,
@@ -56,13 +56,13 @@ export function NativeChannelSortFields({
           ))}
         </select>
       </label>
-      <label htmlFor={`${id}-order`} className='space-y-1 text-sm'>
+      <label htmlFor={`${id}-order`} className='min-w-0 space-y-1 text-sm'>
         <span>{t('Sort order')}</span>
         <select
           disabled={disabled}
           id={`${id}-order`}
           value={value.order}
-          className='border-input bg-background block h-11 rounded-md border px-3'
+          className='border-input bg-background block h-11 w-full min-w-0 rounded-md border px-3'
           onChange={(e) =>
             onChange({
               ...value,
@@ -76,13 +76,13 @@ export function NativeChannelSortFields({
         </select>
       </label>
       {value.sort === 'balance' && (
-        <label htmlFor={`${id}-unit`} className='space-y-1 text-sm'>
+        <label htmlFor={`${id}-unit`} className='min-w-0 space-y-1 text-sm'>
           <span>{t('channelSorting.balanceUnit')}</span>
           <select
             disabled={disabled}
             id={`${id}-unit`}
             value={value.unit}
-            className='border-input bg-background block h-11 rounded-md border px-3'
+            className='border-input bg-background block h-11 w-full min-w-0 rounded-md border px-3'
             onChange={(e) =>
               onChange({ ...value, unit: e.target.value, page: 1 })
             }
@@ -126,10 +126,7 @@ export function NativeChannelOperationsSummary({
     },
   ]
   return (
-    <section
-      className='bg-card rounded-lg px-4 py-3'
-      aria-label={t('Summary')}
-    >
+    <section className='bg-card rounded-lg px-4 py-3' aria-label={t('Summary')}>
       <h3 className='sr-only'>{t('Summary')}</h3>
       <dl className='flex flex-wrap items-baseline gap-x-6 gap-y-2'>
         {metrics.map((metric, index) => (

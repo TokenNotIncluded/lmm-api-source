@@ -60,6 +60,7 @@ import { STORE_MINIMUM_PRICE_COPY as minimumCopy } from './minimum-price-copy'
 import { useStoreMoneyDraft } from './money'
 import { StoreNativeProduct } from './native-projection'
 import {
+  STORE_MAX_VARIANTS,
   storeNewVariantInput,
   storeNewVariantsError,
   type StoreNewVariantDraft,
@@ -75,6 +76,7 @@ import { StoreProductMediaEditor } from './product-media-editor'
 import { STORE_PUBLISHING_COPY as publishingCopy } from './publishing-copy'
 import {
   storePurchaseLimit,
+  STORE_QUANTITY_ERROR,
   STORE_PURCHASE_LIMIT_COPY as purchaseCopy,
 } from './quantity'
 import { StoreSalesLimit } from './sales-limit'
@@ -109,6 +111,7 @@ import {
 import { StoreInventoryTotals, StoreProductPrice } from './variant-summary'
 import { StoreVariantsManager } from './variants-manager'
 
+const MAX_PURCHASE_LIMIT = 1_000_000
 const EMPTY: StoreProductInput = {
   title: '',
   description: '',
@@ -303,6 +306,11 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
       <StoreError
         error={error || query.error}
         retry={() => void query.refetch()}
+      />
+      <StoreError error={config.error} retry={() => void config.refetch()} />
+      <StoreError
+        error={settings.error}
+        retry={() => void settings.refetch()}
       />
       {query.isPending ? (
         <StoreLoading />
@@ -675,6 +683,19 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
           key={editing === 'new' ? 'new' : editing.id}
           product={editing === 'new' ? undefined : editing}
           allowedMethods={allowedMethods}
+          paymentRequired={settings.data?.read_only === true}
+          pickupMailSupported={
+            config.data?.store_pickup_mail_supported !== false
+          }
+          randomDeliverySupported={
+            config.data?.store_random_delivery_supported !== false
+          }
+          configurationReady={!!config.data && !!settings.data}
+          configurationError={config.error || settings.error}
+          retryConfiguration={() => {
+            if (config.error) void config.refetch()
+            if (settings.error) void settings.refetch()
+          }}
           minimumPriceQuota={config.data?.minimum_unit_price_quota}
           linkPresets={config.data?.product_link_presets}
           testModeSupported={config.data?.product_test_mode_supported === true}
@@ -808,6 +829,12 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
 export function StoreProductEditor({
   product,
   allowedMethods,
+  paymentRequired = false,
+  pickupMailSupported = true,
+  randomDeliverySupported = true,
+  configurationReady = true,
+  configurationError,
+  retryConfiguration,
   minimumPriceQuota,
   linkPresets = [],
   testModeSupported = false,
@@ -823,6 +850,12 @@ export function StoreProductEditor({
 }: {
   product?: StoreProduct
   allowedMethods: StorePaymentMethod[]
+  paymentRequired?: boolean
+  pickupMailSupported?: boolean
+  randomDeliverySupported?: boolean
+  configurationReady?: boolean
+  configurationError?: unknown
+  retryConfiguration?: () => void
   minimumPriceQuota?: number
   linkPresets?: StoreLinkPreset[]
   testModeSupported?: boolean
@@ -873,6 +906,23 @@ export function StoreProductEditor({
     links: product?.links?.map((link) => ({ ...link })) || [],
     image_urls: [...(product?.image_urls || [])],
   }))
+  const [paymentEdited, setPaymentEdited] = useState(false)
+  const methods: StorePaymentMethod[] =
+    !product && !paymentEdited && allowedMethods.includes('balance')
+      ? ['balance']
+      : draft.payment_methods
+  const unsupportedEmail = !pickupMailSupported && draft.email_pickup_link
+  const unsupportedDelivery =
+    !randomDeliverySupported && draft.delivery_strategy === 'random'
+  const blockedReason = !configurationReady
+    ? t('Loading...')
+    : unsupportedDelivery
+      ? [t('Random delivery'), t('Unavailable')].join(' · ')
+      : unsupportedEmail
+        ? [t('Pickup email'), t('Unavailable')].join(' · ')
+        : paymentRequired && !methods.length
+          ? t('Please select a payment method')
+          : ''
   const [confirmAccountCollection, setConfirmAccountCollection] =
     useState(false)
   const [logoImage, setLogoImage] = useState(
@@ -905,7 +955,7 @@ export function StoreProductEditor({
   ) => setDraft((current) => ({ ...current, [key]: value }))
   async function save(event: React.FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || blockedReason) return
     setBusy(true)
     setError(null)
     try {
@@ -918,9 +968,7 @@ export function StoreProductEditor({
       if (price.quota < minimum) {
         throw new Error(t(minimumCopy.error, { amount: minimumAmount }))
       }
-      if (
-        draft.payment_methods.some((method) => !allowedMethods.includes(method))
-      ) {
+      if (methods.some((method) => !allowedMethods.includes(method))) {
         throw new Error(t(copy.unavailable))
       }
       const imageUrls = storeProductMediaDraft(logoImage, headerImage, images)
@@ -943,7 +991,7 @@ export function StoreProductEditor({
         price_quota: price.quota,
         template: draft.template,
         delivery_strategy: draft.delivery_strategy,
-        payment_methods: draft.payment_methods,
+        payment_methods: methods,
         pickup_login_required: draft.pickup_login_required,
         pickup_code_required: draft.pickup_code_required,
         email_pickup_link: draft.email_pickup_link,
@@ -974,6 +1022,9 @@ export function StoreProductEditor({
         if (perOrder === undefined || perBuyer === undefined) {
           throw new Error(t(purchaseCopy.invalid))
         }
+        if (Math.max(perOrder ?? 0, perBuyer ?? 0) > MAX_PURCHASE_LIMIT) {
+          throw new Error(t(STORE_QUANTITY_ERROR, { max: MAX_PURCHASE_LIMIT }))
+        }
         body.max_quantity_per_order = perOrder
         body.max_quantity_per_buyer = perBuyer
       }
@@ -989,7 +1040,7 @@ export function StoreProductEditor({
           ...newVariants.map(storeNewVariantInput),
         ]
         const problem = storeNewVariantsError(variants, minimum)
-        if (problem) throw new Error(t(problem))
+        if (problem) throw new Error(t(problem, { max: STORE_MAX_VARIANTS }))
         body.variants = variants
       }
       if (product) await storeApi.updateProduct(product.id, body)
@@ -1051,7 +1102,6 @@ export function StoreProductEditor({
           )}
         </DialogDescription>
         <form onSubmit={(event) => void save(event)} className='space-y-5'>
-          <StoreError error={error} />
           <div className='grid gap-4 sm:grid-cols-2'>
             <div className='space-y-2 sm:col-span-2'>
               <Label htmlFor='store-title'>{t('Product title')}</Label>
@@ -1314,7 +1364,11 @@ export function StoreProductEditor({
                 id='store-delivery'
                 className='bg-background h-11 w-full rounded-md border px-3 text-sm'
                 value={draft.delivery_strategy}
-                disabled={draft.template === 'fixed-content'}
+                disabled={
+                  !unsupportedDelivery &&
+                  (!randomDeliverySupported ||
+                    draft.template === 'fixed-content')
+                }
                 onChange={(event) =>
                   change(
                     'delivery_strategy',
@@ -1323,7 +1377,11 @@ export function StoreProductEditor({
                 }
               >
                 <option value='sequential'>{t('Sequential delivery')}</option>
-                <option value='random'>{t('Random delivery')}</option>
+                {(randomDeliverySupported || unsupportedDelivery) && (
+                  <option value='random' disabled={!randomDeliverySupported}>
+                    {t('Random delivery')}
+                  </option>
+                )}
               </select>
             </div>
           </div>
@@ -1345,39 +1403,34 @@ export function StoreProductEditor({
           <fieldset className='space-y-2 border-t pt-4'>
             <legend className='font-semibold'>{t('Payment methods')}</legend>
             <p className='text-muted-foreground text-sm'>{t(copy.subset)}</p>
-            {[...new Set([...allowedMethods, ...draft.payment_methods])].map(
-              (method) => (
-                <div
-                  key={method}
-                  className='flex items-center justify-between gap-3 py-1 text-sm'
-                >
-                  <Label htmlFor={`store-product-payment-${method}`}>
-                    {t(paymentLabel(method))}
-                  </Label>
-                  <Switch
-                    id={`store-product-payment-${method}`}
-                    checked={draft.payment_methods.includes(method)}
-                    disabled={
-                      !allowedMethods.includes(method) &&
-                      !draft.payment_methods.includes(method)
-                    }
-                    onCheckedChange={(enabled) =>
-                      change(
-                        'payment_methods',
-                        enabled
-                          ? [...draft.payment_methods, method]
-                          : draft.payment_methods.filter(
-                              (item) => item !== method
-                            )
-                      )
-                    }
-                  />
-                </div>
-              )
-            )}
-            {draft.payment_methods.some(
-              (method) => !allowedMethods.includes(method)
-            ) && (
+            {[...new Set([...allowedMethods, ...methods])].map((method) => (
+              <div
+                key={method}
+                className='flex items-center justify-between gap-3 py-1 text-sm'
+              >
+                <Label htmlFor={`store-product-payment-${method}`}>
+                  {t(paymentLabel(method))}
+                </Label>
+                <Switch
+                  id={`store-product-payment-${method}`}
+                  checked={methods.includes(method)}
+                  disabled={
+                    !allowedMethods.includes(method) &&
+                    !methods.includes(method)
+                  }
+                  onCheckedChange={(enabled) => {
+                    setPaymentEdited(true)
+                    change(
+                      'payment_methods',
+                      enabled
+                        ? [...methods, method]
+                        : methods.filter((item) => item !== method)
+                    )
+                  }}
+                />
+              </div>
+            ))}
+            {methods.some((method) => !allowedMethods.includes(method)) && (
               <p role='status' className='text-warning text-sm'>
                 {t(copy.unavailable)}
               </p>
@@ -1395,6 +1448,7 @@ export function StoreProductEditor({
           </fieldset>
           <details
             className='space-y-4 py-2'
+            open={unsupportedEmail || undefined}
             onInvalidCapture={(event) => {
               event.currentTarget.open = true
             }}
@@ -1430,11 +1484,13 @@ export function StoreProductEditor({
                   }}
                 />
               </label>
-              <p className='text-muted-foreground text-xs leading-5'>
-                {t(
-                  'Buyers can always fill in these fields. The switches only make them required.'
-                )}
-              </p>
+              {pickupMailSupported && (
+                <p className='text-muted-foreground text-xs leading-5'>
+                  {t(
+                    'Buyers can always fill in these fields. The switches only make them required.'
+                  )}
+                </p>
+              )}
               {(
                 [
                   [
@@ -1450,35 +1506,44 @@ export function StoreProductEditor({
                     'Require a pickup email',
                   ],
                 ] as const
-              ).map(([key, label, id, requiredLabel]) => (
-                <div key={key} className='space-y-2'>
-                  <Label htmlFor={id}>{t(label)}</Label>
-                  <div className='flex items-center gap-3'>
-                    <Input
-                      id={id}
-                      readOnly
-                      tabIndex={-1}
-                      placeholder={t('Buyer enters this at checkout')}
-                      className='h-11 min-w-0 flex-1'
-                    />
-                    <label className='flex shrink-0 items-center gap-2 text-xs'>
-                      {t('Required field', { defaultValue: t('Required') })}
-                      <Switch
-                        aria-label={t(requiredLabel)}
-                        checked={draft[key]}
-                        onCheckedChange={(value) => change(key, value)}
+              )
+                .filter(
+                  ([key]) =>
+                    key !== 'email_pickup_link' ||
+                    pickupMailSupported ||
+                    unsupportedEmail
+                )
+                .map(([key, label, id, requiredLabel]) => (
+                  <div key={key} className='space-y-2'>
+                    <Label htmlFor={id}>{t(label)}</Label>
+                    <div className='flex items-center gap-3'>
+                      <Input
+                        id={id}
+                        readOnly
+                        tabIndex={-1}
+                        placeholder={t('Buyer enters this at checkout')}
+                        className='h-11 min-w-0 flex-1'
                       />
-                    </label>
+                      <label className='flex shrink-0 items-center gap-2 text-xs'>
+                        {t('Required field', { defaultValue: t('Required') })}
+                        <Switch
+                          aria-label={t(requiredLabel)}
+                          checked={draft[key]}
+                          onCheckedChange={(value) => change(key, value)}
+                        />
+                      </label>
+                    </div>
+                    <p className='text-muted-foreground text-xs'>
+                      {t(
+                        key === 'pickup_code_required'
+                          ? 'If filled in, this code protects collection. Use at least 8 characters and keep it safe.'
+                          : pickupMailSupported
+                            ? 'If filled in, the pickup link will be sent to this email after payment.'
+                            : 'Unavailable'
+                      )}
+                    </p>
                   </div>
-                  <p className='text-muted-foreground text-xs'>
-                    {t(
-                      key === 'pickup_code_required'
-                        ? 'If filled in, this code protects collection. Use at least 8 characters and keep it safe.'
-                        : 'If filled in, the pickup link will be sent to this email after payment.'
-                    )}
-                  </p>
-                </div>
-              ))}
+                ))}
             </fieldset>
           </details>
           {purchaseLimitsSupported && (
@@ -1557,7 +1622,23 @@ export function StoreProductEditor({
               </p>
             </div>
           )}
-          <div className='bg-background/95 sticky bottom-0 -mx-1 flex justify-end gap-3 px-1 py-4 backdrop-blur-sm'>
+          <div className='bg-background/95 sticky bottom-0 -mx-1 flex flex-wrap justify-end gap-3 px-1 py-4 backdrop-blur-sm'>
+            {!configurationReady && configurationError ? (
+              <div className='w-full'>
+                <StoreError
+                  error={configurationError}
+                  retry={retryConfiguration}
+                />
+              </div>
+            ) : blockedReason ? (
+              <p role='status' className='text-warning w-full text-sm'>
+                {blockedReason}
+              </p>
+            ) : error ? (
+              <div className='w-full'>
+                <StoreError error={error} />
+              </div>
+            ) : null}
             <Button
               type='button'
               variant='outline'
@@ -1570,6 +1651,7 @@ export function StoreProductEditor({
               type='submit'
               disabled={
                 busy ||
+                !!blockedReason ||
                 price.quota === undefined ||
                 minimum === undefined ||
                 (draft.template === 'fixed-content' && !fixedContent.valid)

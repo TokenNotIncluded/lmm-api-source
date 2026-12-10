@@ -35,7 +35,10 @@ export function StoreNewVariantsEditor({
         <div className='space-y-1'>
           <h3 className='font-semibold'>{t(copy.variantsTitle)}</h3>
           <p className='text-muted-foreground max-w-prose text-xs leading-5'>
-            {t(copy.variantsHelp)}
+            {t(copy.variantsHelp)}{' '}
+            <span className='whitespace-nowrap tabular-nums'>
+              {variants.length + 1}/{STORE_MAX_VARIANTS}
+            </span>
           </p>
         </div>
         <Button

@@ -24,7 +24,7 @@ export function parseSupportSearch(
     tab: raw.tab === 'customers' ? 'customers' : 'messages',
     product: id(raw.product, 36),
     order: id(raw.order, 64),
-    conversation: id(raw.conversation, 36),
+    conversation: id(raw.conversation, 64),
   }
 }
 

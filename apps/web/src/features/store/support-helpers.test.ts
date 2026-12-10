@@ -56,3 +56,12 @@ test('lost-response retries retain their key but changed messages do not', () =>
   assert.throws(() => supportMessageAttempt({ text: ' ' }))
   assert.throws(() => supportMessageAttempt({ text: '字'.repeat(4001) }))
 })
+
+test('message links retain full SHA-256 conversation identifiers', () => {
+  const conversation = 'a4'.repeat(32)
+  assert.equal(parseSupportSearch({ conversation }).conversation, conversation)
+  assert.equal(
+    parseSupportSearch({ conversation: conversation + 'b' }).conversation,
+    undefined
+  )
+})

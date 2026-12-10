@@ -54,7 +54,11 @@ function StoreSupportWorkspace({ search }: { search: SupportSearch }) {
     setPage(1)
   }, [search.tab, search.role, search.conversation])
   useEffect(() => {
-    if (!search.product && !search.order) return
+    if (!search.product && !search.order) {
+      setOpening(false)
+      setOpenError(null)
+      return
+    }
     const abort = new AbortController()
     setOpening(true)
     setOpenError(null)
@@ -195,9 +199,11 @@ function StoreSupportWorkspace({ search }: { search: SupportSearch }) {
               <StoreLoading />
             ) : list.data?.items.length === 0 ? (
               <p className='text-muted-foreground px-3 py-10 text-sm'>
-                {t(
-                  'No conversations yet. Use Message seller on a product or order.'
-                )}
+                {status || unread || page > 1
+                  ? t('No results found')
+                  : t(
+                      'No conversations yet. Use Message seller on a product or order.'
+                    )}
               </p>
             ) : (
               <div className='space-y-1'>
@@ -215,8 +221,10 @@ function StoreSupportWorkspace({ search }: { search: SupportSearch }) {
                     <span className='min-w-0 flex-1 space-y-1'>
                       <span className='block truncate text-sm font-medium'>
                         {role === 'buyer'
-                          ? conversation.seller_name || `ID ${conversation.seller_id}`
-                          : conversation.buyer_name || `ID ${conversation.buyer_id}`}
+                          ? conversation.seller_name ||
+                            `ID ${conversation.seller_id}`
+                          : conversation.buyer_name ||
+                            `ID ${conversation.buyer_id}`}
                       </span>
                       <span className='text-muted-foreground block truncate text-sm'>
                         {conversation.subject}
@@ -239,24 +247,26 @@ function StoreSupportWorkspace({ search }: { search: SupportSearch }) {
                 ))}
               </div>
             )}
-            <div className='flex justify-between gap-2'>
-              <Button
-                variant='ghost'
-                className='min-h-11'
-                disabled={page === 1 || list.isFetching}
-                onClick={() => setPage((value) => value - 1)}
-              >
-                {t('Previous page')}
-              </Button>
-              <Button
-                variant='ghost'
-                className='min-h-11'
-                disabled={!list.data?.has_more || list.isFetching}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                {t('Next page')}
-              </Button>
-            </div>
+            {(page > 1 || list.data?.has_more) && (
+              <div className='flex flex-wrap justify-between gap-2'>
+                <Button
+                  variant='ghost'
+                  className='min-h-11'
+                  disabled={page === 1 || list.isFetching}
+                  onClick={() => setPage((value) => value - 1)}
+                >
+                  {t('Previous page')}
+                </Button>
+                <Button
+                  variant='ghost'
+                  className='min-h-11'
+                  disabled={!list.data?.has_more || list.isFetching}
+                  onClick={() => setPage((value) => value + 1)}
+                >
+                  {t('Next page')}
+                </Button>
+              </div>
+            )}
           </aside>
           {selected ? (
             <StoreSupportChat

@@ -113,6 +113,7 @@ type Editor = {
   method: 'POST' | 'PUT'
   document: string
   previewPath?: string
+  vendorId?: number
   modelEditing?: boolean
   secret?: boolean
   channelId?: number
@@ -129,6 +130,24 @@ const sections: Array<[Section, string]> = [
   ['vendors', 'Vendor'],
 ]
 const pretty = (value: unknown) => stringifyNativeDocument(value, 2)
+function readVendorDraft(document: string) {
+  try {
+    const draft = parseNativeDocument(document)
+    const vendor = draft.vendor as Partial<NativeVendor> | undefined
+    if (
+      vendor &&
+      typeof vendor.id === 'number' &&
+      typeof vendor.name === 'string' &&
+      typeof vendor.description === 'string'
+    ) {
+      return { ...draft, vendor: vendor as NativeVendor }
+    }
+  } catch {
+    // Keep incomplete JSON editable. Never replace it with a blank vendor.
+  }
+  return null
+}
+
 const nextId = (ids: number[]) =>
   ids.reduce((maximum, id) => Math.max(maximum, id), 0) + 1
 
@@ -369,7 +388,6 @@ function NativeRoutingWorkspace({
   const configuration = query.data
   const editorStale = !!(
     editor &&
-    (editor.channelId || editor.modelEditing !== undefined) &&
     configuration &&
     (editor.version.routing !== configuration.version.routing ||
       editor.version.pricing !== configuration.version.pricing)
@@ -490,6 +508,8 @@ function NativeRoutingWorkspace({
     setEditor(next)
     editorBaseline.current = next?.document ?? ''
     if ('section' in destination) {
+      updateChannelSelection([])
+      setSearch('')
       setSection(destination.section)
       setPage(1)
     }
@@ -675,16 +695,20 @@ function NativeRoutingWorkspace({
     if (!configuration) {
       return
     }
+    const vendorId =
+      vendor?.id ??
+      nextId(
+        Object.values(configuration.bindings.vendors).map((item) => item.id)
+      )
     openEditor({
+      vendorId,
       title: vendor ? t('Edit') : t('Create'),
       method: vendor ? 'PUT' : 'POST',
       path: `${NATIVE_ROOT}/vendors${vendor ? `/${vendor.id}` : ''}`,
       document: pretty({
         expected_version: configuration.version,
         vendor: vendor ?? {
-          id: nextId(
-            Object.values(configuration.bindings.vendors).map((item) => item.id)
-          ),
+          id: vendorId,
           name: '',
           description: '',
         },
@@ -773,6 +797,12 @@ function NativeRoutingWorkspace({
         channelEditor(channel, editor.trigger)
         return
       }
+    } else if (editor.vendorId !== undefined) {
+      const vendor = configuration.bindings.vendors[editor.vendorId]
+      if (editor.method === 'POST' || vendor) {
+        vendorEditor(editor.method === 'POST' ? undefined : vendor)
+        return
+      }
     } else if (editor.modelEditing !== undefined) {
       const route = configuration.routing.routes.find((item) => item.id === id)
       if (!editor.modelEditing || route) {
@@ -784,7 +814,7 @@ function NativeRoutingWorkspace({
       t('This item was removed. Close the editor and select another item.')
     )
   }
-  function editorPayload(editor: Editor) {
+  function editorPayload(editor: Editor): Record<string, unknown> {
     const body = parseNativeDocument(editor.document)
     if (!configuration) {
       return body
@@ -794,6 +824,9 @@ function NativeRoutingWorkspace({
       (!Array.isArray(body.groups) || body.groups.length === 0)
     ) {
       throw new Error(t('Group is required'))
+    }
+    if (editor.vendorId !== undefined) {
+      return { ...body, expected_version: editor.version }
     }
     assertNativeDraftTimeouts(body, configuration)
     if (editor.modelEditing === undefined) {
@@ -822,6 +855,55 @@ function NativeRoutingWorkspace({
         (rule) => rule.model === name && rule.group === group
       ),
     }
+  }
+  const editingVendor = editor?.vendorId !== undefined
+  const vendorDraft =
+    editor && editingVendor ? readVendorDraft(editor.document) : null
+  const vendor = vendorDraft?.vendor
+  const nameBytes = vendor ? new TextEncoder().encode(vendor.name).length : 0
+  const descriptionBytes = vendor
+    ? new TextEncoder().encode(vendor.description).length
+    : 0
+  const duplicateVendor =
+    !!vendor &&
+    !!configuration &&
+    Object.values(configuration.bindings.vendors).some(
+      (other) =>
+        (editor?.method === 'POST' || other.id !== editor?.vendorId) &&
+        other.name.trim().toLowerCase() === vendor.name.trim().toLowerCase()
+    )
+  const invalidVendorId =
+    !!vendor &&
+    (!Number.isSafeInteger(vendor.id) ||
+      vendor.id <= 0 ||
+      (editor?.method === 'POST'
+        ? !!configuration?.bindings.vendors[vendor.id]
+        : vendor.id !== editor?.vendorId))
+  const invalidVendorName =
+    !!vendor &&
+    (!vendor.name.trim() ||
+      /\p{Cc}/u.test(vendor.name) ||
+      nameBytes > 128 ||
+      duplicateVendor)
+  const invalidVendorDescription =
+    !!vendor &&
+    (descriptionBytes > 4096 ||
+      /\p{Cc}/u.test(vendor.description.replace(/[\n\t]/g, '')))
+  const vendorInvalid =
+    editingVendor &&
+    (!vendor ||
+      invalidVendorId ||
+      invalidVendorName ||
+      invalidVendorDescription)
+  function editVendorField(field: 'name' | 'description', value: string) {
+    if (!editor || !vendorDraft) return
+    setEditor({
+      ...editor,
+      document: pretty({
+        ...vendorDraft,
+        vendor: { ...vendorDraft.vendor, [field]: value },
+      }),
+    })
   }
   async function previewEditor() {
     if (!configurationWritable || !editor?.previewPath || busy || editorStale) {
@@ -854,7 +936,12 @@ function NativeRoutingWorkspace({
     }
   }
   function saveEditor() {
-    if (!editor || editorStale || (editor.previewPath && !preview)) {
+    if (
+      !editor ||
+      editorStale ||
+      vendorInvalid ||
+      (editor.previewPath && !preview)
+    ) {
       return
     }
     void run(async () => {
@@ -1279,6 +1366,72 @@ function NativeRoutingWorkspace({
             }}
           />
         )}
+        {editingVendor &&
+          (vendor ? (
+            <div className='grid min-w-0 gap-4'>
+              <label className='block min-w-0 space-y-2'>
+                <span className='flex flex-wrap justify-between gap-2 text-sm'>
+                  {t('Name')}
+                  <span
+                    className='text-muted-foreground tabular-nums'
+                    aria-hidden='true'
+                  >
+                    {nameBytes} / 128 B
+                  </span>
+                </span>
+                <Input
+                  className='min-h-11'
+                  name='vendor-name'
+                  value={vendor.name}
+                  disabled={busy}
+                  required
+                  aria-invalid={invalidVendorName || undefined}
+                  onChange={(event) =>
+                    editVendorField('name', event.target.value)
+                  }
+                />
+              </label>
+              {invalidVendorName && vendor.name !== '' && (
+                <p role='alert' className='text-destructive text-sm'>
+                  {t('Name')} ·{' '}
+                  {duplicateVendor
+                    ? t('Duplicate')
+                    : t('Invalid configuration')}
+                </p>
+              )}
+              <label className='block min-w-0 space-y-2'>
+                <span className='flex flex-wrap justify-between gap-2 text-sm'>
+                  {t('Description')}
+                  <span
+                    className='text-muted-foreground tabular-nums'
+                    aria-hidden='true'
+                  >
+                    {descriptionBytes} / 4096 B
+                  </span>
+                </span>
+                <Textarea
+                  name='vendor-description'
+                  className='min-h-24'
+                  value={vendor.description}
+                  disabled={busy}
+                  aria-invalid={invalidVendorDescription || undefined}
+                  onChange={(event) =>
+                    editVendorField('description', event.target.value)
+                  }
+                />
+              </label>
+              {(invalidVendorId || invalidVendorDescription) && (
+                <p role='alert' className='text-destructive text-sm'>
+                  {invalidVendorId ? t('ID') : t('Description')} ·{' '}
+                  {t('Invalid configuration')}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className='text-destructive text-sm' role='alert'>
+              {t('Invalid configuration')}
+            </p>
+          ))}
         {editor.modelEditing !== undefined && (
           <NativeModelFields
             document={editor.document}
@@ -1335,7 +1488,7 @@ function NativeRoutingWorkspace({
             </details>
           </details>
         ) : (
-          <details open={editor.modelEditing === undefined}>
+          <details key={editor.path}>
             <summary className='cursor-pointer py-2 text-sm font-medium'>
               {t('Advanced Settings')}
             </summary>
@@ -1361,7 +1514,7 @@ function NativeRoutingWorkspace({
         <Button
           type='submit'
           className='min-h-11'
-          disabled={writeDisabled || editorStale}
+          disabled={writeDisabled || editorStale || vendorInvalid}
         >
           {editor.previewPath
             ? preview
@@ -1498,6 +1651,7 @@ function NativeRoutingWorkspace({
             }
             value={search}
             onChange={(event) => {
+              updateChannelSelection([])
               setSearch(event.target.value)
               setPage(1)
             }}
@@ -1580,6 +1734,7 @@ function NativeRoutingWorkspace({
                   units={channelListing.balanceUnits}
                   value={{ ...channelSort, page, search }}
                   onChange={(value) => {
+                    updateChannelSelection([])
                     setChannelSort({
                       sort: value.sort,
                       order: value.order,
@@ -2628,7 +2783,10 @@ function NativeRoutingWorkspace({
                 busy ||
                 (serverChannels && sortedChannels.isFetching)
               }
-              onClick={() => setPage(shownPage - 1)}
+              onClick={() => {
+                updateChannelSelection([])
+                setPage(shownPage - 1)
+              }}
             >
               {t('Previous')}
             </Button>
@@ -2647,7 +2805,10 @@ function NativeRoutingWorkspace({
                 (serverChannels &&
                   (sortedChannels.isFetching || sortedChannels.isError))
               }
-              onClick={() => setPage(shownPage + 1)}
+              onClick={() => {
+                updateChannelSelection([])
+                setPage(shownPage + 1)
+              }}
             >
               {t('Next')}
             </Button>

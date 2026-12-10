@@ -60,6 +60,7 @@ const { useAuthStore } = await import('@/stores/auth-store')
 const { supportApi } = await import('./support-api')
 const { StoreSupportChat } = await import('./support-chat')
 const { StoreSupportPage } = await import('./support-page')
+const { StoreSupportCustomers } = await import('./support-customers')
 const { StoreNavigation } = await import('./store-navigation')
 const i18n = createInstance()
 await i18n
@@ -303,4 +304,90 @@ test('switching conversations retains separate drafts and changing accounts clea
   await settle()
   assert.equal(document.body.textContent?.includes('PRIVATE-CHAT-TEXT'), false)
   assert.equal(document.querySelector('textarea'), null)
+})
+
+test('customer notes survive background edits and require a deliberate revision choice', async () => {
+  let customer = {
+    buyer_id: 22,
+    display_name: 'Buyer',
+    order_count: 2,
+    paid_quota: 12,
+    last_order_at: 0,
+    last_order_id: '',
+    conversation_id: 'c1',
+    note: 'original',
+    tags: ['one'],
+    revision: 3,
+  }
+  const writes: number[] = []
+  supportApi.customers = async () => ({ items: [customer], has_more: false })
+  supportApi.saveCustomer = async (buyerId, payload) => {
+    assert.equal(buyerId, 22)
+    assert.equal(payload.revision, customer.revision)
+    writes.push(payload.revision)
+    customer = { ...customer, ...payload, revision: payload.revision + 1 }
+    return {}
+  }
+  await render(
+    <StoreSupportCustomers userId={11} onConversation={() => undefined} />
+  )
+  const panel = document.querySelector('details')!
+  panel.open = true
+  const note = panel.querySelector('textarea')!
+  const tags = panel.querySelector('input')!
+  const submit = button('Save customer details')
+  const fill = async (
+    field: HTMLInputElement | HTMLTextAreaElement,
+    value: string
+  ) => {
+    const prototype =
+      field.tagName === 'INPUT'
+        ? HTMLInputElement.prototype
+        : HTMLTextAreaElement.prototype
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(
+        field,
+        value
+      )
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  await fill(note, 'my draft')
+  await fill(tags, '客'.repeat(33))
+  assert.ok(submit.disabled)
+  await fill(tags, 'a,b,c,d,e,f,g,h,i,j,k')
+  assert.ok(submit.disabled)
+  await fill(tags, '常客， 常客, ' + '🌍'.repeat(32))
+  assert.equal(submit.disabled, false)
+  customer = { ...customer, revision: 4, note: 'changed elsewhere' }
+  await act(async () => {
+    await client!.invalidateQueries({
+      queryKey: ['store-support', 11, 'customers'],
+    })
+  })
+  await settle()
+  assert.equal(document.querySelector('details'), panel)
+  assert.equal(panel.open, true)
+  assert.equal(note.value, 'my draft')
+  assert.ok(submit.disabled)
+  await click(submit)
+  assert.deepEqual(writes, [])
+  await click(button('Keep draft and reload revision'))
+  await click(submit)
+  assert.deepEqual(writes, [4])
+  assert.equal(customer.note, 'my draft')
+  assert.deepEqual(customer.tags, ['常客', '🌍'.repeat(32)])
+  assert.equal(panel.open, true)
+  assert.match(panel.textContent || '', /Saved/)
+  await fill(note, 'will discard')
+  customer = { ...customer, revision: 6, note: 'newer' }
+  await act(async () => {
+    await client!.invalidateQueries({
+      queryKey: ['store-support', 11, 'customers'],
+    })
+  })
+  await settle()
+  await click(button('Discard changes and reload'))
+  assert.equal(note.value, 'newer')
+  assert.ok(submit.disabled)
 })

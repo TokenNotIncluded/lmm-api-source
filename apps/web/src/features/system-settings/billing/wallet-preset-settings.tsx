@@ -68,11 +68,14 @@ export function WalletPresetSettings({ scope }: { scope: NativeUsersScope }) {
     value.trim() ? value.split(/[,，]/u).map(nativeAmountMinor) : []
   )
   const changed =
-    parsed.success && JSON.stringify(parsed.data) !== JSON.stringify(saved)
+    drafts[currency] !== undefined &&
+    parsed.success &&
+    JSON.stringify(parsed.data) !== JSON.stringify(saved)
 
   async function save() {
     if (
       !query.isSuccess ||
+      query.isFetching ||
       !isCurrentNativeUsersScope(scope) ||
       !parsed.success ||
       !changed ||
@@ -100,8 +103,21 @@ export function WalletPresetSettings({ scope }: { scope: NativeUsersScope }) {
       }
     } catch {
       if (!controller.signal.aborted && isCurrentNativeUsersScope(scope)) {
-        setState('error')
-        await query.refetch()
+        // A lost response can follow a successful write. Reconcile the same
+        // currency before allowing another edit or retry.
+        const latest = await query.refetch()
+        if (controller.signal.aborted || !isCurrentNativeUsersScope(scope)) {
+          return
+        }
+        if (
+          latest.isSuccess &&
+          JSON.stringify(latest.data[currency]) === JSON.stringify(parsed.data)
+        ) {
+          setDrafts((prior) => ({ ...prior, [currency]: undefined }))
+          setState('saved')
+        } else {
+          setState('error')
+        }
       }
     } finally {
       pending.current = null
@@ -109,7 +125,7 @@ export function WalletPresetSettings({ scope }: { scope: NativeUsersScope }) {
   }
 
   return (
-    <section className='max-w-2xl space-y-3'>
+    <section className='max-w-2xl min-w-0 space-y-3'>
       <Button
         type='button'
         variant='outline'
@@ -146,11 +162,12 @@ export function WalletPresetSettings({ scope }: { scope: NativeUsersScope }) {
                 'Separate amounts with commas and use a dot for decimals. An empty list hides the preset buttons. Customers can still enter an amount.'
               )}
             </p>
-            <div className='flex flex-wrap items-end gap-3'>
+            <div className='grid min-w-0 gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end'>
               <div className='space-y-2'>
                 <Label htmlFor='wallet-presets-currency'>{t('Currency')}</Label>
                 <NativeSelect
                   id='wallet-presets-currency'
+                  className='w-full sm:w-fit [&>select]:min-h-11'
                   value={currency}
                   disabled={state === 'saving'}
                   onChange={(event) => {
@@ -165,19 +182,26 @@ export function WalletPresetSettings({ scope }: { scope: NativeUsersScope }) {
                   ))}
                 </NativeSelect>
               </div>
-              <div className='min-w-48 flex-1 space-y-2'>
+              <div className='min-w-0 space-y-2'>
                 <Label htmlFor='wallet-presets-amounts'>
                   {t('Amount')} · {currency}
                 </Label>
                 <Input
                   id='wallet-presets-amounts'
+                  className='min-h-11'
                   value={value}
                   maxLength={640}
                   placeholder={
-                    saved === undefined ? t('Channel defaults') : undefined
+                    saved === undefined && drafts[currency] === undefined
+                      ? t('Channel defaults')
+                      : undefined
                   }
                   aria-invalid={!parsed.success}
-                  aria-describedby='wallet-presets-hint'
+                  aria-describedby={
+                    parsed.success
+                      ? 'wallet-presets-hint'
+                      : 'wallet-presets-hint wallet-presets-error'
+                  }
                   disabled={state === 'saving'}
                   onChange={(event) => {
                     const text = event.target.value
@@ -186,12 +210,36 @@ export function WalletPresetSettings({ scope }: { scope: NativeUsersScope }) {
                   }}
                 />
               </div>
-              <Button type='submit' disabled={state === 'saving' || !changed}>
-                {t('Save')}
-              </Button>
+              <div className='flex gap-2'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  className='min-h-11 flex-1'
+                  disabled={
+                    state === 'saving' || drafts[currency] === undefined
+                  }
+                  onClick={() => {
+                    setDrafts((prior) => ({ ...prior, [currency]: undefined }))
+                    setState('idle')
+                  }}
+                >
+                  {t('Reset')}
+                </Button>
+                <Button
+                  type='submit'
+                  className='min-h-11 flex-1'
+                  disabled={state === 'saving' || query.isFetching || !changed}
+                >
+                  {t('Save')}
+                </Button>
+              </div>
             </div>
             {!parsed.success && (
-              <p role='alert' className='text-destructive text-sm'>
+              <p
+                id='wallet-presets-error'
+                role='alert'
+                className='text-destructive text-sm'
+              >
                 {t(
                   'Enter up to 32 distinct amounts from 0.01 to 90,000,000,000 with at most two decimal places.'
                 )}

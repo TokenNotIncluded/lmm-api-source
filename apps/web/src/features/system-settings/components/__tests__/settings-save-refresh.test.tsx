@@ -758,6 +758,47 @@ for (const failure of ['HTTP 503', 'business failure'] as const) {
   })
 }
 
+test('notice refresh retains edits and reset uses the latest server value', async () => {
+  activeTestSection = 'notice'
+  let notice = 'Published notice'
+  read = async (config) =>
+    response(config, 200, {
+      success: true,
+      capabilities: {
+        read_only: false,
+        partial: true,
+        writable_keys: ['Notice'],
+      },
+      data: [{ key: 'Notice', value: notice }],
+    })
+  await renderPage(false)
+  const input = () => container.querySelector('textarea')
+  await until(() => input()?.value === notice, 'notice loads')
+  const editor = input()
+  assert.ok(editor)
+  const setter = Object.getOwnPropertyDescriptor(
+    domWindow.HTMLTextAreaElement.prototype,
+    'value'
+  )?.set
+  assert.ok(setter)
+  await act(async () => {
+    setter.call(editor, 'Unpublished draft')
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  notice = 'Updated elsewhere'
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey })
+  })
+  assert.equal(input()?.value, 'Unpublished draft')
+  const reset = [...container.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Reset'
+  )
+  assert.ok(reset)
+  await act(async () => reset.click())
+  await until(() => input()?.value === notice, 'reset restores the new notice')
+  assert.equal(requests.filter((request) => request.method !== 'get').length, 0)
+})
+
 test('native navigation capability mounts the real editor and saves retained extension fields', async () => {
   activeTestSection = 'header-navigation'
   let navigation = JSON.stringify({ home: true, extension: { custom: 42 } })
@@ -793,6 +834,8 @@ test('native navigation capability mounts the real editor and saves retained ext
   const home = container.querySelector<HTMLButtonElement>('[role="switch"]')
   assert.ok(home)
   await act(async () => home.click())
+  await renderPage(false)
+  assert.equal(home.getAttribute('aria-checked'), 'false')
   const saveNavigation = [...container.querySelectorAll('button')].find(
     (button) => button.textContent?.includes('Save navigation')
   )
