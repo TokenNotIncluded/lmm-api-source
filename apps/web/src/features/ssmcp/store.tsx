@@ -56,12 +56,18 @@ export function RelayStoreProduct() {
   return (
     <RelayHome>
       <div className='mx-auto max-w-3xl space-y-7'>
-        <a
-          className='text-muted-foreground hover:text-foreground text-sm'
-          href='/store'
-        >
-          ← {t('View products')}
-        </a>
+        {!(
+          viewer !== 'anonymous' &&
+          item?.id === productId &&
+          isWalletProduct(item)
+        ) && (
+          <a
+            className='text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center text-sm'
+            href='/store'
+          >
+            ← {t('View products')}
+          </a>
+        )}
         {!valid ? (
           <StoreError error={new Error('Product not found')} />
         ) : product.isPending ? (

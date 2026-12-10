@@ -207,8 +207,17 @@ async function fixtures(context, state) {
           system_name: 'LMM',
           version: 'fixture',
           quota_per_unit: 500000,
-          price: 6.67,
-          usd_exchange_rate: 6.67,
+          currency_unit: 'credit',
+          credits_per_usd: 500000,
+          credits_per_usd_exact: '500000',
+          credit_unit_schema_version: 2,
+          quota_unit: 'LEDGER_QUOTA',
+          ledger_quota_per_usd: '500000',
+          ledger_quota_per_usd_exact: '500000',
+          public_credit_unit: 'CREDIT',
+          public_credits_per_usd: '500000',
+          public_credits_per_usd_exact: '500000',
+          ...(state.withoutFx ? {} : { cny_per_usd: '6.67' }),
           quota_display_type: 'CNY',
           password_login_enabled: true,
           register_enabled: false,
@@ -343,8 +352,22 @@ async function review(browser, width, member) {
         'Unusable link for ' + product.id
       )
     }
+    const trafficCard = page
+      .locator('#mainland-store article')
+      .filter({ hasText: traffic.title })
+    await trafficCard.getByText('6.67 CNY', { exact: true }).waitFor()
     await capture(page, name + '-catalogue')
     if (!member) {
+      if (width === 390) {
+        // A fresh response missing the FX rate must not reuse the old CNY price.
+        state.withoutFx = true
+        await go('/store')
+        await trafficCard
+          .getByText('500,000 ' + t('credits'), { exact: true })
+          .waitFor()
+        assert.doesNotMatch(await trafficCard.innerText(), /CNY/)
+        await capture(page, name + '-no-fx')
+      }
       const selected = width === 320 ? wallet : traffic
       await link(selected).tap()
       await page.waitForURL(
@@ -363,6 +386,19 @@ async function review(browser, width, member) {
         page.locator('input[name="store-payment"][value="' + option + '"]')
       await method('balance').waitFor()
       assert.equal(await method('balance').isChecked(), true)
+      const checkout = page.locator('main aside')
+      const total = checkout.locator('strong').filter({ hasText: 'CNY' })
+      await checkout
+        .locator('label')
+        .filter({ hasText: '1 GiB' })
+        .getByText('6.67 CNY', { exact: true })
+        .waitFor()
+      await total.waitFor()
+      assert.equal(await total.innerText(), '6.67 CNY')
+      await button('Increase quantity').tap()
+      assert.equal(await total.innerText(), '13.34 CNY')
+      await button('Decrease quantity').tap()
+      assert.equal(await total.innerText(), '6.67 CNY')
       await method('platform:waffo_pancake').check()
       assert.equal(await method('platform:waffo_pancake').isChecked(), true)
       // Trial checks wait for an enabled, unobscured button without placing an order.
@@ -382,6 +418,7 @@ async function review(browser, width, member) {
           exact: true,
         })
         .waitFor()
+      assert.equal(await page.locator('main a[href="/store"]').count(), 1)
       await panel.scrollIntoViewIfNeeded()
       await capture(page, name + '-no-channel')
       state.mode = 'failure'

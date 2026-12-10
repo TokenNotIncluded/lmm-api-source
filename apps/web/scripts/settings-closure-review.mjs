@@ -570,7 +570,11 @@ async function check(name, fn) {
     await fn()
     report.checks.push({ name, passed: true })
   } catch (error) {
-    report.checks.push({ name, passed: false, error: String(error) })
+    report.checks.push({
+      name,
+      passed: false,
+      error: error instanceof Error ? error.stack : String(error),
+    })
     if (activePage && !activePage.isClosed()) {
       await capture(activePage, `failure-${name}`).catch(() => {})
     }
@@ -605,7 +609,10 @@ try {
       const page = await context.newPage()
       activePage = page
       page.on('pageerror', (error) =>
-        report.page_errors.push({ label, error: String(error) })
+        report.page_errors.push({
+          label,
+          error: error instanceof Error ? error.stack : String(error),
+        })
       )
       const go = (route) => page.goto(origin + route)
       const btn = (key) =>
@@ -636,7 +643,11 @@ try {
           const box = await button.boundingBox()
           assert.ok(box && box.width > 0 && box.height > 0)
           assert.ok(box.x >= -1 && box.x + box.width <= width + 1)
-          assert.equal(await button.isEnabled(), true)
+          assert.equal(
+            await button.isEnabled(),
+            true,
+            'Disabled action: ' + (await button.innerText())
+          )
         }
         const visibleInTable = async (button) => {
           await visible(button)
@@ -677,6 +688,14 @@ try {
         await action('Add price').waitFor()
         assert.equal(await page.locator('tbody tr').count(), 20)
         await visibleInTable(action('Add price'))
+        const modelLines = await row
+          .getByRole('cell', { name: model, exact: true })
+          .evaluate((el) => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return range.getClientRects().length
+          })
+        assert.equal(modelLines, 1, 'Short model IDs fit on one line')
         await visible(btn('Add Model'))
         await capture(page, `${label}-pricing`)
         await btn('Add Model').click()
@@ -685,11 +704,9 @@ try {
         await input.waitFor()
         await capture(page, `${label}-price-actions`)
         await close()
-        assert.equal(
-          await btn('Add Model').evaluate(
-            (el) => el === document.activeElement
-          ),
-          true
+        await page.waitForFunction(
+          (button) => button === document.activeElement,
+          await btn('Add Model').elementHandle()
         )
         await btn('Next page').click()
         await page.getByRole('cell', { name: 'gpt-test-24' }).waitFor()
@@ -974,7 +991,7 @@ try {
   report.checks.push({
     name: 'browser-errors-and-fixtures',
     passed: false,
-    error: String(error),
+    error: error instanceof Error ? error.stack : String(error),
   })
 } finally {
   await browser.close()

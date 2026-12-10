@@ -189,7 +189,7 @@ export function HeaderNavigationSection({
             onSave={handleSubmit}
             onReset={resetToDefault}
             isSaveDisabled={!isDirty}
-            isSaving={isSubmitting || saving || updateOption.isPending}
+            isSaving={onSave ? saving : isSubmitting || updateOption.isPending}
             resetLabel='Reset to default'
             saveLabel='Save navigation'
           />

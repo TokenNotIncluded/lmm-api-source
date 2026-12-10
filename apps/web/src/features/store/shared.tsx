@@ -21,6 +21,7 @@ import {
 import { useDeadlineClock } from '@/hooks/use-deadline-clock'
 import { useWalletCurrency } from '@/hooks/use-wallet-currency'
 import { bootstrapAuthentication } from '@/lib/auth-session'
+import { formatCreditAmount } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -117,9 +118,23 @@ export function StoreAmount({ quota }: { quota: number | null | undefined }) {
       </span>
     )
   }
+  const display = money.formatQuota(quota, {
+    abbreviate: false,
+    digitsSmall: 2,
+  })
+  // A missing FX rate does not invalidate a verified credit denomination.
+  // Never label raw ledger units as public credits without that conversion.
+  const amount =
+    display === '-'
+      ? formatCreditAmount(
+          quota,
+          { creditLabel: t(['credits', 'Credits']) },
+          money.config
+        )
+      : display
   return (
-    <span className='tabular-nums'>
-      {money.formatQuota(quota, { abbreviate: false, digitsSmall: 2 })}
+    <span className='[overflow-wrap:anywhere] tabular-nums'>
+      {amount === '-' ? t('Price conversion unavailable') : amount}
     </span>
   )
 }

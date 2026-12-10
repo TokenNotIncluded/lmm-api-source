@@ -478,6 +478,18 @@ test('legacy seller settings require explicit changes when capabilities turn off
       onSaved={async () => {}}
     />
   )
+  // This fixture has no exchange rates. Use the product's exact credit price
+  // so native required-field validation can run on the real submit button.
+  const currency = document.querySelector<HTMLSelectElement>(
+    'select[aria-label="Price currency"]'
+  )
+  assert.ok(currency)
+  await act(async () => {
+    currency.value = 'CREDIT'
+    currency.dispatchEvent(new Event('change', { bubbles: true }))
+    await flush()
+  })
+  assert.equal(field('store-price').value, String(product.price_quota))
   const delivery = document.querySelector<HTMLSelectElement>('#store-delivery')
   assert.ok(delivery)
   assert.equal(delivery.value, 'random')
@@ -508,6 +520,7 @@ test('legacy seller settings require explicit changes when capabilities turn off
   assert.equal(button('Save draft').disabled, false)
   await click(button('Save draft'))
   assert.equal(writes.length, 1)
+  assert.equal(writes[0].price_quota, product.price_quota)
   assert.equal(writes[0].delivery_strategy, 'sequential')
   assert.equal(writes[0].email_pickup_link, false)
 })

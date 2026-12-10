@@ -150,6 +150,7 @@ function PricingWorkspace({
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const officialChoices = useId()
+  const modelTrigger = useRef<HTMLButtonElement | null>(null)
   const [officialModel, setOfficialModel] = useState<string | null>(null)
   const [modelInput, setModelInput] = useState('')
   const [groupEditor, setGroupEditor] = useState<GroupEditor | null>(null)
@@ -566,7 +567,8 @@ function PricingWorkspace({
         <Button
           type='button'
           disabled={unavailable}
-          onClick={() => {
+          onClick={(event) => {
+            modelTrigger.current = event.currentTarget
             setModelInput(search.trim())
             setOfficialModel('')
           }}
@@ -584,8 +586,9 @@ function PricingWorkspace({
           </Button>
         )}
       </div>
-      <Table className='w-full text-xs sm:min-w-[42rem] sm:text-sm'>
-        <TableHeader>
+      <p className='text-muted-foreground text-xs sm:hidden'>USD / 1M tokens</p>
+      <Table className='w-full text-xs max-sm:block sm:min-w-[42rem] sm:text-sm'>
+        <TableHeader className='max-sm:sr-only'>
           <TableRow>
             <TableHead className='whitespace-normal'>{t('Model ID')}</TableHead>
             <TableHead className='whitespace-normal'>
@@ -600,7 +603,7 @@ function PricingWorkspace({
             <TableHead className='text-right'>{t('Actions')}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className='max-sm:block max-sm:[&>tr]:h-auto'>
           {officialPrices
             .slice((officialPage - 1) * 20, officialPage * 20)
             .map((model) => {
@@ -618,8 +621,11 @@ function PricingWorkspace({
                 )
               }
               return (
-                <TableRow key={model}>
-                  <TableCell className='font-mono break-all whitespace-normal'>
+                <TableRow
+                  key={model}
+                  className='max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1 max-sm:py-4 max-sm:[&>td]:p-0'
+                >
+                  <TableCell className='font-mono [overflow-wrap:anywhere] whitespace-normal max-sm:col-span-2'>
                     {model}
                     {reference && (
                       <div className='text-muted-foreground text-xs'>
@@ -628,7 +634,16 @@ function PricingWorkspace({
                     )}
                   </TableCell>
                   {(['input', 'output'] as const).map((meter) => (
-                    <TableCell key={meter} className='tabular-nums'>
+                    <TableCell
+                      key={meter}
+                      className='tabular-nums max-sm:row-start-2 max-sm:[overflow-wrap:anywhere] max-sm:whitespace-normal'
+                    >
+                      <span
+                        aria-hidden='true'
+                        className='text-muted-foreground me-1 sm:hidden'
+                      >
+                        {meter === 'input' ? t('Input') : t('Output')}
+                      </span>
                       {price?.tiered
                         ? (fractionText(price.tiered.tiers[0]?.rates[meter]) ??
                           '—')
@@ -650,12 +665,16 @@ function PricingWorkspace({
                         ? t('Published routing price')
                         : t('No official price'))}
                   </TableCell>
-                  <TableCell className='text-right'>
+                  <TableCell className='text-right max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1'>
                     <Button
                       type='button'
                       variant='ghost'
+                      className='max-sm:min-h-11 max-sm:px-2'
                       disabled={unavailable}
-                      onClick={() => setOfficialModel(model)}
+                      onClick={(event) => {
+                        modelTrigger.current = event.currentTarget
+                        setOfficialModel(model)
+                      }}
                     >
                       {price ? t('Edit') : t('Add price')}
                     </Button>
@@ -797,6 +816,8 @@ function PricingWorkspace({
               setOfficialModel(null)
             }
           }}
+          bodyClassName='[&_input]:bg-background [&_input]:border-border [&_input:focus-visible]:border-ring'
+          finalFocus={() => modelTrigger.current ?? false}
           title={t('Official base price')}
         >
           {officialModel ? (

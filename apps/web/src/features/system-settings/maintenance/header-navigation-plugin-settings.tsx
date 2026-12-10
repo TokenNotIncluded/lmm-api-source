@@ -19,6 +19,10 @@ import {
 import { useAuthStore } from '@/stores/auth-store'
 
 import { validateSystemOptions } from '../api'
+import {
+  reportSettingsSaveError,
+  runSettingsSave,
+} from '../utils/settings-save-errors'
 import { parseHeaderNavModules, serializeHeaderNavModules } from './config'
 import { HeaderNavigationSection } from './header-navigation-section'
 
@@ -53,22 +57,23 @@ function NavigationEditor({ scope }: { scope: NativeUsersScope }) {
   const config = useMemo(() => parseHeaderNavModules(value), [value])
   const save = useMutation({
     retry: false,
-    mutationFn: async ({ value, expected }: NavigationChange) => {
-      if (!isCurrentNativeUsersScope(scope)) {
-        throw new Error(t('Access Forbidden'))
-      }
-      const validation = await validateSystemOptions(
-        { HeaderNavModules: value },
-        request
-      )
-      if (!validation.success) {
-        throw new Error(validation.message || t('Save failed'))
-      }
-      if (!isCurrentNativeUsersScope(scope)) {
-        throw new Error(t('Access Forbidden'))
-      }
-      return saveSiteNavigation(value, request, expected)
-    },
+    mutationFn: ({ value, expected }: NavigationChange) =>
+      runSettingsSave(async () => {
+        if (!isCurrentNativeUsersScope(scope)) {
+          throw new Error(t('Access Forbidden'))
+        }
+        const validation = await validateSystemOptions(
+          { HeaderNavModules: value },
+          request
+        )
+        if (!validation.success) {
+          throw new Error(validation.message || t('Save failed'))
+        }
+        if (!isCurrentNativeUsersScope(scope)) {
+          throw new Error(t('Access Forbidden'))
+        }
+        return saveSiteNavigation(value, request, expected)
+      }),
     onSuccess: (saved) => {
       if (!isCurrentNativeUsersScope(scope)) return
       client.setQueryData(queryKey, saved.data)
@@ -78,7 +83,8 @@ function NavigationEditor({ scope }: { scope: NativeUsersScope }) {
       })
       toast.success(t('Settings saved'))
     },
-    onError: () => toast.error(t('Save failed')),
+    onError: (error) =>
+      reportSettingsSaveError(error, () => toast.error(t('Save failed'))),
   })
   if (query.isPending) return <p role='status'>{t('Loading settings...')}</p>
   if (query.isError || value === undefined) {
