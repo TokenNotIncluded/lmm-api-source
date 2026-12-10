@@ -735,7 +735,7 @@ markdownParser.use(...markdownExtensions)
 
 // Forum authors commonly use single-dollar inline math. Keep legacy
 // double-dollar syntax, and do not pair the dollar signs of ordinary prices.
-const forumMarkdownParser = new Marked({
+const forumMarkdownParser = new Marked<string, string>({
   ...markdownOptions,
   renderer: new Renderer(),
 })
