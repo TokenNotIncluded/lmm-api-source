@@ -37,9 +37,9 @@ export function SignIn() {
 
   return (
     <AuthLayout allowConsoleReturn>
-      <div className='auth-sign-in w-full space-y-8'>
+      <div className='auth-sign-in w-full space-y-4'>
         <div className='auth-sign-in-heading'>
-          <h2 className='auth-sign-in-title text-left text-3xl font-semibold tracking-tight'>
+          <h2 className='auth-sign-in-title text-start text-3xl font-semibold tracking-tight'>
             {t('Sign in')}
           </h2>
         </div>

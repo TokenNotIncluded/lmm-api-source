@@ -87,7 +87,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
         data-fixed-content={props.fixedContent || undefined}
       >
         <MobileScrollChrome>
-          <div className='console-section-header min-w-0 shrink-0'>
+          <div className='console-section-header min-w-0 shrink-0 px-4 sm:px-8'>
             {breadcrumb != null && (
               <div className='mb-3 sm:mb-4'>{breadcrumb}</div>
             )}
@@ -108,8 +108,8 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
           data-mobile-scroll-root=''
           className={
             props.fixedContent
-              ? 'console-section-content min-h-0 min-w-0 flex-1 overflow-auto sm:overflow-hidden'
-              : 'console-section-content min-h-0 min-w-0 flex-1 overflow-auto'
+              ? 'console-section-content min-h-0 min-w-0 flex-1 overflow-auto px-4 sm:overflow-hidden sm:px-8'
+              : 'console-section-content min-h-0 min-w-0 flex-1 overflow-auto px-4 sm:px-8'
           }
         >
           {content}
@@ -118,7 +118,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
         <MobileScrollChrome>
           <div
             ref={setFooterContainer}
-            className='console-section-footer bg-background min-w-0 shrink-0 empty:hidden'
+            className='console-section-footer bg-background min-w-0 shrink-0 px-4 empty:hidden sm:px-8'
           />
         </MobileScrollChrome>
       </Main>

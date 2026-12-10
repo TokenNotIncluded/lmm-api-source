@@ -12,23 +12,24 @@ function field(sample: (u: number, v: number, row: number) => Vec3): Sculpture {
       const u = ((column + row * 0.47) % COLUMNS) / COLUMNS
       const v = (row + 0.5) / ROWS
       const [x, y, z] = sample(u, v, row)
+      // A cool filament follows each fold. Colour stays attached to its sample.
+      const edge = Math.pow(Math.abs(2 * v - 1), 4)
+      const glint = (1 + Math.cos(TAU * (u * 2 + v * 0.48 - 0.3))) / 2
+      const light = 0.58 * edge + 0.42 * glint
       points.push({
         x,
         y,
         z,
         part: row,
-        color:
-          (row * COLUMNS + column) % 79 === 0
-            ? [145, 169, 201]
-            : [232, 234, 230],
+        color: [83 + 172 * light, 156 + 98 * light, 255],
       })
     }
   }
   return {
     points,
-    view: [0.32, -0.4],
+    view: [0.08, -0.14],
     animate(seconds) {
-      const yaw = seconds * 0.055
+      const yaw = Math.sin(seconds * 0.42) * 0.32
       const c = Math.cos(yaw),
         s = Math.sin(yaw)
       const pitch = Math.sin(seconds * 0.16) * 0.055
@@ -48,10 +49,17 @@ function field(sample: (u: number, v: number, row: number) => Vec3): Sculpture {
 
 export function signalOrbit() {
   return field((u, v) => {
-    const a = u * TAU,
-      b = v * TAU
-    const radius = 0.77 + 0.25 * Math.cos(b)
-    return [radius * Math.cos(a), radius * Math.sin(a), 0.25 * Math.sin(b)]
+    // A three-fold ribbon winds around the aperture. Two edges share
+    // a continuous loop, and the varying depth exposes the reverse face.
+    const a = u * TAU
+    const across = (v - 0.5) * 0.78
+    const twist = 1.5 * a - 0.48
+    const radius = 0.84 + 0.105 * Math.sin(3 * a) + across * Math.cos(twist)
+    return [
+      radius * Math.cos(a),
+      radius * Math.sin(a),
+      0.24 * Math.cos(3 * a) + across * Math.sin(twist),
+    ]
   })
 }
 

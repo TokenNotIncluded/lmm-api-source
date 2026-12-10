@@ -509,6 +509,7 @@ test('missing legal consent leaves password submit clickable and uses existing t
 
   await submitPassword(host)
 
+  assert.equal(document.activeElement?.getAttribute('role'), 'checkbox')
   assert.deepEqual(toastErrors, ['Please agree to the legal terms first'])
   assert.equal(loginCalls.length, 0)
   assert.equal(successBundles.length, 0)
@@ -546,7 +547,10 @@ test('without a legal requirement the password login path is unchanged', async (
   await fillCredentials(host)
 
   assert.equal(host.querySelectorAll('a[href="/forgot-password"]').length, 1)
-  assert.equal(host.querySelector('a[href="/forgot-password"]')?.textContent, 'Recover account by email')
+  assert.equal(
+    host.querySelector('a[href="/forgot-password"]')?.textContent,
+    'Recover account by email'
+  )
 
   assert.equal(
     host.textContent?.includes('I have read and agree to the'),
@@ -648,11 +652,11 @@ test('legal-consent policies for Passkey OAuth and WeChat remain disabled before
   const consent = host.querySelector('#legal-consent')
   assert.ok(consent)
   const orderedControls = [
+    consent,
     buttonByAccessibleName(host, 'Continue with Google'),
     buttonByAccessibleName(host, 'Continue with WeChat'),
     inputByName(host, 'username'),
     inputByName(host, 'password'),
-    consent,
     passwordSubmitButton(host),
     buttonByName(host, 'Sign in with Passkey'),
   ]
@@ -660,7 +664,7 @@ test('legal-consent policies for Passkey OAuth and WeChat remain disabled before
     assert.ok(
       orderedControls[index].compareDocumentPosition(control) &
         Node.DOCUMENT_POSITION_FOLLOWING,
-      'Google precedes other OAuth options and the password form'
+      'Consent precedes Google, other OAuth options and the password form'
     )
   }
   assert.equal(passwordSubmitButton(host).disabled, false)
@@ -774,7 +778,10 @@ for (const status of [
     assert.equal(host.querySelector('input[name="username"]'), null)
     assert.equal(host.querySelector('input[name="password"]'), null)
     assert.equal(host.querySelectorAll('a[href="/forgot-password"]').length, 1)
-  assert.equal(host.querySelector('a[href="/forgot-password"]')?.textContent, 'Recover account by email')
+    assert.equal(
+      host.querySelector('a[href="/forgot-password"]')?.textContent,
+      'Recover account by email'
+    )
     const consent = host.querySelector('#legal-consent')
     assert.ok(consent)
     await click(consent as HTMLElement)

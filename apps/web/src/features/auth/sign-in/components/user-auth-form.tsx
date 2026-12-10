@@ -167,6 +167,7 @@ export function UserAuthForm({
   async function onSubmit(data: z.infer<typeof loginFormSchema>) {
     if (!passwordLoginEnabled || getAuthCookieBlockedState()) return
     if (requiresLegalConsent && !agreedToLegal) {
+      document.getElementById('legal-consent')?.focus()
       toast.error(legalConsentErrorMessage)
       return
     }
@@ -346,17 +347,26 @@ export function UserAuthForm({
     }
   }
 
+  const recoveryLink = (
+    <Link
+      to='/forgot-password'
+      className='text-primary inline-flex min-h-11 items-center rounded-sm text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4'
+    >
+      {t('Recover account by email')}
+    </Link>
+  )
+
   const alternativeLoginMethods = (
     <>
       {passkeyLoginEnabled && (
         <div className='space-y-1'>
           <Button
             type='button'
-            variant='ghost'
+            variant='outline'
             disabled={passkeyButtonDisabled}
             aria-busy={passkeySupport === 'checking' || isPasskeyLoading}
             onClick={handlePasskeyLogin}
-            className='text-muted-foreground hover:text-foreground h-10 w-full justify-center gap-2 rounded-xl'
+            className='h-11 w-full justify-center gap-2 rounded-xl'
           >
             {passkeySupport === 'checking' || isPasskeyLoading ? (
               <Loader2
@@ -371,7 +381,7 @@ export function UserAuthForm({
           <p
             role='status'
             aria-live='polite'
-            className='text-muted-foreground text-xs'
+            className='text-muted-foreground text-center text-xs leading-5 text-pretty'
           >
             {passkeySupport === 'checking'
               ? t('Checking Passkey availability...')
@@ -393,9 +403,15 @@ export function UserAuthForm({
         onSubmit={(event) => {
           void form.handleSubmit(onSubmit)(event)
         }}
-        className={cn('auth-login-form grid gap-6', className)}
+        className={cn('auth-login-form grid gap-4', className)}
         {...props}
       >
+        <LegalConsent
+          status={status}
+          checked={agreedToLegal}
+          onCheckedChange={setAgreedToLegal}
+          className='auth-legal-consent bg-muted/50 rounded-xl border-0'
+        />
         <OAuthProviders
           onVerifiedAccountAppeal={() =>
             setAppealRefreshKey((value) => value + 1)
@@ -448,8 +464,11 @@ export function UserAuthForm({
               control={form.control}
               name='password'
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Password')}</FormLabel>
+                <FormItem className='gap-1'>
+                  <div className='-mt-2 flex flex-wrap items-center justify-between gap-x-3'>
+                    <FormLabel>{t('Password')}</FormLabel>
+                    {recoveryLink}
+                  </div>
                   <FormControl>
                     <PasswordInput
                       autoComplete='current-password'
@@ -477,17 +496,10 @@ export function UserAuthForm({
           </>
         )}
 
-        <LegalConsent
-          status={status}
-          checked={agreedToLegal}
-          onCheckedChange={setAgreedToLegal}
-          className='auth-legal-consent mt-1 border-0 bg-transparent p-0'
-        />
-
         {passwordLoginEnabled && (
           <Button
             type='submit'
-            className='auth-submit mt-2 h-12 w-full justify-center gap-2 rounded-xl'
+            className='auth-submit h-12 w-full justify-center gap-2 rounded-xl'
             disabled={cookieBlocked || isLoading || isPasskeyLoading}
           >
             {isLoading && <Loader2 className='animate-spin' />}
@@ -495,15 +507,9 @@ export function UserAuthForm({
           </Button>
         )}
 
-        <div className='flex justify-end'>
-          <Link
-            to='/forgot-password'
-            className='text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center rounded-sm text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4'
-          >
-            {t('Recover account by email')}
-          </Link>
-        </div>
-
+        {!passwordLoginEnabled && (
+          <div className='flex justify-end'>{recoveryLink}</div>
+        )}
         {alternativeLoginMethods}
       </form>
 
@@ -573,7 +579,7 @@ export function UserAuthForm({
           </div>
         </Dialog>
       )}
-      <div className='auth-account-help pt-2 text-center'>
+      <div className='auth-account-help text-center'>
         <AccountAppealForm refreshKey={appealRefreshKey} />
       </div>
     </Form>

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { createHomePoster } from './home-poster'
+
 const pointer = {
   x: 32,
   y: 32,
@@ -150,6 +151,32 @@ test('ready fires once after the first real frame, not at construction or after 
     second.poster.dispose()
     await Promise.resolve()
     assert.equal(calls, 1)
+  } finally {
+    view.close()
+  }
+})
+
+test('the selected protocol holds its mark, keeps the other chapters separate and releases the opening loop', () => {
+  const view = fixture()
+  try {
+    const { element, poster } = view.canvas()
+    for (const [protocol, mark] of [
+      ['chat', 'openaiMark'],
+      ['messages', 'claudeMark'],
+      ['gemini', 'geminiMark'],
+      ['base', 'signalOrbit'],
+    ]) {
+      element.dataset.protocol = protocol
+      poster.draw(0, pointer, 0, true)
+      assert.equal(element.dataset.sculpture, mark)
+      poster.draw(1, pointer, 0, true)
+      assert.equal(element.dataset.sculpture, 'shop')
+      for (let i = 0; i < 120; i++) poster.draw(0, pointer, 0.08)
+      assert.equal(
+        element.dataset.sculpture,
+        protocol === 'base' ? 'signalSphere' : mark
+      )
+    }
   } finally {
     view.close()
   }

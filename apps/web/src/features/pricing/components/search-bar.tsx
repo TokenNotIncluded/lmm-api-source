@@ -34,15 +34,16 @@ export interface SearchBarProps {
 export function SearchBar(props: SearchBarProps) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
+  const commandKey =
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad/.test(navigator.platform)
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if (e.defaultPrevented || e.isComposing) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         inputRef.current?.focus()
-      }
-      if (e.key === 'Escape' && document.activeElement === inputRef.current) {
-        inputRef.current?.blur()
       }
     }
     document.addEventListener('keydown', handleKeyDown)
@@ -58,11 +59,17 @@ export function SearchBar(props: SearchBarProps) {
       <input
         ref={inputRef}
         type='text'
+        aria-keyshortcuts='Control+k Meta+k'
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+          if (props.value) props.onClear()
+          else event.currentTarget.blur()
+        }}
         placeholder={props.placeholder || t('Search models...')}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
         className={cn(
-          'border-transparent bg-muted/45 placeholder:text-muted-foreground',
+          'border-transparent bg-card placeholder:text-muted-foreground',
           'hover:bg-muted/65',
           'focus:border-primary/50 focus:ring-primary/20 focus:ring-2',
           'h-11 w-full rounded-lg border pr-16 pl-10 text-base transition-colors outline-none sm:h-10 sm:text-sm motion-reduce:transition-none'
@@ -74,15 +81,18 @@ export function SearchBar(props: SearchBarProps) {
           <Button
             variant='ghost'
             size='icon'
-            onClick={props.onClear}
+            onClick={() => {
+              props.onClear()
+              inputRef.current?.focus()
+            }}
             className='text-muted-foreground hover:text-foreground size-11 sm:size-7'
             aria-label={t('Clear search')}
           >
             <X className='size-4' />
           </Button>
         ) : (
-          <kbd className='text-muted-foreground pointer-events-none hidden px-1.5 py-0.5 font-mono text-[10px] sm:inline-block'>
-            ⌘K
+          <kbd className='text-muted-foreground bg-background pointer-events-none hidden rounded-md px-2 py-1 font-mono text-[11px] sm:inline-block'>
+            {commandKey ? '⌘ K' : 'Ctrl K'}
           </kbd>
         )}
       </div>

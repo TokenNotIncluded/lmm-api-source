@@ -44,7 +44,7 @@ export function ForgePublicShell(props: ForgePublicShellProps) {
     select: (state) => state.location.pathname === '/',
   })
   const navLinks = useTopNavLinks('public').map((link) =>
-    isHome && link.href === '/' ? { ...link, title: t('Home') } : link
+    link.href === '/' ? { ...link, title: t('Home') } : link
   )
 
   useEffect(() => {

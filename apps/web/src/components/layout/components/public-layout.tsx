@@ -20,6 +20,7 @@ import { useRouterState } from '@tanstack/react-router'
 
 import { AccessRestrictionNotice } from '@/components/access-restriction-notice'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { BackToConsole } from '../back-to-console'
 import type { TopNavLink } from '../types'
@@ -45,6 +46,7 @@ type PublicLayoutProps = {
 }
 
 export function PublicLayout(props: PublicLayoutProps) {
+  const signedIn = useAuthStore((state) => Boolean(state.auth.user))
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
@@ -58,7 +60,9 @@ export function PublicLayout(props: PublicLayoutProps) {
       >
         <MobileScrollChrome overlay>
           <PublicHeader
-            leftContent={pathname === '/' ? undefined : <BackToConsole />}
+            leftContent={
+              signedIn && pathname !== '/' ? <BackToConsole /> : undefined
+            }
             navContent={props.navContent}
             navLinks={props.navLinks}
             showThemeSwitch={props.showThemeSwitch}

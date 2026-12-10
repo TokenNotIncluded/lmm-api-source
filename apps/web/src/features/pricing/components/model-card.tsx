@@ -48,6 +48,7 @@ import { UpstreamCostPricing } from './upstream-cost-pricing'
 
 export interface ModelCardProps {
   model: PricingModel
+  showVendor?: boolean
   onClick: () => void
   tokenUnit?: TokenUnit
   displayCurrency?: PriceDisplayCurrency
@@ -75,6 +76,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const isDynamicPricing =
     props.model.billing_mode === 'tiered_expr' &&
     Boolean(props.model.billing_expr)
+  const hasUpstreamPrice = Boolean(
+    getUpstreamCostPrice(props.model, props.selectedGroup)
+  )
   const hasCachedPrice =
     isTokenBased && hasCacheReadPrice(props.model, props.selectedGroup)
   const dynamicSummary = isDynamicPricing
@@ -101,10 +105,12 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
 
   const primaryGroup = getDisplayPriceGroup(props.model, props.selectedGroup)
   const bottomTags = [
-    ...endpoints
-      .slice(0, 2)
-      .map((endpoint) => getEndpointTypeLabel(endpoint, t)),
-    ...tags.slice(0, 2),
+    ...new Set([
+      ...endpoints
+        .slice(0, 2)
+        .map((endpoint) => getEndpointTypeLabel(endpoint, t)),
+      ...tags.slice(0, 2),
+    ]),
   ]
   const hiddenCount =
     Math.max(groups.length - 1, 0) +
@@ -117,7 +123,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   }
 
   let priceSummary: ReactNode
-  if (getUpstreamCostPrice(props.model, props.selectedGroup)) {
+  if (hasUpstreamPrice) {
     priceSummary = (
       <UpstreamCostPricing
         model={props.model}
@@ -142,10 +148,10 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           {dynamicCardEntries.map((entry) => (
             <span
               key={entry.key}
-              className='text-muted-foreground whitespace-nowrap'
+              className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'
             >
               {t(entry.shortLabel)}{' '}
-              <span className='text-foreground font-mono font-semibold'>
+              <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
                 {entry.formatted}
                 {hasDurationPrice && (
                   <span className='text-muted-foreground ml-1 text-xs font-normal'>
@@ -167,9 +173,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   } else if (isTokenBased) {
     priceSummary = (
       <>
-        <span className='text-muted-foreground whitespace-nowrap'>
+        <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
           {t('Input')}{' '}
-          <span className='text-foreground font-mono font-semibold wrap-anywhere whitespace-normal'>
+          <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
             {formatPrice(
               props.model,
               'input',
@@ -179,9 +185,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             )}
           </span>
         </span>
-        <span className='text-muted-foreground whitespace-nowrap'>
+        <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
           {t('Output')}{' '}
-          <span className='text-foreground font-mono font-semibold wrap-anywhere whitespace-normal'>
+          <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
             {formatPrice(
               props.model,
               'output',
@@ -192,9 +198,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           </span>
         </span>
         {hasCachedPrice && (
-          <span className='text-muted-foreground whitespace-nowrap'>
+          <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
             {t('Cached')}{' '}
-            <span className='text-foreground font-mono font-semibold wrap-anywhere whitespace-normal'>
+            <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
               {formatPrice(
                 props.model,
                 'cache',
@@ -213,8 +219,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     )
   } else {
     priceSummary = (
-      <span className='text-muted-foreground whitespace-nowrap'>
-        <span className='text-foreground font-mono font-semibold'>
+      <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
+        <span className='text-foreground text-sm font-semibold wrap-anywhere'>
           {formatRequestPrice(
             props.model,
             displayCurrency,
@@ -229,48 +235,70 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   return (
     <div
       className={cn(
-        'group relative flex min-w-0 flex-col rounded-xl bg-muted/25 p-5 transition-colors sm:p-6 motion-reduce:transition-none',
-        'hover:bg-muted/40',
+        'bg-card text-card-foreground flex min-w-0 flex-col rounded-xl p-4 sm:p-5',
         props.compareSelected && 'ring-primary/50 ring-2'
       )}
     >
-      {/* Keep the full model identifier clear of the action buttons. */}
-      <div className='flex flex-col gap-2.5 sm:gap-3'>
-        <div className='flex w-full min-w-0 items-start gap-2.5 sm:gap-3'>
-          <div
-            className='flex size-9 shrink-0 items-center justify-center sm:size-10'
-            aria-hidden='true'
-          >
-            {modelIcon || (
-              <span className='text-muted-foreground text-sm font-bold'>
-                {initial}
-              </span>
-            )}
-          </div>
-          <div className='min-w-0 flex-1'>
-            <h3 className='text-foreground font-mono text-[15px] leading-6 font-semibold wrap-anywhere whitespace-normal'>
-              {props.model.model_name}
-            </h3>
-          </div>
+      <div className='flex min-w-0 items-center gap-2.5'>
+        <div
+          className='bg-background flex size-10 shrink-0 items-center justify-center rounded-lg'
+          aria-hidden='true'
+        >
+          {modelIcon || (
+            <span className='text-muted-foreground text-sm font-bold'>
+              {initial}
+            </span>
+          )}
         </div>
+        <div className='min-w-0 flex-1'>
+          {props.showVendor && props.model.vendor_name && (
+            <p className='text-muted-foreground text-xs wrap-anywhere'>
+              {props.model.vendor_name}
+            </p>
+          )}
+          <h3 className='text-foreground text-base leading-snug font-semibold tracking-tight'>
+            <button
+              type='button'
+              onClick={props.onClick}
+              className='hover:text-primary focus-visible:ring-ring min-h-11 max-w-full rounded-sm text-start wrap-anywhere focus-visible:ring-2 sm:min-h-8'
+            >
+              {props.model.model_name}
+            </button>
+          </h3>
+        </div>
+        <button
+          type='button'
+          onClick={handleCopy}
+          className='text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-0 transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none sm:min-h-8 sm:min-w-8'
+          title={t('Copy')}
+          aria-label={`${t('Copy')} ${props.model.model_name}`}
+        >
+          <Copy className='size-4' aria-hidden='true' />
+        </button>
       </div>
 
       <div
         data-slot='model-price-summary'
-        className='my-5 flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 text-sm tabular-nums'
+        className='my-4 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 text-xs tabular-nums'
       >
-        <PricingContextLabel
-          model={props.model}
-          className='text-muted-foreground w-full text-xs'
-        />
+        <div className='text-muted-foreground flex w-full flex-wrap items-center gap-2'>
+          <PricingContextLabel model={props.model} />
+          {!hasDurationPrice &&
+            !hasUpstreamPrice &&
+            (dynamicSummary
+              ? dynamicCardEntries.some((entry) => entry.unit === 'tokens')
+              : isTokenBased) && <span>/ {tokenUnitLabel}</span>}
+        </div>
         {priceSummary}
       </div>
 
-      <p className='text-muted-foreground line-clamp-2 min-h-10 flex-1 text-[13px] leading-5'>
-        {props.model.description || t('No description available.')}
-      </p>
+      {props.model.description && (
+        <p className='text-muted-foreground mb-4 line-clamp-2 text-[13px] leading-5 wrap-anywhere'>
+          {props.model.description}
+        </p>
+      )}
 
-      <div className='mt-4 space-y-3'>
+      <div className='mt-auto space-y-2'>
         <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1'>
           {primaryGroup && (
             <span className='text-muted-foreground text-sm font-medium wrap-anywhere'>
@@ -292,12 +320,6 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
               {item}
             </span>
           ))}
-          {!hasDurationPrice &&
-            !getUpstreamCostPrice(props.model, props.selectedGroup) && (
-              <span className='text-muted-foreground text-xs'>
-                {tokenUnitLabel}
-              </span>
-            )}
           {hiddenCount > 0 && (
             <span className='text-muted-foreground text-xs'>
               +{hiddenCount}
@@ -307,7 +329,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         <ModelPerfBadge perf={props.perf} className='pt-1' />
       </div>
 
-      <div className='mt-4 flex items-center justify-end gap-2'>
+      <div className='border-border/60 mt-4 flex flex-wrap items-center justify-end gap-1 border-t pt-2'>
         {props.onToggleCompare && (
           <button
             type='button'
@@ -338,17 +360,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         )}
         <button
           type='button'
-          onClick={handleCopy}
-          className='text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-0 transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none sm:min-h-8 sm:min-w-8'
-          title={t('Copy')}
-          aria-label={`${t('Copy')} ${props.model.model_name}`}
-        >
-          <Copy className='size-3.5' aria-hidden='true' />
-        </button>
-        <button
-          type='button'
           onClick={props.onClick}
-          className='text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-1 rounded-md px-3 py-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none sm:min-h-8 sm:py-1.5'
+          className='text-primary hover:bg-primary/10 focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-1 rounded-md px-3 py-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none sm:min-h-8 sm:py-1.5'
         >
           {t('Details')}
           <ChevronRight className='size-3.5' aria-hidden='true' />

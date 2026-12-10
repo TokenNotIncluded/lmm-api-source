@@ -16,12 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowUpDown, Check, Filter, Grid2X2, Table2 } from 'lucide-react'
+import { ArrowUpDown, Check, Filter, Grid2X2, Table2, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
   sideDrawerContentClassName,
+  sideDrawerFooterClassName,
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
@@ -35,7 +36,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
   Sheet,
+  SheetClose,
   SheetContent,
+  SheetFooter,
   SheetDescription,
   SheetHeader,
   SheetTitle,
@@ -49,7 +52,12 @@ import {
 import { cn } from '@/lib/utils'
 
 import {
+  FILTER_ALL,
   VIEW_MODES,
+  getEndpointTypeLabels,
+  getQuotaTypeLabels,
+  type EndpointTypeOption,
+  type QuotaTypeOption,
   getSortLabels,
   type SortOption,
   type ViewMode,
@@ -77,6 +85,7 @@ type SegmentOption = {
 }
 
 export interface PricingToolbarProps {
+  search?: React.ReactNode
   filteredCount: number
   totalCount?: number
   sortBy: string
@@ -133,7 +142,7 @@ function SegmentedControl(props: {
               'focus-visible:ring-ring/50 inline-flex h-full min-h-11 items-center justify-center rounded-md text-xs font-medium transition-colors outline-none focus-visible:ring-2 sm:min-h-0 motion-reduce:transition-none',
               Icon && !option.label ? 'w-11 sm:w-7' : 'gap-1.5 px-3',
               isActive
-                ? 'bg-primary text-primary-foreground'
+                ? 'bg-background text-primary font-semibold'
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
@@ -163,6 +172,53 @@ export function PricingToolbar(props: PricingToolbarProps) {
   const { t } = useTranslation()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const sortLabels = getSortLabels(t)
+  const sortLabel = sortLabels[props.sortBy as SortOption]
+  const filters = [
+    {
+      label: t('Vendor'),
+      value: props.vendorFilter,
+      clear: props.onVendorChange,
+    },
+    {
+      label: t('Group'),
+      value: props.groupFilter,
+      clear: props.onGroupChange,
+    },
+    {
+      label: t('Pricing Type'),
+      value: props.quotaTypeFilter,
+      display: getQuotaTypeLabels(t)[props.quotaTypeFilter as QuotaTypeOption],
+      clear: props.onQuotaTypeChange,
+    },
+    {
+      label: t('Endpoint Type'),
+      value: props.endpointTypeFilter,
+      display:
+        getEndpointTypeLabels(t)[
+          props.endpointTypeFilter as EndpointTypeOption
+        ],
+      clear: props.onEndpointTypeChange,
+    },
+    {
+      label: t('Tag'),
+      value: props.tagFilter,
+      clear: props.onTagChange,
+    },
+  ].filter((filter) => filter.value !== FILTER_ALL)
+  const resultCount = (
+    <span
+      className='text-muted-foreground inline-flex shrink-0 items-baseline gap-1.5 text-sm tabular-nums'
+      role='status'
+    >
+      <span className='text-foreground font-semibold'>
+        {props.filteredCount.toLocaleString()}
+      </span>
+      {props.totalCount != null && props.filteredCount !== props.totalCount && (
+        <span>/ {props.totalCount.toLocaleString()}</span>
+      )}
+      {props.filteredCount === 1 ? t('model') : t('models')}
+    </span>
+  )
   const contextModel = props.models.find(hasCurrentPricingContext)
   const sharedContextModel =
     contextModel &&
@@ -191,9 +247,10 @@ export function PricingToolbar(props: PricingToolbarProps) {
 
   return (
     <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-      <div className='pricing-toolbar'>
-        <div className='flex min-w-0 items-center justify-between gap-2 sm:flex-col sm:items-stretch sm:gap-3 lg:flex-row lg:items-center'>
-          <div className='flex shrink-0 items-center gap-2'>
+      <div className='pricing-toolbar bg-background sticky z-40 py-3'>
+        <div className='flex min-w-0 flex-col gap-2 xl:flex-row xl:items-center xl:gap-3'>
+          {props.search}
+          <div className='flex min-w-0 items-center justify-between gap-2 sm:flex-wrap xl:flex-nowrap'>
             <SheetTrigger
               render={
                 <Button
@@ -213,117 +270,145 @@ export function PricingToolbar(props: PricingToolbarProps) {
               )}
             </SheetTrigger>
 
-            <div className='text-muted-foreground hidden items-baseline gap-1 text-sm sm:flex'>
-              <span className='text-foreground font-semibold tabular-nums'>
-                {props.filteredCount.toLocaleString()}
-              </span>
-              <span>
-                {props.filteredCount === 1 ? t('model') : t('models')}
-              </span>
-              {props.hasActiveFilters && props.totalCount && (
-                <span className='text-muted-foreground text-xs'>
-                  / {props.totalCount.toLocaleString()}
-                </span>
-              )}
-            </div>
-          </div>
+            <div className='flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-wrap xl:flex-initial'>
+              <div className='hidden items-center gap-2 sm:flex'>
+                <SegmentedControl
+                  options={[
+                    { value: 'USD', label: 'USD' },
+                    { value: 'CNY', label: 'CNY' },
+                    { value: 'CREDIT', label: 'CREDIT' },
+                  ]}
+                  value={props.displayCurrency}
+                  onChange={handleDisplayCurrencyChange}
+                  ariaLabel={t('Display currency')}
+                />
+                <SegmentedControl
+                  options={[
+                    { value: 'M', label: '/1M' },
+                    { value: 'K', label: '/1K' },
+                  ]}
+                  value={props.tokenUnit}
+                  onChange={handleTokenUnitChange}
+                  ariaLabel={t('Token unit')}
+                />
+              </div>
 
-          <div className='flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-initial sm:flex-wrap sm:justify-start'>
-            <div className='hidden items-center gap-2 sm:flex'>
-              <SegmentedControl
-                options={[
-                  { value: 'USD', label: 'USD' },
-                  { value: 'CNY', label: 'CNY' },
-                  { value: 'CREDIT', label: 'CREDIT' },
-                ]}
-                value={props.displayCurrency}
-                onChange={handleDisplayCurrencyChange}
-                ariaLabel={t('Display currency')}
-              />
-              <SegmentedControl
-                options={[
-                  { value: 'M', label: '/1M' },
-                  { value: 'K', label: '/1K' },
-                ]}
-                value={props.tokenUnit}
-                onChange={handleTokenUnitChange}
-                ariaLabel={t('Token unit')}
-              />
-            </div>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
-                    className='h-11 min-w-0 shrink gap-1.5 px-2 text-xs sm:h-8 sm:shrink-0 sm:px-3'
-                  />
-                }
-              >
-                <ArrowUpDown className='size-3.5 shrink-0' />
-                <span className='truncate'>
-                  {sortLabels[props.sortBy as SortOption] || t('Sort')}
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align='end'
-                className='w-64 max-w-[calc(100vw-2rem)]'
-              >
-                {Object.entries(sortLabels).map(([value, label]) => (
-                  <DropdownMenuItem
-                    key={value}
-                    onClick={() => props.onSortChange(value)}
-                    className='min-h-11 gap-2 whitespace-normal sm:min-h-8'
-                  >
-                    <Check
-                      className={cn(
-                        'size-4 shrink-0',
-                        props.sortBy === value ? 'opacity-100' : 'opacity-0'
-                      )}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      className='h-11 min-w-0 shrink gap-1.5 px-2 text-xs sm:h-8 sm:shrink-0 sm:px-3'
                     />
-                    {label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  }
+                >
+                  <ArrowUpDown className='size-3.5 shrink-0' />
+                  <span className='truncate'>
+                    {typeof sortLabel === 'string' ? sortLabel : t('Sort')}
+                  </span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align='end'
+                  className='w-64 max-w-[calc(100vw-2rem)]'
+                >
+                  {Object.entries(sortLabels).map(([value, label]) => (
+                    <DropdownMenuItem
+                      key={value}
+                      onClick={() => props.onSortChange(value)}
+                      className='min-h-11 gap-2 whitespace-normal sm:min-h-8'
+                    >
+                      <Check
+                        className={cn(
+                          'size-4 shrink-0',
+                          props.sortBy === value ? 'opacity-100' : 'opacity-0'
+                        )}
+                      />
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
 
-            <SegmentedControl
-              options={[
-                {
-                  value: VIEW_MODES.CARD,
-                  icon: Grid2X2,
-                  tooltip: t('Card view'),
-                },
-                {
-                  value: VIEW_MODES.TABLE,
-                  icon: Table2,
-                  tooltip: t('Table view'),
-                },
-              ]}
-              value={props.viewMode}
-              onChange={handleViewModeChange}
-              ariaLabel={t('View mode')}
-            />
+              <SegmentedControl
+                options={[
+                  {
+                    value: VIEW_MODES.CARD,
+                    icon: Grid2X2,
+                    tooltip: t('Card view'),
+                  },
+                  {
+                    value: VIEW_MODES.TABLE,
+                    icon: Table2,
+                    tooltip: t('Table view'),
+                  },
+                ]}
+                value={props.viewMode}
+                onChange={handleViewModeChange}
+                ariaLabel={t('View mode')}
+              />
+            </div>
           </div>
         </div>
+        {filters.length > 0 && (
+          <div
+            role='group'
+            aria-label={t('Filters active')}
+            className='mt-2 flex items-center gap-2 overflow-x-auto py-0.5'
+          >
+            {filters.map((filter) => (
+              <button
+                key={filter.label}
+                type='button'
+                onClick={() => filter.clear(FILTER_ALL)}
+                aria-label={`${t('Remove')} ${filter.label} ${typeof filter.display === 'string' ? filter.display : filter.value}`}
+                className='bg-primary/10 text-primary focus-visible:ring-ring inline-flex min-h-11 max-w-full shrink-0 items-center gap-2 rounded-lg px-3 text-xs focus-visible:ring-2 focus-visible:ring-inset sm:min-h-8'
+              >
+                <span className='truncate'>
+                  {filter.label} ·{' '}
+                  {typeof filter.display === 'string'
+                    ? filter.display
+                    : filter.value}
+                </span>
+                <X className='size-3.5 shrink-0' aria-hidden='true' />
+              </button>
+            ))}
+            {filters.length > 1 && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='min-h-11 shrink-0 sm:min-h-8'
+                onClick={props.onClearFilters}
+              >
+                {t('Clear filters')}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      <div
-        role='note'
-        className='text-muted-foreground mt-2.5 text-xs leading-5'
-      >
-        {sharedContextModel && (
-          <PricingContextLabel model={sharedContextModel} className='mb-1' />
-        )}
-        {t(
-          props.models.some(
-            (model) => model.group_prices || hasCurrentPricingContext(model)
-          )
-            ? 'Prices include the selected group factors. Select a group to compare its rates.'
-            : 'Groups filter model availability only. Prices always use the base price (1×).'
-        )}
+      <div className='border-border/60 mb-4 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 border-t pt-4'>
+        {resultCount}
+        <div
+          role='note'
+          className='text-muted-foreground min-w-0 text-xs leading-5'
+        >
+          {sharedContextModel && (
+            <PricingContextLabel
+              model={sharedContextModel}
+              className='me-2 inline font-medium'
+            />
+          )}
+          {t(
+            props.models.some(
+              (model) => model.group_prices || hasCurrentPricingContext(model)
+            )
+              ? 'Prices include the selected group factors. Select a group to compare its rates.'
+              : 'Groups filter model availability only. Prices always use the base price (1×).'
+          )}
+        </div>
       </div>
 
       <SheetContent
@@ -389,6 +474,18 @@ export function PricingToolbar(props: PricingToolbarProps) {
             </div>
           </div>
         </div>
+        <SheetFooter
+          className={sideDrawerFooterClassName(
+            'flex-row items-center justify-between sm:justify-between'
+          )}
+        >
+          {resultCount}
+          <SheetClose
+            render={<Button type='button' className='min-h-11 px-6' />}
+          >
+            {t('Done')}
+          </SheetClose>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

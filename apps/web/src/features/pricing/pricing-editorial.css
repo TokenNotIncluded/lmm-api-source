@@ -52,7 +52,13 @@
 }
 
 .pricing-toolbar {
-  padding-block: 0.75rem 1rem;
+  top: calc(var(--public-header-height) + env(safe-area-inset-top));
+}
+
+@media (max-height: 36rem) {
+  .pricing-toolbar {
+    position: static;
+  }
 }
 
 .pricing-table-surface {

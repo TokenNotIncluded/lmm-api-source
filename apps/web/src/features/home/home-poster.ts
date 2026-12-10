@@ -1,5 +1,10 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
-import { getSculpture, HOME_SEQUENCES, sequenceAt } from './home-sculptures'
+import {
+  getSculpture,
+  HOME_SEQUENCES,
+  sequenceAt,
+  type SculptureId,
+} from './home-sculptures'
 import {
   hash,
   mix as lerp,
@@ -91,6 +96,49 @@ export function createHomePoster(
   let colors = new WeakMap<Point[], Paint>()
   let palette = posterPalette([23, 23, 23])
   let themeKey: string | undefined
+  // Hold the selected protocol until the visitor returns to Base URL.
+  // A single transition shares the existing painter, time budget and pause state.
+  let selection: SculptureId | undefined
+  let previous: SculptureId | undefined
+  let selectionMix = 1
+  let selectedAge = 0
+  let previousAge = 0
+  const opening = (seconds: number, still: boolean) => {
+    const protocol = canvas.dataset.protocol
+    const requested =
+      protocol === 'chat'
+        ? 'openaiMark'
+        : protocol === 'messages'
+          ? 'claudeMark'
+          : protocol === 'gemini'
+            ? 'geminiMark'
+            : undefined
+    const auto = sequenceAt(0, ages[0])
+    if (requested !== selection) {
+      previous =
+        selectionMix < 0.5 && previous
+          ? previous
+          : (selection ?? (auto.mix < 0.5 ? auto.from : auto.to))
+      previousAge = selection ? selectedAge : auto.age
+      selection = requested
+      selectedAge = 0
+      selectionMix = 0
+      if (!selection) ages[0] = 0
+    }
+    if (!selection && selectionMix === 1) return auto
+    if (!selection && selectionMix === 0) selectedAge = sequenceAt(0, 0).age
+    selectedAge += seconds
+    previousAge += seconds
+    selectionMix = still ? 1 : Math.min(1, selectionMix + seconds / 0.64)
+    const target = selection ?? 'signalOrbit'
+    return {
+      from: selectionMix === 1 ? target : (previous ?? target),
+      to: target,
+      mix: selectionMix === 1 ? 0 : smooth(selectionMix),
+      age: selectionMix === 1 ? selectedAge : previousAge,
+      nextAge: selectedAge,
+    } as const
+  }
   const refreshTheme = () => {
     const key = document.documentElement.className
     if (key === themeKey) return
@@ -174,11 +222,16 @@ export function createHomePoster(
         ages[from] += seconds
         if (to !== from && pageMix > 0) ages[to] += seconds
       }
-      const left = sequenceAt(from, ages[from]),
+      const left =
+          from === 0 ? opening(seconds, still) : sequenceAt(from, ages[from]),
         right = sequenceAt(to, ages[to])
-      canvas.dataset.sculpture = pageMix < 0.5 ? left.from : right.from
+      const visible = pageMix < 0.5 ? left : right
+      const sculpture = visible.mix < 0.5 ? visible.from : visible.to
+      if (canvas.dataset.sculpture !== sculpture) {
+        canvas.dataset.sculpture = sculpture
+      }
       // Free-floating stipple: no lattice, so no brick rows or moiré bands.
-      const size = Math.max(1, Math.round((w < 680 ? 1.25 : 1.5) * ratio)),
+      const size = Math.max(1, Math.round((w < 480 ? 1.25 : 1.5) * ratio)),
         round = size >= 3,
         trailStart = size + 1
       const inputs = [

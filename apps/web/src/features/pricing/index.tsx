@@ -37,7 +37,7 @@ import {
   VendorModelSections,
 } from './components'
 import { ModelCompareTray } from './components/model-compare-tray'
-import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
+import { EXCLUDED_GROUPS, SORT_OPTIONS, VIEW_MODES } from './constants'
 import { useFilters } from './hooks/use-filters'
 import { usePerfMap } from './hooks/use-perf-map'
 import { usePricingData } from './hooks/use-pricing-data'
@@ -153,7 +153,7 @@ export function Pricing() {
     clearSearch()
   }, [clearFilters, clearSearch])
 
-  // The vendor grid reveals the catalog progressively, gpt.ge-style.
+  // Reveal the filtered catalog progressively without unmounting earlier rows.
   const visibleModels = useMemo(
     () => filteredModels.slice(0, visibleCount),
     [filteredModels, visibleCount]
@@ -188,6 +188,7 @@ export function Pricing() {
         <>
           <VendorModelSections
             models={visibleModels}
+            groupByVendor={sortBy === SORT_OPTIONS.NAME}
             onModelClick={handleModelClick}
             tokenUnit={tokenUnit}
             displayCurrency={displayCurrency}
@@ -245,17 +246,16 @@ export function Pricing() {
             compareModels.length > 0 ? 'pb-32' : 'pb-20'
           )}
         >
-          <div className='pt-8 pb-6'>
-            <div className='flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6'>
+          <div className='pt-7 pb-3 sm:pt-12 sm:pb-4'>
+            <div className='flex flex-wrap items-center justify-between gap-3 sm:gap-6'>
               <div className='min-w-0'>
-                <h1 className='text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl'>
+                <h1 className='text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl'>
                   {t('Models and pricing')}
                 </h1>
               </div>
-              {/* The single most-asked question on this page: how do I pay? */}
               <Button
                 size='lg'
-                className='h-auto min-h-11 w-full shrink-0 px-5 py-3 text-sm sm:w-auto'
+                className='h-auto min-h-11 max-w-full px-4 py-2.5 text-sm whitespace-normal sm:px-5'
                 render={
                   <Link
                     to={funding.to}
@@ -274,8 +274,8 @@ export function Pricing() {
           </div>
 
           {(catalogVisibility === 'public' || isPublicView) && (
-            <div className='mb-6 flex flex-wrap items-center justify-between gap-3'>
-              <p className='text-muted-foreground max-w-2xl text-sm'>
+            <div className='mb-3 flex flex-wrap items-center justify-between gap-3'>
+              <p className='text-muted-foreground max-w-2xl text-sm leading-relaxed'>
                 {t(
                   'Public catalog prices do not grant permission to use a model.'
                 )}
@@ -294,76 +294,58 @@ export function Pricing() {
 
           {catalogAvailable && (
             <>
-              <div className='bg-background border-border/50 sticky top-16 z-40 -mx-5 mb-8 border-b py-4 sm:mb-12 sm:py-5 md:-mx-10'>
-                <div className='flex min-w-0 flex-col gap-3 px-5 sm:gap-4 md:px-10'>
+              <PricingToolbar
+                search={
                   <SearchBar
                     value={searchInput}
                     onChange={setSearchInput}
                     onClear={clearSearch}
                     placeholder={t('Search models')}
-                    className='w-full'
+                    className='min-w-0 flex-1'
                   />
-                  <PricingToolbar
-                    filteredCount={filteredModels.length}
-                    totalCount={models?.length}
-                    sortBy={sortBy}
-                    onSortChange={setSortBy}
-                    tokenUnit={tokenUnit}
-                    onTokenUnitChange={setTokenUnit}
-                    displayCurrency={displayCurrency}
-                    onDisplayCurrencyChange={(currency) => {
-                      void setDisplayCurrency(currency)
-                    }}
-                    viewMode={viewMode}
-                    onViewModeChange={(next) => {
-                      setViewMode(next)
-                      setVisibleCount(PAGE_SIZE)
-                    }}
-                    quotaTypeFilter={quotaTypeFilter}
-                    endpointTypeFilter={endpointTypeFilter}
-                    vendorFilter={vendorFilter}
-                    groupFilter={groupFilter}
-                    tagFilter={tagFilter}
-                    onQuotaTypeChange={setQuotaTypeFilter}
-                    onEndpointTypeChange={setEndpointTypeFilter}
-                    onVendorChange={setVendorFilter}
-                    onGroupChange={setGroupFilter}
-                    onTagChange={setTagFilter}
-                    vendors={vendors || []}
-                    groups={availableGroups}
-                    groupRatios={groupRatio}
-                    tags={availableTags}
-                    models={models || []}
-                    hasActiveFilters={hasActiveFilters}
-                    activeFilterCount={activeFilterCount}
-                    onClearFilters={() => {
-                      clearFilters()
-                      setVisibleCount(PAGE_SIZE)
-                    }}
-                  />
-                  {displayCurrencyError && (
-                    <p role='alert' className='text-destructive text-xs'>
-                      {t(displayCurrencyError)}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className='mb-5 flex flex-col gap-2 sm:hidden'>
-                <div className='text-muted-foreground flex items-baseline gap-1 text-sm'>
-                  <span className='text-foreground font-semibold tabular-nums'>
-                    {filteredModels.length.toLocaleString()}
-                  </span>
-                  <span>
-                    {filteredModels.length === 1 ? t('model') : t('models')}
-                  </span>
-                  {hasActiveFilters && models?.length ? (
-                    <span className='text-xs'>
-                      / {models.length.toLocaleString()}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
+                }
+                filteredCount={filteredModels.length}
+                totalCount={models?.length}
+                sortBy={sortBy}
+                onSortChange={setSortBy}
+                tokenUnit={tokenUnit}
+                onTokenUnitChange={setTokenUnit}
+                displayCurrency={displayCurrency}
+                onDisplayCurrencyChange={(currency) => {
+                  void setDisplayCurrency(currency)
+                }}
+                viewMode={viewMode}
+                onViewModeChange={(next) => {
+                  setViewMode(next)
+                  setVisibleCount(PAGE_SIZE)
+                }}
+                quotaTypeFilter={quotaTypeFilter}
+                endpointTypeFilter={endpointTypeFilter}
+                vendorFilter={vendorFilter}
+                groupFilter={groupFilter}
+                tagFilter={tagFilter}
+                onQuotaTypeChange={setQuotaTypeFilter}
+                onEndpointTypeChange={setEndpointTypeFilter}
+                onVendorChange={setVendorFilter}
+                onGroupChange={setGroupFilter}
+                onTagChange={setTagFilter}
+                vendors={vendors || []}
+                groups={availableGroups}
+                groupRatios={groupRatio}
+                tags={availableTags}
+                models={models || []}
+                hasActiveFilters={hasActiveFilters}
+                activeFilterCount={activeFilterCount}
+                onClearFilters={() => {
+                  clearFilters()
+                  setVisibleCount(PAGE_SIZE)
+                }}
+              />
+              {displayCurrencyError && (
+                <p role='alert' className='text-destructive mb-3 text-xs'>
+                  {t(displayCurrencyError)}
+                </p>
+              )}
 
               <VendorIconWall
                 vendors={vendors || []}

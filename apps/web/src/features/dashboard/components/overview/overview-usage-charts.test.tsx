@@ -218,3 +218,60 @@ test('administrator usage requests all accounts and leaves uncovered history una
     /All accounts: native Core usage/
   )
 })
+
+test('model selection narrows recorded usage and resets on scope changes', async () => {
+  useAuthStore
+    .getState()
+    .auth.setUser({ id: 883, username: 'admin', role: 100 })
+  const client = new QueryClient()
+  const range = overviewUsageRange(7)
+  const row = { created_at: range.end_timestamp, count: 1 }
+  for (const allAccounts of [true, false]) {
+    client.setQueryData(['overview-recorded-usage', 883, allAccounts, 7], {
+      ...range,
+      rows: [
+        { ...row, model_name: 'shared', output_image_count: 2 },
+        {
+          ...row,
+          model_name: allAccounts ? 'admin-only' : 'personal',
+          output_image_count: 3,
+        },
+      ],
+    })
+  }
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  dispose = async () => {
+    await act(async () => root.unmount())
+    client.clear()
+  }
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <I18nextProvider i18n={i18n}>
+          <OverviewUsageCharts />
+        </I18nextProvider>
+      </QueryClientProvider>
+    )
+  )
+  const choose = async (label: string, value: string) => {
+    const field = container.querySelector<HTMLSelectElement>(
+      `select[aria-label="${label}"]`
+    )
+    assert.ok(field)
+    await act(async () => {
+      field.value = value
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+  assert.match(container.textContent ?? '', /Images \(billing quantity\): 5/)
+  await choose('Model', 'shared')
+  assert.match(container.textContent ?? '', /Images \(billing quantity\): 2/)
+  await choose('Model', '')
+  assert.match(container.textContent ?? '', /Images \(billing quantity\): 5/)
+  await choose('Model', 'shared')
+  await choose('Usage scope', 'personal')
+  assert.doesNotMatch(container.textContent ?? '', /admin-only/)
+  assert.match(container.textContent ?? '', /Images \(billing quantity\): 5/)
+})

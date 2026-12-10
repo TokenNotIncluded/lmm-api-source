@@ -186,6 +186,8 @@ async function renderHome(
       },
     },
   })
+  // Keep repository statistics local in these browserless tests.
+  queryClient.setQueryData(['github-stars', 'TokenNotIncluded/lmm-api'], 42)
   const router = makeRouter(options.includeSharedFooter)
   const container = document.createElement('div')
   document.body.append(container)
@@ -297,7 +299,7 @@ for (const language of ['zh-CN', 'zh-TW']) {
     try {
       assert.equal(
         rendered.container.querySelector('#lmm-home-title')?.textContent,
-        'Connect once. Start building.'
+        'One API. Many models.'
       )
       assert.equal(rendered.container.querySelector('#lmm-connect-title'), null)
     } finally {
@@ -336,6 +338,7 @@ describe('ForgeHome configured destinations', () => {
         rendered.container.querySelectorAll('.home-directory-link').length,
         0
       )
+      assert.equal(rendered.container.querySelector('.lmm-endpoints'), null)
       for (const path of [
         '/ai-directory',
         '/pricing',
@@ -384,6 +387,42 @@ describe('ForgeHome configured destinations', () => {
   }
 })
 
+test('the public protocol selector links to the matching builder and exposes the configured URL', async () => {
+  const rendered = await renderHome(null)
+  try {
+    const home = rendered.container.querySelector('.lmm-home')
+    assert.ok(home)
+    const protocols = home.querySelectorAll<HTMLButtonElement>(
+      '.lmm-protocols button'
+    )
+    assert.equal(protocols.length, 4)
+    for (const [index, id, path] of [
+      [1, 'chat', '/v1/chat/completions'],
+      [2, 'messages', '/v1/messages'],
+      [3, 'gemini', '/v1beta/models/{model}:generateContent'],
+    ] as const) {
+      await act(async () => {
+        protocols[index].click()
+      })
+      assert.equal(protocols[index].getAttribute('aria-pressed'), 'true')
+      assert.equal(
+        home.querySelector('[data-film]')?.getAttribute('data-protocol'),
+        id
+      )
+      assert.equal(
+        home.querySelector('.lmm-endpoint-line code')?.textContent,
+        `https://console.example.test${path}`
+      )
+      assert.equal(
+        home.querySelector('.lmm-endpoints a')?.getAttribute('href'),
+        `/developers?protocol=${id}#request-builder`
+      )
+    }
+  } finally {
+    await unmountHome(rendered)
+  }
+})
+
 describe('Primary account action', () => {
   test('leads with the account action and removes the tool market from the homepage', async () => {
     const rendered = await renderHome(null)
@@ -396,7 +435,8 @@ describe('Primary account action', () => {
         '/sign-in?redirect=%2Fdashboard'
       )
       assert.equal(actions[0]?.textContent?.trim(), 'Sign in')
-      const home = rendered.container.querySelector('.lmm-home')!
+      const home = rendered.container.querySelector('.lmm-home')
+      assert.ok(home)
       assert.equal(home.querySelector('a[href="/ssmcp"]'), null)
       assert.equal(home.textContent?.includes('Tool market'), false)
       assert.equal(rendered.container.textContent?.includes('ssmcpd'), false)

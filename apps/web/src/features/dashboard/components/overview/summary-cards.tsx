@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Wallet } from 'lucide-react'
+import { ArrowRight, Clock3, Layers3, Activity, Wallet } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -102,6 +102,7 @@ export function SummaryCards() {
   const items = [
     {
       key: 'todayUsage',
+      icon: Clock3,
       title: t('Last 24h usage'),
       value: usageReady
         ? formatHistoricalRawQuota(recentUsage, t('Raw credits'), locale)
@@ -109,6 +110,7 @@ export function SummaryCards() {
     },
     {
       key: 'usage',
+      icon: Layers3,
       title: t('Recorded consumption'),
       value: historyAvailable
         ? formatCumulativeUserUsage(
@@ -127,6 +129,7 @@ export function SummaryCards() {
     },
     {
       key: 'requests',
+      icon: Activity,
       title: t('Request Count'),
       value: requestCount === null ? '—' : number(requestCount),
     },
@@ -166,23 +169,26 @@ export function SummaryCards() {
             </span>
           )}
         </div>
-        <NativeWalletDetails user={user} />
-        <div className='overview-balance-footer'>
-          {remainQuota === null && (
-            <p
-              role='status'
-              className='text-muted-foreground max-w-[34ch] text-xs leading-relaxed'
+        <div className='overview-balance-actions'>
+          <NativeWalletDetails user={user} />
+          <div className='overview-balance-footer'>
+            {remainQuota === null && (
+              <p
+                role='status'
+                className='text-muted-foreground max-w-[34ch] text-xs leading-relaxed'
+              >
+                {t('The current wallet balance could not be read.')}
+              </p>
+            )}
+            <Button
+              variant='ghost'
+              className='min-h-11 gap-2'
+              render={<Link to='/wallet' />}
             >
-              {t('The current wallet balance could not be read.')}
-            </p>
-          )}
-          <Button
-            variant='outline'
-            className='min-h-11 gap-3'
-            render={<Link to='/wallet' />}
-          >
-            {t('Wallet')}
-          </Button>
+              {t('Wallet')}
+              <ArrowRight aria-hidden='true' className='rtl:rotate-180' />
+            </Button>
+          </div>
         </div>
       </div>
       <div className='overview-usage'>
@@ -199,7 +205,12 @@ export function SummaryCards() {
               data-metric={item.key}
               key={item.key}
             >
-              <dt className='overview-metric-label'>{item.title}</dt>
+              <dt className='overview-metric-label'>
+                <span className='metric-icon' aria-hidden='true'>
+                  <item.icon />
+                </span>
+                {item.title}
+              </dt>
               <dd className='overview-metric-value'>
                 {loading ||
                 (item.key === 'todayUsage' && usageTrendQuery.isLoading) ? (

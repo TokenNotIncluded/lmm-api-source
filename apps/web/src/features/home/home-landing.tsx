@@ -16,9 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { ReactNode, Ref } from 'react'
+import { ArrowUpRight, Check, Copy } from 'lucide-react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 
+import { LMM_BRAND_NAME, LmmBrandMark } from '@/components/lmm-brand-mark'
+import { PROTOCOLS, type Protocol } from '@/features/developers/protocols'
 import { RepositoryLink } from '@/features/repositories/repository-link'
+import { useApiBaseUrl } from '@/hooks/use-api-base-url'
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import type { HeaderNavModules } from '@/lib/header-nav-config'
 
 import './homepage-canvas.css'
@@ -54,7 +59,7 @@ function Arrow() {
   )
 }
 
-/** Presentation only. Account state and actions stay in ForgeHome. */
+/** Account state and actions stay in ForgeHome. */
 export function HomeLanding({
   rootRef,
   brandName,
@@ -64,7 +69,33 @@ export function HomeLanding({
   storeAction,
   pricingAction,
 }: HomeLandingProps) {
-  const headline = t('Connect once. Start building.')
+  const [protocol, setProtocol] = useState<Protocol | 'base'>('base')
+  const { baseUrl, rootUrl, loading } = useApiBaseUrl()
+  const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
+  const [failure, setFailure] = useState<string | null>(null)
+  const addressRef = useRef<HTMLElement>(null)
+  const endpoint = PROTOCOLS.find((item) => item.id === protocol)
+  const address = endpoint && rootUrl ? rootUrl + endpoint.path : baseUrl
+  const copied = !!address && copiedText === address
+  const copyLabel = endpoint ? t('Copy URL') : t('Copy Base URL')
+  const labels = {
+    chat: t('OpenAI'),
+    messages: t('Claude'),
+    gemini: t('Gemini'),
+  }
+  const copyAddress = async () => {
+    if (!address) return
+    const ok = await copyToClipboard(address)
+    setFailure(ok ? null : address)
+    const field = addressRef.current
+    if (!ok && field?.textContent === address) {
+      const range = document.createRange()
+      range.selectNodeContents(field)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+  }
   return (
     <main
       className='lmm-home lmm-home-canvas'
@@ -85,7 +116,10 @@ export function HomeLanding({
               alt=''
               decoding='async'
             />
-            <canvas data-film />
+            <canvas
+              data-film
+              data-protocol={navigation.developers ? protocol : 'base'}
+            />
           </div>
           <button
             className='lmm-motion-toggle'
@@ -115,12 +149,91 @@ export function HomeLanding({
             data-active
             aria-labelledby='lmm-home-title'
           >
-            <p className='lmm-home-eyebrow'>{t('AI community hub')}</p>
-            <h1 id='lmm-home-title'>{headline}</h1>
+            <p className='lmm-home-eyebrow'>
+              {brandName === LMM_BRAND_NAME ? (
+                <>
+                  <LmmBrandMark />
+                  Language Model Mesh
+                </>
+              ) : (
+                brandName
+              )}
+            </p>
+            <h1 id='lmm-home-title'>
+              {t('One API.')} <span>{t('Many models.')}</span>
+            </h1>
             <div className='lmm-intro-actions'>
               {primaryAction}
               {pricingAction}
             </div>
+            {navigation.developers && (
+              <div className='lmm-endpoints'>
+                <div
+                  className='lmm-protocols'
+                  role='group'
+                  aria-label={t('API Endpoints')}
+                >
+                  {(['base', ...PROTOCOLS.map((item) => item.id)] as const).map(
+                    (id) => (
+                      <button
+                        key={id}
+                        type='button'
+                        aria-pressed={protocol === id}
+                        onClick={() => {
+                          setProtocol(id)
+                          setFailure(null)
+                        }}
+                      >
+                        {id === 'base' ? t('Base URL') : labels[id]}
+                      </button>
+                    )
+                  )}
+                </div>
+                <div className='lmm-endpoint-line'>
+                  {endpoint && <span className='lmm-method'>POST</span>}
+                  <code ref={addressRef} aria-live='polite'>
+                    {endpoint && rootUrl ? (
+                      <>
+                        {rootUrl}
+                        <wbr />
+                        {endpoint.path}
+                      </>
+                    ) : (
+                      (address ??
+                      t(loading ? 'Loading...' : 'API address unavailable'))
+                    )}
+                  </code>
+                  <button
+                    type='button'
+                    disabled={!address}
+                    onClick={() => void copyAddress()}
+                    aria-label={copyLabel}
+                    title={copyLabel}
+                  >
+                    {copied ? (
+                      <Check aria-hidden='true' />
+                    ) : (
+                      <Copy aria-hidden='true' />
+                    )}
+                  </button>
+                </div>
+                <span role='status' className='sr-only'>
+                  {copied ? t('Copied to clipboard') : ''}
+                </span>
+                {failure && failure === address && (
+                  <span role='alert'>{t('Copy failed')}</span>
+                )}
+                <a
+                  href={
+                    endpoint
+                      ? `/developers?protocol=${endpoint.id}#request-builder`
+                      : '/developers#request-builder'
+                  }
+                >
+                  {t('Request builder')} <ArrowUpRight aria-hidden='true' />
+                </a>
+              </div>
+            )}
           </section>
 
           <ol

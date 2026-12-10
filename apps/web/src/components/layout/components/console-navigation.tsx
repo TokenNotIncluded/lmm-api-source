@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next'
 
 import { ConfigDrawer } from '@/components/config-drawer'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { Button } from '@/components/ui/button'
 import {
   Collapsible,
   CollapsibleContent,
@@ -75,13 +76,38 @@ export function ConsoleLocation() {
   const { t } = useTranslation()
   const href = useLocation({ select: (location) => location.href })
   const navGroups = useRootSidebarNavigation()
+  const { setOpen } = useSearch()
+  const title = getConsolePageTitle(navGroups, href) ?? t('Console')
   return (
-    <span
-      className='min-w-0 truncate text-sm font-medium'
-      data-testid='console-location'
-    >
-      {getConsolePageTitle(navGroups, href) ?? t('Console')}
-    </span>
+    <>
+      {title !== t('Console') && (
+        <span className='text-muted-foreground hidden items-center gap-2 pe-2 text-sm lg:flex'>
+          {t('Console')}
+          <ChevronRight
+            className='size-3.5 rtl:rotate-180'
+            aria-hidden='true'
+          />
+        </span>
+      )}
+      <span
+        className='min-w-0 truncate text-sm font-medium'
+        data-testid='console-location'
+        title={title}
+      >
+        {title}
+      </span>
+      <Button
+        type='button'
+        variant='ghost'
+        size='icon'
+        className='text-muted-foreground size-11 shrink-0 md:hidden'
+        aria-label={t('Search')}
+        aria-haspopup='dialog'
+        onClick={() => setOpen(true)}
+      >
+        <Search aria-hidden='true' />
+      </Button>
+    </>
   )
 }
 
@@ -94,7 +120,7 @@ export function ConsoleSearch() {
       <SidebarMenuItem>
         <SidebarMenuButton
           tooltip={t('Search')}
-          className='text-muted-foreground bg-background/70 rounded-lg'
+          className='console-search text-muted-foreground bg-background h-10 rounded-lg'
           aria-keyshortcuts='Control+k Meta+k'
           onClick={() => {
             setOpenMobile(false)
@@ -104,10 +130,13 @@ export function ConsoleSearch() {
           <Search aria-hidden='true' />
           <span className='min-w-0 flex-1 truncate'>{t('Search')}</span>
           <kbd
-            className='text-muted-foreground/70 hidden shrink-0 font-mono text-[10px] font-normal group-data-[collapsible=icon]:hidden md:inline'
+            className='text-muted-foreground bg-muted hidden shrink-0 rounded-md px-1.5 py-1 font-mono text-[10px] leading-none font-normal group-data-[collapsible=icon]:hidden md:inline'
             aria-hidden='true'
           >
-            Ctrl / ⌘ K
+            {typeof navigator !== 'undefined' &&
+            /Mac|iPhone|iPad/.test(navigator.platform)
+              ? '⌘ K'
+              : 'Ctrl K'}
           </kbd>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -209,14 +238,16 @@ export function ConsoleBalanceEntry() {
         <SidebarMenuButton
           tooltip={`${description} · ${walletAction}`}
           aria-label={`${description} · ${walletAction}`}
-          className='bg-background/70 h-9 rounded-lg'
+          className='bg-background/70 h-auto rounded-lg'
           onClick={() => setOpenMobile(false)}
           render={<Link to='/wallet' />}
         >
           <CoinsIcon aria-hidden='true' />
-          <span className='min-w-0 flex-1 truncate'>
-            {reference ? t('Reference value') : t('Balance')}
-            <span className='text-muted-foreground ms-1 tabular-nums'>
+          <span className='min-w-0 flex-1 group-data-[collapsible=icon]:hidden'>
+            <span className='text-muted-foreground block truncate text-xs'>
+              {reference ? t('Reference value') : t('Balance')}
+            </span>
+            <span className='block truncate font-medium tabular-nums'>
               {visibleBalance}
             </span>
           </span>

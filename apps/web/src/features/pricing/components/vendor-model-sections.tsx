@@ -26,6 +26,7 @@ import type { PricingModel, TokenUnit, PriceDisplayCurrency } from '../types'
 import { ModelCard } from './model-card'
 
 export interface VendorModelSectionProps {
+  groupByVendor: boolean
   models: PricingModel[]
   onModelClick: (modelName: string) => void
   tokenUnit?: TokenUnit
@@ -58,6 +59,8 @@ export function VendorModelSections(props: VendorModelSectionProps) {
   const { t } = useTranslation()
 
   const groups = useMemo<VendorGroup[]>(() => {
+    // Price-sorted results must retain their order across vendors.
+    if (!props.groupByVendor) return []
     const byVendor = new Map<string, VendorGroup>()
     for (const model of props.models) {
       const name = model.vendor_name || t('Others')
@@ -73,18 +76,39 @@ export function VendorModelSections(props: VendorModelSectionProps) {
       (a, b) =>
         b.models.length - a.models.length || a.name.localeCompare(b.name)
     )
-  }, [props.models, t])
+  }, [props.groupByVendor, props.models, t])
 
+  const renderGrid = (models: PricingModel[]) => (
+    <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
+      {models.map((model) => (
+        <ModelCard
+          key={model.id ?? model.model_name}
+          model={model}
+          showVendor={!props.groupByVendor}
+          tokenUnit={props.tokenUnit}
+          displayCurrency={props.displayCurrency}
+          selectedGroup={props.selectedGroup}
+          perf={props.perfMap?.get(model.model_name || '')}
+          compareSelected={props.compareSelection?.includes(model.model_name)}
+          compareFull={props.compareFull}
+          onToggleCompare={props.onToggleCompare}
+          onClick={() => props.onModelClick(model.model_name || '')}
+        />
+      ))}
+    </div>
+  )
+
+  if (!props.groupByVendor) return renderGrid(props.models)
   if (groups.length === 0) return null
 
   return (
-    <div className='min-w-0 space-y-14 sm:space-y-16'>
+    <div className='min-w-0 space-y-8 sm:space-y-10'>
       {groups.map((group, index) => {
         const vendorIcon = group.icon ? getLobeIcon(group.icon, 28) : null
         const headingId = getVendorSectionId(group.name, index)
         return (
           <section key={group.name} aria-labelledby={headingId}>
-            <div className='mb-4 flex min-h-16 gap-3 rounded-xl'>
+            <div className='mb-1 flex min-h-16 gap-3 rounded-xl'>
               <div className='flex min-w-0 flex-1 items-center gap-3'>
                 <div className='flex size-10 shrink-0 items-center justify-center'>
                   {vendorIcon ?? (
@@ -100,11 +124,11 @@ export function VendorModelSections(props: VendorModelSectionProps) {
                   <div className='flex flex-wrap items-center gap-2'>
                     <h2
                       id={headingId}
-                      className='text-foreground text-lg font-semibold wrap-anywhere'
+                      className='text-foreground text-xl font-semibold tracking-tight wrap-anywhere'
                     >
                       {group.name}
                     </h2>
-                    <span className='text-muted-foreground text-xs'>
+                    <span className='text-muted-foreground text-xs tabular-nums'>
                       {t('{{count}} models', { count: group.models.length })}
                     </span>
                   </div>
@@ -112,24 +136,7 @@ export function VendorModelSections(props: VendorModelSectionProps) {
               </div>
             </div>
 
-            <div className='grid grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2 xl:grid-cols-3'>
-              {group.models.map((model) => (
-                <ModelCard
-                  key={model.id ?? model.model_name}
-                  model={model}
-                  tokenUnit={props.tokenUnit}
-                  displayCurrency={props.displayCurrency}
-                  selectedGroup={props.selectedGroup}
-                  perf={props.perfMap?.get(model.model_name || '')}
-                  compareSelected={props.compareSelection?.includes(
-                    model.model_name
-                  )}
-                  compareFull={props.compareFull}
-                  onToggleCompare={props.onToggleCompare}
-                  onClick={() => props.onModelClick(model.model_name || '')}
-                />
-              ))}
-            </div>
+            {renderGrid(group.models)}
           </section>
         )
       })}

@@ -44,7 +44,7 @@ License, or (at your option) any later version.
 }
 .developers-hero h1 {
   font-family: var(--font-body);
-  font-size: clamp(1.5rem, 2.5cqi, 2rem);
+  font-size: clamp(1.85rem, 3.5cqi, 2.75rem);
   font-weight: 600;
   line-height: 1.12;
   letter-spacing: -0.025em;
@@ -118,6 +118,9 @@ License, or (at your option) any later version.
   scroll-margin-top: 7rem;
 }
 .dev-connection {
+  background: var(--card);
+  padding: clamp(1rem, 2.25cqi, 1.6rem);
+  border-radius: var(--radius);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -177,7 +180,7 @@ License, or (at your option) any later version.
   min-width: 0;
   margin-top: 1.5rem;
   border: 1px solid var(--border);
-  border-radius: 0.65rem;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--background);
 }
@@ -271,7 +274,7 @@ License, or (at your option) any later version.
   min-width: 0;
   flex-direction: column;
   border-top: 1px solid var(--border);
-  background: color-mix(in oklch, var(--muted) 48%, var(--background));
+  background: color-mix(in oklch, var(--primary) 5%, var(--background));
 }
 .dev-builder-output-head {
   display: flex;
@@ -291,7 +294,7 @@ License, or (at your option) any later version.
 .dev-builder-tab {
   min-height: 2.75rem;
   padding: 0.5rem 0.65rem;
-  border-radius: 0.3rem;
+  border-radius: calc(var(--radius) * 0.75);
   color: var(--muted-foreground);
   font-size: 0.75rem;
 }
@@ -319,15 +322,15 @@ License, or (at your option) any later version.
 .dev-request-address code {
   min-width: 0;
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
 .dev-http-method {
   flex-shrink: 0;
-  color: var(--foreground);
+  color: var(--primary);
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.8;
 }
@@ -338,8 +341,10 @@ License, or (at your option) any later version.
   padding: 1.5rem;
   overflow-x: auto;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.75rem;
-  line-height: 1.9;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
   tab-size: 2;
 }
 .dev-builder-output pre {
@@ -389,8 +394,10 @@ License, or (at your option) any later version.
 }
 .dev-endpoint code {
   min-width: 0;
-  font-size: 0.75rem;
-  line-height: 1.9;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
   overflow-wrap: anywhere;
 }
 .dev-reference-note,
@@ -416,7 +423,7 @@ License, or (at your option) any later version.
   margin-top: 0.85rem;
   overflow: hidden;
   border-radius: 0.5rem;
-  background: color-mix(in oklch, var(--muted) 48%, var(--background));
+  background: color-mix(in oklch, var(--primary) 5%, var(--background));
 }
 .dev-reference-code-head {
   display: flex;

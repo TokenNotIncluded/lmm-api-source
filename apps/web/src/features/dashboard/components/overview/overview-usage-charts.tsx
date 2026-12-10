@@ -31,6 +31,11 @@ export function OverviewUsageCharts() {
   const [days, setDays] = useState(7)
   const [scope, setScope] = useState<'all' | 'personal'>('all')
   const allAccounts = isAdmin && scope === 'all'
+  const [modelFilter, setModelFilter] = useState<{
+    owner: number
+    allAccounts: boolean
+    model: string
+  } | null>(null)
   const [metric, setMetric] = useState<OverviewMetric>('requests')
   const query = useQuery({
     queryKey: ['overview-recorded-usage', user?.id, allAccounts, days],
@@ -49,6 +54,31 @@ export function OverviewUsageCharts() {
     refetchInterval: 60_000,
     retry: false,
   })
+  // Scope the chooser to this response. Never retain an admin-only model
+  // in the personal view or carry a model across account switches.
+  const models = useMemo(() => {
+    const names = new Set<string>()
+    if (query.data && !query.isError) {
+      const { rows, start_timestamp, end_timestamp } = query.data
+      for (const row of rows) {
+        if (
+          row.model_name &&
+          row.created_at >= start_timestamp &&
+          row.created_at <= end_timestamp
+        ) {
+          names.add(row.model_name)
+        }
+      }
+    }
+    return [...names].sort()
+  }, [query.data, query.isError])
+  const model =
+    modelFilter &&
+    modelFilter.owner === user?.id &&
+    modelFilter.allAccounts === allAccounts &&
+    models.includes(modelFilter.model)
+      ? modelFilter.model
+      : ''
   const partialAdminUsage =
     allAccounts &&
     (query.data?.availability === 'partial' ||
@@ -65,7 +95,9 @@ export function OverviewUsageCharts() {
     if (!query.data) return undefined
     try {
       return buildOverviewUsage(
-        query.data.rows,
+        model
+          ? query.data.rows.filter((row) => row.model_name === model)
+          : query.data.rows,
         metric,
         query.data.start_timestamp,
         query.data.end_timestamp,
@@ -77,7 +109,7 @@ export function OverviewUsageCharts() {
     } catch {
       return undefined
     }
-  }, [query.data, metric, i18n.language, t, partialAdminUsage])
+  }, [query.data, metric, model, i18n.language, t, partialAdminUsage])
   const name =
     metric === 'quota'
       ? t('Raw credits')
@@ -115,12 +147,35 @@ export function OverviewUsageCharts() {
               className='overview-chart-select'
               aria-label={t('Usage scope')}
               value={scope}
-              onChange={(event) =>
+              onChange={(event) => {
+                setModelFilter(null)
                 setScope(event.target.value as 'all' | 'personal')
-              }
+              }}
             >
               <option value='all'>{t('All accounts')}</option>
               <option value='personal'>{t('My account')}</option>
+            </select>
+          )}
+          {models.length > 0 && user && (
+            <select
+              className='overview-chart-select overview-model-select'
+              aria-label={t('Model')}
+              value={model}
+              title={model || t('All models')}
+              onChange={(event) =>
+                setModelFilter({
+                  owner: user.id,
+                  allAccounts,
+                  model: event.target.value,
+                })
+              }
+            >
+              <option value=''>{t('All models')}</option>
+              {models.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
             </select>
           )}
           <div
@@ -151,7 +206,10 @@ export function OverviewUsageCharts() {
             className='overview-chart-select'
             aria-label={t('Time range')}
             value={days}
-            onChange={(event) => setDays(Number(event.target.value))}
+            onChange={(event) => {
+              setModelFilter(null)
+              setDays(Number(event.target.value))
+            }}
           >
             <option value={7}>{t('Last 7 days')}</option>
             <option value={30}>{t('Last 30 days')}</option>
@@ -227,13 +285,15 @@ export function OverviewUsageCharts() {
       )}
       {!loading && !failed && !empty && !tokensUnavailable && usage && (
         <Suspense fallback={<Skeleton className='h-80 rounded-2xl' />}>
-          <div className='overview-chart-grid'>
+          <div className='overview-chart-grid' data-filtered={Boolean(model)}>
             <ChartCard
               provenance={provenance}
               formatChartValue={formatChartValue}
               visual={{
                 kind: 'chart',
-                title: t('Daily usage trend'),
+                title: model
+                  ? `${t('Daily usage trend')} · ${model}`
+                  : t('Daily usage trend'),
                 chart_type: 'line',
                 labels: usage.labels,
                 series: [{ name, values: usage.values }],
@@ -241,19 +301,21 @@ export function OverviewUsageCharts() {
                 source: t('Local dates · {{days}} days', { days }),
               }}
             />
-            <ChartCard
-              provenance={provenance}
-              formatChartValue={formatChartValue}
-              visual={{
-                kind: 'chart',
-                title: t('Model distribution'),
-                chart_type: 'donut',
-                labels: usage.models.map((row) => row[0]),
-                series: [{ name, values: usage.models.map((row) => row[1]) }],
-                unit: metric === 'quota' ? t('Raw credits') : name,
-                source: t('Top five models; the remainder is combined.'),
-              }}
-            />
+            {!model && (
+              <ChartCard
+                provenance={provenance}
+                formatChartValue={formatChartValue}
+                visual={{
+                  kind: 'chart',
+                  title: t('Model distribution'),
+                  chart_type: 'donut',
+                  labels: usage.models.map((row) => row[0]),
+                  series: [{ name, values: usage.models.map((row) => row[1]) }],
+                  unit: metric === 'quota' ? t('Raw credits') : name,
+                  source: t('Top five models; the remainder is combined.'),
+                }}
+              />
+            )}
           </div>
         </Suspense>
       )}

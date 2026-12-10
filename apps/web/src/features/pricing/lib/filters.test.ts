@@ -16,7 +16,7 @@ import {
   SORT_OPTIONS,
 } from '../constants'
 import type { PricingGroupPrices, PricingModel } from '../types'
-import { filterAndSortModels, sortModels } from './filters'
+import { filterAndSortModels, filterBySearch, sortModels } from './filters'
 
 function model(
   id: number,
@@ -46,6 +46,24 @@ const noOtherFilters = {
 }
 
 describe('pricing model filters', () => {
+  test('search combines terms across vendor, endpoint and identifier, then clears', () => {
+    const first = {
+      ...model(1, 'flash-2', 'Acme', ['all']),
+      supported_endpoint_types: ['embeddings'],
+    }
+    const others = [
+      model(2, 'flash-2', 'Other', ['all']),
+      model(3, 'flash-3', 'Acme', ['all']),
+    ]
+    const catalog = [first, ...others]
+    assert.deepEqual(filterBySearch(catalog, '  ACME   embeddings flash-2 '), [
+      first,
+    ])
+    assert.deepEqual(filterBySearch(catalog, 'Other embeddings'), [])
+    assert.equal(filterBySearch(catalog, '  '), catalog)
+    assert.equal(filterBySearch(catalog, ''), catalog)
+  })
+
   test('price sorting leaves dynamic expressions after scalar prices without using stale legacy fields', () => {
     const cheap = {
       ...model(1, 'cheap', 'Alpha', ['all']),

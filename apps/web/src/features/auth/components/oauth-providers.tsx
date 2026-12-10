@@ -226,10 +226,9 @@ export function OAuthProviders({
       aria-busy={isLoading}
       onClick={provider.onClick}
       className={cn(
-        'h-auto w-full min-w-0 flex-col justify-center gap-1 rounded-xl py-2.5 shadow-none',
-        compact ? 'min-h-14 px-2 text-sm' : 'min-h-16',
-        compact &&
-          'text-muted-foreground border-transparent bg-transparent hover:bg-muted/50 hover:text-foreground',
+        'auth-provider h-auto w-full min-w-0 flex-col justify-center gap-0.5 rounded-xl shadow-none disabled:opacity-70',
+        compact ? 'min-h-12 px-2 text-sm' : 'min-h-14',
+        compact && 'bg-muted/60 text-foreground hover:bg-muted',
         provider.featured &&
           'border-[#747775] bg-white font-sans text-sm font-medium tracking-normal text-[#1f1f1f] hover:bg-[#f8faff] hover:text-[#1f1f1f] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f1f] dark:hover:text-white'
       )}
@@ -239,7 +238,7 @@ export function OAuthProviders({
         {provider.featured || !compact ? provider.label : provider.shortLabel}
       </span>
       {registrationCapabilitiesReady ? (
-        <span className='text-xs font-normal opacity-75'>
+        <span className='text-muted-foreground text-xs font-normal'>
           {provider.registrationAllowed
             ? t('Sign in or register')
             : t('Sign in only')}
@@ -250,7 +249,7 @@ export function OAuthProviders({
 
   return (
     <>
-      <div className={cn('space-y-3', className)}>
+      <div className={cn('space-y-2.5', className)}>
         {featuredProvider
           ? renderProviderButton(featuredProvider, false)
           : null}
@@ -289,7 +288,10 @@ export function OAuthProviders({
           </p>
         ) : null}
         {hasLoginOnlyProvider ? (
-          <p id={policyDescriptionId} className='text-muted-foreground text-xs'>
+          <p
+            id={policyDescriptionId}
+            className='text-muted-foreground text-xs leading-5 text-pretty'
+          >
             {t(
               'Sign-in-only providers require an account already linked to that provider.'
             )}

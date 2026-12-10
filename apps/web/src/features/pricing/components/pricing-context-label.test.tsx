@@ -16,6 +16,7 @@ import { ModelDetailsContent } from './model-details'
 import { PricingContextLabel } from './pricing-context-label'
 import { PricingToolbar, type PricingToolbarProps } from './pricing-toolbar'
 import { RequestEstimator } from './request-estimator'
+import { VendorModelSections } from './vendor-model-sections'
 
 test('router cards and details show the exact effective cost factor once and keep budget blocks visible', () => {
   const model: PricingModel = {
@@ -289,6 +290,28 @@ test('model details show configured group prices and keep missing rates unavaila
   assert.match(text, /Input1\.94 USD/)
   assert.match(text, /Output-/)
   assert.doesNotMatch(text, /1\.8818 USD|19\.4 USD|base price \(1×\)/)
+})
+
+test('price-sorted cards stay in cross-vendor order and label their provider', () => {
+  const models = ['Beta', 'Alpha', 'Beta'].map((vendor, index) => ({
+    ...groupModel,
+    id: index + 1,
+    model_name: `m-${index + 1}`,
+    vendor_name: vendor,
+    input_price: index + 1,
+  }))
+  const sorted = render(
+    <VendorModelSections
+      models={models}
+      groupByVendor={false}
+      onModelClick={() => {}}
+    />
+  )
+  assert.deepEqual(
+    [...sorted.querySelectorAll('h3')].map((item) => item.textContent),
+    ['m-1', 'm-2', 'm-3']
+  )
+  assert.match(sorted.textContent ?? '', /Beta.*Alpha.*Beta/)
 })
 
 test('toolbar explains a shared group price without claiming an old 1x basis', () => {

@@ -6,15 +6,14 @@
   min-width: 0;
   margin-inline: auto;
   flex-direction: column;
-  gap: 2rem;
+  gap: clamp(1.5rem, 3cqi, 2.75rem);
 }
 
 .overview-intro {
   display: grid;
   min-width: 0;
   align-items: end;
-  gap: 1.5rem 2rem;
-  padding-block: 0.25rem 1rem;
+  gap: 0.75rem 2rem;
 }
 
 .overview-quick-actions {
@@ -43,7 +42,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: clamp(1.25rem, 3cqi, 2rem);
+  padding: clamp(1.25rem, 2.5cqi, 2rem);
   background: var(--card);
   border-radius: var(--radius-xl, var(--radius));
   box-shadow: none;
@@ -123,7 +122,7 @@
 }
 
 .overview-balance-value {
-  margin-block: 1rem;
+  margin-block: 1rem 0.5rem;
   min-height: 2.75rem;
   font-size: clamp(1.85rem, 4cqi, 2.9rem);
   font-weight: 600;
@@ -146,19 +145,50 @@
   font-size: 0.95rem;
 }
 
+.overview-balance-actions,
 .overview-balance-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: 0.5rem;
   margin-block-start: auto;
-  padding-block-start: 1rem;
+}
+
+.overview-balance-actions [data-native-wallet-details] {
+  margin: 0;
+  min-width: 0;
+}
+
+.overview-balance-actions [data-native-wallet-details] > summary {
+  min-height: 2.75rem;
+}
+
+.overview-balance-actions [data-native-wallet-details][open],
+.overview-balance-footer [role='status'] {
+  flex-basis: 100%;
+}
+
+.overview-balance-actions [data-native-wallet-details] dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+}
+
+.overview-balance-footer {
+  margin-inline-start: auto;
+}
+
+.overview-balance-footer [data-slot='button'] {
+  color: var(--primary);
+  background: var(--background);
+  margin-inline-start: auto;
 }
 
 .overview-usage {
   min-width: 0;
-  padding: clamp(1.25rem, 3cqi, 2rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 1rem;
 }
 
 .overview-usage-heading {
@@ -174,6 +204,10 @@
   display: grid;
 }
 
+.overview-metric-label .metric-icon svg {
+  color: inherit;
+}
+
 .overview-metric-label {
   color: var(--muted-foreground);
   font-size: 0.8125rem;
@@ -182,8 +216,8 @@
 
 .overview-metric {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
   gap: 0.5rem 1rem;
   padding-block: 0.85rem;
 }
@@ -195,6 +229,7 @@
 
 .overview-metric-value {
   text-align: end;
+  text-wrap: balance;
   font-size: clamp(1.125rem, 2cqi, 1.5rem);
   font-weight: 600;
   letter-spacing: -0.025em;
@@ -399,27 +434,31 @@
     gap: 1rem;
   }
 
+  .overview-usage {
+    padding-inline-start: clamp(0.75rem, 2cqi, 1.75rem);
+  }
+}
+
+@container overview (min-width: 56rem) {
   .overview-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 0.625rem 1.25rem;
   }
 
   .overview-metric {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding-inline: 0.5rem;
-  }
-
-  .overview-metric:first-child {
-    padding-inline-start: 0;
+    grid-row: span 3;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    align-items: start;
+    padding-block: 0.5rem 0;
   }
 
   .overview-metric + .overview-metric {
-    padding-inline-start: 0.85rem;
     border-block-start: 0;
-    border-inline-start: 1px solid var(--border);
+  }
+
+  .overview-metric-label {
+    align-self: center;
   }
 
   .overview-metric-value {
@@ -461,7 +500,25 @@
 
 @container overview (max-width: 32rem) {
   .overview-summary {
-    gap: 1rem;
+    gap: 0.5rem;
+  }
+
+  .overview-quick-actions {
+    gap: 0.25rem;
+  }
+
+  .overview-quick-actions [data-slot='button'] {
+    flex: 1 1 4rem;
+    flex-direction: column;
+    padding-inline: 0.25rem;
+    padding-block: 0.625rem;
+    font-size: 0.8125rem;
+    text-align: center;
+  }
+
+  .overview-metric-label .metric-icon {
+    flex-basis: 1.625rem;
+    height: 1.625rem;
   }
 
   .overview-balance-value {

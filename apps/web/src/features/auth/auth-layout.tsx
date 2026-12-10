@@ -74,6 +74,7 @@ export function AuthLayout({
           </Link>
         </div>
         <div className='auth-preferences text-muted-foreground flex shrink-0 items-center gap-1'>
+          {!relayOnly && <div data-feedback-slot='' className='flex' />}
           <LanguageSwitcher />
           <ThemeSwitch />
         </div>

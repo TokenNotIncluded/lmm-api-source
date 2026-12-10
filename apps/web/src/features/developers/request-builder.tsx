@@ -17,38 +17,12 @@ import { useApiBaseUrl } from '@/hooks/use-api-base-url'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { PROTOCOLS, type Protocol } from './protocols'
 import { buildRequestBody, buildRequestSnippet } from './request-snippet'
 
 import './request-builder.css'
 
-type Protocol = 'chat' | 'messages' | 'gemini'
 type Language = 'curl' | 'javascript' | 'python'
-
-const PROTOCOLS: readonly {
-  id: Protocol
-  label: string
-  path: string
-  shape: 'openai' | 'anthropic' | 'gemini'
-}[] = [
-  {
-    id: 'chat',
-    label: 'Chat Completions',
-    path: '/v1/chat/completions',
-    shape: 'openai',
-  },
-  {
-    id: 'messages',
-    label: 'Claude Messages',
-    path: '/v1/messages',
-    shape: 'anthropic',
-  },
-  {
-    id: 'gemini',
-    label: 'Gemini',
-    path: '/v1beta/models/{model}:generateContent',
-    shape: 'gemini',
-  },
-]
 
 const LANGUAGES: readonly { id: Language; label: string }[] = [
   { id: 'curl', label: 'cURL' },
@@ -94,7 +68,13 @@ export function RequestBuilder() {
   const { rootUrl, loading } = useApiBaseUrl()
   const { user, session } = useAuthStore((state) => state.auth)
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
-  const [protocol, setProtocol] = useState<Protocol>('chat')
+  const [protocol, setProtocol] = useState<Protocol>(() => {
+    const requested =
+      typeof window === 'undefined'
+        ? null
+        : new URLSearchParams(window.location.search).get('protocol')
+    return PROTOCOLS.find((item) => item.id === requested)?.id ?? 'chat'
+  })
   const [language, setLanguage] = useState<Language>('curl')
   const [enteredModel, setModel] = useState<string | null>(null)
   const [prompt, setPrompt] = useState('Explain LMM in one sentence.')

@@ -88,9 +88,8 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
     retry: false,
     staleTime: 30_000,
   })
-  useEffect(() => {
-    if (preference.data === null) setEditor(null)
-  }, [preference.data])
+  // Discard the draft before rendering if the server no longer offers the editor.
+  if (preference.data === null && editor !== null) setEditor(null)
   const language = overviewLanguage(i18n.resolvedLanguage || i18n.language)
   const level =
     user.role >= ROLE.SUPER_ADMIN
@@ -123,7 +122,7 @@ function OverviewGreetingSession({ user }: { user: AuthUser }) {
         ),
   })
   const defaultTemplate = (locale: string) =>
-    t('HI,$name, it is $time', { lng: normalizeInterfaceLanguage(locale) })
+    t('Hi, $name. It’s $time.', { lng: normalizeInterfaceLanguage(locale) })
   const template =
     preference.data?.templates[language] || defaultTemplate(language)
   const greeting = expandOverviewGreeting(template, valuesFor(language))

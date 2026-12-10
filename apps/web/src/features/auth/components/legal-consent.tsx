@@ -63,11 +63,11 @@ export function LegalConsent({
         aria-describedby={!checked ? descriptionId : undefined}
         checked={checked}
         onCheckedChange={handleChange}
-        className='mt-0.5'
+        className='border-muted-foreground focus-visible:outline-ring size-5 after:-inset-y-3 focus-visible:outline-2 focus-visible:outline-offset-2'
       />
       <Label
         htmlFor='legal-consent'
-        className='text-muted-foreground items-start gap-1 text-left text-xs leading-5 font-normal'
+        className='cursor-pointer items-start gap-1 text-start text-sm leading-5 font-normal'
       >
         <span>
           {t('I have read and agree to the')}{' '}
@@ -76,7 +76,7 @@ export function LegalConsent({
               href='/user-agreement'
               target='_blank'
               rel='noopener noreferrer'
-              className='text-primary hover:underline'
+              className='text-primary focus-visible:outline-ring rounded-sm underline decoration-current/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2'
             >
               {t('User Agreement')}
             </a>
@@ -87,7 +87,7 @@ export function LegalConsent({
               href='/privacy-policy'
               target='_blank'
               rel='noopener noreferrer'
-              className='text-primary hover:underline'
+              className='text-primary focus-visible:outline-ring rounded-sm underline decoration-current/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2'
             >
               {t('Privacy Policy')}
             </a>

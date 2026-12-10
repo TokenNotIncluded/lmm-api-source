@@ -27,8 +27,8 @@ For commercial licensing, please contact support@quantumnous.com
   --page-radius: var(--radius);
 }
 .console-editorial .console-page .console-section-header {
-  padding: clamp(1.75rem, 4cqi, 3rem) var(--page-inset)
-    clamp(1.5rem, 3cqi, 2.5rem);
+  padding: clamp(1.5rem, 3cqi, 2.5rem) var(--page-inset)
+    clamp(1rem, 2cqi, 1.75rem);
 }
 .console-editorial .console-page .console-section-content {
   padding-inline: var(--page-inset);
@@ -350,7 +350,7 @@ For commercial licensing, please contact support@quantumnous.com
 .console-mobile-dock {
   flex-shrink: 0;
   display: flex;
-  gap: 0.5rem;
+  gap: 0.25rem;
   padding: 0.4rem max(0.75rem, env(safe-area-inset-right))
     max(0.4rem, env(safe-area-inset-bottom))
     max(0.75rem, env(safe-area-inset-left));
@@ -366,18 +366,31 @@ For commercial licensing, please contact support@quantumnous.com
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.25rem;
+  gap: 0.125rem;
+  padding: 0.125rem;
   border-radius: var(--radius);
   color: var(--muted-foreground);
   font-size: 0.6875rem;
   text-align: center;
   line-height: 1.3;
 }
+.console-mobile-dock :is(a, button) > span {
+  overflow-wrap: anywhere;
+}
+.console-mobile-dock :is(a, button) > svg {
+  box-sizing: content-box;
+  padding: 0.25rem min(4vw, 1rem);
+  border-radius: calc(var(--radius) * 1.5);
+  stroke-width: 1.8;
+}
 .console-mobile-dock [aria-current='page'] {
-  background: color-mix(in oklch, var(--muted) 65%, var(--background));
   color: var(--foreground);
   font-weight: 600;
+}
+.console-mobile-dock [aria-current='page'] > svg {
+  color: var(--secondary-foreground);
+  background: var(--secondary);
+  stroke-width: 2.25;
 }
 .console-mobile-dock :focus-visible {
   outline: 2px solid var(--ring);
@@ -385,7 +398,7 @@ For commercial licensing, please contact support@quantumnous.com
 }
 @media (max-width: 767px) {
   .console-editorial .console-page .console-section-header {
-    padding: 1.5rem var(--page-inset);
+    padding: 1rem var(--page-inset);
   }
   .console-editorial .console-page-heading {
     gap: 1rem;

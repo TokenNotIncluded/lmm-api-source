@@ -38,19 +38,21 @@ export function filterBySearch(
   models: PricingModel[],
   query: string
 ): PricingModel[] {
-  if (!query) return models
-
-  const lowerQuery = query.toLowerCase()
-  return models.filter(
-    (m) =>
-      m.model_name?.toLowerCase().includes(lowerQuery) ||
-      m.description?.toLowerCase().includes(lowerQuery) ||
-      m.tags?.toLowerCase().includes(lowerQuery) ||
-      m.vendor_name?.toLowerCase().includes(lowerQuery) ||
-      m.supported_endpoint_types?.some((endpoint) =>
-        endpoint.toLowerCase().includes(lowerQuery)
-      )
-  )
+  const normalized = query.trim().toLowerCase()
+  if (!normalized) return models
+  const terms = normalized.split(/\s+/)
+  return models.filter((model) => {
+    const fields = [
+      model.model_name,
+      model.description,
+      model.tags,
+      model.vendor_name,
+      ...(model.supported_endpoint_types ?? []),
+    ]
+      .join('\n')
+      .toLowerCase()
+    return terms.every((term) => fields.includes(term))
+  })
 }
 
 /**

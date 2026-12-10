@@ -52,6 +52,7 @@ export function mountHomeMotion(root: HTMLElement) {
     last = 0,
     progress = 0,
     target = 0
+  let lastPosition = -1
   let manual: number | null = null
   let layout = false,
     filmVisible = true,
@@ -234,24 +235,29 @@ export function mountHomeMotion(root: HTMLElement) {
     pointer.vy += (vy - pointer.vy) * (1 - Math.exp(-elapsed / 110))
     pointer.active = pointerTarget.active && animate
     const active = layout ? Math.round(progress) : stackedChapter
-    inner.dataset.chapter = String(active)
-    inner.style.setProperty('--scene-progress', String(progress))
-    panels.forEach((panel, index) => {
-      const shown = !layout || index === active
-      panel.toggleAttribute('data-active', shown)
-      panel.inert = !shown
-      panel.setAttribute('aria-hidden', String(!shown))
-    })
-    buttons.forEach((button) => {
-      const chapter = Number(button.dataset.cinemaJump)
-      const selected = chapter === active
-      button.style.setProperty(
-        '--chapter-progress',
-        String(clamp((layout ? progress : stackedChapter) - chapter + 1))
-      )
-      button.setAttribute('aria-pressed', String(selected))
-      button.closest('li')?.toggleAttribute('data-active', selected)
-    })
+    if (inner.dataset.chapter !== String(active) || dirty) {
+      inner.dataset.chapter = String(active)
+      panels.forEach((panel, index) => {
+        const shown = !layout || index === active
+        panel.toggleAttribute('data-active', shown)
+        panel.inert = !shown
+        panel.setAttribute('aria-hidden', String(!shown))
+      })
+      buttons.forEach((button) => {
+        const selected = Number(button.dataset.cinemaJump) === active
+        button.setAttribute('aria-pressed', String(selected))
+        button.closest('li')?.toggleAttribute('data-active', selected)
+      })
+    }
+    const position = layout ? progress : stackedChapter
+    if (dirty || position !== lastPosition) {
+      lastPosition = position
+      inner.style.setProperty('--scene-progress', String(progress))
+      buttons.forEach((button) => {
+        const fill = clamp(position - Number(button.dataset.cinemaJump) + 1)
+        button.style.setProperty('--chapter-progress', String(fill))
+      })
+    }
     if (filmVisible) {
       film?.draw(
         layout ? progress : 0,
@@ -403,6 +409,10 @@ export function mountHomeMotion(root: HTMLElement) {
   themeObserver?.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['class'],
+  })
+  themeObserver?.observe(canvas, {
+    attributes: true,
+    attributeFilter: ['data-protocol'],
   })
   observer?.observe(cinema)
   resizeObserver?.observe(inner)

@@ -894,7 +894,7 @@ For commercial licensing, please contact support@quantumnous.com
 /* Navigation and working space use related tonal surfaces. Spacing carries
  * their hierarchy, so the shell needs no decorative frames or shadows. */
 .console-editorial {
-  --sidebar: color-mix(in oklch, var(--muted) 45%, var(--background));
+  --sidebar: color-mix(in oklch, var(--muted) 65%, var(--background));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--secondary);
   --sidebar-primary-foreground: var(--secondary-foreground);
@@ -955,7 +955,8 @@ For commercial licensing, please contact support@quantumnous.com
 
 .console-editorial [data-slot='sidebar-menu-button'] {
   border-radius: var(--radius);
-  color: color-mix(in oklch, var(--sidebar-foreground) 72%, transparent);
+  color: color-mix(in oklch, var(--sidebar-foreground) 80%, transparent);
+  gap: 0.75rem;
   transition:
     background-color 140ms ease,
     color 140ms ease;
@@ -991,6 +992,23 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--sidebar-foreground);
 }
 
+/* Keep the current leaf distinct from its expanded parent. */
+.console-editorial [data-slot='sidebar-content'],
+[data-slot='sidebar'][data-mobile='true'] [data-slot='sidebar-content'] {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--foreground) 14%, transparent)
+    transparent;
+  overscroll-behavior: contain;
+  scroll-padding-block: 1rem;
+}
+.console-editorial .console-search {
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+}
+.console-editorial [data-slot='sidebar-menu-button'] > svg:first-child {
+  stroke-width: 1.8;
+}
+
 /* Tonal selected destination follows the user palette. */
 .console-editorial
   [data-slot='sidebar-menu-button'][data-active]:not([data-active='false']),
@@ -1012,12 +1030,20 @@ For commercial licensing, please contact support@quantumnous.com
   clip-path: none;
 }
 
+.console-editorial
+  [data-slot='sidebar-menu-button'][aria-expanded='true'][data-active]:not(
+    [data-active='false']
+  ) {
+  background: transparent;
+  color: var(--foreground);
+}
 .console-editorial [data-slot='sidebar-group-label'] {
-  padding-block: 1.5rem 0.75rem;
-  color: color-mix(in oklch, var(--sidebar-foreground) 60%, transparent);
-  font-size: 0.7rem;
-  font-weight: 500;
-  letter-spacing: 0.025em;
+  padding-block: 1rem 0.75rem;
+  padding-inline: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .console-editorial
@@ -1047,6 +1073,9 @@ For commercial licensing, please contact support@quantumnous.com
   background: var(--card);
 }
 
+.console-editorial :where(table) {
+  font-variant-numeric: tabular-nums;
+}
 .console-editorial :where(table thead) {
   border-bottom: 0;
 }

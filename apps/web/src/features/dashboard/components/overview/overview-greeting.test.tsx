@@ -160,7 +160,7 @@ test('a missing greeting API silently uses the default and cannot edit or write'
   const { container, client } = await mount()
   await until(() => client.getQueryState(queryKey)?.status === 'success')
   assert.equal(client.getQueryData(queryKey), null)
-  assert.match(container.textContent ?? '', /HI,Ada, it is/)
+  assert.match(container.textContent ?? '', /Hi, Ada\. It’s/)
   assert.equal(container.querySelector('[role="alert"]'), null)
   assert.equal(editButton(container).disabled, true)
   await act(async () => editButton(container).click())
@@ -223,7 +223,7 @@ test('a later 404 clears cached customization and closes editing without a write
     await client.refetchQueries({ queryKey })
   })
   await until(() => document.querySelector('[role="dialog"]') === null)
-  assert.match(container.textContent ?? '', /HI,Ada, it is/)
+  assert.match(container.textContent ?? '', /Hi, Ada\. It’s/)
   assert.doesNotMatch(container.textContent ?? '', /Welcome/)
   assert.equal(container.querySelector('[role="alert"]'), null)
   assert.equal(editButton(container).disabled, true)
@@ -253,7 +253,7 @@ for (const [label, status, payload] of [
       /could not be loaded/
     )
     assert.equal(editButton(container).disabled, true)
-    assert.match(container.textContent ?? '', /HI,Ada, it is/)
+    assert.match(container.textContent ?? '', /Hi, Ada\. It’s/)
   })
 }
 

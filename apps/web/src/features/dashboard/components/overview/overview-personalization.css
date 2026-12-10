@@ -2,13 +2,19 @@
 .console-editorial
   .console-page.dashboard-overview-page
   .console-section-header {
-  padding-bottom: 1rem;
+  /* The persistent breadcrumb names this view. Keep its h1 for navigation. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .overview-greeting {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  padding-block: 0 0.25rem;
+  padding-block: 0;
   border: 0;
   background: transparent;
   color: var(--foreground);
@@ -17,15 +23,15 @@
 .overview-greeting-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: 0.375rem;
+  font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
   color: var(--muted-foreground);
   font-size: 0.75rem;
 }
 .overview-greeting-quote {
   display: block;
-  padding-block: 0.25rem 0.5rem;
+  padding-block: 0 0.25rem;
 }
 .overview-greeting-message {
   min-width: 0;
@@ -58,6 +64,7 @@
 .overview-chart-controls {
   display: flex;
   min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
@@ -67,13 +74,20 @@
   min-height: 2.75rem;
   max-width: 100%;
   padding-inline: 0.75rem;
-  border: 1px solid var(--input);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--card);
   color: var(--foreground);
   font-size: 0.875rem;
 }
 
+.overview-chart-select:hover {
+  border-color: var(--input);
+}
+.overview-model-select {
+  width: min(100%, 12rem);
+  text-overflow: ellipsis;
+}
 .overview-chart-select:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -101,7 +115,8 @@
 
 .overview-chart-metrics [aria-pressed='true'] {
   background: var(--background);
-  color: var(--foreground);
+  color: var(--primary);
+  border-color: transparent;
 }
 
 .overview-chart-coverage {
@@ -121,6 +136,55 @@
   gap: 1.25rem;
   align-items: stretch;
 }
+.overview-chart-grid[data-filtered='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.overview-chart-grid .assistant-visual {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--radius-xl);
+}
+.overview-chart-grid .assistant-visual-plot {
+  max-height: 20rem;
+  margin-block: auto;
+}
+.overview-chart-grid .assistant-visual-donut {
+  flex: 1;
+}
+.overview-chart-grid .assistant-visual-eyebrow {
+  display: none;
+}
+.overview-chart-grid .assistant-visual-table {
+  padding-block: 0;
+  border-top: 0;
+}
+.overview-chart-grid .assistant-visual-table summary {
+  min-height: 2.75rem;
+  line-height: 2.75rem;
+}
+.overview-chart-grid .assistant-visual-table summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.overview-chart-grid .assistant-visual-source {
+  font-size: 0.75rem;
+}
+.overview-chart-grid .assistant-visual-legend {
+  min-width: 0;
+}
+.overview-chart-grid .assistant-visual-legend li {
+  flex-wrap: wrap;
+}
+.overview-chart-grid .assistant-visual-legend span {
+  flex-basis: 4rem;
+}
+.overview-chart-grid .assistant-visual-legend strong {
+  overflow-wrap: anywhere;
+}
+
 .overview-chart-empty {
   display: flex;
   min-height: 10rem;
@@ -151,8 +215,12 @@
     width: 100%;
   }
 
-  .overview-chart-select,
+  .overview-chart-select {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
   .overview-chart-metrics > button {
+    min-height: 2.75rem;
     flex: 1 1 auto;
   }
 }
