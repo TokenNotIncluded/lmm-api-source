@@ -96,7 +96,6 @@ func (s *Service) Register(mux modules.RouteRegistrar, auth Verifier) {
 	mux.HandleFunc("PATCH /api/user/self/onboarding/todo", h.onboardingTodo)
 	mux.HandleFunc("POST /api/onboarding/todo/proof", h.onboardingProof)
 
-
 	mux.HandleFunc("GET /api/rankings", h.rankings)
 	mux.HandleFunc("GET /api/rankings/users", h.userRankings)
 }
