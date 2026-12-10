@@ -22,9 +22,11 @@ const trafficResponse = z.object({
 
 export function RelayTraffic({
   purchaseEnabled = true,
+  compact = false,
   signInRedirect = '/ssmcp',
 }: {
   purchaseEnabled?: boolean
+  compact?: boolean
   signInRedirect?: string
 }) {
   const userId = useAuthStore((state) => state.auth.user?.id)
@@ -56,6 +58,68 @@ export function RelayTraffic({
     maximumFractionDigits: 3,
   })
 
+  const content = (
+    <div className='space-y-4'>
+      {purchaseEnabled && (
+        <Button render={<a href='/store' />}>
+          {t('Buy traffic in the store')}
+        </Button>
+      )}
+      {!userId && (
+        <Button
+          variant='outline'
+          render={
+            <a
+              href={`/sign-in?redirect=${encodeURIComponent(signInRedirect)}`}
+            />
+          }
+        >
+          {t('Sign in')}
+        </Button>
+      )}
+      {userId && traffic.isPending && <p role='status'>{t('Loading...')}</p>}
+      {userId && traffic.isError && (
+        <div className='flex flex-wrap items-center gap-2'>
+          <p role='status'>
+            {regionRestricted
+              ? t('Region restricted')
+              : t('Relay traffic is temporarily unavailable.')}
+          </p>
+          <Button
+            variant='outline'
+            size='sm'
+            onClick={() => void traffic.refetch()}
+          >
+            {t('Retry')}
+          </Button>
+        </div>
+      )}
+      {data && (
+        <dl className='flex flex-wrap gap-x-7 gap-y-2'>
+          <div>
+            <dt className='text-muted-foreground text-xs'>
+              {t('Free traffic left this month')}
+            </dt>
+            <dd className='font-mono'>
+              {formatter.format(data.free_remaining_bytes / gib)} GiB
+            </dd>
+          </div>
+          <div>
+            <dt className='text-muted-foreground text-xs'>
+              {t('Purchased traffic left')}
+            </dt>
+            <dd className='font-mono'>
+              {formatter.format(data.paid_remaining_bytes / gib)} GiB
+            </dd>
+          </div>
+        </dl>
+      )}
+      {userId && !traffic.isPending && !traffic.isError && !data && (
+        <p className='text-muted-foreground text-sm'>{t('Not enabled')}</p>
+      )}
+    </div>
+  )
+  if (compact) return <div className='py-3'>{content}</div>
   return (
     <Card id='traffic-settings'>
       <CardHeader>
@@ -63,62 +127,7 @@ export function RelayTraffic({
           <h2>{t('Relay traffic')}</h2>
         </CardTitle>
       </CardHeader>
-      <CardContent className='space-y-4'>
-        {purchaseEnabled && (
-          <Button render={<a href='/store' />}>
-            {t('Buy traffic in the store')}
-          </Button>
-        )}
-        {!userId && (
-          <Button
-            variant='outline'
-            render={
-              <a
-                href={`/sign-in?redirect=${encodeURIComponent(signInRedirect)}`}
-              />
-            }
-          >
-            {t('Sign in')}
-          </Button>
-        )}
-        {userId && traffic.isPending && <p role='status'>{t('Loading...')}</p>}
-        {userId && traffic.isError && (
-          <div className='flex flex-wrap items-center gap-2'>
-            <p role='status'>
-              {regionRestricted
-                ? t('Region restricted')
-                : t('Relay traffic is temporarily unavailable.')}
-            </p>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() => void traffic.refetch()}
-            >
-              {t('Retry')}
-            </Button>
-          </div>
-        )}
-        {data && (
-          <dl className='flex flex-wrap gap-x-7 gap-y-2'>
-            <div>
-              <dt className='text-muted-foreground text-xs'>
-                {t('Free traffic left this month')}
-              </dt>
-              <dd className='font-mono'>
-                {formatter.format(data.free_remaining_bytes / gib)} GiB
-              </dd>
-            </div>
-            <div>
-              <dt className='text-muted-foreground text-xs'>
-                {t('Purchased traffic left')}
-              </dt>
-              <dd className='font-mono'>
-                {formatter.format(data.paid_remaining_bytes / gib)} GiB
-              </dd>
-            </div>
-          </dl>
-        )}
-      </CardContent>
+      <CardContent>{content}</CardContent>
     </Card>
   )
 }

@@ -59,7 +59,7 @@ function Fixture({
   nativeReady = true,
   isAdmin = false,
 }: FixtureProps) {
-  const { usageSource, setUsageSource, initialUsageSourcePending } =
+  const { usageSource, setUsageSource, initialUsageSourcePending, archive } =
     useUsageLogsContext()
   const { isAdminView } = useLogsViewScope()
   useInitialUsageSource(
@@ -78,7 +78,11 @@ function Fixture({
   )
   return (
     <>
-      <output data-pending={initialUsageSourcePending} data-admin={isAdminView}>
+      <output
+        data-range={archive?.range === null ? 'none' : archive?.range?.[1]}
+        data-pending={initialUsageSourcePending}
+        data-admin={isAdminView}
+      >
         {usageSource}
       </output>
       <button type='button' onClick={() => setUsageSource('native')}>
@@ -115,6 +119,7 @@ function historyPage(total: number) {
     success: true,
     data: {
       source: 'legacy_log_only',
+      imported_range: total ? [1704067300, 1704067300] : null,
       page: 1,
       page_size: 1,
       total,
@@ -191,7 +196,9 @@ async function mount(props: FixtureProps = {}) {
   }
   const adminView = () =>
     container.querySelector('output')?.getAttribute('data-admin') === 'true'
-  return { render, source, resolved, select, adminView }
+  const latest = () =>
+    container.querySelector('output')?.getAttribute('data-range')
+  return { render, source, resolved, select, adminView, latest }
 }
 
 afterEach(async () => {
@@ -246,9 +253,17 @@ for (const isAdmin of [false, true]) {
 
 test('a nonempty initial native total wins even if its page has no rows', async () => {
   let requests = 0
-  api.defaults.adapter = async () => {
+  const urls: URL[] = []
+  api.defaults.adapter = async (config) => {
     requests += 1
-    throw new Error('History should not be requested')
+    urls.push(new URL(config.url ?? '', 'https://console.example.test'))
+    return {
+      config,
+      data: historyPage(0),
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+    }
   }
   const view = await mount({ nativeTotal: 2 })
   await waitFor(view.resolved)
@@ -257,9 +272,17 @@ test('a nonempty initial native total wins even if its page has no rows', async 
   assert.equal(view.source(), 'native')
   assert.equal(
     requests,
-    0,
-    'later empty filters do not change the chosen source'
+    1,
+    'later empty filters neither recheck the archive nor change the chosen source'
   )
+  assert.equal(view.latest(), 'none')
+  assert.equal(urls[0]?.pathname, '/api/log/self/history')
+  assert.deepEqual(Object.fromEntries(urls[0]?.searchParams ?? []), {
+    p: '1',
+    page_size: '1',
+    start_timestamp: '0',
+    end_timestamp: '0',
+  })
 })
 
 for (const unavailable of [false, true]) {
@@ -279,6 +302,18 @@ for (const unavailable of [false, true]) {
     assert.equal(view.source(), 'native')
   })
 }
+
+test('a filtered miss preserves the most recent imported day for this account', async () => {
+  api.defaults.adapter = async (config) => {
+    const data = historyPage(0)
+    data.data.imported_range = [1610000000, 1610000456]
+    return { config, data, headers: {}, status: 200, statusText: 'OK' }
+  }
+  const view = await mount()
+  await waitFor(view.resolved)
+  assert.equal(view.source(), 'native')
+  assert.equal(view.latest(), '1610000456')
+})
 
 test('manual history selection before native completion prevents automatic selection', async () => {
   let requests = 0
@@ -323,11 +358,17 @@ test('a late history response never overrides a manual native selection', async 
   assert.ok(view.resolved())
 })
 
-test('saved log sources and scopes restore directly without probing or overriding the chosen source', async () => {
-  let requests = 0
-  api.defaults.adapter = async () => {
-    requests += 1
-    throw new Error('An explicit source must not start automatic detection')
+test('saved sources restore directly and a shortcut lookup never overrides the chosen source', async () => {
+  const requests: URL[] = []
+  api.defaults.adapter = async (config) => {
+    requests.push(new URL(config.url ?? '', 'https://console.example.test'))
+    return {
+      config,
+      data: historyPage(2),
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+    }
   }
   const view = await mount({
     isAdmin: true,
@@ -344,7 +385,9 @@ test('saved log sources and scopes restore directly without probing or overridin
   await view.render({ isAdmin: true, source: 'historical', viewScope: 'self' })
   assert.equal(view.source(), 'historical')
   assert.equal(view.adminView(), false)
-  assert.equal(requests, 0)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0]?.pathname, '/api/log')
+  assert.equal(requests[0]?.searchParams.get('end_timestamp'), '0')
 })
 
 test('an all-users scope in a saved link never grants an ordinary user administrator reads', async () => {

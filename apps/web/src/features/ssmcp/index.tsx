@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowUpRight, Copy } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -15,7 +15,9 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { useAuthStore } from '@/stores/auth-store'
 
+import { RelayCatalogue } from './relay-catalogue'
 import { discoveryPath, isLocalRelayMetadata } from './relay-metadata'
 import { RelayTraffic } from './traffic'
 
@@ -41,7 +43,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   }
 
   return (
-    <div className='space-y-2'>
+    <div className='min-w-0 space-y-2'>
       <label htmlFor={id} className='text-sm font-medium'>
         {label}
       </label>
@@ -54,15 +56,21 @@ function CopyField({ label, value }: { label: string; value: string }) {
           dir='ltr'
           onFocus={(event) => event.currentTarget.select()}
           spellCheck={false}
-          className='min-w-0 flex-1 font-mono'
+          className='min-w-0 flex-1 px-2 font-mono text-xs! sm:px-3 sm:text-sm!'
         />
         <Button
           variant='outline'
           aria-label={t('Copy {{label}}', { label })}
           onClick={() => void copy()}
         >
-          <Copy aria-hidden='true' />
-          {copied === value ? t('Copied') : t('Copy')}
+          {copied === value ? (
+            <Check aria-hidden='true' />
+          ) : (
+            <Copy aria-hidden='true' />
+          )}
+          <span className='hidden sm:inline'>
+            {copied === value ? t('Copied') : t('Copy')}
+          </span>
         </Button>
       </div>
       <span className='sr-only' role='status'>
@@ -80,6 +88,7 @@ export function SsmcpPage({
   signInRedirect?: string
 }) {
   const { t } = useTranslation()
+  const signedIn = useAuthStore((state) => !!state.auth.user)
   const origin = window.location.origin
   const endpoint = new URL('/mcp', origin).href
   const relay = useQuery({
@@ -101,25 +110,111 @@ export function SsmcpPage({
       return isLocalRelayMetadata(await response.json(), origin)
     },
   })
+  if (relayOnly) {
+    const preview = signInRedirect === '/ssmcp-preview'
+    return (
+      <div className='space-y-9 sm:space-y-12'>
+        <section className='relative isolate grid min-w-0 items-center gap-5 py-2 sm:py-7 md:grid-cols-[minmax(0,1.2fr)_1fr]'>
+          <div className='min-w-0 space-y-5'>
+            <h1 className='max-w-[15em] text-[clamp(1.75rem,5vw,3.25rem)] leading-[1.18] font-semibold tracking-tight text-balance'>
+              {t('Use tools across devices')}
+            </h1>
+            <p className='text-muted-foreground max-w-[38ch] text-sm leading-6 sm:text-base'>
+              {t(
+                'Add the MCP address to your client, then sign in with your LMM API account to authorize access.'
+              )}
+            </p>
+            {relay.data === true && !relay.isError ? (
+              <div className='max-w-md space-y-4'>
+                <CopyField label={t('MCP address')} value={endpoint} />
+                <Button
+                  className='rounded-full px-5'
+                  render={<a href='/ssmcp/mounts' />}
+                >
+                  {t('Browse mounts')}
+                  <ArrowUpRight aria-hidden='true' />
+                </Button>
+              </div>
+            ) : (
+              <div className='flex flex-wrap items-center gap-3 text-sm'>
+                <span role='status' className='text-muted-foreground'>
+                  {t('MCP address')} ·{' '}
+                  {relay.isPending
+                    ? t('Loading...')
+                    : relay.isError
+                      ? t('Unavailable')
+                      : t('Not enabled')}
+                </span>
+                {(relay.isError || relay.data === false) && (
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    onClick={() => void relay.refetch()}
+                  >
+                    {t('Retry')}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+          <RelayThreads />
+        </section>
+        <RelayCatalogue embedded preview={preview} />
+        <section className='border-border/60 divide-border/60 divide-y border-y'>
+          <details className='group py-4'>
+            <summary className='flex min-h-9 cursor-pointer items-center justify-between gap-2 font-medium'>
+              {t('Install ssmcp')}
+              <ChevronDown
+                aria-hidden
+                className='size-4 transition-transform group-open:rotate-180'
+              />
+            </summary>
+            <div className='grid min-w-0 gap-5 pt-4 pb-3 sm:grid-cols-2'>
+              <CopyField label={t('Linux / macOS')} value={installUnix} />
+              <CopyField
+                label={t('Windows PowerShell')}
+                value={installWindows}
+              />
+              <a
+                href={`${projectUrl}#readme`}
+                className='text-primary inline-flex items-center gap-1 text-sm'
+              >
+                {t('Installation guide')}
+                <ArrowUpRight aria-hidden className='size-4' />
+              </a>
+            </div>
+          </details>
+          {signedIn && (
+            <details className='group py-4'>
+              <summary className='flex min-h-9 cursor-pointer items-center justify-between gap-2 font-medium'>
+                {t('Relay traffic')}
+                <ChevronDown
+                  aria-hidden
+                  className='size-4 transition-transform group-open:rotate-180'
+                />
+              </summary>
+              <RelayTraffic purchaseEnabled={false} compact />
+            </details>
+          )}
+        </section>
+      </div>
+    )
+  }
   return (
     <SectionPageLayout>
-      {!relayOnly && (
-        <SectionPageLayout.Breadcrumb>
-          <Button
-            variant='ghost'
-            size='sm'
-            render={
-              <Link to='/dashboard/$section' params={{ section: 'overview' }} />
-            }
-          >
-            <ArrowLeft aria-hidden='true' />
-            {t('Back to console')}
-          </Button>
-        </SectionPageLayout.Breadcrumb>
-      )}
-      <SectionPageLayout.Title>
-        {relayOnly ? 'SSMCP' : 'ssmcpd'}
-      </SectionPageLayout.Title>
+      <SectionPageLayout.Breadcrumb>
+        <Button
+          variant='ghost'
+          size='sm'
+          render={
+            <Link to='/dashboard/$section' params={{ section: 'overview' }} />
+          }
+        >
+          <ArrowLeft aria-hidden='true' />
+          {t('Back to console')}
+        </Button>
+      </SectionPageLayout.Breadcrumb>
+      <SectionPageLayout.Title>ssmcpd</SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='@container/ssmcp min-w-0 space-y-5'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
@@ -128,10 +223,7 @@ export function SsmcpPage({
             </p>
             <div className='flex flex-wrap items-center gap-2'>
               {relay.data === true && (
-                <Button
-                  variant='outline'
-                  render={<a href='/ssmcp/mounts' />}
-                >
+                <Button variant='outline' render={<a href='/ssmcp/mounts' />}>
                   {t('Browse mounts')}
                 </Button>
               )}
@@ -274,5 +366,35 @@ export function SsmcpPage({
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>
+  )
+}
+
+// A static point weave echoes the full site's sculpture with no canvas or timer.
+function RelayThreads() {
+  return (
+    <svg
+      aria-hidden='true'
+      focusable='false'
+      viewBox='0 0 360 220'
+      className='pointer-events-none absolute -end-1 top-[-18px] -z-10 w-28 text-blue-600/35 md:static md:w-full md:text-blue-600/85 dark:text-blue-300/40 dark:md:text-blue-300/90'
+      fill='none'
+      stroke='currentColor'
+      strokeLinecap='round'
+    >
+      {Array.from({ length: 36 }, (_, i) => {
+        const angle = (i * Math.PI) / 18
+        const x = 48 + 22 * Math.cos(angle)
+        const y = 110 + 69 * Math.sin(angle)
+        return (
+          <path
+            key={i}
+            d={`M${x} ${y} C 123 ${y - 80}, 234 ${286 - y}, ${360 - x} ${220 - y}`}
+            strokeWidth={1.65 + 0.65 * Math.cos(angle)}
+            strokeDasharray='0.1 5.2'
+            opacity={0.65 + 0.32 * Math.sin(angle)}
+          />
+        )
+      })}
+    </svg>
   )
 }

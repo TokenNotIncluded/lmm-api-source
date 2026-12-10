@@ -21,6 +21,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CacheStatsDialog } from '@/features/system-settings/general/channel-affinity/cache-stats-dialog'
 import { useAuthStore } from '@/stores/auth-store'
@@ -41,6 +42,7 @@ function UsageLogsContent() {
   const { t } = useTranslation()
   const navigate = route.useNavigate()
   const {
+    archive,
     selectedUserId,
     userInfoDialogOpen,
     setUserInfoDialogOpen,
@@ -48,7 +50,9 @@ function UsageLogsContent() {
     affinityDialogOpen,
     setAffinityDialogOpen,
   } = useUsageLogsContext()
-  const { canManageScope, viewScope, usageSource } = useLogsViewScope()
+  const { canManageScope, viewScope, usageSource, historical, isAdminView } =
+    useLogsViewScope()
+  const scopedArchive = archive?.isAdmin === isAdminView ? archive : undefined
   const handleViewScopeChange = useCallback(
     (scope: string) => {
       if (scope === 'all' || scope === 'self') {
@@ -72,48 +76,41 @@ function UsageLogsContent() {
   return (
     <>
       <SectionPageLayout>
-        <SectionPageLayout.Title>{t('Usage Logs')}</SectionPageLayout.Title>
+        <SectionPageLayout.Title>
+          {historical ? t('Imported history') : t('Usage Logs')}
+        </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <Tabs
-            value={usageSource}
-            onValueChange={(value) => {
-              if (value !== 'native' && value !== 'historical') return
-              void navigate({
-                to: '/usage-logs/$section',
-                params: { section: 'common' },
-                search: (previous) => ({
-                  ...previous,
-                  source: value,
-                  startTime: undefined,
-                  endTime: undefined,
-                  scope: viewScope,
-                  page: 1,
-                  channel: undefined,
-                  type:
-                    value === 'historical' ||
-                    NATIVE_LOG_TYPE_FILTERS.some(
-                      ({ value }) => value === previous.type?.[0]
-                    )
-                      ? previous.type
-                      : undefined,
-                  upstreamRequestId: undefined,
-                  status: undefined,
-                  requestResult: undefined,
-                  settlementStatus: undefined,
-                  minDurationMs: undefined,
-                  maxDurationMs: undefined,
-                  sortOrder: undefined,
-                }),
-              })
-            }}
-          >
-            <TabsList variant='navigation' aria-label={t('Source')}>
-              <TabsTrigger value='native'>{t('Native usage')}</TabsTrigger>
-              <TabsTrigger value='historical'>
-                {t('Historical Usage')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          {(historical || (scopedArchive && scopedArchive.range !== null)) && (
+            <Button
+              type='button'
+              variant='ghost'
+              className='text-muted-foreground max-sm:min-h-11'
+              onClick={() => {
+                const range = scopedArchive?.range
+                const latest =
+                  !historical && range ? new Date(range[1] * 1000) : undefined
+                void navigate({
+                  to: '/usage-logs/$section',
+                  params: { section: 'common' },
+                  search: (previous) => ({
+                    source: historical ? 'native' : 'historical',
+                    scope: viewScope,
+                    model: previous.model,
+                    group: previous.group,
+                    username: isAdminView ? previous.username : undefined,
+                    token: previous.token,
+                    requestId: previous.requestId,
+                    pageSize: previous.pageSize,
+                    startTime: latest && new Date(latest).setHours(0, 0, 0, 0),
+                    endTime:
+                      latest && new Date(latest).setHours(23, 59, 59, 999),
+                  }),
+                })
+              }}
+            >
+              {historical ? t('Native usage') : t('Imported history')}
+            </Button>
+          )}
           {canManageScope && (
             <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
               <TabsList aria-label={t('Usage scope')}>

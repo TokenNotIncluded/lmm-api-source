@@ -14,6 +14,7 @@ import { useAuthStore, type AuthUser } from '@/stores/auth-store'
 
 import { storeApi } from './api'
 import { StoreCategoriesManager } from './categories'
+import { MainlandProducts } from './mainland-products'
 import { StoreNativeProduct } from './native-projection'
 import { safeStoreMediaUrl } from './product-media'
 import { StoreRootRefunds } from './refund-panel'
@@ -54,6 +55,7 @@ function StoreReviews({ user }: { user: AuthUser }) {
       <h1 className='console-page-title text-xl font-bold'>
         {t('Review products')}
       </h1>
+      {user.role === 100 && <MainlandProducts userId={user.id} />}
       <StoreRootRefunds />
       {config.data?.store_categories_supported === true && (
         <StoreCategoriesManager />
@@ -180,6 +182,11 @@ function StoreReviewRow({
       await storeApi.review(product.id, approved, note)
       await client.invalidateQueries({ queryKey: ['market-ai-reviews'] })
       await client.invalidateQueries({ queryKey: ['store', 'reviews'] })
+      if (approved) {
+        await client.invalidateQueries({
+          queryKey: ['store', 'mainland-candidates'],
+        })
+      }
     } catch (issue) {
       setError(issue)
     } finally {

@@ -46,6 +46,7 @@ interface LogsFilterToolbarProps<TData extends RowData> {
   mobileFilters?: ReactNode
   mobileFilterCount?: number
   stats?: ReactNode
+  showColumns?: boolean
   actionStart?: ReactNode
   hasActiveFilters: boolean
   hasAdvancedActiveFilters?: boolean
@@ -251,7 +252,9 @@ export function LogsFilterToolbar<TData extends RowData>(
                   {t('Search')}
                 </span>
               </Button>
-              <DataTableViewOptions table={props.table} />
+              {props.showColumns !== false && (
+                <DataTableViewOptions table={props.table} />
+              )}
             </div>
           </div>
         </div>
@@ -374,7 +377,9 @@ export function LogsFilterToolbar<TData extends RowData>(
             {props.searchLoading && <Loader2 className='animate-spin' />}
             {t('Search')}
           </Button>
-          <DataTableViewOptions table={props.table} />
+          {props.showColumns !== false && (
+            <DataTableViewOptions table={props.table} />
+          )}
         </div>
       </div>
     </div>

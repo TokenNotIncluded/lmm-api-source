@@ -152,6 +152,7 @@ function buildSearchSourceKey(values: {
 interface CommonLogsFilterBarProps<TData extends RowData> {
   table: Table<TData>
   refreshControls?: ReactNode
+  resultCount?: number
   refreshInterval?: number | false
 }
 
@@ -697,7 +698,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
           </LogsFilterField>
         </>
       )}
-      {(!historical || isAdmin) && (
+      {props.resultCount !== 0 && (!historical || isAdmin) && (
         <LogsFilterField label={t('Upstream Request ID')}>
           <LogsFilterInput
             aria-label={t('Upstream Request ID')}
@@ -762,10 +763,16 @@ export function CommonLogsFilterBar<TData extends RowData>(
 
   return (
     <div className='@container/logs min-w-0 space-y-5'>
-      <CommonLogsStats refreshInterval={props.refreshInterval} />
+      {props.resultCount !== 0 && (
+        <CommonLogsStats
+          refreshInterval={props.refreshInterval}
+          resultCount={props.resultCount}
+        />
+      )}
       <LogsFilterToolbar
         table={props.table}
         stats={props.refreshControls}
+        showColumns={props.resultCount !== 0}
         actionStart={
           <>
             {sensitiveToggle}
@@ -795,7 +802,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
                 {t('Copy filter link')}
               </span>
             </Button>
-            {(!historical || isAdmin) && (
+            {props.resultCount !== 0 && (!historical || isAdmin) && (
               <Button
                 type='button'
                 variant='ghost'

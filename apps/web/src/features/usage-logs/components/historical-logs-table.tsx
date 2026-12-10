@@ -170,6 +170,16 @@ export function HistoricalLogsTable(props: HistoricalLogsTableProps) {
     enableSorting: false,
     columnVisibilityStorageKey: 'usage-logs:historical:column-visibility',
   })
+  if (range === null && props.total === 0) {
+    return (
+      <p
+        role='status'
+        className='text-muted-foreground py-8 text-center text-sm'
+      >
+        {t('No imported records for this scope')}
+      </p>
+    )
+  }
   return (
     <DataTablePage
       table={table}
@@ -179,15 +189,14 @@ export function HistoricalLogsTable(props: HistoricalLogsTableProps) {
       tableClassName='[&_[data-slot=table]]:table-fixed!'
       tableHeaderClassName='text-muted-foreground'
       fixedHeight={!isMobile}
+      showPagination={props.total > 0}
       paginationInFooter={!isMobile}
       emptyTitle={
-        range === null
-          ? t('No imported records for this scope')
-          : outside
-            ? t('The selected dates are outside the imported range')
-            : range
-              ? t('No imported records match these filters')
-              : t('No Logs Found')
+        outside
+          ? t('The selected dates are outside the imported range')
+          : range
+            ? t('No imported records match these filters')
+            : t('No Logs Found')
       }
       emptyAction={
         range ? (
@@ -199,9 +208,6 @@ export function HistoricalLogsTable(props: HistoricalLogsTableProps) {
       toolbar={
         <div className='space-y-3'>
           <div role='note' className='text-muted-foreground text-sm'>
-            <p className='text-foreground font-medium'>
-              {t('Imported history')}
-            </p>
             {range ? (
               <p>
                 {t('Imported dates: {{first}} – {{last}}', {
@@ -215,7 +221,7 @@ export function HistoricalLogsTable(props: HistoricalLogsTableProps) {
               </p>
             ) : null}
           </div>
-          <CommonLogsFilterBar table={table} />
+          <CommonLogsFilterBar table={table} resultCount={props.total} />
         </div>
       }
     />

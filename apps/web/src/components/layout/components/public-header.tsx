@@ -237,6 +237,7 @@ export function PublicHeader(props: PublicHeaderProps) {
     firstFocusable?.focus()
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
         closeMobileMenu()
         mobileMenuButtonRef.current?.focus({ preventScroll: true })
@@ -378,14 +379,11 @@ export function PublicHeader(props: PublicHeaderProps) {
               <Link
                 to={homeUrl}
                 aria-label={displaySiteName}
-                className={cn(
-                  'group focus-visible:ring-ring flex min-h-11 min-w-0 touch-manipulation items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none min-[1360px]:shrink-0',
-                  showsDefaultWordmark && 'shrink-0'
-                )}
+                className='group focus-visible:ring-ring flex min-h-11 min-w-0 touch-manipulation items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none min-[1360px]:shrink-0'
               >
                 {showsDefaultWordmark && !loading ? (
                   <LmmBrandWordmark
-                    className='h-[18px] w-auto sm:h-[21px]'
+                    className='h-[16px] w-auto max-w-full sm:h-[21px]'
                     aria-hidden='true'
                   />
                 ) : (
@@ -545,7 +543,6 @@ export function PublicHeader(props: PublicHeaderProps) {
               )}
             >
               {showLanguageSwitcher && <LanguageSwitcher />}
-              {showThemeSwitch && <ThemeSwitch />}
               {showAuthButtons && !loading && isAuthenticated && (
                 <ProfileDropdown />
               )}
@@ -606,6 +603,7 @@ export function PublicHeader(props: PublicHeaderProps) {
           aria-modal='true'
           aria-label={t('Header navigation')}
           aria-hidden={!mobileOpen}
+          inert={!mobileOpen}
           className='public-mobile-navigation flex h-full min-h-0 flex-col justify-between gap-5 overflow-y-auto overscroll-contain px-5 pt-[calc(4.5rem+env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:gap-8 sm:px-8 sm:pt-[calc(5rem+env(safe-area-inset-top))] sm:pb-[max(2.5rem,env(safe-area-inset-bottom))]'
         >
           <nav
@@ -668,6 +666,12 @@ export function PublicHeader(props: PublicHeaderProps) {
             )}
             style={{ transitionDelay: mobileOpen ? '250ms' : '0ms' }}
           >
+            {showThemeSwitch && mobileOpen && (
+              <div className='flex min-h-11 items-center justify-between gap-3 px-3 text-sm [&_button]:size-11'>
+                <span>{t('Theme')}</span>
+                <ThemeSwitch />
+              </div>
+            )}
             {showAuthButtons && authenticationPending ? (
               <Skeleton className='h-10 w-full rounded-lg' />
             ) : (

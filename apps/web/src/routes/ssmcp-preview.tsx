@@ -19,7 +19,7 @@ function RelayPreview() {
         <Link
           to='/'
           reloadDocument
-          className={buttonVariants({ variant: 'outline' })}
+          className={buttonVariants({ variant: 'ghost', size: 'sm' })}
         >
           {t('Back to global edition')}
         </Link>

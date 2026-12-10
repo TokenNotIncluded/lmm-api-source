@@ -758,6 +758,25 @@ test('the common route freezes its default time range for the list and a next-da
   }
 })
 
+test('opening imported history without dates never pins it to today', () => {
+  const search = { source: 'historical' }
+  assert.doesNotThrow(() =>
+    UsageLogsRoute.options.beforeLoad?.({
+      params: { section: 'common' },
+      search,
+    } as never)
+  )
+  const filters = buildApiParams({
+    page: 1,
+    pageSize: 20,
+    searchParams: search,
+    isAdmin: false,
+    historical: true,
+  })
+  assert.equal(filters.start_timestamp, undefined)
+  assert.equal(filters.end_timestamp, undefined)
+})
+
 test('time normalization preserves explicit common ranges and single bounds', () => {
   for (const search of [
     { startTime: 10, endTime: 20 },

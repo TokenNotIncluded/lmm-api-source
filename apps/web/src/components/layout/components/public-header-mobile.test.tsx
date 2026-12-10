@@ -70,7 +70,10 @@ afterEach(() => {
 })
 after(() => domWindow.close())
 
-async function renderHeader(showLanguageSwitcher = false) {
+async function renderHeader(
+  showLanguageSwitcher = false,
+  showThemeSwitch = false
+) {
   api.get = (async () => ({
     data: { success: true, data: '' },
   })) as typeof api.get
@@ -82,7 +85,7 @@ async function renderHeader(showLanguageSwitcher = false) {
       <PublicHeader
         navLinks={[{ title: 'Home', href: '/' }]}
         useDynamicNavLinks={false}
-        showThemeSwitch={false}
+        showThemeSwitch={showThemeSwitch}
         showLanguageSwitcher={showLanguageSwitcher}
         showNotifications={false}
         showAuthButtons={false}
@@ -207,6 +210,25 @@ test('the public mobile header exposes the language menu when enabled', async ()
   try {
     const actions = rendered.toggle.closest('.public-header-mobile-actions')
     assert.ok(actions?.querySelector('button[aria-label*="English"]'))
+  } finally {
+    await rendered.cleanup()
+  }
+})
+
+test('theme controls move into the open menu and never take narrow toolbar space', async () => {
+  const rendered = await renderHeader(true, true)
+  try {
+    const actions = rendered.toggle.closest('.public-header-mobile-actions')
+    const menu = document.getElementById('public-mobile-navigation')
+    assert.ok(actions && menu)
+    const theme = 'button[aria-label="Toggle theme"]'
+    assert.equal(actions.querySelector(theme), null)
+    assert.equal(menu.querySelector(theme), null)
+    await act(async () => rendered.toggle.click())
+    assert.ok(menu.querySelector(theme))
+    assert.ok(menu.querySelector('button[aria-label="Theme options"]'))
+    await act(async () => rendered.toggle.click())
+    assert.equal(menu.querySelector(theme), null)
   } finally {
     await rendered.cleanup()
   }

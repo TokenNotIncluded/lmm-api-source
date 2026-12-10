@@ -172,18 +172,23 @@ const router = createRouter({
         throw redirect({ to: '/ssmcp', replace: true })
       },
     }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/ssmcp',
+      component: () => <RelayHome />,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/store/products/$productId',
+      validateSearch: StoreProductRoute.options.validateSearch,
+      component: RelayStoreProduct,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/store',
+      component: RelayStore,
+    }),
     protectedRoute.addChildren([
-      createRoute({
-        getParentRoute: () => protectedRoute,
-        path: '/ssmcp',
-        component: () => <RelayHome />,
-      }),
-      createRoute({
-        getParentRoute: () => protectedRoute,
-        path: '/store/products/$productId',
-        validateSearch: StoreProductRoute.options.validateSearch,
-        component: RelayStoreProduct,
-      }),
       ...['/store/payment', '/wallet'].map((path) =>
         createRoute({
           getParentRoute: () => protectedRoute,
@@ -197,16 +202,11 @@ const router = createRouter({
           },
         })
       ),
-      ...[
-        { path: '/store', component: RelayStore },
-        { path: '/store/orders', component: RelayStoreOrders },
-      ].map(({ path, component }) =>
-        createRoute({
-          getParentRoute: () => protectedRoute,
-          path,
-          component,
-        })
-      ),
+      createRoute({
+        getParentRoute: () => protectedRoute,
+        path: '/store/orders',
+        component: RelayStoreOrders,
+      }),
     ]),
     createRoute({
       getParentRoute: () => root,

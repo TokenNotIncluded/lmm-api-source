@@ -246,17 +246,30 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
 
   const isCommon = logCategory === 'common'
   const emptyDescription = isCommon
-    ? t(
-        'No usage logs available. Logs will appear here once API calls are made.'
-      )
+    ? t('No log entries matched the selected time.')
     : t(
         logCategory === 'drawing'
           ? 'Drawing history covers Midjourney / MjProxy image and video tasks. Other image calls appear in Common Logs.'
           : 'Task history covers asynchronous audio and video jobs. Other API calls appear in Common Logs.'
       )
   const emptyAction = isCommon ? (
-    <Button variant='outline' render={<Link to='/developers' />}>
-      {t('Integration guide')}
+    <Button
+      variant='outline'
+      render={
+        <Link
+          to='/usage-logs/$section'
+          params={{ section: 'common' }}
+          search={(previous) => ({
+            ...previous,
+            source: 'native',
+            startTime: Date.now() - 7 * 86400_000,
+            endTime: Date.now(),
+            page: 1,
+          })}
+        />
+      }
+    >
+      {t('Last 7 days')}
     </Button>
   ) : (
     <Button
@@ -270,6 +283,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   const commonToolbar = (
     <CommonLogsFilterBar
       table={table}
+      resultCount={data?.total}
       refreshInterval={isError ? false : commonRefreshInterval}
       refreshControls={
         <CommonLogsStatus
@@ -396,6 +410,23 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
         ensurePageInRange={ensurePageInRange}
         isFetching={isFetching}
       />
+    )
+  }
+
+  if (isCommon && data?.kind === 'common' && data.total === 0) {
+    return (
+      <div className='space-y-5'>
+        {commonToolbar}
+        <div className='flex flex-col items-center gap-4 py-12'>
+          <p
+            role='status'
+            className='text-muted-foreground text-center text-sm'
+          >
+            {emptyDescription}
+          </p>
+          {emptyAction}
+        </div>
+      </div>
     )
   }
 

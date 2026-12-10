@@ -77,9 +77,10 @@ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
         params: { section: USAGE_LOGS_DEFAULT_SECTION },
       })
     }
-    // Freeze the applied range so the list, statistics and later exports agree.
+    // Freeze the current request window. Imported logs predate today's window.
     if (
       params.section === 'common' &&
+      search.source !== 'historical' &&
       search.startTime === undefined &&
       search.endTime === undefined
     ) {

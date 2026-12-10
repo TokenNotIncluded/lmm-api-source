@@ -193,8 +193,10 @@ function UsageTrend(props: {
 
 export function CommonLogsStats({
   refreshInterval = false,
+  resultCount,
 }: {
   refreshInterval?: number | false
+  resultCount?: number
 }) {
   const { t, i18n } = useTranslation()
   const { formatHistoricalQuota, formatRawQuota } = useHistoricalQuotaMoney()
@@ -241,6 +243,9 @@ export function CommonLogsStats({
     refetchIntervalInBackground: false,
   })
 
+  const canChart =
+    !historical ||
+    (searchParams.startTime != null && searchParams.endTime != null)
   const trendQuery = useQuery({
     queryKey: [
       'usage-logs-trend',
@@ -279,7 +284,7 @@ export function CommonLogsStats({
         })
       )
     },
-    enabled: trendOpen && sensitiveVisible && !!scope,
+    enabled: trendOpen && sensitiveVisible && !!scope && canChart,
     retry: false,
   })
 
@@ -322,7 +327,8 @@ export function CommonLogsStats({
     { label: t('Incomplete'), value: native?.incomplete_count },
   ].filter((metric) => metric.value !== undefined)
 
-  const trendVisible = trendOpen && sensitiveVisible && !statisticsUnavailable
+  const trendVisible =
+    canChart && trendOpen && sensitiveVisible && !statisticsUnavailable
   const hasBreakdown =
     secondaryMetrics.length > 0 ||
     native?.average_duration_ms !== undefined ||
@@ -336,7 +342,12 @@ export function CommonLogsStats({
       aria-label={t('Usage statistics')}
       aria-busy={statsQuery.isFetching}
     >
-      <div className='grid grid-cols-2 gap-x-6 gap-y-4 @min-[40rem]/metrics:grid-cols-4'>
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-x-6 gap-y-4',
+          !historical && '@min-[40rem]/metrics:grid-cols-4'
+        )}
+      >
         {[
           {
             label: t('Usage'),
@@ -347,7 +358,10 @@ export function CommonLogsStats({
                 ? t('Historical monetary value unavailable')
                 : undefined,
           },
-          { label: t('Matching requests'), value: number(native?.total_count) },
+          {
+            label: t('Matching requests'),
+            value: number(historical ? resultCount : native?.total_count),
+          },
           {
             label: t('Failed requests'),
             value: number(native?.error_count),
@@ -360,40 +374,46 @@ export function CommonLogsStats({
               'Calculated from recorded request durations in the selected range.'
             ),
           },
-        ].map((metric) => (
-          <div
-            key={metric.label}
-            className='min-w-0 space-y-1'
-            title={metric.title}
-          >
-            <p className='text-muted-foreground text-xs'>{metric.label}</p>
-            {statsQuery.isLoading ? (
-              <Skeleton className='h-7 w-28 max-w-full' />
-            ) : (
-              <p
-                className={cn(
-                  'text-xl font-medium tracking-tight wrap-anywhere tabular-nums @min-[40rem]/metrics:text-2xl',
-                  metric.danger && 'text-destructive'
-                )}
-              >
-                {metric.value}
-              </p>
-            )}
-          </div>
-        ))}
+        ]
+          .slice(0, historical ? 2 : 4)
+          .map((metric) => (
+            <div
+              key={metric.label}
+              className='min-w-0 space-y-1'
+              title={metric.title}
+            >
+              <p className='text-muted-foreground text-xs'>{metric.label}</p>
+              {statsQuery.isLoading ? (
+                <Skeleton className='h-7 w-28 max-w-full' />
+              ) : (
+                <p
+                  className={cn(
+                    'text-xl font-medium tracking-tight wrap-anywhere tabular-nums @min-[40rem]/metrics:text-2xl',
+                    metric.danger && 'text-destructive'
+                  )}
+                >
+                  {metric.value}
+                </p>
+              )}
+            </div>
+          ))}
       </div>
       <div className='text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 text-xs'>
-        <span>{t('Last 60 seconds')}</span>
-        <StatBadge label={t('RPM')} value={stats?.rpm ?? '—'} />
-        <StatBadge
-          label={t('TPM')}
-          value={stats?.tpm ?? '—'}
-          title={
-            native?.token_count_scope === 'settled_text_requests'
-              ? t('Tokens cover settled text requests only.')
-              : undefined
-          }
-        />
+        {!historical && (
+          <>
+            <span>{t('Last 60 seconds')}</span>
+            <StatBadge label={t('RPM')} value={stats?.rpm ?? '—'} />
+            <StatBadge
+              label={t('TPM')}
+              value={stats?.tpm ?? '—'}
+              title={
+                native?.token_count_scope === 'settled_text_requests'
+                  ? t('Tokens cover settled text requests only.')
+                  : undefined
+              }
+            />
+          </>
+        )}
         {statisticsUnavailable && (
           <span role='alert' className='flex items-center gap-2'>
             {t('Failed to load')}
@@ -403,7 +423,9 @@ export function CommonLogsStats({
               disabled={!scope}
               onClick={() => {
                 void statsQuery.refetch()
-                if (trendOpen && sensitiveVisible) void trendQuery.refetch()
+                if (canChart && trendOpen && sensitiveVisible) {
+                  void trendQuery.refetch()
+                }
               }}
             >
               {t('Retry')}
@@ -428,21 +450,23 @@ export function CommonLogsStats({
               />
             </Button>
           )}
-          <Button
-            type='button'
-            variant='ghost'
-            size='sm'
-            className='min-h-11 gap-1.5 px-2'
-            aria-expanded={trendVisible}
-            disabled={!sensitiveVisible}
-            onClick={() => setTrendOpen((open) => !open)}
-          >
-            {t('Usage trend')}
-            <ChevronDown
-              className={cn('size-3.5', trendVisible && 'rotate-180')}
-              aria-hidden='true'
-            />
-          </Button>
+          {canChart && (
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              className='min-h-11 gap-1.5 px-2'
+              aria-expanded={trendVisible}
+              disabled={!sensitiveVisible}
+              onClick={() => setTrendOpen((open) => !open)}
+            >
+              {t('Usage trend')}
+              <ChevronDown
+                className={cn('size-3.5', trendVisible && 'rotate-180')}
+                aria-hidden='true'
+              />
+            </Button>
+          )}
         </div>
       </div>
       {hasBreakdown && (

@@ -13,15 +13,21 @@ export function useInitialUsageSource(
   nativeReady: boolean,
   config: FetchLogsConfig
 ) {
-  const { initialUsageSourcePending, resolveInitialUsageSource } =
-    useUsageLogsContext()
-  const eligible =
-    initialUsageSourcePending &&
+  const {
+    initialUsageSourcePending,
+    resolveInitialUsageSource,
+    archive,
+    setArchive,
+  } = useUsageLogsContext()
+  const ready =
     !config.historical &&
     config.logCategory === 'common' &&
     nativeReady &&
     nativeLogs?.kind === 'common'
 
+  const eligible = ready && initialUsageSourcePending
+  const checkMatches = eligible && nativeLogs.total === 0
+  const needsRange = archive?.isAdmin !== config.isAdmin
   const history = useQuery({
     queryKey: [
       'usage-initial-history',
@@ -29,33 +35,54 @@ export function useInitialUsageSource(
       config.scope?.sessionId,
       config.scope?.role,
       config.isAdmin,
-      config.searchParams,
-      config.columnFilters,
+      checkMatches ? config.searchParams : null,
+      checkMatches ? config.columnFilters : null,
     ],
     queryFn: async ({ signal }) => {
       const result = await fetchLogsByCategory({
         ...config,
+        // The server reports the scope's complete range before applying filters.
+        // For the archive shortcut alone, avoid aggregating an unbounded interval.
+        searchParams: checkMatches
+          ? config.searchParams
+          : { startTime: 0, endTime: 0 },
+        columnFilters: checkMatches ? config.columnFilters : [],
         historical: true,
         page: 1,
         pageSize: 1,
         signal,
       })
-      return result.data?.kind === 'historical' && result.data.total > 0
+      return result.data?.kind === 'historical'
+        ? { matches: result.data.total > 0, range: result.data.imported_range }
+        : null
     },
-    enabled: eligible && nativeLogs.total === 0 && !!config.scope,
+    enabled: ready && (checkMatches || needsRange) && !!config.scope,
+    staleTime: 300_000,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
 
   useEffect(() => {
+    if (
+      ready &&
+      needsRange &&
+      (history.isError || history.isSuccess) &&
+      !history.isFetching
+    ) {
+      setArchive({ isAdmin: config.isAdmin, range: history.data?.range })
+    }
     if (!eligible) return
     if (nativeLogs.total > 0 || history.isError) {
       resolveInitialUsageSource(false)
     } else if (history.isSuccess && !history.isFetching) {
-      resolveInitialUsageSource(history.data)
+      resolveInitialUsageSource(history.data?.matches ?? false)
     }
   }, [
+    ready,
+    needsRange,
+    setArchive,
+    config.isAdmin,
     eligible,
     nativeLogs?.total,
     history.isError,

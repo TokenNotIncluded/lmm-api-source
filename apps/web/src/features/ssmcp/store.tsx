@@ -1,7 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery } from '@tanstack/react-query'
 import { useParams, useSearch } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -10,109 +9,21 @@ import { StoreOrdersPage } from '@/features/store/orders-page'
 import { StoreCheckout } from '@/features/store/product-page'
 import { StoreError, StoreLoading } from '@/features/store/shared'
 import { useStoreViewer } from '@/features/store/store-viewer'
+import { StoreProductPrice } from '@/features/store/variant-summary'
 import {
-  WALLET_PRODUCT_ID,
+  isWalletProduct,
   useWalletProductCopy,
 } from '@/features/store/wallet-product'
 import { StoreWalletProduct } from '@/features/store/wallet-product-page'
 
+import { RelayCatalogue } from './relay-catalogue'
 import { RelayHome } from './relay-home'
 
-function TrafficStoreLayout({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
+export function RelayStore() {
   return (
     <RelayHome>
-      <div className='mx-auto max-w-3xl space-y-8'>
-        <nav aria-label={t('Store')} className='flex flex-wrap gap-2'>
-          <Button variant='outline' render={<a href='/store' />}>
-            {t('View products')}
-          </Button>
-          <Button variant='outline' render={<a href='/store/orders' />}>
-            {t('Order history')}
-          </Button>
-        </nav>
-        {children}
-      </div>
+      <RelayCatalogue />
     </RelayHome>
-  )
-}
-
-export function RelayStore() {
-  const { t } = useTranslation()
-  const viewer = useStoreViewer()
-  const wallet = useWalletProductCopy()
-  const [page, setPage] = useState(1)
-  const products = useQuery({
-    queryKey: ['store', 'relay-catalogue', viewer, page],
-    queryFn: ({ signal }) => catalogueApi.relayProducts(page, signal),
-    retry: false,
-  })
-  // Relay traffic stays on its restricted catalogue. The built-in product
-  // uses the same store detail and payment flow as the main site.
-  const items = (products.data?.items ?? [])
-    .filter(({ id }) => id !== WALLET_PRODUCT_ID)
-    .map(({ id, title }) => ({ id, title }))
-  if (page === 1) {
-    items.push({ id: WALLET_PRODUCT_ID, title: wallet.title })
-  }
-  return (
-    <TrafficStoreLayout>
-      <h1 className='text-2xl font-semibold tracking-tight'>{t('Store')}</h1>
-      <StoreError
-        error={products.error}
-        retry={() => void products.refetch()}
-      />
-      {products.isPending ? (
-        <StoreLoading />
-      ) : (
-        <>
-          <div className='divide-y'>
-            {items.length === 0 && !products.error && (
-              <p className='text-muted-foreground py-8'>
-                {t('No products found')}
-              </p>
-            )}
-            {items.map((product) => (
-              <article
-                key={product.id}
-                className='flex flex-wrap items-center justify-between gap-4 py-6'
-              >
-                <h2 className='min-w-0 text-lg font-medium break-words'>
-                  {product.title}
-                </h2>
-                <Button
-                  render={
-                    <a
-                      href={`/store/products/${encodeURIComponent(product.id)}`}
-                    />
-                  }
-                >
-                  {t('Buy now')}
-                </Button>
-              </article>
-            ))}
-          </div>
-          {(page > 1 || products.data?.has_more) && (
-            <div className='flex justify-end gap-2'>
-              <Button
-                variant='outline'
-                disabled={page === 1 || products.isFetching}
-                onClick={() => setPage((value) => value - 1)}
-              >
-                {t('Previous page')}
-              </Button>
-              <Button
-                variant='outline'
-                disabled={!products.data?.has_more || products.isFetching}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                {t('Next page')}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-    </TrafficStoreLayout>
   )
 }
 
@@ -125,47 +36,86 @@ export function RelayStoreProduct() {
     quantity?: number
   }
   const viewer = useStoreViewer()
+  const { t } = useTranslation()
+  const wallet = useWalletProductCopy()
   const valid = /^[a-zA-Z0-9-]{1,64}$/.test(productId)
   const product = useQuery({
-    queryKey: ['store', 'product', viewer, productId],
+    queryKey: ['store', 'relay-product', viewer, productId],
     queryFn: ({ signal }) => catalogueApi.product(productId, signal),
-    enabled: valid && productId !== WALLET_PRODUCT_ID,
+    enabled: valid,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: 60000,
     retry: false,
   })
+  const item = product.isError ? undefined : product.data
   return (
-    <TrafficStoreLayout>
-      {productId === WALLET_PRODUCT_ID ? (
-        <StoreWalletProduct />
-      ) : !valid ? (
-        <StoreError error={new Error('Product not found')} />
-      ) : product.isPending ? (
-        <StoreLoading />
-      ) : product.data ? (
-        <section className='space-y-6'>
-          <h1 className='text-2xl font-semibold tracking-tight'>
-            {product.data.title}
-          </h1>
-          <StoreCheckout
-            key={JSON.stringify([productId, viewer, variant_id, quantity])}
-            product={product.data}
-            initialVariantId={variant_id}
-            initialQuantity={quantity}
+    <RelayHome>
+      <div className='mx-auto max-w-3xl space-y-7'>
+        <a
+          className='text-muted-foreground hover:text-foreground text-sm'
+          href='/store'
+        >
+          ← {t('View products')}
+        </a>
+        {!valid ? (
+          <StoreError error={new Error('Product not found')} />
+        ) : product.isPending ? (
+          <StoreLoading />
+        ) : item && item.id === productId ? (
+          viewer === 'anonymous' ? (
+            <section className='space-y-5'>
+              <h1 className='text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]'>
+                {isWalletProduct(item) ? wallet.title : item.title}
+              </h1>
+              <p className='text-muted-foreground max-w-prose text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
+                {isWalletProduct(item) ? wallet.description : item.description}
+              </p>
+              <StoreProductPrice product={item} />
+              <div>
+                <Button
+                  render={
+                    <a
+                      href={`/sign-in?redirect=${encodeURIComponent(location.pathname + location.search)}`}
+                    />
+                  }
+                >
+                  {t('Sign in to buy')}
+                </Button>
+              </div>
+            </section>
+          ) : isWalletProduct(item) ? (
+            <StoreWalletProduct />
+          ) : (
+            <section className='space-y-6'>
+              <h1 className='text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]'>
+                {item.title}
+              </h1>
+              <StoreCheckout
+                key={JSON.stringify([productId, viewer, variant_id, quantity])}
+                product={item}
+                initialVariantId={variant_id}
+                initialQuantity={quantity}
+              />
+            </section>
+          )
+        ) : (
+          <StoreError
+            error={product.error || new Error('Product not found')}
+            retry={() => void product.refetch()}
           />
-        </section>
-      ) : (
-        <StoreError
-          error={product.error || new Error('Product not found')}
-          retry={() => void product.refetch()}
-        />
-      )}
-    </TrafficStoreLayout>
+        )}
+      </div>
+    </RelayHome>
   )
 }
 
 export function RelayStoreOrders() {
   return (
-    <TrafficStoreLayout>
-      <StoreOrdersPage />
-    </TrafficStoreLayout>
+    <RelayHome>
+      <div className='mx-auto max-w-3xl'>
+        <StoreOrdersPage />
+      </div>
+    </RelayHome>
   )
 }

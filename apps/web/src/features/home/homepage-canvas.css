@@ -196,8 +196,14 @@ html:has(.lmm-home) {
   margin-left: auto;
   border-radius: 50%;
   flex: none;
-  background: #171c25;
   color: var(--poster-primary);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.lmm-endpoint-line button:hover:not(:disabled),
+.lmm-endpoint-line button:focus-visible {
+  background: #171c25;
 }
 .lmm-endpoint-line button:disabled {
   opacity: 0.5;
@@ -392,7 +398,7 @@ html:has(.lmm-home) {
   background: #546d8e;
   color: #fff;
 }
-body:has(.lmm-home-canvas) .forge-public-header {
+body:has(.lmm-home-canvas) :is(.forge-public-header, .forge-footer) {
   --background: #080a0f;
   --foreground: #f5f8ff;
   --muted: #191d26;
@@ -400,15 +406,22 @@ body:has(.lmm-home-canvas) .forge-public-header {
   --primary: #f5f8ff;
   --primary-foreground: #080a0f;
   --border: #2b303a;
+  color: var(--foreground);
+  background: var(--background);
+}
+body:has(.lmm-home-canvas) .forge-footer {
+  border-color: var(--border);
+  --forge-brand-mark-ink: var(--foreground);
+  --forge-brand-mark-accent: var(--foreground);
+}
+body:has(.lmm-home-canvas) .forge-public-header {
   --forge-header-paper: #080a0f;
   --forge-header-ink: #f5f8ff;
   --forge-header-muted: #a6adbc;
   --forge-header-accent: #94bfff;
-  color: var(--foreground);
-  background: #080a0f;
   border: 0;
 }
-body:has(.lmm-home-canvas) .forge-public-header > div {
+body:has(.lmm-home-canvas) :is(.forge-public-header, .forge-footer) > div {
   max-width: none;
   padding-inline: var(
     --home-gutter,
@@ -577,32 +590,55 @@ body:has(.lmm-home-canvas) .forge-public-nav {
   .lmm-home {
     --home-gutter: 1.25rem;
   }
+  .lmm-cinema-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: clamp(1.5rem, 5svh, 3rem);
+  }
+  .lmm-intro {
+    grid-row: 1;
+    padding-top: 0;
+  }
+  .lmm-intro > .lmm-home-eyebrow {
+    display: none;
+  }
   .lmm-scene-panel :is(h1, h2) {
-    font-size: clamp(2.5rem, 11.75vw, 3.75rem);
+    font-size: clamp(2.5rem, 12.25vw, 3.75rem);
     letter-spacing: -0.045em;
     line-height: 1.12;
   }
   .lmm-scene-panel > .lmm-home-eyebrow {
-    padding-right: 2.75rem;
+    margin-bottom: 1rem;
     font-size: 0.6875rem;
     gap: 0.5rem;
   }
   .lmm-intro-actions {
-    margin-top: 1.75rem;
+    margin-top: clamp(1.25rem, 3.5svh, 1.75rem);
     gap: 1.375rem;
   }
   .lmm-home .lmm-intro-actions [data-slot='button'] {
-    padding-inline: 1rem;
+    min-height: 2.875rem;
+    padding: 0.65rem 1.25rem;
+  }
+  .lmm-poster-art,
+  .lmm-motion-toggle {
+    grid-area: 2 / 1;
   }
   .lmm-poster-art {
-    height: clamp(16rem, 78vw, 22rem);
-    margin-block: 0.5rem 0;
+    height: clamp(13rem, min(75vw, 35svh), 22rem);
+    margin-block: 0;
+  }
+  .lmm-motion-toggle {
+    position: relative;
+    place-self: start end;
+    inset: auto;
+    margin-right: var(--home-gutter);
   }
   .lmm-core-steps {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.65rem;
-    padding-bottom: 2.75rem;
+    padding: 1rem 0 2rem;
   }
   .lmm-core-steps button {
     height: 100%;
@@ -616,20 +652,19 @@ body:has(.lmm-home-canvas) .forge-public-nav {
   .lmm-motion-toggle [data-pause-label] {
     display: none;
   }
-  body:has(.lmm-home-canvas) .forge-public-header > div {
+  body:has(.lmm-home-canvas) :is(.forge-public-header, .forge-footer) > div {
     padding-inline: 1.25rem;
   }
-}
-@media (max-width: 640px) {
   .lmm-endpoints {
-    margin-top: 1.25rem;
+    margin-top: clamp(1rem, 3svh, 1.5rem);
     font-size: 0.75rem;
   }
   .lmm-endpoint-line code {
     font-size: 0.8125rem;
   }
   .lmm-endpoint-line {
-    min-height: 3.25rem;
+    min-height: 2.875rem;
+    padding-block: 0.125rem;
   }
   .lmm-method {
     display: none;
@@ -637,16 +672,6 @@ body:has(.lmm-home-canvas) .forge-public-nav {
   .lmm-protocols {
     justify-content: space-between;
     gap: 0 0.45rem;
-  }
-  .lmm-intro > .lmm-home-eyebrow {
-    padding-right: 3rem;
-    letter-spacing: 0.1em;
-  }
-  .lmm-cinema-inner {
-    padding-top: 1.5rem;
-  }
-  .lmm-motion-toggle {
-    top: 1.5rem;
   }
   .lmm-scene-panel.lmm-intro h1 {
     max-width: none;

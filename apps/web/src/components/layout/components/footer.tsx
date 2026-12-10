@@ -271,134 +271,78 @@ export function Footer(props: FooterProps) {
 
   if (isForgeSurface) {
     return (
-      // Full-width band with a hairline top rule (reference layout) — brand
-      // column left, link columns right, copyright row underneath. No card
-      // rounding: the footer ends the page as a quiet structural band.
       <footer
         className={cn('forge-footer relative z-10 border-t', props.className)}
       >
-        <div className='mx-auto w-full max-w-7xl px-5 sm:px-8 md:px-10'>
-          {/* gpt.ge layout: 5-col grid — brand spans 2, then four link
-           * columns under plain font-medium headings. */}
-          <div className='grid gap-12 py-12 sm:py-16 md:grid-cols-5 lg:gap-20 lg:py-20'>
-            <div className='col-span-5 space-y-6 md:col-span-2 md:space-y-8'>
-              <Link
-                to='/'
-                aria-label={displayName}
-                className={cn(
-                  'focus-visible:ring-ring inline-flex min-h-11 max-w-full items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
-                  isHomeSurface && 'lmm-brand-hover min-w-11'
-                )}
+        <div className='mx-auto w-full max-w-7xl px-5 py-5 sm:px-8 sm:py-7 md:px-10'>
+          <nav
+            aria-label={t('Footer navigation')}
+            className='text-muted-foreground [&_a:hover]:text-foreground flex flex-col text-[13px] sm:flex-row sm:flex-wrap sm:gap-x-6 [&_a]:transition-colors'
+          >
+            <div className='flex flex-wrap gap-x-5 sm:gap-x-6'>
+              <Link to='/pricing'>{t('Models and pricing')}</Link>
+              <Link to='/developers'>{t('Integration guide')}</Link>
+              <Link to='/rankings'>{t('Rankings')}</Link>
+            </div>
+            <div className='flex flex-wrap gap-x-5 sm:gap-x-6'>
+              <Link to='/user-agreement'>{t('Terms of Service')}</Link>
+              <Link to='/privacy-policy'>{t('Privacy Policy')}</Link>
+              <Link to='/support'>{t('Customer Support')}</Link>
+            </div>
+            <div className='flex flex-wrap gap-x-5 sm:ms-auto sm:gap-x-6'>
+              <a
+                href='https://msg.lmm.best/rules'
+                target='_blank'
+                rel='noopener noreferrer'
               >
-                {isHomeSurface ? (
+                msg.lmm.best / rules
+              </a>
+              {isHomeSurface && (
+                <Link
+                  to='/ssmcp-preview'
+                  reloadDocument
+                  className='text-foreground'
+                >
+                  {t('Preview mainland China edition')}
+                </Link>
+              )}
+            </div>
+          </nav>
+          <div className='text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 text-xs sm:mt-5'>
+            <Link
+              to='/'
+              aria-label={displayName}
+              className={cn(
+                'focus-visible:ring-ring inline-flex min-h-11 max-w-full items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
+                isHomeSurface && 'lmm-brand-hover min-w-11'
+              )}
+            >
+              {isHomeSurface ? (
+                <BrandLogo
+                  src={displayLogo}
+                  className='lmm-brand-icon size-8 shrink-0 object-contain'
+                />
+              ) : showsDefaultWordmark ? (
+                <LmmBrandWordmark
+                  className='h-5 w-auto max-w-full'
+                  aria-hidden='true'
+                />
+              ) : (
+                <>
                   <BrandLogo
                     src={displayLogo}
-                    className='lmm-brand-icon size-11 shrink-0 object-contain'
+                    className='size-10 shrink-0 object-contain'
                   />
-                ) : showsDefaultWordmark ? (
-                  <LmmBrandWordmark
-                    className='h-7 w-auto max-w-full'
-                    aria-hidden='true'
-                  />
-                ) : (
-                  <>
-                    <BrandLogo
-                      src={displayLogo}
-                      className='size-10 shrink-0 object-contain'
-                    />
-                    <span className='min-w-0 text-base font-semibold break-words'>
-                      {displayName}
-                    </span>
-                  </>
-                )}
-              </Link>
-              <p className='forge-footer-muted max-w-xs text-sm leading-7 text-pretty'>
-                {t(
-                  'A semi-public-interest AI gateway for high-quality, transparent access.'
-                )}
-              </p>
-            </div>
-
-            <nav
-              aria-label={t('Footer navigation')}
-              className='col-span-5 grid gap-8 sm:grid-cols-3 md:col-span-3'
-            >
-              <div className='space-y-4 text-sm'>
-                <span className='block font-medium'>{t('Product')}</span>
-                <div className='flex flex-wrap gap-4 sm:flex-col'>
-                  <Link
-                    className='text-muted-foreground hover:text-primary block transition-colors duration-150'
-                    to='/pricing'
-                  >
-                    {t('Models and pricing')}
-                  </Link>
-                </div>
-              </div>
-              <div className='space-y-4 text-sm'>
-                <span className='block font-medium'>{t('Resources')}</span>
-                <div className='flex flex-wrap gap-4 sm:flex-col'>
-                  <Link
-                    className='text-muted-foreground hover:text-primary block transition-colors duration-150'
-                    to='/developers'
-                  >
-                    {t('Integration guide')}
-                  </Link>
-                  <Link
-                    className='text-muted-foreground hover:text-primary block transition-colors duration-150'
-                    to='/rankings'
-                  >
-                    {t('Rankings')}
-                  </Link>
-                  <a
-                    className='text-muted-foreground hover:text-primary block transition-colors duration-150'
-                    href='https://msg.lmm.best/rules'
-                    target='_blank'
-                    rel='noopener noreferrer'
-                  >
-                    msg.lmm.best / rules
-                  </a>
-                </div>
-              </div>
-              <div className='space-y-4 text-sm'>
-                <span className='block font-medium'>{t('Legal')}</span>
-                <div className='flex flex-wrap gap-4 sm:flex-col'>
-                  <Link
-                    className='text-muted-foreground hover:text-primary block transition-colors duration-150'
-                    to='/user-agreement'
-                  >
-                    {t('Terms of Service')}
-                  </Link>
-                  <Link
-                    className='text-muted-foreground hover:text-primary block transition-colors duration-150'
-                    to='/privacy-policy'
-                  >
-                    {t('Privacy Policy')}
-                  </Link>
-                  <Link
-                    to='/support'
-                    className='text-muted-foreground hover:text-primary block transition-colors duration-150'
-                  >
-                    {t('Customer Support')}
-                  </Link>
-                </div>
-              </div>
-            </nav>
-          </div>
-
-          <div className='forge-footer-rule flex flex-col items-center justify-between gap-2 border-t py-6 text-xs sm:flex-row'>
-            <span className='text-muted-foreground'>
+                  <span className='min-w-0 text-base font-semibold break-words'>
+                    {displayName}
+                  </span>
+                </>
+              )}
+            </Link>
+            <span>
               &copy; {currentYear} {displayName}.{' '}
               {props.copyright ?? t('footer.defaultCopyright')}
             </span>
-            {isHomeSurface && (
-              <Link
-                to='/ssmcp-preview'
-                reloadDocument
-                className='text-muted-foreground hover:text-primary transition-colors'
-              >
-                {t('Preview mainland China edition')}
-              </Link>
-            )}
           </div>
         </div>
       </footer>

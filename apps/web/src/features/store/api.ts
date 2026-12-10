@@ -137,6 +137,30 @@ async function unwrap<T>(request: Promise<{ data: Envelope<T> }>) {
   }
   return response.data.data
 }
+export type MainlandProductSelection = {
+  product_ids: string[]
+  revision: string
+}
+export const MAINLAND_PRODUCT_LIMIT = 64
+
+// A missing or malformed snapshot must never become an implicit empty list.
+async function mainlandSelection(
+  request: Promise<{ data: Envelope<MainlandProductSelection> }>
+) {
+  const data = await unwrap(request)
+  if (
+    typeof data?.revision !== 'string' ||
+    !data.revision.trim() ||
+    !Array.isArray(data.product_ids) ||
+    data.product_ids.length > MAINLAND_PRODUCT_LIMIT ||
+    data.product_ids.some((id) => typeof id !== 'string' || !id.trim()) ||
+    new Set(data.product_ids).size !== data.product_ids.length
+  ) {
+    throw new StoreAPIError()
+  }
+  return data
+}
+
 type StoreAuthScope = {
   userId: number | undefined
   sessionId: string | undefined
@@ -237,6 +261,21 @@ export const storeApi = {
     ),
   categories: () => allStoreCategories(),
   adminCategories: () => allStoreCategories(true),
+  mainlandProducts: () =>
+    mainlandSelection(
+      api.get(`${root}/admin/mainland-products`, {
+        ...options,
+        disableDuplicate: true,
+      })
+    ),
+  saveMainlandProducts: ({ product_ids, revision }: MainlandProductSelection) =>
+    mainlandSelection(
+      api.put(
+        `${root}/admin/mainland-products`,
+        { product_ids, revision },
+        options
+      )
+    ),
   createCategory: (body: StoreCategoryInput) =>
     unwrap<StoreCategory>(api.post(`${root}/admin/categories`, body, options)),
   updateCategory: (id: string, body: StoreCategoryInput) =>

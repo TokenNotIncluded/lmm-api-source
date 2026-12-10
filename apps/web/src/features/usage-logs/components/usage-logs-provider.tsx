@@ -32,6 +32,11 @@ import type { ChannelAffinityInfo } from '../types'
 export type LogsViewScope = 'all' | 'self'
 export type UsageSource = 'native' | 'historical'
 
+interface ArchiveScope {
+  isAdmin: boolean
+  range?: [number, number] | null
+}
+
 interface UsageLogsContextValue {
   selectedUserId: number | null
   setSelectedUserId: (userId: number | null) => void
@@ -47,6 +52,8 @@ interface UsageLogsContextValue {
   setUsageSource: (source: UsageSource) => void
   initialUsageSourcePending: boolean
   resolveInitialUsageSource: (hasHistoricalLogs: boolean) => void
+  archive: ArchiveScope | undefined
+  setArchive: (archive: ArchiveScope) => void
   viewScope: LogsViewScope
   setViewScope: (scope: LogsViewScope) => void
 }
@@ -71,6 +78,7 @@ export function UsageLogsProvider({
   const [affinityDialogOpen, setAffinityDialogOpen] = useState(false)
   const [sensitiveVisible, setSensitiveVisible] = useState(true)
   const [viewScope, setViewScope] = useState<LogsViewScope>('all')
+  const [archive, setArchive] = useState<ArchiveScope>()
   const [sourceSelection, setSourceSelection] = useState({
     source: 'native' as UsageSource,
     pending: true,
@@ -112,6 +120,8 @@ export function UsageLogsProvider({
         initialUsageSourcePending:
           source === undefined && sourceSelection.pending,
         resolveInitialUsageSource,
+        archive,
+        setArchive,
       }}
     >
       {children}

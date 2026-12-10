@@ -40,6 +40,7 @@ function options(authScope = capturedAuthScope()) {
 }
 
 function storeRequestError(body?: { code?: unknown; message?: unknown }) {
+  if (body?.code === 'STORE_NOT_FOUND') return 'Product not found'
   if (body?.code === 'STORE_VARIANT_REQUIRED') {
     return 'Choose a variant before ordering.'
   }

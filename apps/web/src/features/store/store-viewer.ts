@@ -32,6 +32,8 @@ const viewerNamespaces = new Set([
   'product',
   'product-preview',
   'catalogue-products',
+  'relay-catalogue',
+  'relay-product',
   'merchant-home',
   'catalogue-product',
   'cart',
