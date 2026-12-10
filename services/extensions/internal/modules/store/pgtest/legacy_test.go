@@ -81,6 +81,15 @@ func TestPostgresLegacyReviewedCatalogueAndOrders(t *testing.T) {
 	input := map[string]any{"title": "Synthetic Alpha", "description": "Unique description needle %_", "image_urls": []string{}, "contact": "Synthetic contact", "links": []any{}, "price_quota": int64(500001), "template": "fixed-content", "fixed_content": "Synthetic private delivery", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true, "pickup_code_required": false, "email_pickup_link": false}
 	p := invoke("seller", store.LegacyRequest{Action: "save_product", Body: body(input)})
 	id := p["id"].(string)
+	checkReviews := func(want int) {
+		t.Helper()
+		items := invoke("admin", store.LegacyRequest{Action: "reviews", Limit: 24})["items"].([]map[string]any)
+		if len(items) != want || (want > 0 && items[0]["id"] != id) {
+			t.Fatalf("review queue: got %d items, want %d for product %s", len(items), want, id)
+		}
+	}
+	// A new draft serializes its nil AI review jobs slice as JSON null.
+	checkReviews(0)
 	draft := invoke("seller", store.LegacyRequest{Action: "draft_product", ID: id})
 	listed := invoke("seller", store.LegacyRequest{Action: "my_products", Limit: 24})["items"].([]map[string]any)
 	if len(listed) != 1 {
@@ -99,6 +108,7 @@ func TestPostgresLegacyReviewedCatalogueAndOrders(t *testing.T) {
 		t.Fatalf("outsider draft: %v", e)
 	}
 	invoke("seller", store.LegacyRequest{Action: "submit_product", ID: id})
+	checkReviews(1)
 	if _, e := call("seller", store.LegacyRequest{Action: "review_product", ID: id, Body: body(map[string]any{"approve": true, "note": "private review"})}); !errors.Is(e, store.ErrForbidden) {
 		t.Fatalf("seller self review: %v", e)
 	}
@@ -165,6 +175,7 @@ func TestPostgresLegacyReviewedCatalogueAndOrders(t *testing.T) {
 	invoke("buyer", store.LegacyRequest{Action: "cancel_order", ID: oid})
 	invoke("seller", store.LegacyRequest{Action: "listing", ID: id, Body: body(map[string]any{"listed": true})})
 	invoke("seller", store.LegacyRequest{Action: "delete_product", ID: id})
+	checkReviews(0)
 	if items := invoke("seller", store.LegacyRequest{Action: "my_products", Limit: 24})["items"].([]map[string]any); len(items) != 0 {
 		t.Fatal("deleted listing still in merchant catalogue")
 	}

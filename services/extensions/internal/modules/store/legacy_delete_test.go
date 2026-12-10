@@ -43,6 +43,10 @@ func TestLegacyDeleteActiveProduct(t *testing.T) {
 			if row.Product.Published || row.Product.Legacy.Status != "deleted" || row.Product.AIReview.Token == "outstanding-review" || len(row.Variants) != 1 {
 				t.Fatal("delete did not retire the listing and review while retaining inventory")
 			}
+			for _, action := range []string{"draft_product", "preview_product", "fixed_content"} {
+				_, err = s.Legacy(ctx, sellerToken, seller, LegacyRequest{Action: action, ID: id, ChildID: row.Variants[0].ID})
+				wantError(t, err, ErrNotFound)
+			}
 			_, err = s.PublicProduct(ctx, id)
 			wantError(t, err, ErrNotFound)
 		})
