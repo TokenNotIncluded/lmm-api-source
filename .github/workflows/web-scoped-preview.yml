@@ -133,6 +133,7 @@ jobs:
         with:
           bun-version: '1.3.14'
       - name: Build and verify the Web preview
+        id: web_build
         if: inputs.component == 'web'
         env:
           VITE_REACT_APP_VERSION: 0.1.0-preview
@@ -222,7 +223,25 @@ jobs:
         working-directory: apps/web
         run: |
           set -euo pipefail
-          for test in src/features/home/home-motion-lifecycle.test.ts \
+          failed=0
+          for test in src/components/layout/lib/console-navigation.test.ts \
+            src/components/layout/components/account-balance-projection.test.tsx \
+            src/components/layout/components/app-header-mobile.test.tsx \
+            src/components/layout/components/app-header-responsive.test.ts \
+            src/components/layout/components/authenticated-layout-responsive.test.ts \
+            src/components/layout/components/public-header-mobile.test.tsx \
+            src/features/auth/auth-layout.test.tsx \
+            src/features/auth/sign-in/components/user-auth-form.test.tsx \
+            src/features/auth/sign-in/mobile-auth-presentation.test.ts \
+            src/features/auth/components/oauth-providers-google.test.tsx \
+            src/features/auth/federated-wechat-forms.test.tsx \
+            src/features/pricing/hooks/use-filters.test.tsx \
+            src/features/pricing/components/pricing-base-display.test.tsx \
+            src/features/pricing/components/pricing-sidebar.test.tsx \
+            src/features/pricing/components/pricing-toolbar.test.ts \
+            src/features/pricing/components/pricing-perf-columns.test.ts \
+            src/features/pricing/components/model-card-cache-read.test.tsx \
+            src/features/home/home-motion-lifecycle.test.ts \
             src/features/home/home-poster.test.ts \
             src/features/home/home-sculptures.test.ts \
             src/features/forge/forge-home.test.tsx \
@@ -231,10 +250,16 @@ jobs:
             src/components/ui/ui-foundation.test.tsx \
             ./src/components/copy-button.test.tsx \
             ./src/lib/copy-to-clipboard.test.ts; do
-            bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test"
+            bun test --preload ./scripts/test-preload.mjs --timeout 15000 "$test" || failed=1
           done
+          mapfile -d '' -t changed < <(git diff --relative --name-only --diff-filter=ACMR -z HEAD^ HEAD -- 'src/*.ts' 'src/*.tsx' 'src/*.css' 'scripts/*.mjs')
+          if (( ${#changed[@]} )); then
+            bun run oxfmt -c .oxfmtrc.json --check "${changed[@]}" || failed=1
+            bun run oxlint -c .oxlintrc.json "${changed[@]}" || failed=1
+          fi
+          exit "$failed"
       - name: Review homepage motion and shared controls in Chromium
-        if: inputs.component == 'web' && inputs.verify_design
+        if: "!cancelled() && steps.web_build.outcome == 'success' && inputs.verify_design"
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/motion-design-browser/node_modules/playwright/index.mjs
           HOME_REVIEW_ORIGIN: http://127.0.0.1:4175
