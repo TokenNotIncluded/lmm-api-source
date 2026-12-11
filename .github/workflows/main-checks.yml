@@ -139,21 +139,23 @@ jobs:
       - name: Check Web types
         run: bun run typecheck:web
 
-  extensions:
-    if: github.event.head_commit.message == 'ci - verify backend order and refund recovery for 49ff25d0c09b'
+  joint-payment:
+    if: github.event.head_commit.message == 'ci - check joint Core and Extensions payment recovery at 49ff25d0c09b'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: services/extensions
+    timeout-minutes: 45
     env:
-      GOWORK: 'off'
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      GOWORK: "off"
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      RUST_TEST_THREADS: "1"
     services:
       postgres:
         image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: lmm_store_test
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s
@@ -167,133 +169,31 @@ jobs:
         with:
           go-version: '1.27.2'
           cache-dependency-path: services/extensions/go.sum
-      - name: Repeat targeted recovery, replay and status cases
-        run: go test -mod=readonly -race -count=5 -v -run '^(TestRefundHoldSurvivesCancellation|TestRefundHoldRaceWithForegroundConfirmation|TestRefundHoldReconcileRepairsMissingJob|TestRefundRejectedDispatchNeedsReview|TestDueOrdersSkipLeasedSiblings|TestSSMCPStorePaymentReplayAfterRefund|TestMainlandCatalogueExplicitApprovalAndRemoval|TestStatusResponseMatchesStorageAndDuplicateWritesKeepPosition)$' ./internal/modules/payments ./internal/modules/store ./internal/modules/support
-      - name: Exercise real Store persistence and recovery with isolated PostgreSQL
-        if: ${{ !cancelled() }}
-        working-directory: services/extensions/internal/modules/store/pgtest
-        env:
-          LMM_STORE_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_store_test?sslmode=disable
-        run: go test -mod=readonly -race -count=1 -timeout=8m -v ./...
-      - name: Exercise HTTP checkout and support customers with independent pools
-        if: ${{ !cancelled() }}
-        env:
-          LMM_STORE_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_store_test?sslmode=disable
-          LMM_SUPPORT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_support_ci_test?sslmode=disable
+      - name: Prepare pinned compiler and protobuf
         run: |
-          psql "$LMM_STORE_TEST_DSN" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lmm_support_ci_test'
-          go test -mod=readonly -race -count=1 -v -run '^(TestSupportCustomersIsolatedPostgres|TestPostgres.*)$' ./internal/webcompat ./internal/composition
-      - name: Exercise every extension package
-        if: ${{ !cancelled() }}
+          rustup toolchain install 1.100.0 --profile minimal
+          sudo --preserve-env=GITHUB_ACTIONS python3 scripts/prepare-ci-apt.py
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Build and identify both hosts and the isolated Go worker
+        working-directory: services/core
+        shell: bash
         run: |
-          go mod verify
-          go vet ./...
-          go test -mod=readonly -race -count=1 -timeout=12m ./...
-
-  payment-process:
-    if: github.event.head_commit.message == 'ci - verify backend order and refund recovery for 49ff25d0c09b'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: services/extensions
-    env:
-      GOWORK: 'off'
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: lmm_store_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 12
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
-        with:
-          persist-credentials: false
-          ref: 49ff25d0c09b0ae81f10fa30907854820149040a
-      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5
-        with:
-          go-version: '1.27.2'
-          cache-dependency-path: services/extensions/go.sum
-      - name: Recover payment state across real process restarts
-        if: ${{ !cancelled() }}
-        env:
-          PAYMENT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_test?sslmode=disable
-        run: |
-          psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lmm_payments_test'
-          for db in lmm_payments_deadline_test lmm_refund_lookup_ci_test lmm_subscriptions_test; do
-            psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db"
+          CGO_ENABLED=0 go build -C ../extensions -mod=readonly -trimpath -o "$RUNNER_TEMP/lmm-extensions" ./cmd/extensions
+          CGO_ENABLED=0 go test -C ../extensions -mod=readonly -c -o "$RUNNER_TEMP/lmm-payment-bootstrap" ./internal/modules/payments
+          cargo test --locked --no-run --test payments_process --test payments_refund_process
+          core="$(realpath target/debug/lmm-core)"
+          for kind in CORE GO BOOTSTRAP; do
+            case "$kind" in
+              CORE) path="$core" ;;
+              GO) path="$RUNNER_TEMP/lmm-extensions" ;;
+              BOOTSTRAP) path="$RUNNER_TEMP/lmm-payment-bootstrap" ;;
+            esac
+            test -x "$path"
+            echo "LMM_PAYMENT_${kind}_BIN=$path" >> "$GITHUB_ENV"
+            echo "LMM_PAYMENT_${kind}_SHA256=$(sha256sum "$path" | cut -d ' ' -f1)" >> "$GITHUB_ENV"
           done
-          (
-            cd internal/modules/payments/pgtest
-            export PAYMENT_DEADLINE_TEST_DSN="postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_deadline_test?sslmode=disable"
-            export PAYMENT_REFUND_LOOKUP_TEST_DSN="postgres://postgres:postgres@127.0.0.1:5432/lmm_refund_lookup_ci_test?sslmode=disable"
-            export SUBSCRIPTION_PAYMENT_TEST_DSN="postgres://postgres:postgres@127.0.0.1:5432/lmm_subscriptions_test?sslmode=disable"
-            # Coinbase requires the untouched payment database. The remaining
-            # process fixtures initialize their own storage on each run.
-            PAYMENT_COINBASE_TEST_DSN="$PAYMENT_TEST_DSN" go test -mod=readonly -race -count=1 -v -run '^TestCoinbasePostgres' ./...
-            go test -mod=readonly -race -count=1 -v -skip '^TestCoinbasePostgres' ./...
-          )
-
-  replay-original:
-    if: github.event.head_commit.message == 'ci - verify backend order and refund recovery for 49ff25d0c09b'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: services/extensions
-    env:
-      GOWORK: 'off'
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: lmm_store_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 12
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: 49ff25d0c09b0ae81f10fa30907854820149040a
-      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5
-        with:
-          go-version: '1.27.2'
-          cache-dependency-path: services/extensions/go.sum
-      - name: Verify that the new regressions detect the original failures
+      - name: Verify Core journal and Go restart after credit and refund interruptions
+        working-directory: services/core
         run: |
-          python3 - <<'PY'
-          import json, os, pathlib, subprocess
-          root = pathlib.Path(os.environ['RUNNER_TEMP'])
-          replace = {}
-          for name in 'internal/modules/payments/service.go internal/modules/payments/types.go internal/modules/payments/worker.go internal/modules/store/legacy_orders.go internal/modules/store/ssmcp_store.go internal/modules/support/postgres_web.go internal/modules/support/support.go internal/modules/support/web.go'.split():
-              old = root / pathlib.Path(name).name
-              old.write_bytes(subprocess.check_output(['git','show','38411c2ca078bf50d50d89acfa456ae5f59c8e39:services/extensions/'+name]))
-              replace[str(pathlib.Path(name).resolve())] = str(old)
-          (root / 'old.json').write_text(json.dumps({'Replace':replace}))
-          PY
-          if go test -mod=readonly -overlay="$RUNNER_TEMP/old.json" -count=1 -v -run '^(TestRefundHoldSurvivesCancellation|TestRefundHoldRaceWithForegroundConfirmation|TestRefundHoldReconcileRepairsMissingJob|TestRefundRejectedDispatchNeedsReview|TestDueOrdersSkipLeasedSiblings|TestSSMCPStorePaymentReplayAfterRefund|TestMainlandCatalogueExplicitApprovalAndRemoval|TestStatusResponseMatchesStorageAndDuplicateWritesKeepPosition)$' ./internal/modules/payments ./internal/modules/store ./internal/modules/support > "$RUNNER_TEMP/baseline" 2>&1; then
-            echo "Regression cases unexpectedly passed on the original backend"
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/baseline"
-          for name in TestRefundHoldSurvivesCancellation TestRefundHoldRaceWithForegroundConfirmation TestRefundHoldReconcileRepairsMissingJob TestRefundRejectedDispatchNeedsReview TestDueOrdersSkipLeasedSiblings TestSSMCPStorePaymentReplayAfterRefund TestMainlandCatalogueExplicitApprovalAndRemoval TestStatusResponseMatchesStorageAndDuplicateWritesKeepPosition; do
-            grep -q -- "--- FAIL: $name " "$RUNNER_TEMP/baseline"
-          done
-
-  extensions-preview:
-    if: github.event.head_commit.message == 'ci - verify backend order and refund recovery for 49ff25d0c09b'
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/microservice-distribution.yml
-    with:
-      component: extensions
-      source_ref: '49ff25d0c09b0ae81f10fa30907854820149040a'
+          cargo test --locked --no-fail-fast --test payments_process --test payments_refund_process -- --nocapture
