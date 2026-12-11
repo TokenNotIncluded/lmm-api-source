@@ -154,6 +154,20 @@ try {
       const form = page.getByTestId('otp-preview-form')
       const slots = form.locator('[data-slot=input-otp-slot]')
       assert.equal(await slots.count(), 6)
+      const digitWidths = await slots.evaluateAll((inputs) =>
+        inputs.map((input) => {
+          const style = getComputedStyle(input)
+          const space =
+            input.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight)
+          return space / parseFloat(style.fontSize)
+        })
+      )
+      assert.ok(
+        digitWidths.every((em) => em >= 1),
+        `OTP digits have less than 1em at ${width}px: ${digitWidths}`
+      )
       await form.getByRole('button', { name: '验证', exact: true }).click()
       await page.waitForFunction(
         () =>

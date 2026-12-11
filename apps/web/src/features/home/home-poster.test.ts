@@ -34,11 +34,11 @@ function fixture() {
   }
   const posters: NonNullable<ReturnType<typeof createHomePoster>>[] = []
   return {
-    canvas(onReady = () => {}) {
+    canvas(onReady = () => {}, initialWidth = 64) {
       let pixels = new Uint8ClampedArray()
       const element = {
-        clientWidth: 64,
-        clientHeight: 64,
+        clientWidth: initialWidth,
+        clientHeight: initialWidth,
         width: 0,
         height: 0,
         dataset: {} as Record<string, string>,
@@ -147,13 +147,13 @@ test('ready fires once after the first real frame, not at construction or after 
 test('rotating across the point budget matches a fresh drawing at either width', () => {
   const view = fixture()
   try {
-    const resized = view.canvas()
+    const resized = view.canvas(undefined, 390)
     for (const width of [390, 720, 390]) {
-      const fresh = view.canvas()
-      for (const frame of [fresh, resized]) {
-        frame.element.clientWidth = frame.element.clientHeight = width
-        frame.poster.draw(pointer, 0, true)
-      }
+      const fresh = view.canvas(undefined, width)
+      resized.element.clientWidth = width
+      resized.element.clientHeight = width
+      fresh.poster.draw(pointer, 0, true)
+      resized.poster.draw(pointer, 0, true)
       assert.deepEqual(resized.pixels(), fresh.pixels())
     }
   } finally {

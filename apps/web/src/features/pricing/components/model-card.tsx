@@ -234,9 +234,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           )}
         </div>
         <div className='min-w-0 flex-1'>
-          {props.showVendor && props.model.vendor_name && (
+          {props.showVendor && (
             <p className='text-muted-foreground text-xs wrap-anywhere'>
-              {props.model.vendor_name}
+              {props.model.vendor_name || t('Others')}
             </p>
           )}
           <h3 className='text-foreground text-base leading-snug font-semibold tracking-tight'>

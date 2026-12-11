@@ -58,9 +58,9 @@ function getVendorSectionId(name: string, index: number) {
 export function VendorModelSections(props: VendorModelSectionProps) {
   const { t } = useTranslation()
 
-  const groups = useMemo<VendorGroup[]>(() => {
+  const { groups, standalone } = useMemo(() => {
     // Price-sorted results must retain their order across vendors.
-    if (!props.groupByVendor) return []
+    if (!props.groupByVendor) return { groups: [], standalone: props.models }
     const byVendor = new Map<string, VendorGroup>()
     for (const model of props.models) {
       const name = model.vendor_name || t('Others')
@@ -72,19 +72,27 @@ export function VendorModelSections(props: VendorModelSectionProps) {
       group.models.push(model)
     }
     // Largest catalog first, then alphabetical — keeps the page stable.
-    return [...byVendor.values()].sort(
+    const sorted = [...byVendor.values()].sort(
       (a, b) =>
         b.models.length - a.models.length || a.name.localeCompare(b.name)
     )
+    // Single-model vendors share one row and carry their name on the card.
+    const groups: VendorGroup[] = []
+    const standalone: PricingModel[] = []
+    for (const group of sorted) {
+      if (group.models.length === 1) standalone.push(group.models[0])
+      else groups.push(group)
+    }
+    return { groups, standalone }
   }, [props.groupByVendor, props.models, t])
 
-  const renderGrid = (models: PricingModel[]) => (
+  const renderGrid = (models: PricingModel[], showVendor: boolean) => (
     <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
       {models.map((model) => (
         <ModelCard
           key={model.id ?? model.model_name}
           model={model}
-          showVendor={!props.groupByVendor}
+          showVendor={showVendor}
           tokenUnit={props.tokenUnit}
           displayCurrency={props.displayCurrency}
           selectedGroup={props.selectedGroup}
@@ -98,8 +106,8 @@ export function VendorModelSections(props: VendorModelSectionProps) {
     </div>
   )
 
-  if (!props.groupByVendor) return renderGrid(props.models)
-  if (groups.length === 0) return null
+  if (props.models.length === 0) return null
+  if (groups.length === 0) return renderGrid(standalone, true)
 
   return (
     <div className='min-w-0 space-y-8 sm:space-y-10'>
@@ -136,10 +144,11 @@ export function VendorModelSections(props: VendorModelSectionProps) {
               </div>
             </div>
 
-            {renderGrid(group.models)}
+            {renderGrid(group.models, false)}
           </section>
         )
       })}
+      {standalone.length > 0 && renderGrid(standalone, true)}
     </div>
   )
 }

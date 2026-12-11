@@ -85,6 +85,8 @@ import {
 } from '@/components/ui/tooltip'
 import { useTheme } from '@/context/theme-provider'
 
+import '@/features/auth/auth-mobile.css'
+
 function PreviewOTP() {
   const form = useForm<{ otp: string }>({ defaultValues: { otp: '' } })
   const [submits, setSubmits] = useState(0)
@@ -399,7 +401,7 @@ export function UIFoundationPreview() {
               <CardHeader>
                 <CardTitle>安全验证</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className='auth-form-stage'>
                 <PreviewOTP />
               </CardContent>
             </Card>

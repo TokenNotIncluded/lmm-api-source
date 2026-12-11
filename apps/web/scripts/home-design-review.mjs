@@ -206,8 +206,9 @@ try {
         CanvasRenderingContext2D.prototype[method] = function (...args) {
           if (this.canvas.matches('[data-film]')) {
             window.__lmmHomeReviewPaints.total += 1
-            if (!this.canvas.isConnected)
+            if (!this.canvas.isConnected) {
               window.__lmmHomeReviewPaints.detached += 1
+            }
           }
           return original.apply(this, args)
         }
@@ -239,10 +240,12 @@ try {
           backend_capabilities: { bounty_public_read: false },
         }
       }
-      if (url.pathname === '/api/site/navigation')
+      if (url.pathname === '/api/site/navigation') {
         data = { value: '{}', revision: 1 }
-      if (url.pathname === '/api/assistant/pre-conversation-presets')
+      }
+      if (url.pathname === '/api/assistant/pre-conversation-presets') {
         data = { presets: [] }
+      }
       if (url.pathname === '/api/notice') data = ''
       return route.fulfill({ json: { success: true, data } })
     })

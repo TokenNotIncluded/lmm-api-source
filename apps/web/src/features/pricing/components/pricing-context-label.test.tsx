@@ -292,6 +292,31 @@ test('model details show configured group prices and keep missing rates unavaila
   assert.doesNotMatch(text, /1\.8818 USD|19\.4 USD|base price \(1×\)/)
 })
 
+test('single-model vendors share a labelled grid after larger catalogs', () => {
+  const models = ['Beta', 'Gamma', 'Alpha', 'Beta'].map((vendor, index) => ({
+    ...groupModel,
+    id: index + 1,
+    model_name: `m-${index + 1}`,
+    vendor_name: vendor,
+  }))
+  const catalog = render(
+    <VendorModelSections
+      models={models}
+      groupByVendor
+      onModelClick={() => {}}
+    />
+  )
+  assert.deepEqual(
+    [...catalog.querySelectorAll('h2')].map((item) => item.textContent),
+    ['Beta']
+  )
+  assert.deepEqual(
+    [...catalog.querySelectorAll('h3')].map((item) => item.textContent),
+    ['m-1', 'm-4', 'm-3', 'm-2']
+  )
+  assert.match(catalog.textContent ?? '', /Alpha.*m-3.*Gamma.*m-2/)
+})
+
 test('price-sorted cards stay in cross-vendor order and label their provider', () => {
   const models = ['Beta', 'Alpha', 'Beta'].map((vendor, index) => ({
     ...groupModel,

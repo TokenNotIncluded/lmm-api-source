@@ -214,8 +214,9 @@ try {
     if (
       process.env.CONSOLE_REVIEW_WIDTH &&
       Number(process.env.CONSOLE_REVIEW_WIDTH) !== width
-    )
+    ) {
       continue
+    }
     if (routes.length === 0) continue
     const context = await browser.newContext({
       viewport: { width, height: width === 390 ? 844 : 1000 },
@@ -239,7 +240,7 @@ try {
         return route.fulfill({
           json: {
             issuer: origin,
-            authorization_endpoint: origin + '/api/oauth2/authorize',
+            authorization_endpoint: `${origin}/api/oauth2/authorize`,
             lmm_client_ids_supported: ['lmm-pi'],
             scopes_supported: ['profile'],
             lmm_isolated_loopback_test: true,
@@ -249,7 +250,7 @@ try {
       if (url.pathname === '/.well-known/oauth-protected-resource/api/oauth2') {
         return route.fulfill({
           json: {
-            resource: origin + '/api/oauth2',
+            resource: `${origin}/api/oauth2`,
             authorization_servers: [origin],
           },
         })
@@ -281,7 +282,7 @@ try {
         const resource = message.location().url
         errors.push(
           resource
-            ? message.text() + ' ' + new URL(resource, origin).pathname
+            ? `${message.text()} ${new URL(resource, origin).pathname}`
             : message.text()
         )
       }
@@ -316,6 +317,15 @@ try {
               .getByRole('button', { name: new RegExp(`^${vendor}\\b`) })
               .waitFor()
           }
+          const rows = await page
+            .locator('[data-slot="model-price-summary"]')
+            .evaluateAll((prices) =>
+              prices.map((price) =>
+                Math.round(price.getBoundingClientRect().top)
+              )
+            )
+          assert.equal(rows.length, 3)
+          assert.equal(new Set(rows).size, width === 1440 ? 1 : 3)
         }
         if (['/dashboard/overview', '/pricing'].includes(destination)) {
           const feedback = page.locator(
