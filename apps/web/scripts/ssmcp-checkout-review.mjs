@@ -149,6 +149,30 @@ const channel = {
   min_amount_minor: '100',
 }
 const products = [wallet, traffic]
+// A capped merchant listing can have an unlimited variant. The restricted
+// catalogue accepts wallet funds and requires the buyer to review its terms.
+const balancePack = {
+  ...traffic,
+  official: false,
+  record_kind: 'legacy',
+  sale_limit: 500,
+  paid_quantity: 2,
+  sale_available: 498,
+  reserved_quantity: 0,
+  available_stock: -1,
+  unlimited_supply: true,
+  default_variant_id: traffic.variants[0].id,
+  variants: [
+    {
+      ...traffic.variants[0],
+      unlimited_supply: true,
+      inventory_available: -1,
+      sale_available: -1,
+    },
+  ],
+  payment_methods: ['balance'],
+}
+
 const shop = '/api/ssmcp/store'
 const payments = '/api/user/payments'
 const productPath = (product) => '/store/products/' + product.id
@@ -229,7 +253,7 @@ async function fixtures(context, state) {
       if (p === '/api/notice') return ok('')
       if (p === shop + '/products')
         return ok({
-          items: products,
+          items: state.balanceOnly ? [wallet, balancePack] : products,
           offset: 0,
           limit: 24,
           has_more: false,
@@ -238,13 +262,39 @@ async function fixtures(context, state) {
       const product = products.find(
         (item) => p === shop + '/products/' + item.id
       )
-      if (product) return ok(product)
+      if (product)
+        return ok(
+          state.balanceOnly && product === traffic ? balancePack : product
+        )
       if (state.member) {
         if (p === '/api/user/self') return ok(user)
         if (p === '/api/ssmcp/traffic')
           return ok({
             free_remaining_bytes: 1024 ** 3,
             paid_remaining_bytes: 0,
+          })
+        if (
+          state.balanceOnly &&
+          p === shop + '/products/' + traffic.id + '/terms'
+        ) {
+          return ok({
+            version: 'fee2e0df-7872-4329-8546-7b800cce00ac',
+            content: '每份含 1 GiB 中继流量。',
+            required: true,
+            configured: true,
+            accepted: false,
+            updated_at: now,
+          })
+        }
+        if (state.balanceOnly && p === shop + '/config')
+          return ok({
+            store_catalogue_supported: true,
+            store_access_supported: false,
+            store_terms_supported: true,
+            store_checkout_recovery_supported: true,
+            store_pickup_mail_supported: false,
+            product_purchase_limits_supported: true,
+            credits_per_usd: 500000,
           })
         if (p === shop + '/config')
           return ok({
@@ -311,7 +361,10 @@ async function review(browser, width, member) {
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
   page.on('pageerror', (error) =>
-    report.page_errors.push({ name, error: String(error) })
+    report.page_errors.push({
+      name,
+      error: error instanceof Error ? error.stack : String(error),
+    })
   )
   const go = (p) => page.goto(origin + p, { waitUntil: 'domcontentloaded' })
   const button = (key) =>
@@ -448,13 +501,37 @@ async function review(browser, width, member) {
       assert.ok(quote.request_key)
       assert.match(await panel.innerText(), /CNY\s*10\.25/)
       await capture(page, name + '-quote')
+      state.balanceOnly = true
+      await go('/store')
+      await trafficCard
+        .getByText(t('Pay with balance'), { exact: true })
+        .waitFor()
+      await link(traffic).tap()
+      await method('balance').waitFor()
+      assert.equal(await method('balance').isChecked(), true)
+      assert.equal(await page.locator('input[name="store-payment"]').count(), 1)
+      assert.equal(await total.innerText(), '6.67 CNY')
+      await button('Place order').tap()
+      const terms = page.getByRole('dialog')
+      await terms
+        .getByText('每份含 1 GiB 中继流量。', { exact: true })
+        .waitFor()
+      const confirmation = button('Agree and place order')
+      assert.ok(await confirmation.isDisabled())
+      await terms.getByRole('checkbox').tap()
+      await confirmation.tap({ trial: true })
+      assert.equal(
+        state.requests.some((r) => r === 'POST ' + shop + '/orders'),
+        false
+      )
+      await capture(page, name + '-balance-only')
     }
     report.checks.push({ name, passed: true, requests: state.requests })
   } catch (error) {
     report.checks.push({
       name,
       passed: false,
-      error: String(error),
+      error: error instanceof Error ? error.stack : String(error),
       requests: state.requests,
     })
     await capture(page, name + '-failure').catch(() => {})
