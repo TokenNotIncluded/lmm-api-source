@@ -24,6 +24,8 @@ import {
   type ReactNode,
 } from 'react'
 
+import { cn } from '@/lib/utils'
+
 import { Main } from './main'
 import { MobileScrollChrome } from './mobile-scroll-chrome'
 import { PageFooterProvider } from './page-footer'
@@ -87,7 +89,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
         data-fixed-content={props.fixedContent || undefined}
       >
         <MobileScrollChrome>
-          <div className='console-section-header min-w-0 shrink-0 px-4 sm:px-8'>
+          <div className='console-section-header min-w-0 shrink-0'>
             {breadcrumb != null && (
               <div className='mb-3 sm:mb-4'>{breadcrumb}</div>
             )}
@@ -106,11 +108,10 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
 
         <div
           data-mobile-scroll-root=''
-          className={
-            props.fixedContent
-              ? 'console-section-content min-h-0 min-w-0 flex-1 overflow-auto px-4 sm:overflow-hidden sm:px-8'
-              : 'console-section-content min-h-0 min-w-0 flex-1 overflow-auto px-4 sm:px-8'
-          }
+          className={cn(
+            'console-section-content min-h-0 min-w-0 flex-1 overflow-auto',
+            props.fixedContent && 'sm:overflow-hidden'
+          )}
         >
           {content}
         </div>
@@ -118,7 +119,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
         <MobileScrollChrome>
           <div
             ref={setFooterContainer}
-            className='console-section-footer bg-background min-w-0 shrink-0 px-4 empty:hidden sm:px-8'
+            className='console-section-footer bg-background min-w-0 shrink-0 empty:hidden'
           />
         </MobileScrollChrome>
       </Main>

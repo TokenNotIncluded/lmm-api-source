@@ -403,12 +403,10 @@ export function PublicHeader(props: PublicHeaderProps) {
               </Link>
             )}
 
-            {editorialHeader && (
-              <div
-                data-feedback-slot=''
-                className='ms-auto flex shrink-0 empty:hidden'
-              />
-            )}
+            <div
+              data-feedback-fallback=''
+              className='ms-auto flex shrink-0 empty:hidden'
+            />
 
             {/* Desktop nav */}
             <div className='hidden items-center gap-0.5 min-[1360px]:flex'>

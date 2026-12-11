@@ -153,6 +153,10 @@ for (const quota of [0, 5_000_000]) {
         '',
       /Unknown/
     )
+    const help = container.querySelector('button[aria-label="Wallet balance"]')
+    assert.ok(help)
+    assert.ok(help.querySelector('svg[aria-hidden="true"]'))
+    assert.doesNotMatch(container.textContent ?? '', /USD|TOKENS|≈/)
     const links = [...container.querySelectorAll('a')]
     assert.equal(links.length, 4)
     assert.ok(links.every((link) => link.getAttribute('href') === '/wallet'))

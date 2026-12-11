@@ -41,7 +41,7 @@ function PanelHeader(props: {
   actions?: ReactNode
 }) {
   const heading = (
-    <div className='flex flex-col gap-0.5'>
+    <div className='flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]'>
       <h3 className='text-foreground text-base font-semibold tracking-tight'>
         {props.title}
       </h3>
@@ -69,57 +69,34 @@ function PanelHeader(props: {
 
 export function PanelWrapper(props: PanelWrapperProps) {
   const { t } = useTranslation()
-  const resolvedEmptyMessage = props.emptyMessage ?? t('No data available')
-  const height = props.height ?? 'h-64'
-  const frameClassName = cn(
-    'min-w-0 overflow-hidden rounded-xl bg-card',
-    props.className
-  )
-
-  if (props.loading) {
-    return (
-      <div className={frameClassName}>
-        <PanelHeader
-          title={props.title}
-          description={props.description}
-          actions={props.headerActions}
-        />
-        <div className={cn('p-4 sm:p-5', props.contentClassName)}>
-          <Skeleton className={`w-full ${height}`} />
-        </div>
-      </div>
-    )
-  }
-
-  if (props.empty) {
-    return (
-      <div className={frameClassName}>
-        <PanelHeader
-          title={props.title}
-          description={props.description}
-          actions={props.headerActions}
-        />
-        <div
-          className={cn(
-            'text-muted-foreground flex min-h-24 items-center px-4 py-6 text-sm sm:px-5'
-          )}
-        >
-          {resolvedEmptyMessage}
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className={frameClassName}>
+    <div
+      className={cn(
+        'bg-card min-w-0 overflow-hidden rounded-xl',
+        props.className
+      )}
+    >
       <PanelHeader
         title={props.title}
         description={props.description}
         actions={props.headerActions}
       />
-      <div className={cn('p-4 sm:p-5', props.contentClassName)}>
-        {props.children}
-      </div>
+      {props.empty && !props.loading ? (
+        <div className='text-muted-foreground flex min-h-24 items-center px-4 py-6 text-sm sm:px-5'>
+          {props.emptyMessage ?? t('No data available')}
+        </div>
+      ) : (
+        <div
+          className={cn('p-4 sm:p-5', props.contentClassName)}
+          aria-busy={props.loading}
+        >
+          {props.loading ? (
+            <Skeleton className={cn('w-full', props.height ?? 'h-64')} />
+          ) : (
+            props.children
+          )}
+        </div>
+      )}
     </div>
   )
 }

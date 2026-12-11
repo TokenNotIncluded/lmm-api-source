@@ -179,6 +179,10 @@ export function AppHeader({
             </div>
           )}
           {showBalanceBadge && <AccountBalanceBadge compactMobile />}
+          <div
+            data-feedback-fallback=''
+            className='flex shrink-0 empty:hidden md:[&_button]:size-8'
+          />
           <HeaderTools
             items={tools}
             compact={compactTools}

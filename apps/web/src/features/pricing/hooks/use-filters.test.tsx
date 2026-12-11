@@ -181,6 +181,35 @@ describe('pricing filter URL synchronization', () => {
     assert.equal(navigateCalls.at(-1)?.search, undefined)
   })
 
+  test('clears an empty result in one navigation and keeps display preferences', async () => {
+    routeSearch = {
+      vendor: 'openai',
+      group: 'demo',
+      view: 'table',
+      tokenUnit: 'K',
+    }
+    await act(async () => root?.render(<Harness />))
+    assert.equal(filterResult?.activeFilterCount, 2)
+
+    installFakeTimers()
+    await act(async () => {
+      filterResult?.setSearchInput('no match')
+      filterResult?.clearFilters({ includeSearch: true })
+    })
+    await act(async () => {
+      advanceFakeTimers()
+    })
+
+    assert.equal(navigateCalls.length, 1)
+    assert.equal(routeSearch.search, undefined)
+    assert.equal(routeSearch.vendor, undefined)
+    assert.equal(routeSearch.group, undefined)
+    assert.equal(filterResult?.hasActiveFilters, false)
+    assert.equal(filterResult?.searchInput, '')
+    assert.equal(filterResult?.viewMode, 'table')
+    assert.equal(filterResult?.tokenUnit, 'K')
+  })
+
   test('flushes a pending search when another filter changes', async () => {
     assert.ok(filterResult)
 

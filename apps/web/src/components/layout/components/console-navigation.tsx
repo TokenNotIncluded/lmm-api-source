@@ -50,17 +50,8 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { useSearch } from '@/context/search-provider'
-import {
-  nativeCreditDisplay,
-  walletProjection,
-} from '@/features/wallet/lib/wallet-projection'
-import { walletReferenceValue } from '@/features/wallet/lib/wallet-reference'
 import { useRootSidebarNavigation } from '@/hooks/use-sidebar-view'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
-import { useWalletCurrency } from '@/hooks/use-wallet-currency'
-import { toIntlLocale } from '@/i18n/languages'
-import { formatQuota } from '@/lib/format'
-import { useAuthStore } from '@/stores/auth-store'
 
 import { defaultTopNavLinks } from '../config/top-nav.config'
 import {
@@ -70,6 +61,7 @@ import {
 import { checkIsActive } from '../lib/url-utils'
 import type { NavGroup as NavGroupProps } from '../types'
 import { NavGroup } from './nav-group'
+import { useAccountBalance } from './use-account-balance'
 
 export function ConsoleLocation() {
   const { t } = useTranslation()
@@ -204,32 +196,9 @@ export function ConsoleNavSection({ group }: { group: NavGroupProps }) {
  * (where the tooltip carries the same text).
  */
 export function ConsoleBalanceEntry() {
-  const { t, i18n } = useTranslation()
-  const { config, currency } = useWalletCurrency()
   const { setOpenMobile } = useSidebar()
-  const user = useAuthStore((state) => state.auth.user)
-  const projection = walletProjection(user)
-  const balance = projection.native
-    ? nativeCreditDisplay(projection.available, t('Credits'), t('Unknown'))
-    : formatQuota(
-        Math.max(
-          0,
-          user?.financial_projection_available === false
-            ? 0
-            : (user?.quota ?? 0)
-        )
-      )
-  const walletAction = t('Wallet')
-  const reference = walletReferenceValue(
-    projection.available,
-    currency,
-    config,
-    toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  )
-  const visibleBalance = reference ? `≈ ${reference}` : balance
-  const description = reference
-    ? `${t('Reference value')}: ${reference} · ${t('Balance')}: ${balance}`
-    : `${t('Balance')}: ${balance}`
+  const { balanceLabel, description, visibleBalance, walletAction } =
+    useAccountBalance()
 
   return (
     <SidebarMenu>
@@ -244,7 +213,7 @@ export function ConsoleBalanceEntry() {
           <CoinsIcon aria-hidden='true' />
           <span className='min-w-0 flex-1 group-data-[collapsible=icon]:hidden'>
             <span className='text-muted-foreground block truncate text-xs'>
-              {reference ? t('Reference value') : t('Balance')}
+              {balanceLabel}
             </span>
             <span className='block truncate font-medium tabular-nums'>
               {visibleBalance}
@@ -261,7 +230,8 @@ export function ConsoleSidebarFooter({ groups }: { groups: NavGroupProps[] }) {
   const { t } = useTranslation()
   const { setOpenMobile } = useSidebar()
   const dynamicLinks = useTopNavLinks()
-  const links = groups.some((group) => group.id === 'onboarding')
+  const onboarding = groups.some((group) => group.id === 'onboarding')
+  const links = onboarding
     ? []
     : getConsoleSiteLinks(
         dynamicLinks.length ? dynamicLinks : defaultTopNavLinks,
@@ -269,10 +239,8 @@ export function ConsoleSidebarFooter({ groups }: { groups: NavGroupProps[] }) {
       )
 
   return (
-    <SidebarFooter className='border-sidebar-border/60 gap-1.5 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]'>
-      {groups.some((group) => group.id === 'onboarding') ? null : (
-        <ConsoleBalanceEntry />
-      )}
+    <SidebarFooter className='gap-1.5 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]'>
+      {!onboarding && <ConsoleBalanceEntry />}
       {links.length > 0 && (
         <SidebarGroup className='p-0'>
           <SidebarMenu>
@@ -282,7 +250,7 @@ export function ConsoleSidebarFooter({ groups }: { groups: NavGroupProps[] }) {
                   render={
                     <SidebarMenuButton
                       tooltip={t('More')}
-                      className='bg-background/70 h-9 rounded-lg'
+                      className='h-9 rounded-lg'
                     />
                   }
                 >

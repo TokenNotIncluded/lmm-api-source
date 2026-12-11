@@ -94,6 +94,11 @@ test('the actual all-image token chart renders unavailable instead of a fabricat
   )
   assert.ok(tokensButton)
   await act(async () => tokensButton.click())
+  const selected = container.querySelectorAll(
+    '[aria-label="Usage metric"] button[aria-pressed="true"]'
+  )
+  assert.equal(selected.length, 1)
+  assert.equal(selected[0], tokensButton)
   assert.match(
     container.querySelector('[role="status"]')?.textContent ?? '',
     /Unavailable/
@@ -201,6 +206,7 @@ test('administrator usage requests all accounts and leaves uncovered history una
     /Your account: current usage and imported history/
   )
   assert.match(container.textContent ?? '', /No recorded usage in this period/)
+  assert.equal(container.querySelector('a[href="/usage-logs/common"]'), null)
   assert.doesNotMatch(
     container.textContent ?? '',
     /No native requests in this period/

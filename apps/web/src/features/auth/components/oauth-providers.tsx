@@ -53,6 +53,7 @@ type OAuthProvidersProps = {
   redirectTo?: string
   acceptedLegal?: boolean
   featureGoogle?: boolean
+  divider?: 'before' | 'after'
   registrationOnly?: boolean
   registrationCapabilitiesReady: boolean
 }
@@ -77,6 +78,7 @@ export function OAuthProviders({
   redirectTo,
   acceptedLegal = false,
   featureGoogle = false,
+  divider,
   registrationOnly = false,
   registrationCapabilitiesReady,
   onVerifiedAccountAppeal,
@@ -208,7 +210,14 @@ export function OAuthProviders({
   const otherProviders = providerButtons.filter(
     (provider) => !provider.featured
   )
-  const showProviderDivider = !featuredProvider || otherProviders.length > 0
+  const separator = (
+    <div
+      aria-hidden='true'
+      className='text-muted-foreground flex items-center gap-3 text-center text-xs before:flex-1 before:border-t after:flex-1 after:border-t'
+    >
+      {divider === 'before' ? t('Or continue with') : t('Or')}
+    </div>
+  )
   const pending = isLoading || isWeChatLoading || isTelegramPending
 
   const renderProviderButton = (provider: ProviderButton, compact: boolean) => (
@@ -226,9 +235,8 @@ export function OAuthProviders({
       aria-busy={isLoading}
       onClick={provider.onClick}
       className={cn(
-        'auth-provider h-auto w-full min-w-0 flex-col justify-center gap-0.5 rounded-xl shadow-none disabled:opacity-70',
-        compact ? 'min-h-12 px-2 text-sm' : 'min-h-14',
-        compact && 'bg-muted/60 text-foreground hover:bg-muted',
+        'auth-provider w-full min-w-0 flex-col gap-0.5 disabled:opacity-70',
+        compact && 'px-2 last:odd:col-span-full',
         provider.featured &&
           'border-[#747775] bg-white font-sans text-sm font-medium tracking-normal text-[#1f1f1f] hover:bg-[#f8faff] hover:text-[#1f1f1f] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f1f] dark:hover:text-white'
       )}
@@ -250,22 +258,10 @@ export function OAuthProviders({
   return (
     <>
       <div className={cn('space-y-2.5', className)}>
+        {divider === 'before' && separator}
         {featuredProvider
           ? renderProviderButton(featuredProvider, false)
           : null}
-
-        {showProviderDivider ? (
-          <div className='relative py-0.5' aria-hidden='true'>
-            <div className='absolute inset-0 flex items-center'>
-              <span className='w-full border-t' />
-            </div>
-            <div className='relative flex justify-center text-xs'>
-              <span className='bg-background text-muted-foreground px-3'>
-                {featuredProvider ? t('Or') : t('Or continue with')}
-              </span>
-            </div>
-          </div>
-        ) : null}
 
         {otherProviders.length > 0 ? (
           <div
@@ -297,6 +293,7 @@ export function OAuthProviders({
             )}
           </p>
         ) : null}
+        {divider === 'after' && separator}
       </div>
 
       <TelegramLoginDialog

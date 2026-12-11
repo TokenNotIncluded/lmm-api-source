@@ -8,6 +8,7 @@ License, or (at your option) any later version.
 */
 
 import { Link } from '@tanstack/react-router'
+import { CircleHelp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -15,15 +16,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import {
-  nativeCreditDisplay,
-  walletProjection,
-} from '@/features/wallet/lib/wallet-projection'
-import { walletReferenceValue } from '@/features/wallet/lib/wallet-reference'
-import { useWalletCurrency } from '@/hooks/use-wallet-currency'
-import { toIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
+
+import { useAccountBalance } from './use-account-balance'
 
 /** The balance and wallet link stay visible at compact viewport widths. */
 export function AccountBalanceBadge({
@@ -33,34 +28,23 @@ export function AccountBalanceBadge({
   className?: string
   compactMobile?: boolean
 }) {
-  const { t, i18n } = useTranslation()
-  const { formatQuota, config, currency } = useWalletCurrency()
-  const user = useAuthStore((state) => state.auth.user)
-  const projection = walletProjection(user)
-  const balance = projection.native
-    ? nativeCreditDisplay(projection.available, t('Credits'), t('Unknown'))
-    : formatQuota(
-        user?.financial_projection_available === false ? 0 : (user?.quota ?? 0)
-      )
-  const walletAction = t('Wallet')
-  const reference = walletReferenceValue(
-    projection.available,
+  const { t } = useTranslation()
+  const {
+    balance,
+    balanceLabel,
     currency,
-    config,
-    toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  )
-  const visibleBalance = reference ? `≈ ${reference}` : balance
-  const balanceLabel = reference ? t('Reference value') : t('Balance')
-  const description = reference
-    ? `${t('Reference value')}: ${reference} · ${t('Balance')}: ${balance}`
-    : `${t('Balance')}: ${balance}`
+    description,
+    reference,
+    visibleBalance,
+    walletAction,
+  } = useAccountBalance()
 
   return (
     <>
       {compactMobile && (
         <Link
           to='/wallet'
-          className='border-border/70 bg-muted/40 hover:bg-accent focus-visible:ring-ring/50 inline-flex h-auto min-h-11 max-w-32 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 py-1 text-sm font-medium tabular-nums outline-none focus-visible:ring-[3px] md:hidden'
+          className='bg-card hover:bg-accent focus-visible:ring-ring/50 inline-flex h-auto min-h-11 max-w-32 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl px-2 py-1 text-sm font-medium tabular-nums outline-none focus-visible:ring-[3px] max-[365px]:max-w-24 md:hidden'
           aria-label={`${description} · ${walletAction}`}
           title={`${description} · ${walletAction}`}
           data-testid='mobile-account-balance'
@@ -68,7 +52,7 @@ export function AccountBalanceBadge({
           <span className='min-w-0 text-center leading-4 wrap-anywhere whitespace-normal'>
             {reference && (
               <span className='block text-[10px] font-normal'>
-                {t('Reference value')}
+                {balanceLabel}
               </span>
             )}
             {visibleBalance}
@@ -77,7 +61,7 @@ export function AccountBalanceBadge({
       )}
       <div
         className={cn(
-          'border-border/70 bg-muted/40 inline-flex h-11 min-w-0 shrink-0 items-center rounded-lg border text-xs font-medium md:h-8',
+          'bg-card inline-flex h-11 min-w-0 shrink-0 items-center rounded-xl text-xs font-medium md:h-9',
           compactMobile && 'hidden md:inline-flex',
           className
         )}
@@ -91,32 +75,26 @@ export function AccountBalanceBadge({
             render={
               <button
                 type='button'
-                className='text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mt-1 inline-flex size-5 items-center justify-center rounded-full text-[10px] font-semibold outline-none focus-visible:ring-[3px]'
+                className='text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-full text-[10px] font-semibold outline-none focus-visible:ring-[3px]'
                 aria-label={t('Wallet balance')}
               />
             }
           >
-            <sup aria-hidden='true'>?</sup>
+            <CircleHelp className='size-3.5' aria-hidden='true' />
           </TooltipTrigger>
           <TooltipContent side='bottom' className='max-w-72 leading-5'>
-            {projection.native ? (
-              reference ? (
-                <>
-                  {t('Balance')}: {balance}
-                  <br />
-                  {t(
-                    'Reference values use the current pricing rate. Your balance is recorded in credits.'
-                  )}
-                </>
-              ) : currency === 'CREDIT' ? (
-                description
-              ) : (
-                t('Reference value unavailable')
-              )
+            {reference ? (
+              <>
+                {t('Balance')}: {balance}
+                <br />
+                {t(
+                  'Reference values use the current pricing rate. Your balance is recorded in credits.'
+                )}
+              </>
+            ) : currency === 'CREDIT' ? (
+              description
             ) : (
-              t(
-                'Your balance is stored in credits. Display currency does not change the amount charged at checkout.'
-              )
+              t('Reference value unavailable')
             )}
           </TooltipContent>
         </Tooltip>
@@ -129,7 +107,7 @@ export function AccountBalanceBadge({
         </Link>
         <Link
           to='/wallet'
-          className='border-border hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 inline-flex h-full shrink-0 items-center border-s px-2 font-semibold outline-none focus-visible:ring-[3px] md:px-2.5'
+          className='text-primary hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 inline-flex h-full shrink-0 items-center rounded-e-xl px-2 font-semibold outline-none focus-visible:ring-[3px] md:px-2.5'
           aria-label={walletAction}
         >
           {walletAction}

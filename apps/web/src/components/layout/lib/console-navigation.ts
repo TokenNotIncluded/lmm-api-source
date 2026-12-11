@@ -54,10 +54,9 @@ export function organizeConsoleNavigation(
 
   const primary: NavItem[] = []
   const promoted = new Set<NavItem>()
+  const items = groups.flatMap((group) => group.items)
   for (const url of PRIMARY_URLS) {
-    const item = groups
-      .flatMap((group) => group.items)
-      .find((entry) => entry.url === url)
+    const item = items.find((entry) => entry.url === url)
     if (item) {
       primary.push(item)
       promoted.add(item)

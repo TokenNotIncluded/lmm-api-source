@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -66,6 +66,7 @@ export function PricingTable(props: PricingTableProps) {
     displayCurrency,
     selectedGroup,
     perfMap,
+    onModelClick,
   })
 
   const { table } = useDataTable({
@@ -76,22 +77,17 @@ export function PricingTable(props: PricingTableProps) {
     onPaginationChange: setPagination,
     manualPagination: false,
     withFilteredRowModel: false,
+    // Price and name ordering belong to the URL-backed catalog toolbar.
+    enableSorting: false,
     withSortedRowModel: false,
     withFacetedRowModel: false,
   })
-
-  const handleRowClick = useCallback(
-    (model: PricingModel) => {
-      onModelClick?.(model.model_name)
-    },
-    [onModelClick]
-  )
 
   return (
     <div className='pricing-table space-y-5'>
       <DataTableView
         table={table}
-        containerClassName='pricing-table-surface rounded-none border-x-0 border-t-0'
+        containerClassName='rounded-none border-x-0 border-t-0 shadow-none'
         isLoading={isLoading}
         emptyTitle={t('No Models Found')}
         emptyDescription={t('No models match your current filters.')}
@@ -104,8 +100,8 @@ export function PricingTable(props: PricingTableProps) {
           <DataTableRow
             key={row.id}
             row={row}
-            className='hover:bg-muted/30 cursor-pointer transition-colors'
-            onClick={() => handleRowClick(row.original)}
+            className={onModelClick ? 'cursor-pointer' : undefined}
+            onClick={() => onModelClick?.(row.original.model_name)}
           />
         )}
       />

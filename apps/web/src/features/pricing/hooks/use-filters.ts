@@ -220,35 +220,27 @@ export function useFilters(models: PricingModel[]) {
     sortBy,
   ])
 
-  const hasActiveFilters = useMemo(
-    () =>
-      vendorFilter !== FILTER_ALL ||
-      groupFilter !== FILTER_ALL ||
-      quotaTypeFilter !== QUOTA_TYPES.ALL ||
-      endpointTypeFilter !== ENDPOINT_TYPES.ALL ||
-      tagFilter !== FILTER_ALL,
-    [vendorFilter, groupFilter, quotaTypeFilter, endpointTypeFilter, tagFilter]
-  )
+  const activeFilterCount = [
+    vendorFilter,
+    groupFilter,
+    quotaTypeFilter,
+    endpointTypeFilter,
+    tagFilter,
+  ].filter((value) => value !== FILTER_ALL).length
 
-  const activeFilterCount = useMemo(
-    () =>
-      (vendorFilter !== FILTER_ALL ? 1 : 0) +
-      (groupFilter !== FILTER_ALL ? 1 : 0) +
-      (quotaTypeFilter !== QUOTA_TYPES.ALL ? 1 : 0) +
-      (endpointTypeFilter !== ENDPOINT_TYPES.ALL ? 1 : 0) +
-      (tagFilter !== FILTER_ALL ? 1 : 0),
-    [vendorFilter, groupFilter, quotaTypeFilter, endpointTypeFilter, tagFilter]
+  const clearFilters = useCallback(
+    (options?: { includeSearch: boolean }) => {
+      updateFilters({
+        vendor: undefined,
+        group: undefined,
+        quotaType: undefined,
+        endpointType: undefined,
+        tag: undefined,
+        ...(options?.includeSearch ? { search: undefined } : {}),
+      })
+    },
+    [updateFilters]
   )
-
-  const clearFilters = useCallback(() => {
-    updateFilters({
-      vendor: undefined,
-      group: undefined,
-      quotaType: undefined,
-      endpointType: undefined,
-      tag: undefined,
-    })
-  }, [updateFilters])
 
   const clearSearch = useCallback(() => {
     updateFilters({ search: undefined })
@@ -274,7 +266,7 @@ export function useFilters(models: PricingModel[]) {
     setTokenUnit,
     setViewMode,
     filteredModels,
-    hasActiveFilters,
+    hasActiveFilters: activeFilterCount > 0,
     activeFilterCount,
     availableTags,
     clearFilters,

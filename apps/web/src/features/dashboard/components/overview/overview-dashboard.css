@@ -35,14 +35,15 @@
 
 .overview-summary {
   display: grid;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.5rem, 3cqi, 2.5rem);
 }
 
 .overview-balance {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: clamp(1.25rem, 2.5cqi, 2rem);
+  padding: clamp(1.25rem, 2.5cqi, 2rem) clamp(1.25rem, 3cqi, 2.5rem);
   background: var(--card);
   border-radius: var(--radius-xl, var(--radius));
   box-shadow: none;
@@ -122,7 +123,7 @@
 }
 
 .overview-balance-value {
-  margin-block: 1rem 0.5rem;
+  margin-block: 1.25rem;
   min-height: 2.75rem;
   font-size: clamp(1.85rem, 4cqi, 2.9rem);
   font-weight: 600;
@@ -184,11 +185,11 @@
 }
 
 .overview-usage {
+  container: usage-summary / inline-size;
   min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding-block: 1rem;
 }
 
 .overview-usage-heading {
@@ -197,7 +198,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.375rem 1rem;
-  margin-block-end: 0.75rem;
+  margin-block-end: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 .overview-metrics {
@@ -229,8 +231,8 @@
 
 .overview-metric-value {
   text-align: end;
-  text-wrap: balance;
-  font-size: clamp(1.125rem, 2cqi, 1.5rem);
+  line-height: 1.3;
+  font-size: clamp(1.125rem, 3.5cqi, 1.5rem);
   font-weight: 600;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
@@ -239,6 +241,7 @@
 
 .overview-metric-description {
   grid-column: 1 / -1;
+  padding-inline-start: 2.5rem;
   line-height: 1.5;
 }
 
@@ -250,12 +253,17 @@
 }
 
 .overview-support-grid,
-.overview-support-main {
+.overview-support-main,
+.overview-support-panels {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 1.5rem;
+}
+
+.overview-support-panels {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
 }
 
 .overview-ledger {
@@ -429,17 +437,29 @@
 
 @container (min-width: 46rem) {
   .overview-summary {
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.4fr);
-    align-items: stretch;
-    gap: 1rem;
-  }
-
-  .overview-usage {
-    padding-inline-start: clamp(0.75rem, 2cqi, 1.75rem);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
 
-@container overview (min-width: 56rem) {
+@container usage-summary (max-width: 23rem) {
+  .overview-metric {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.25rem;
+  }
+
+  .overview-metric-value,
+  .overview-metric-description {
+    padding-inline-start: 2.125rem;
+    text-align: start;
+  }
+
+  .overview-metric-label .metric-icon {
+    flex-basis: 1.625rem;
+    height: 1.625rem;
+  }
+}
+
+@container usage-summary (min-width: 37rem) {
   .overview-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.625rem 1.25rem;
@@ -464,6 +484,10 @@
   .overview-metric-value {
     text-align: start;
   }
+
+  .overview-metric-description {
+    padding-inline-start: 0;
+  }
 }
 
 @container (min-width: 58rem) {
@@ -473,10 +497,6 @@
 
   .overview-quick-actions {
     justify-content: flex-end;
-  }
-
-  .overview-support-with-panels {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .overview-ledger {
@@ -499,11 +519,8 @@
 }
 
 @container overview (max-width: 32rem) {
-  .overview-summary {
-    gap: 0.5rem;
-  }
-
   .overview-quick-actions {
+    align-items: stretch;
     gap: 0.25rem;
   }
 
@@ -514,11 +531,6 @@
     padding-block: 0.625rem;
     font-size: 0.8125rem;
     text-align: center;
-  }
-
-  .overview-metric-label .metric-icon {
-    flex-basis: 1.625rem;
-    height: 1.625rem;
   }
 
   .overview-balance-value {

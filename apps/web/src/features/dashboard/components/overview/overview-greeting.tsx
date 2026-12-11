@@ -17,7 +17,6 @@ import {
   nativeCreditDisplay,
   walletProjection,
 } from '@/features/wallet/lib/wallet-projection'
-import { useWalletCurrency } from '@/hooks/use-wallet-currency'
 import { normalizeInterfaceLanguage } from '@/i18n/languages'
 import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
@@ -65,7 +64,6 @@ function OverviewGreetingSession({
 }: GreetingProps & { user: AuthUser }) {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
-  const wallet = useWalletCurrency()
   const site = useSystemConfigStore((state) => state.config.systemName)
   const [clock, setClock] = useState(() => new Date())
   const [editor, setEditor] = useState<{
@@ -111,6 +109,7 @@ function OverviewGreetingSession({
       : user.role >= ROLE.ADMIN
         ? t('Administrator')
         : t('User')
+  const projection = walletProjection(user)
   const valuesFor = (locale: string) => ({
     $name: user.display_name || user.username,
     $time: new Intl.DateTimeFormat(locale, {
@@ -125,21 +124,18 @@ function OverviewGreetingSession({
     ),
     $level: level,
     $site: site,
-    $balance: walletProjection(user).native
-      ? nativeCreditDisplay(
-          walletProjection(user).available,
-          t('Credits'),
-          t('Unknown')
-        )
-      : wallet.formatQuota(
-          user.financial_projection_available === false ? 0 : (user.quota ?? 0)
-        ),
+    $balance: nativeCreditDisplay(
+      projection.available,
+      t('Credits'),
+      t('Unknown')
+    ),
   })
   const defaultTemplate = (locale: string) =>
     t('Hi, $name. It’s $time.', { lng: normalizeInterfaceLanguage(locale) })
   const template =
     customization?.templates[language] || defaultTemplate(language)
-  const greeting = expandOverviewGreeting(template, valuesFor(language))
+  const values = valuesFor(language)
+  const greeting = expandOverviewGreeting(template, values)
   const startEditing = () => {
     if (!customization) return
     setError(false)
@@ -191,7 +187,7 @@ function OverviewGreetingSession({
       >
         <div className='overview-greeting-meta'>
           <span>
-            {valuesFor(language).$date} · {valuesFor(language).$weekday}
+            {values.$date} · {values.$weekday}
           </span>
           {preferencesEnabled && (
             <Button

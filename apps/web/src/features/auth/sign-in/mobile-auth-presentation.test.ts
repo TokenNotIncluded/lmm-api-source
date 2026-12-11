@@ -30,6 +30,10 @@ describe('mobile sign-in presentation', () => {
       'utf8'
     )
     const signIn = readFileSync(new URL('./index.tsx', import.meta.url), 'utf8')
+    const styles = readFileSync(
+      new URL('../auth-mobile.css', import.meta.url),
+      'utf8'
+    )
 
     assert.match(authLayout, /min-h-dvh/)
     assert.match(authLayout, /<main /)
@@ -39,14 +43,13 @@ describe('mobile sign-in presentation', () => {
     assert.match(providers, /IconGoogle/)
     assert.match(providers, /Continue with Google/)
     assert.match(providers, /t\('Or'\)/)
-    assert.match(
-      providers,
-      /const showProviderDivider =\s+!featuredProvider\s+\|\|\s+otherProviders\.length > 0/
-    )
-    assert.match(providers, /showProviderDivider \? \(/)
     assert.match(providers, /grid-cols-2/)
+    assert.match(providers, /last:odd:col-span-full/)
     assert.match(form, /featureGoogle/)
-    assert.match(form, /\(passwordLoginEnabled \|\| passkeyLoginEnabled\) &&/)
+    assert.match(
+      form,
+      /showIdentifier = passwordLoginEnabled \|\| passkeyLoginEnabled/
+    )
     assert.match(form, /\{passwordLoginEnabled && \(/)
     assert.match(form, /\{passkeyLoginEnabled && \(/)
     assert.match(form, /\{alternativeLoginMethods\}/)
@@ -56,7 +59,8 @@ describe('mobile sign-in presentation', () => {
     const alternatives = form.indexOf('{alternativeLoginMethods}')
     assert.ok(legalConsent >= 0 && passwordSubmit > legalConsent)
     assert.ok(alternatives > passwordSubmit)
-    assert.match(form, /auth-field h-11 rounded-xl/)
+    assert.match(styles, /\.auth-form-stage input[^{]+\{[^}]*min-height: 3rem/)
+    assert.match(styles, /\.auth-form-stage input[^{]+\{[^}]*font-size: 1rem/)
     assert.match(signIn, /canOfferRegistration\(status, capabilitiesReady\)/)
   })
 })

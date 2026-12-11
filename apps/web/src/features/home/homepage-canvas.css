@@ -6,11 +6,13 @@ html:has(.lmm-home) {
     var(--public-header-height, 4rem) + env(safe-area-inset-top)
   );
 }
-.lmm-home {
+body:has(.lmm-home-canvas) {
   --home-gutter: max(clamp(1.25rem, 6vw, 6rem), calc((100vw - 88rem) / 2));
   --poster-ground: #07080b;
   --poster-ink: #f5f8ff;
   --poster-muted: #a6adbc;
+}
+.lmm-home {
   --home-ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   color: var(--poster-ink);
@@ -37,7 +39,7 @@ html:has(.lmm-home) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(1.25rem, 4svh, 3rem);
+  gap: clamp(0.75rem, 2.5svh, 2rem);
   min-height: calc(
     100svh - var(--public-header-height, 4rem) - env(safe-area-inset-top)
   );
@@ -47,7 +49,7 @@ html:has(.lmm-home) {
 }
 .lmm-poster-art {
   position: relative;
-  width: min(100%, 66svh, 46rem);
+  width: min(100%, 67svh, 46rem);
   aspect-ratio: 1;
   pointer-events: none;
 }
@@ -107,7 +109,7 @@ html:has(.lmm-home) {
   height: 2.75rem;
   border: 0;
   border-radius: 50%;
-  background: transparent;
+  background: color-mix(in srgb, var(--poster-ink) 5%, transparent);
   color: var(--poster-muted);
   cursor: pointer;
   transition:
@@ -153,12 +155,12 @@ html:has(.lmm-home) {
 }
 body:has(.lmm-home-canvas)
   :is(.forge-public-header, .forge-public-mobile-overlay, .forge-footer) {
-  --background: #07080b;
-  --foreground: #f5f8ff;
+  --background: var(--poster-ground);
+  --foreground: var(--poster-ink);
   --muted: #191d26;
   --muted-foreground: #afb8c9;
-  --primary: #f5f8ff;
-  --primary-foreground: #07080b;
+  --primary: var(--poster-ink);
+  --primary-foreground: var(--poster-ground);
   --border: #2b303a;
   color: var(--foreground);
   background: var(--background);
@@ -170,18 +172,15 @@ body:has(.lmm-home-canvas) .forge-footer {
 }
 body:has(.lmm-home-canvas)
   :is(.forge-public-header, .forge-public-mobile-overlay) {
-  --forge-header-paper: #07080b;
-  --forge-header-ink: #f5f8ff;
-  --forge-header-muted: #a6adbc;
+  --forge-header-paper: var(--poster-ground);
+  --forge-header-ink: var(--poster-ink);
+  --forge-header-muted: var(--poster-muted);
   --forge-header-accent: #94bfff;
   border: 0;
 }
 body:has(.lmm-home-canvas) :is(.forge-public-header, .forge-footer) > div {
   max-width: none;
-  padding-inline: var(
-    --home-gutter,
-    max(clamp(1.25rem, 6vw, 6rem), calc((100vw - 88rem) / 2))
-  );
+  padding-inline: var(--home-gutter);
 }
 body:has(.lmm-home-canvas) .forge-public-nav {
   padding-inline: 0;

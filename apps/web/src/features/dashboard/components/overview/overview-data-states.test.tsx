@@ -505,6 +505,8 @@ test('empty and loading panels preserve their header action', async () => {
       <PanelWrapper
         title='Loading'
         loading
+        empty
+        emptyMessage='Not loaded yet'
         headerActions={
           <button type='button' onClick={() => clicks++}>
             Refresh loading
@@ -513,6 +515,9 @@ test('empty and loading panels preserve their header action', async () => {
       />
     </>
   ))
+  assert.equal(container.querySelectorAll('[aria-busy="true"]').length, 1)
+  assert.doesNotMatch(container.textContent ?? '', /Not loaded yet/)
+  assert.match(container.textContent ?? '', /No data available/)
   await act(async () => {
     button(container, 'Refresh empty').click()
     button(container, 'Refresh loading').click()

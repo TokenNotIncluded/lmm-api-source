@@ -130,6 +130,7 @@ function PricingFaces(props: {
   quotedModel?: PricingModel
 }) {
   const [selectedGroup, setSelectedGroup] = useState('all')
+  const [opened, setOpened] = useState<string[]>([])
   const quotedModel = props.quotedModel ?? model
   const models = filterByGroup(
     [
@@ -167,7 +168,12 @@ function PricingFaces(props: {
         <ModelCard model={quotedModel} onClick={() => {}} {...displayProps} />
       </section>
       <section aria-label='Catalog table'>
-        <PricingTable models={models} {...displayProps} />
+        <PricingTable
+          models={models}
+          onModelClick={(name) => setOpened((names) => [...names, name])}
+          {...displayProps}
+        />
+        <output aria-label='Opened models'>{opened.join(',')}</output>
       </section>
       <section aria-label='Public model details'>
         <ModelDetailsContent
@@ -457,4 +463,21 @@ test('public tier prices retain cache TTL, audio and per-minute units at base ra
     assert.match(details.textContent ?? '', /minute/)
     assert.match(details.textContent ?? '', /1h|1 hour/i)
   }
+})
+
+test('the table labels both rates and opens a model once per activation', async () => {
+  const table = section(await renderFaces('USD'), 'Catalog table')
+  const first = table.querySelector('tbody tr')
+  assert.ok(first)
+  const trigger = first.querySelector<HTMLButtonElement>(
+    'button[aria-haspopup="dialog"]'
+  )
+  assert.ok(trigger)
+  assert.equal(trigger.textContent, model.model_name)
+  assert.deepEqual(
+    [...first.querySelectorAll('dl > *')].map((item) => item.textContent),
+    ['Input', '4 USD', 'Output', '20 USD']
+  )
+  await act(async () => trigger.click())
+  assert.equal(table.querySelector('output')?.textContent, model.model_name)
 })

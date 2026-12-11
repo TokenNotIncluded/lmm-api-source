@@ -224,6 +224,9 @@ try {
       locale: 'zh-CN',
       serviceWorkers: 'block',
     })
+    await context.addCookies([
+      { name: 'vite-ui-theme', value: 'light', url: origin },
+    ])
     await context.addInitScript(() => {
       localStorage.setItem('i18nextLng', 'zh-CN')
       localStorage.setItem('lmm:source-consent:v2', 'no')
@@ -314,14 +317,48 @@ try {
               .waitFor()
           }
         }
-        await snapshot(page, persona, destination, errors)
+        if (['/dashboard/overview', '/pricing'].includes(destination)) {
+          const feedback = page.locator(
+            'header [data-testid="feedback-trigger"]'
+          )
+          await feedback.waitFor()
+          assert.equal(await page.getByTestId('feedback-trigger').count(), 1)
+          await feedback.click()
+          await page.locator('[data-slot="popover-content"] textarea').waitFor()
+          await page.keyboard.press('Escape')
+          await page
+            .locator('[data-slot="popover-content"] textarea')
+            .waitFor({ state: 'hidden' })
+        }
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate((mode) => {
+            document.documentElement.classList.toggle('light', mode === 'light')
+            document.documentElement.classList.toggle('dark', mode === 'dark')
+          }, theme)
+          await snapshot(
+            page,
+            persona,
+            destination,
+            errors,
+            theme === 'dark' ? '-dark' : ''
+          )
+        }
         await page.evaluate(() =>
-          document.documentElement.classList.add('dark')
+          document.documentElement.classList.replace('dark', 'light')
         )
-        await snapshot(page, persona, destination, errors, '-dark')
-        await page.evaluate(() =>
-          document.documentElement.classList.remove('dark')
-        )
+        if (populatedPricing) {
+          const search = page.locator(
+            'input[aria-keyshortcuts="Control+k Meta+k"]'
+          )
+          await search.fill('no-such-model-for-catalog-review')
+          const reset = page.getByRole('button', {
+            name: /^(Clear all filters|清除所有筛选)$/,
+          })
+          await reset.click()
+          assert.equal(await search.inputValue(), '')
+          await page.getByText('gpt-5-mini', { exact: true }).first().waitFor()
+          await snapshot(page, persona, destination, errors, '-cleared')
+        }
         if (destination === '/profile') {
           const tabs = page.locator('.console-page-tabs > [role=tablist]')
           const all = tabs.getByRole('tab')

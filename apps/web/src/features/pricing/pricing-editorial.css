@@ -1,37 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 
-.pricing-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-family: var(--font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.pricing-options h2 {
-  font-weight: 550;
-  letter-spacing: -0.025em;
-}
-
-.pricing-options svg {
-  color: var(--muted-foreground);
-  stroke-width: 1.25;
-}
-
-.pricing-journey {
-  background: color-mix(in oklch, var(--foreground) 3%, var(--background));
-}
-
-.pricing-public h2 {
-  letter-spacing: -0.03em;
-  text-wrap: balance;
-}
-
-.pricing-sidebar {
-  background: transparent;
-}
-
 .pricing-filter-option {
   border-radius: var(--radius);
 }
@@ -61,10 +29,6 @@
   }
 }
 
-.pricing-table-surface {
-  box-shadow: none;
-}
-
 .pricing-table [data-slot='table-head'] {
   height: 3.25rem;
   padding-inline: 1rem;
@@ -73,8 +37,18 @@
 }
 
 .pricing-table [data-slot='table-cell'] {
-  padding: 1.35rem 1rem;
+  padding: 1rem;
   font-variant-numeric: tabular-nums;
+}
+
+.pricing-table
+  :is(
+    [data-column-id='price'],
+    [data-column-id='cached_price'],
+    [data-column-id='perf_latency'],
+    [data-column-id='perf_throughput']
+  ) {
+  text-align: end;
 }
 
 .pricing-table [data-slot='table-row'] {

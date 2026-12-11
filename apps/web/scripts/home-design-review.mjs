@@ -359,6 +359,11 @@ try {
         page,
         `${name}: left home`
       )
+      const signInWidth = await page.evaluate(
+        () => document.documentElement.scrollWidth
+      )
+      assert.ok(signInWidth <= width + 1, `${name}: sign-in overflows`)
+      if (motion === 'no-preference') await capture('sign-in', true)
       const afterNavigation = await paints(page)
       assert.equal(
         afterNavigation.detached,

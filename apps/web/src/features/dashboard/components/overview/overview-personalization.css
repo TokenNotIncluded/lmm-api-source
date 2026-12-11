@@ -13,7 +13,6 @@
 .overview-greeting {
   position: relative;
   min-width: 0;
-  overflow: hidden;
   padding-block: 0;
   border: 0;
   background: transparent;
@@ -26,6 +25,7 @@
   gap: 0.375rem;
   font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
   color: var(--muted-foreground);
   font-size: 0.75rem;
 }
@@ -51,7 +51,7 @@
 .overview-chart-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   margin-block-end: 1.25rem;
@@ -71,6 +71,7 @@
 }
 
 .overview-chart-select {
+  min-width: 0;
   min-height: 2.75rem;
   max-width: 100%;
   padding-inline: 0.75rem;
@@ -94,10 +95,11 @@
 }
 
 .overview-chart-metrics {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   min-width: 0;
+  max-width: 100%;
   min-height: 2.75rem;
-  align-items: center;
   gap: 0.25rem;
   padding: 0.25rem;
   border-radius: var(--radius);
@@ -108,6 +110,7 @@
   min-width: 0;
   min-height: 2.25rem;
   height: auto;
+  padding-inline: 0.625rem;
   white-space: normal;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -198,18 +201,12 @@
   background: var(--card);
   text-align: center;
 }
-.overview-greeting [data-slot='button']:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
 
 @container overview (max-width: 48rem) {
   .overview-chart-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
 
-@container overview (max-width: 30rem) {
   .overview-chart-controls,
   .overview-chart-metrics {
     width: 100%;
@@ -217,10 +214,14 @@
 
   .overview-chart-select {
     flex: 1 1 8rem;
-    min-width: 0;
   }
-  .overview-chart-metrics > button {
+
+  .overview-model-select {
+    flex-basis: 10rem;
+  }
+
+  .overview-chart-metrics [data-slot='button'] {
     min-height: 2.75rem;
-    flex: 1 1 auto;
+    padding-inline: 0.375rem;
   }
 }

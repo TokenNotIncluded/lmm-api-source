@@ -358,6 +358,12 @@ function passwordSubmitButton(host: HTMLElement) {
   return button as HTMLButtonElement
 }
 
+function methodDividers(host: HTMLElement) {
+  return [...host.querySelectorAll('[aria-hidden="true"]')].filter(
+    ({ textContent: text }) => text === 'Or' || text === 'Or continue with'
+  )
+}
+
 const setNativeInputValue = Object.getOwnPropertyDescriptor(
   dom.HTMLInputElement.prototype,
   'value'
@@ -489,6 +495,12 @@ test('password sign-in rejects a blank identifier and trims only the identifier'
 
   assert.equal(loginCalls.length, 0)
   assert.equal(identifier.getAttribute('aria-invalid'), 'true')
+  const message = host.querySelector('[data-slot="form-message"]')
+  assert.ok(message)
+  assert.equal(message.textContent, 'Please enter your username or email')
+  assert.ok(
+    identifier.getAttribute('aria-describedby')?.split(' ').includes(message.id)
+  )
 
   await setInputValue(identifier, '  Alice@Example.test  ')
   await submitPassword(host)
@@ -651,10 +663,14 @@ test('legal-consent policies for Passkey OAuth and WeChat remain disabled before
 
   const consent = host.querySelector('#legal-consent')
   assert.ok(consent)
+  const dividers = methodDividers(host)
+  assert.equal(dividers.length, 1)
+  assert.equal(dividers[0].textContent, 'Or')
   const orderedControls = [
     consent,
     buttonByAccessibleName(host, 'Continue with Google'),
     buttonByAccessibleName(host, 'Continue with WeChat'),
+    dividers[0],
     inputByName(host, 'username'),
     inputByName(host, 'password'),
     passwordSubmitButton(host),
@@ -763,6 +779,16 @@ for (const [terms, privacy] of [
     ])
   })
 }
+
+test('OAuth alone does not advertise another sign-in method', async () => {
+  const host = await render({
+    password_login_enabled: false,
+    telegram_oauth: true,
+    telegram_bot_name: 'synthetic_bot',
+  })
+  assert.ok(buttonByAccessibleName(host, 'Continue with Telegram'))
+  assert.equal(methodDividers(host).length, 0)
+})
 
 for (const status of [
   { password_login_enabled: false },

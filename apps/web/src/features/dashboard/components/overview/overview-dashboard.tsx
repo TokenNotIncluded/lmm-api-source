@@ -54,9 +54,12 @@ export function OverviewDashboard() {
     uptimeKuma: showUptimePanel,
   } = useDashboardContentVisibility()
   const isAdmin = Boolean(user?.role && user.role >= ROLE.ADMIN)
-  const showLeftContentPanels =
-    isAdmin || showApiInfoPanel || showAnnouncementsPanel || showFAQPanel
-  const showContentPanels = showLeftContentPanels || showUptimePanel
+  const panels = [
+    showApiInfoPanel && <ApiInfoPanel key='api' />,
+    showAnnouncementsPanel && <AnnouncementsPanel key='announcements' />,
+    showFAQPanel && <FAQPanel key='faq' />,
+  ].filter(Boolean)
+  const showMainPanels = isAdmin || panels.length > 0
 
   return (
     <div className='dashboard-editorial overview-dashboard'>
@@ -92,50 +95,22 @@ export function OverviewDashboard() {
       {!isAdmin && <LatestRequestCard />}
       {isAdmin && <AdminSiteStatisticsPanel />}
 
-      {showContentPanels && (
+      {(showMainPanels || showUptimePanel) && (
         <div
           className={cn(
             'overview-support-grid',
-            showLeftContentPanels &&
-              showUptimePanel &&
-              'overview-support-with-uptime'
+            showMainPanels && showUptimePanel && 'overview-support-with-uptime'
           )}
         >
-          {showLeftContentPanels && (
-            <div
-              className={cn(
-                'overview-support-main',
-                (showApiInfoPanel || showAnnouncementsPanel || showFAQPanel) &&
-                  'overview-support-with-panels'
-              )}
-            >
-              {isAdmin && (
-                <div className='col-span-full'>
-                  <PerformanceHealthPanel />
-                </div>
-              )}
-              {showApiInfoPanel && (
-                <div>
-                  <ApiInfoPanel />
-                </div>
-              )}
-              {showAnnouncementsPanel && (
-                <div>
-                  <AnnouncementsPanel />
-                </div>
-              )}
-              {showFAQPanel && (
-                <div>
-                  <FAQPanel />
-                </div>
+          {showMainPanels && (
+            <div className='overview-support-main'>
+              {isAdmin && <PerformanceHealthPanel />}
+              {panels.length > 0 && (
+                <div className='overview-support-panels'>{panels}</div>
               )}
             </div>
           )}
-          {showUptimePanel && (
-            <div>
-              <UptimePanel />
-            </div>
-          )}
+          {showUptimePanel && <UptimePanel />}
         </div>
       )}
       {!isAdmin && <AccountStatus />}

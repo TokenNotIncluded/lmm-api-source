@@ -47,8 +47,8 @@ export function posterPalette(background: Vec3) {
   }
 }
 
-// Depth tones: far points recede into the ground, near points stay solid.
-const TONES = 6
+// A graded ramp softens the light change when a fold turns toward the viewer.
+const TONES = 10
 type Paint = {
   tones: Uint32Array
   trail: Uint32Array
@@ -66,13 +66,8 @@ export function createHomePoster(
   if (!context) return null
   let alive = true,
     ready = false
-  // Sparse, stable samples retain the silhouette without a dense moving texture.
-  const count = canvas.clientWidth < 680 ? 4800 : 12000
-  const offsets = new Float32Array(count * 4)
-  const scatter = Float32Array.from(
-    { length: count * 2 },
-    (_, i) => hash(i) - 0.5
-  )
+  let offsets = new Float32Array()
+  let scatter = new Float32Array()
   const orbit = signalOrbit()
   const [yaw, pitch] = orbit.view ?? [0, 0]
   const cy = Math.cos(yaw),
@@ -84,8 +79,7 @@ export function createHomePoster(
   const position: Vec3 = [0, 0, 0]
   let bitmap: ImageData | undefined,
     pixels: Uint32Array | undefined,
-    depths: Float32Array | undefined,
-    ground: Uint32Array | undefined
+    depths: Float32Array | undefined
   let width = 0,
     height = 0,
     ratio = 1
@@ -104,15 +98,10 @@ export function createHomePoster(
       color & 255,
     ])
     colors = undefined
-    paintGround()
-  }
-  /** Geometry carries the depth; the stage stays flat and neutral. */
-  const paintGround = () => {
-    ground?.fill(palette.background)
   }
   const depthAlpha = (tone: number) =>
-    (palette.light ? 0.45 : 0.2) +
-    ((palette.light ? 0.55 : 0.8) * tone) / (TONES - 1)
+    (palette.light ? 0.45 : 0.28) +
+    ((palette.light ? 0.55 : 0.72) * tone) / (TONES - 1)
   const paintFor = (points: Point[]) => {
     let paint = colors
     if (!paint) {
@@ -129,13 +118,13 @@ export function createHomePoster(
           )
         }
         // The nearest points catch a little light, like a print highlight.
-        const lift = palette.light ? 0 : 0.08
+        const lift = palette.light ? 0 : 0.32
         paint.tones[i * TONES + TONES - 1] = pack(
           lerp(pixel & 255, 246, lift),
           lerp((pixel >>> 8) & 255, 246, lift),
           lerp((pixel >>> 16) & 255, 242, lift)
         )
-        paint.trail[i] = palette.coverage(pixel, 0.14)
+        paint.trail[i] = palette.coverage(pixel, 0.18)
       }
       colors = paint
     }
@@ -157,8 +146,16 @@ export function createHomePoster(
         bitmap = context.createImageData(canvas.width, canvas.height)
         pixels = new Uint32Array(bitmap.data.buffer)
         depths = new Float32Array(canvas.width * canvas.height)
-        ground = new Uint32Array(canvas.width * canvas.height)
-        themeKey = undefined
+        // A rotation or window resize can cross the sample budget. Reset
+        // displacement only when the indices refer to a different set of points.
+        const count = Math.min(w < 680 ? 4800 : 12000, orbit.points.length)
+        if (offsets.length !== count * 4) {
+          offsets = new Float32Array(count * 4)
+          scatter = Float32Array.from(
+            { length: count * 2 },
+            (_, i) => hash(i) - 0.5
+          )
+        }
       }
       refreshTheme()
       const seconds = still
@@ -167,13 +164,10 @@ export function createHomePoster(
       age += seconds
       const pose = orbit.animate(age)
       const paint = paintFor(orbit.points)
-      // Free-floating stipple: no lattice, so no brick rows or moiré bands.
-      const size = Math.max(1, Math.round((w < 480 ? 1.25 : 1.5) * ratio)),
-        round = size >= 3,
-        trailStart = size + 1
-      const n = Math.min(count, orbit.points.length)
-      if (!n || !bitmap || !pixels || !depths || !ground) return
-      pixels.set(ground)
+      const size = Math.max(1, Math.round((w < 480 ? 1.25 : 1.5) * ratio))
+      const n = offsets.length / 4
+      if (!n || !bitmap || !pixels || !depths) return
+      pixels.fill(palette.background)
       depths.fill(-Infinity)
       const scale = Math.min(w * 0.34, h * 0.35),
         centerX = w / 2,
@@ -197,12 +191,13 @@ export function createHomePoster(
         const rz = position[2] * cy - position[0] * sy
         const y = position[1] * cp + rz * sp
         const z = rz * cp - position[1] * sp
+        // Upper-left light grazes the front folds as the orbit rotates.
+        const light = 0.57 + z * 0.52 + (y - x) * 0.14
         const depth = Math.min(
           TONES - 1,
-          Math.max(0, Math.round((z + 0.9) * 0.55 * (TONES - 1)))
+          Math.max(0, Math.round(light * (TONES - 1)))
         )
         const pixel = paint.tones[sample * TONES + depth]
-        const trail = paint.trail[sample]
         const perspective = 3.9 / (3.9 - z * 0.42)
         const px = centerX + x * scale * perspective
         const py = centerY - y * scale * perspective
@@ -223,9 +218,9 @@ export function createHomePoster(
             : 1
           const dx = px - (pointer.previousX + brushX * along),
             dy = py - (pointer.previousY + brushY * along)
-          const distance = Math.hypot(dx, dy)
-          if (distance < radius) {
-            const force = Math.pow(1 - distance / radius, 2)
+          const distanceSquared = dx * dx + dy * dy
+          if (distanceSquared < radius * radius) {
+            const force = (1 - Math.sqrt(distanceSquared) / radius) ** 2
             fx =
               force *
               (pointer.vx * 0.16 +
@@ -258,37 +253,30 @@ export function createHomePoster(
           row < Math.min(rows, dy + size);
           row++
         ) {
-          const edgeRow = row === dy || row === dy + size - 1
           for (
             let col = Math.max(0, dx);
             col < Math.min(stride, dx + size);
             col++
           ) {
-            // Rounded dots: drop the four corners of larger brushes.
-            if (round && edgeRow && (col === dx || col === dx + size - 1)) {
-              continue
-            }
             const slot = row * stride + col
             if (z < depths[slot]) continue
             depths[slot] = z
             pixels[slot] = pixel
           }
         }
-        if (Math.abs(ox) > 2) {
-          const ty = Math.round((py + oy * 0.75) * ratio),
-            tx = Math.round((px + ox * 0.62) * ratio)
-          const length = Math.round(
-            Math.min(55, Math.abs(ox) * 0.36) * ratio + trailStart
-          )
-          if (ty >= 0 && ty < rows) {
-            for (
-              let col = Math.max(0, tx);
-              col < Math.min(stride, tx + length);
-              col++
-            ) {
-              const slot = ty * stride + col
-              if (depths[slot] === -Infinity) pixels[slot] = trail
-            }
+        // Trace the actual displacement back toward rest, including
+        // vertical and leftward gestures. Trails never cover solid dots.
+        const span = Math.max(Math.abs(ox), Math.abs(oy))
+        if (span > 2) {
+          const length = Math.min(span * 0.36, 55) * ratio
+          const stepX = ox / span
+          const stepY = oy / span
+          for (let step = 1; step <= length; step++) {
+            const col = Math.round(dx - stepX * step)
+            const row = Math.round(dy - stepY * step)
+            if (row < 0 || row >= rows || col < 0 || col >= stride) continue
+            const slot = row * stride + col
+            if (depths[slot] === -Infinity) pixels[slot] = paint.trail[sample]
           }
         }
       }
@@ -312,7 +300,6 @@ export function createHomePoster(
       bitmap = undefined
       pixels = undefined
       depths = undefined
-      ground = undefined
       colors = undefined
     },
   }

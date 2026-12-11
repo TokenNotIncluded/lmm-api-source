@@ -171,48 +171,31 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       )
     }
   } else if (isTokenBased) {
-    priceSummary = (
-      <>
-        <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
-          {t('Input')}{' '}
+    const rates = [
+      ['input', t('Input')],
+      ['output', t('Output')],
+      ['cache', t('Cached')],
+    ] as const
+    priceSummary = rates.map(([field, label]) => {
+      if (field === 'cache' && !hasCachedPrice) return null
+      return (
+        <span
+          key={field}
+          className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'
+        >
+          {label}{' '}
           <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
             {formatPrice(
               props.model,
-              'input',
+              field,
               tokenUnit,
               displayCurrency,
               props.selectedGroup
             )}
           </span>
         </span>
-        <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
-          {t('Output')}{' '}
-          <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
-            {formatPrice(
-              props.model,
-              'output',
-              tokenUnit,
-              displayCurrency,
-              props.selectedGroup
-            )}
-          </span>
-        </span>
-        {hasCachedPrice && (
-          <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
-            {t('Cached')}{' '}
-            <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
-              {formatPrice(
-                props.model,
-                'cache',
-                tokenUnit,
-                displayCurrency,
-                props.selectedGroup
-              )}
-            </span>
-          </span>
-        )}
-      </>
-    )
+      )
+    })
   } else if (props.model.quota_type === 2) {
     priceSummary = (
       <span className='text-muted-foreground text-sm'>{t('Image prices')}</span>
@@ -235,7 +218,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   return (
     <div
       className={cn(
-        'bg-card/75 text-card-foreground hover:bg-card focus-within:bg-card flex min-w-0 flex-col rounded-2xl p-4 transition-colors duration-200 motion-reduce:transition-none sm:p-5',
+        'bg-card text-card-foreground flex min-w-0 flex-col rounded-2xl p-5 sm:p-6',
         props.compareSelected && 'ring-primary/50 ring-2'
       )}
     >
@@ -279,9 +262,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
 
       <div
         data-slot='model-price-summary'
-        className='my-4 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 text-xs tabular-nums'
+        className='my-5 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-3 text-xs tabular-nums'
       >
-        <div className='text-muted-foreground flex w-full flex-wrap items-center gap-2'>
+        <div className='text-muted-foreground flex w-full flex-wrap items-center justify-between gap-2 empty:hidden'>
           <PricingContextLabel model={props.model} />
           {!hasDurationPrice &&
             !hasUpstreamPrice &&
@@ -329,7 +312,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         <ModelPerfBadge perf={props.perf} className='pt-1' />
       </div>
 
-      <div className='mt-4 flex flex-wrap items-center justify-end gap-1'>
+      <div className='-mx-2 mt-4 flex flex-wrap items-center justify-end gap-1'>
         {props.onToggleCompare && (
           <button
             type='button'

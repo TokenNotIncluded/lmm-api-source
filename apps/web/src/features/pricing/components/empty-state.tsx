@@ -81,7 +81,7 @@ export function EmptyState(props: EmptyStateProps) {
             : t('No models found')}
       </h3>
 
-      <p className='text-muted-foreground mb-5 max-w-sm text-sm'>
+      <p className='text-muted-foreground mb-5 max-w-sm text-sm leading-relaxed wrap-anywhere'>
         {noVisibleModels
           ? t(
               'Your account currently has no available models. Contact an administrator to request access.'
@@ -98,7 +98,7 @@ export function EmptyState(props: EmptyStateProps) {
               : t('No models match your current filters.')}
       </p>
 
-      <div className='flex flex-wrap justify-center gap-2'>
+      <div className='flex max-w-full flex-wrap justify-center gap-2'>
         {noVisibleModels && props.onViewPublic ? (
           <Button type='button' size='sm' onClick={props.onViewPublic}>
             {t('View public catalog')}
@@ -119,6 +119,7 @@ export function EmptyState(props: EmptyStateProps) {
             type='button'
             variant='outline'
             size='sm'
+            className='h-auto min-h-11 max-w-full py-2 whitespace-normal'
             onClick={props.onClearFilters}
           >
             {t('Clear all filters')}

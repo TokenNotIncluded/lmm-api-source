@@ -149,9 +149,9 @@ export function Pricing() {
   )
 
   const handleClearAll = useCallback(() => {
-    clearFilters()
-    clearSearch()
-  }, [clearFilters, clearSearch])
+    clearFilters({ includeSearch: true })
+    setVisibleCount(PAGE_SIZE)
+  }, [clearFilters])
 
   // Reveal the filtered catalog progressively without unmounting earlier rows.
   const visibleModels = useMemo(
@@ -172,7 +172,6 @@ export function Pricing() {
             publicViewAvailable
               ? () => {
                   handleClearAll()
-                  setVisibleCount(PAGE_SIZE)
                   viewPublicCatalog()
                 }
               : undefined

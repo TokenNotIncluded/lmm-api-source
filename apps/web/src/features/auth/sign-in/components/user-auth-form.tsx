@@ -98,6 +98,7 @@ export function UserAuthForm({
     (status?.password_login_enabled ??
       status?.data?.password_login_enabled ??
       true) !== false
+  const showIdentifier = passwordLoginEnabled || passkeyLoginEnabled
   const {
     isTurnstileEnabled,
     turnstileSiteKey,
@@ -350,7 +351,7 @@ export function UserAuthForm({
   const recoveryLink = (
     <Link
       to='/forgot-password'
-      className='text-primary inline-flex min-h-11 items-center rounded-sm text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4'
+      className='text-primary inline-flex min-h-11 items-center rounded-sm text-sm font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4'
     >
       {t('Recover account by email')}
     </Link>
@@ -366,7 +367,7 @@ export function UserAuthForm({
             disabled={passkeyButtonDisabled}
             aria-busy={passkeySupport === 'checking' || isPasskeyLoading}
             onClick={handlePasskeyLogin}
-            className='h-11 w-full justify-center gap-2 rounded-xl'
+            className='auth-passkey w-full'
           >
             {passkeySupport === 'checking' || isPasskeyLoading ? (
               <Loader2
@@ -410,12 +411,10 @@ export function UserAuthForm({
           status={status}
           checked={agreedToLegal}
           onCheckedChange={setAgreedToLegal}
-          className='auth-legal-consent bg-muted/50 rounded-xl border-0'
+          className='scroll-my-20 border-0 bg-transparent p-0'
         />
         <OAuthProviders
-          onVerifiedAccountAppeal={() =>
-            setAppealRefreshKey((value) => value + 1)
-          }
+          onVerifiedAccountAppeal={refreshVerifiedAccountAppeal}
           status={status}
           registrationCapabilitiesReady={capabilitiesReady}
           redirectTo={redirectTo}
@@ -428,38 +427,34 @@ export function UserAuthForm({
           }
           onWeChatLogin={hasWeChatLogin ? handleOpenWeChatDialog : undefined}
           isWeChatLoading={isWeChatSubmitting}
+          divider={showIdentifier ? 'after' : undefined}
           featureGoogle
         />
-        {(passwordLoginEnabled || passkeyLoginEnabled) && (
-          <>
-            {/* Username Field */}
-            <FormField
-              control={form.control}
-              name='username'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Username or Email')}</FormLabel>
-                  <FormControl>
-                    <Input
-                      autoComplete='username'
-                      autoCapitalize='none'
-                      autoCorrect='off'
-                      spellCheck={false}
-                      placeholder={t('Enter your username or email')}
-                      className='auth-field h-11 rounded-xl'
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </>
+        {showIdentifier && (
+          <FormField
+            control={form.control}
+            name='username'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('Username or Email')}</FormLabel>
+                <FormControl>
+                  <Input
+                    autoComplete='username'
+                    autoCapitalize='none'
+                    autoCorrect='off'
+                    spellCheck={false}
+                    placeholder={t('Enter your username or email')}
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         )}
 
         {passwordLoginEnabled && (
           <>
-            {/* Password Field */}
             <FormField
               control={form.control}
               name='password'
@@ -473,7 +468,6 @@ export function UserAuthForm({
                     <PasswordInput
                       autoComplete='current-password'
                       placeholder={t('Enter password')}
-                      className='auth-field h-11 rounded-xl'
                       {...field}
                     />
                   </FormControl>
@@ -482,7 +476,6 @@ export function UserAuthForm({
               )}
             />
 
-            {/* Turnstile */}
             {isTurnstileEnabled && (
               <div className='mt-2'>
                 <Turnstile
@@ -493,24 +486,27 @@ export function UserAuthForm({
                 />
               </div>
             )}
+            <Button
+              type='submit'
+              className='auth-submit w-full'
+              aria-busy={isLoading}
+              disabled={cookieBlocked || isLoading || isPasskeyLoading}
+            >
+              {isLoading && (
+                <Loader2
+                  aria-hidden='true'
+                  className='animate-spin motion-reduce:animate-none'
+                />
+              )}
+              {t('Sign in')}
+            </Button>
           </>
         )}
 
-        {passwordLoginEnabled && (
-          <Button
-            type='submit'
-            className='auth-submit h-12 w-full justify-center gap-2 rounded-xl'
-            disabled={cookieBlocked || isLoading || isPasskeyLoading}
-          >
-            {isLoading && <Loader2 className='animate-spin' />}
-            {t('Sign in')}
-          </Button>
-        )}
-
+        {alternativeLoginMethods}
         {!passwordLoginEnabled && (
           <div className='flex justify-end'>{recoveryLink}</div>
         )}
-        {alternativeLoginMethods}
       </form>
 
       {hasWeChatLogin && (

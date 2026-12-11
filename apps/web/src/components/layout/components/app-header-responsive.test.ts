@@ -35,11 +35,6 @@ const languageSwitcherSource = readFileSync(
   new URL('../../language-switcher.tsx', import.meta.url),
   'utf8'
 )
-const balanceBadgeSource = readFileSync(
-  new URL('./account-balance-badge.tsx', import.meta.url),
-  'utf8'
-)
-
 describe('authenticated header responsive navigation', () => {
   test('keeps the dynamic navigation available below the desktop breakpoint', () => {
     assert.match(
@@ -58,27 +53,5 @@ describe('authenticated header responsive navigation', () => {
     assert.match(topNavSource, /className='size-11 lg:size-8'/)
     assert.match(languageSwitcherSource, /className='h-11 w-11[\s\S]*sm:h-8/)
     assert.match(languageSwitcherSource, /className='min-h-11 sm:min-h-8'/)
-  })
-  test('keeps the selected balance unit visible with accessible credit-ledger help', () => {
-    assert.match(balanceBadgeSource, /\{t\('Balance'\)\}/)
-    assert.match(
-      balanceBadgeSource,
-      /const \{ formatQuota, config, currency \} = useWalletCurrency\(\)/
-    )
-    assert.match(balanceBadgeSource, /financial_projection_available === false/)
-    assert.match(
-      balanceBadgeSource,
-      /nativeCreditDisplay\(projection\.available, t\('Credits'\), t\('Unknown'\)\)/
-    )
-    assert.match(balanceBadgeSource, /aria-label=\{t\('Wallet balance'\)\}/)
-    assert.match(balanceBadgeSource, /<sup aria-hidden='true'>\?<\/sup>/)
-    assert.match(
-      balanceBadgeSource,
-      /Your balance is stored in credits\. Display currency does not change the amount charged at checkout\./
-    )
-    assert.doesNotMatch(
-      balanceBadgeSource,
-      /visiblePlatformCredit|\(Platform\)|TOKENS/
-    )
   })
 })

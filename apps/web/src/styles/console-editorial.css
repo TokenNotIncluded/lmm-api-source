@@ -22,25 +22,6 @@ For commercial licensing, please contact support@quantumnous.com
  * component-specific adjustments live here.
  */
 
-/* Base spacing follows the available content width, including when the
- * assistant rail is open on a wide display. */
-@container content (min-width: 56rem) {
-  .console-section-header,
-  .console-section-content,
-  .console-section-footer {
-    padding-inline: clamp(2rem, 3cqi, 3rem);
-  }
-
-  .console-section-header {
-    padding-top: 2.5rem;
-    padding-bottom: 2rem;
-  }
-}
-
-.console-section-content {
-  scroll-padding-block: 1rem;
-}
-
 /* These small status utilities also work inside dialog portals, which are
  * rendered outside the authenticated layout's .console-editorial wrapper. */
 .console-status-success {
@@ -894,7 +875,7 @@ For commercial licensing, please contact support@quantumnous.com
 /* Navigation and working space use related tonal surfaces. Spacing carries
  * their hierarchy, so the shell needs no decorative frames or shadows. */
 .console-editorial {
-  --sidebar: color-mix(in oklch, var(--muted) 65%, var(--background));
+  --sidebar: color-mix(in srgb, var(--card) 76%, var(--background));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--secondary);
   --sidebar-primary-foreground: var(--secondary-foreground);
@@ -955,7 +936,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 .console-editorial [data-slot='sidebar-menu-button'] {
   border-radius: var(--radius);
-  color: color-mix(in oklch, var(--sidebar-foreground) 80%, transparent);
+  color: color-mix(in srgb, var(--sidebar-foreground) 86%, transparent);
   gap: 0.75rem;
   transition:
     background-color 140ms ease,
@@ -1038,7 +1019,7 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--foreground);
 }
 .console-editorial [data-slot='sidebar-group-label'] {
-  padding-block: 1rem 0.75rem;
+  padding-block: 0.625rem 0.5rem;
   padding-inline: 0.75rem;
   color: var(--muted-foreground);
   font-size: 0.6875rem;
@@ -1629,11 +1610,6 @@ For commercial licensing, please contact support@quantumnous.com
 
 .console-editorial :where([data-slot='button'])[data-slot='button'] {
   letter-spacing: -0.01em;
-}
-
-.console-mobile-dock {
-  border: 0;
-  background: var(--background);
 }
 
 @media (prefers-reduced-motion: reduce) {

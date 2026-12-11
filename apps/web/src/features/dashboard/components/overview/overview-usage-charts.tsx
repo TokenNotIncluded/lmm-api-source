@@ -110,12 +110,12 @@ export function OverviewUsageCharts() {
       return undefined
     }
   }, [query.data, metric, model, i18n.language, t, partialAdminUsage])
-  const name =
-    metric === 'quota'
-      ? t('Raw credits')
-      : metric === 'tokens'
-        ? t('Tokens')
-        : t('Requests')
+  const metricLabels: Record<OverviewMetric, string> = {
+    requests: t('Requests'),
+    tokens: t('Tokens'),
+    quota: t('Raw credits'),
+  }
+  const name = metricLabels[metric]
   const formatChartValue =
     metric === 'quota'
       ? (value: number) =>
@@ -156,6 +156,18 @@ export function OverviewUsageCharts() {
               <option value='personal'>{t('My account')}</option>
             </select>
           )}
+          <select
+            className='overview-chart-select'
+            aria-label={t('Time range')}
+            value={days}
+            onChange={(event) => {
+              setModelFilter(null)
+              setDays(Number(event.target.value))
+            }}
+          >
+            <option value={7}>{t('Last 7 days')}</option>
+            <option value={30}>{t('Last 30 days')}</option>
+          </select>
           {models.length > 0 && user && (
             <select
               className='overview-chart-select overview-model-select'
@@ -192,28 +204,10 @@ export function OverviewUsageCharts() {
                 aria-pressed={metric === value}
                 onClick={() => setMetric(value)}
               >
-                {t(
-                  value === 'quota'
-                    ? 'Raw credits'
-                    : value === 'tokens'
-                      ? 'Tokens'
-                      : 'Requests'
-                )}
+                {metricLabels[value]}
               </Button>
             ))}
           </div>
-          <select
-            className='overview-chart-select'
-            aria-label={t('Time range')}
-            value={days}
-            onChange={(event) => {
-              setModelFilter(null)
-              setDays(Number(event.target.value))
-            }}
-          >
-            <option value={7}>{t('Last 7 days')}</option>
-            <option value={30}>{t('Last 30 days')}</option>
-          </select>
         </div>
       </header>
       {!loading && !failed && partialAdminUsage && (
@@ -245,37 +239,29 @@ export function OverviewUsageCharts() {
           </Button>
         </div>
       )}
-      {empty && partialAdminUsage && (
+      {empty && (
         <div className='overview-chart-empty' role='status'>
           <ChartNoAxesCombined
             className='text-muted-foreground size-7'
             aria-hidden='true'
           />
           <h3 className='font-medium'>
-            {t('No native requests in this period')}
+            {partialAdminUsage
+              ? t('No native requests in this period')
+              : t('No recorded usage in this period')}
           </h3>
           <p className='text-muted-foreground max-w-xl text-sm'>
-            {t(
-              'Imported logs are preserved separately and are not included in this chart.'
-            )}
+            {partialAdminUsage
+              ? t(
+                  'Imported logs are preserved separately and are not included in this chart.'
+                )
+              : t('Your charts will appear after usage is recorded.')}
           </p>
-          <Button variant='outline' render={<a href='/usage-logs/common' />}>
-            {t('Usage Logs')}
-          </Button>
-        </div>
-      )}
-      {empty && !partialAdminUsage && (
-        <div className='overview-chart-empty'>
-          <ChartNoAxesCombined
-            className='text-muted-foreground size-8'
-            aria-hidden='true'
-          />
-          <h3 className='font-medium'>
-            {t('No recorded usage in this period')}
-          </h3>
-          <p className='text-muted-foreground text-sm'>
-            {t('Your charts will appear after usage is recorded.')}
-          </p>
+          {partialAdminUsage && (
+            <Button variant='outline' render={<a href='/usage-logs/common' />}>
+              {t('Usage Logs')}
+            </Button>
+          )}
         </div>
       )}
       {!loading && !failed && tokensUnavailable && (
@@ -297,7 +283,7 @@ export function OverviewUsageCharts() {
                 chart_type: 'line',
                 labels: usage.labels,
                 series: [{ name, values: usage.values }],
-                unit: metric === 'quota' ? t('Raw credits') : '',
+                unit: metric === 'quota' ? name : '',
                 source: t('Local dates · {{days}} days', { days }),
               }}
             />
@@ -311,7 +297,7 @@ export function OverviewUsageCharts() {
                   chart_type: 'donut',
                   labels: usage.models.map((row) => row[0]),
                   series: [{ name, values: usage.models.map((row) => row[1]) }],
-                  unit: metric === 'quota' ? t('Raw credits') : name,
+                  unit: name,
                   source: t('Top five models; the remainder is combined.'),
                 }}
               />

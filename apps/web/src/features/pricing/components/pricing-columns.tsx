@@ -18,11 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
 
-import {
-  BadgeCell,
-  BadgeListCell,
-  DataTableColumnHeader,
-} from '@/components/data-table'
+import { BadgeCell, BadgeListCell } from '@/components/data-table'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { getLobeIcon } from '@/lib/lobe-icon'
@@ -57,6 +53,7 @@ export interface PricingColumnsOptions {
   tokenUnit?: TokenUnit
   displayCurrency?: PriceDisplayCurrency
   selectedGroup?: string
+  onModelClick?: (modelName: string) => void
   /** Per-model performance summary; absent entries render the empty state. */
   perfMap?: ReadonlyMap<string, ModelPerfBadgeData>
 }
@@ -80,21 +77,36 @@ export function usePricingColumns(
     // Model column
     {
       accessorKey: 'model_name',
-      meta: { label: t('Model') },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('Model')} />
-      ),
+      header: t('Model'),
       cell: ({ row }) => {
         const model = row.original
         const modelIconKey = model.icon || model.vendor_icon
         const modelIcon = modelIconKey ? getLobeIcon(modelIconKey, 14) : null
 
+        const name = (
+          <span className='min-w-0 font-mono text-sm font-medium wrap-anywhere whitespace-normal'>
+            {model.model_name}
+          </span>
+        )
+
         return (
           <div className='flex max-w-full min-w-0 items-center gap-2'>
             {modelIcon}
-            <span className='min-w-0 font-mono text-sm font-medium wrap-anywhere whitespace-normal'>
-              {model.model_name}
-            </span>
+            {options.onModelClick ? (
+              <button
+                type='button'
+                aria-haspopup='dialog'
+                className='hover:text-primary focus-visible:ring-ring min-h-11 min-w-0 rounded-sm text-start focus-visible:ring-2 focus-visible:outline-none'
+                onClick={(event) => {
+                  event.stopPropagation()
+                  options.onModelClick?.(model.model_name)
+                }}
+              >
+                {name}
+              </button>
+            ) : (
+              name
+            )}
           </div>
         )
       },
@@ -119,10 +131,7 @@ export function usePricingColumns(
     // Price column
     {
       accessorKey: 'price',
-      meta: { label: t('Price') },
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('Price')} />
-      ),
+      header: t('Price'),
       cell: ({ row }) => {
         const model = row.original
         const dynamicSummary = getDynamicPricingSummary(model, {
@@ -186,7 +195,7 @@ export function usePricingColumns(
                     )}
                     {stripTrailingZeros(entry.formatted)}
                     {hasDurationPrice && (
-                      <span className='text-muted-foreground/50 ml-1 text-[10px]'>
+                      <span className='text-muted-foreground ml-1 text-xs'>
                         /{' '}
                         {entry.unit === 'minute'
                           ? t('minute')
@@ -196,7 +205,7 @@ export function usePricingColumns(
                   </span>
                 ))}
               </span>
-              <div className='text-muted-foreground/50 text-[10px]'>
+              <div className='text-muted-foreground text-xs'>
                 {!hasDurationPrice && (
                   <>
                     / {tokenUnitLabel} {t('tokens')}
@@ -234,13 +243,18 @@ export function usePricingColumns(
           )
 
           return (
-            <div className='max-w-full min-w-0'>
-              <span className='font-mono text-sm wrap-anywhere whitespace-normal tabular-nums'>
-                {inputPrice}
-                <span className='text-muted-foreground/40 mx-1'>/</span>
-                {outputPrice}
-              </span>
-              <div className='text-muted-foreground/50 text-[10px]'>
+            <div className='space-y-1'>
+              <dl className='grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 whitespace-normal tabular-nums'>
+                <dt className='text-muted-foreground text-start'>
+                  {t('Input')}
+                </dt>
+                <dd className='font-mono wrap-anywhere'>{inputPrice}</dd>
+                <dt className='text-muted-foreground text-start'>
+                  {t('Output')}
+                </dt>
+                <dd className='font-mono wrap-anywhere'>{outputPrice}</dd>
+              </dl>
+              <div className='text-muted-foreground text-xs'>
                 / {tokenUnitLabel} {t('tokens')}
               </div>
             </div>
@@ -254,13 +268,13 @@ export function usePricingColumns(
         return (
           <div className='max-w-full min-w-0'>
             <span className='font-mono text-sm tabular-nums'>{price}</span>
-            <div className='text-muted-foreground/50 text-[10px]'>
+            <div className='text-muted-foreground text-xs'>
               / {t('request')}
             </div>
           </div>
         )
       },
-      size: 180,
+      size: 224,
       enableSorting: false,
     },
 
@@ -292,7 +306,7 @@ export function usePricingColumns(
             (entry) => entry.field === 'cacheReadPrice'
           )
           if (!cacheEntry) {
-            return <span className='text-muted-foreground/30 text-xs'>—</span>
+            return <span className='text-muted-foreground text-xs'>—</span>
           }
 
           return (
@@ -300,7 +314,7 @@ export function usePricingColumns(
               <span className='font-mono text-sm tabular-nums'>
                 {stripTrailingZeros(cacheEntry.formatted)}
               </span>
-              <div className='text-muted-foreground/50 text-[10px]'>
+              <div className='text-muted-foreground text-xs'>
                 / {tokenUnitLabel}
               </div>
             </div>
@@ -310,7 +324,7 @@ export function usePricingColumns(
         const isTokenBased = isTokenBasedModel(model)
 
         if (!isTokenBased || !hasCacheReadPrice(model, selectedGroup)) {
-          return <span className='text-muted-foreground/30 text-xs'>—</span>
+          return <span className='text-muted-foreground text-xs'>—</span>
         }
 
         const cachedPrice = stripTrailingZeros(
@@ -322,7 +336,7 @@ export function usePricingColumns(
             <span className='font-mono text-sm wrap-anywhere whitespace-normal tabular-nums'>
               {cachedPrice}
             </span>
-            <div className='text-muted-foreground/50 text-[10px]'>
+            <div className='text-muted-foreground text-xs'>
               / {tokenUnitLabel}
             </div>
           </div>

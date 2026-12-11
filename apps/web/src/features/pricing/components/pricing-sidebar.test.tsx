@@ -15,7 +15,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 
 import { QUOTA_TYPES } from '../constants'
-import { filterByQuotaType, getModelQuotaType } from '../lib/filters'
+import {
+  extractAllTags,
+  filterByQuotaType,
+  getModelQuotaType,
+} from '../lib/filters'
 import type { PricingModel } from '../types'
 import { PricingSidebar } from './pricing-sidebar'
 
@@ -276,7 +280,7 @@ function sidebarButtons(models: PricingModel[]) {
         onTagChange={ignore}
         vendors={[]}
         groups={[]}
-        tags={[]}
+        tags={extractAllTags(models)}
         models={models}
         hasActiveFilters={false}
         onClearFilters={ignore}
@@ -335,4 +339,18 @@ test('sidebar counts match filtering for a mixed catalog and updated input', () 
     }
     assert.ok(buttons.includes(`AllModels${catalog.length}`))
   }
+})
+
+test('a repeated tag or endpoint counts a model only once', () => {
+  const buttons = sidebarButtons([
+    {
+      ...models[0],
+      tags: 'Fast,fast;FAST',
+      supported_endpoint_types: ['openai', 'openai'],
+    },
+    { ...models[1], tags: 'FAST', supported_endpoint_types: ['gemini'] },
+  ])
+  assert.ok(buttons.includes('fast2'))
+  assert.ok(buttons.includes('Chat1'))
+  assert.ok(buttons.includes('Gemini1'))
 })

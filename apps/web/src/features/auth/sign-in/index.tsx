@@ -37,12 +37,8 @@ export function SignIn() {
 
   return (
     <AuthLayout allowConsoleReturn>
-      <div className='auth-sign-in w-full space-y-4'>
-        <div className='auth-sign-in-heading'>
-          <h2 className='auth-sign-in-title text-start text-3xl font-semibold tracking-tight'>
-            {t('Sign in')}
-          </h2>
-        </div>
+      <div className='auth-sign-in'>
+        <h2>{t('Sign in')}</h2>
 
         {getServerErrorMessageKey(error) === 'Region restricted' && (
           <Alert variant='destructive'>
@@ -57,7 +53,7 @@ export function SignIn() {
             <Link
               to='/sign-up'
               search={requestedPath ? { redirect: requestedPath } : {}}
-              className='text-foreground rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4'
+              className='text-primary rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4'
             >
               {t('Sign up')}
             </Link>

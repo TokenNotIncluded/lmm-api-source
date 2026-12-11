@@ -16,11 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronDown, RotateCcw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Check, ChevronDown, RotateCcw } from 'lucide-react'
+import { type ReactNode, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Collapsible,
@@ -37,7 +36,7 @@ import {
   getEndpointTypeLabels,
   getQuotaTypeLabels,
 } from '../constants'
-import { filterByQuotaType, parseTags } from '../lib/filters'
+import { getModelQuotaType, parseTags } from '../lib/filters'
 import type { PricingModel, PricingVendor } from '../types'
 
 import '../pricing-editorial.css'
@@ -78,11 +77,29 @@ export interface PricingSidebarProps {
   className?: string
 }
 
-function countBy(
-  models: PricingModel[],
-  predicate: (model: PricingModel) => boolean
-): number {
-  return models.reduce((count, model) => count + (predicate(model) ? 1 : 0), 0)
+function countOptions(models: PricingModel[]) {
+  const vendors = new Map<string, number>()
+  const quotas = new Map<string, number>()
+  const tags = new Map<string, number>()
+  const endpoints = new Map<string, number>()
+
+  function count(counts: Map<string, number>, key: string | undefined) {
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+
+  for (const model of models) {
+    count(vendors, model.vendor_name)
+    count(quotas, getModelQuotaType(model))
+    // A model contributes at most once to each option.
+    for (const tag of new Set(parseTags(model.tags?.toLowerCase()))) {
+      count(tags, tag)
+    }
+    for (const endpoint of new Set(model.supported_endpoint_types)) {
+      count(endpoints, endpoint)
+    }
+  }
+
+  return { vendors, quotas, tags, endpoints }
 }
 
 function FilterChip(props: {
@@ -103,14 +120,17 @@ function FilterChip(props: {
       )}
       title={props.option.label}
     >
+      {props.active && (
+        <Check className='size-3.5 shrink-0' aria-hidden='true' />
+      )}
       {props.option.icon && (
         <span className='shrink-0'>{props.option.icon}</span>
       )}
-      <span className='truncate'>{props.option.label}</span>
+      <span className='text-start wrap-anywhere'>{props.option.label}</span>
       {(props.option.suffix || props.option.count != null) && (
         <span
           className={cn(
-            'rounded-md px-1.5 py-0.5 text-[12px]',
+            'shrink-0 rounded-md px-1.5 py-0.5 text-xs tabular-nums',
             props.active
               ? 'bg-background text-foreground'
               : 'bg-muted text-muted-foreground'
@@ -125,15 +145,12 @@ function FilterChip(props: {
 
 function FilterSection(props: FilterSectionProps) {
   return (
-    <Collapsible
-      defaultOpen
-      className='border-border/60 border-b pb-5 last:border-b-0'
-    >
+    <Collapsible defaultOpen className='pb-3 last:pb-5'>
       <CollapsibleTrigger className='group focus-visible:ring-ring/50 flex min-h-11 w-full items-center justify-between rounded-sm py-2.5 text-left outline-none focus-visible:ring-2'>
         <span className='text-foreground text-sm font-semibold'>
           {props.title}
         </span>
-        <ChevronDown className='text-muted-foreground size-4 transition-transform group-data-[panel-open]:rotate-180' />
+        <ChevronDown className='text-muted-foreground size-4 transition-transform group-data-[panel-open]:rotate-180 motion-reduce:transition-none' />
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className='flex flex-wrap gap-2'>
@@ -153,6 +170,7 @@ function FilterSection(props: FilterSectionProps) {
 
 export function PricingSidebar(props: PricingSidebarProps) {
   const { t } = useTranslation()
+  const counts = useMemo(() => countOptions(props.models), [props.models])
   const quotaTypeLabels = getQuotaTypeLabels(t)
   const endpointTypeLabels = getEndpointTypeLabels(t)
 
@@ -166,10 +184,7 @@ export function PricingSidebar(props: PricingSidebarProps) {
       .map((vendor) => ({
         value: vendor.name,
         label: vendor.name,
-        count: countBy(
-          props.models,
-          (model) => model.vendor_name === vendor.name
-        ),
+        count: counts.vendors.get(vendor.name) ?? 0,
         icon: vendor.icon ? getLobeIcon(vendor.icon, 14) : undefined,
       }))
       .filter((vendor) => vendor.count > 0),
@@ -186,28 +201,16 @@ export function PricingSidebar(props: PricingSidebarProps) {
     })),
   ]
 
-  const quotaOptions: FilterOption[] = [
-    {
-      value: QUOTA_TYPES.ALL,
-      label: quotaTypeLabels[QUOTA_TYPES.ALL],
-      count: props.models.length,
-    },
-    {
-      value: QUOTA_TYPES.TOKEN,
-      label: quotaTypeLabels[QUOTA_TYPES.TOKEN],
-      count: filterByQuotaType(props.models, QUOTA_TYPES.TOKEN).length,
-    },
-    {
-      value: QUOTA_TYPES.REQUEST,
-      label: quotaTypeLabels[QUOTA_TYPES.REQUEST],
-      count: filterByQuotaType(props.models, QUOTA_TYPES.REQUEST).length,
-    },
-    {
-      value: QUOTA_TYPES.UPSTREAM_COST,
-      label: quotaTypeLabels[QUOTA_TYPES.UPSTREAM_COST],
-      count: filterByQuotaType(props.models, QUOTA_TYPES.UPSTREAM_COST).length,
-    },
-  ]
+  const quotaOptions = Object.entries(quotaTypeLabels).map(
+    ([value, label]) => ({
+      value,
+      label,
+      count:
+        value === QUOTA_TYPES.ALL
+          ? props.models.length
+          : (counts.quotas.get(value) ?? 0),
+    })
+  )
 
   const tagOptions: FilterOption[] = [
     {
@@ -218,61 +221,41 @@ export function PricingSidebar(props: PricingSidebarProps) {
     ...props.tags.map((tag) => ({
       value: tag,
       label: tag,
-      count: countBy(props.models, (model) =>
-        parseTags(model.tags)
-          .map((item) => item.toLowerCase())
-          .includes(tag.toLowerCase())
-      ),
+      count: counts.tags.get(tag.toLowerCase()) ?? 0,
     })),
   ]
 
-  const endpointOptions: FilterOption[] = [
-    {
-      value: ENDPOINT_TYPES.ALL,
-      label: endpointTypeLabels[ENDPOINT_TYPES.ALL],
-      count: props.models.length,
-    },
-    ...Object.entries(endpointTypeLabels)
-      .filter(([value]) => value !== ENDPOINT_TYPES.ALL)
-      .map(([value, label]) => ({
-        value,
-        label,
-        count: countBy(
-          props.models,
-          (model) => model.supported_endpoint_types?.includes(value) ?? false
-        ),
-      })),
-  ]
+  const endpointOptions = Object.entries(endpointTypeLabels).map(
+    ([value, label]) => ({
+      value,
+      label,
+      count:
+        value === ENDPOINT_TYPES.ALL
+          ? props.models.length
+          : (counts.endpoints.get(value) ?? 0),
+    })
+  )
 
   return (
     <aside className={cn('pricing-sidebar min-w-0 p-4', props.className)}>
-      <div className='mb-2.5 flex items-center justify-between gap-2'>
-        <div>
-          <h2 className='text-foreground text-sm font-bold'>{t('Filter')}</h2>
-          <p className='text-muted-foreground mt-1 text-xs'>
-            {t('Refine models by provider, group, type, and tags.')}
-          </p>
-        </div>
+      <div className='mb-2 flex flex-wrap items-center justify-between gap-2'>
+        <p className='text-muted-foreground min-w-0 flex-[1_1_10rem] text-sm leading-relaxed'>
+          {t('Refine models by provider, group, type, and tags.')}
+        </p>
         <Button
           type='button'
           variant='ghost'
           size='sm'
           onClick={props.onClearFilters}
           disabled={!props.hasActiveFilters}
-          className='h-7 gap-1.5 px-2 text-xs'
+          className='min-h-11 gap-1.5 px-2 text-sm sm:min-h-9'
         >
           <RotateCcw className='size-3.5' />
           {t('Reset')}
         </Button>
       </div>
 
-      {props.hasActiveFilters && (
-        <Badge variant='secondary' className='mb-3'>
-          {t('Filters active')}
-        </Badge>
-      )}
-
-      <div className='space-y-3'>
+      <div className='space-y-2'>
         <FilterSection
           title={t('Available groups')}
           value={props.groupFilter}

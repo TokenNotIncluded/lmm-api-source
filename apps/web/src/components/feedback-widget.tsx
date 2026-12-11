@@ -56,7 +56,8 @@ export function FeedbackWidget(props: { className?: string }) {
   useEffect(() => {
     const observeSlot = () => {
       setFeedbackSlot(
-        document.querySelector<HTMLElement>('[data-feedback-slot]')
+        document.querySelector<HTMLElement>('[data-feedback-slot]') ??
+          document.querySelector<HTMLElement>('[data-feedback-fallback]')
       )
     }
     const mutations = new MutationObserver(observeSlot)
@@ -113,7 +114,7 @@ export function FeedbackWidget(props: { className?: string }) {
       {feedbackSlot ? createPortal(trigger, feedbackSlot) : trigger}
       <PopoverContent
         align='end'
-        side='top'
+        side={feedbackSlot?.closest('header') ? 'bottom' : 'top'}
         className='w-80 max-w-[calc(100vw-1.5rem)] gap-3 rounded-2xl p-4'
       >
         <PopoverTitle className='text-sm'>{t('Quick feedback')}</PopoverTitle>

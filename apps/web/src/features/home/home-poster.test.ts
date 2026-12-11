@@ -143,3 +143,20 @@ test('ready fires once after the first real frame, not at construction or after 
     view.close()
   }
 })
+
+test('rotating across the point budget matches a fresh drawing at either width', () => {
+  const view = fixture()
+  try {
+    const resized = view.canvas()
+    for (const width of [390, 720, 390]) {
+      const fresh = view.canvas()
+      for (const frame of [fresh, resized]) {
+        frame.element.clientWidth = frame.element.clientHeight = width
+        frame.poster.draw(pointer, 0, true)
+      }
+      assert.deepEqual(resized.pixels(), fresh.pixels())
+    }
+  } finally {
+    view.close()
+  }
+})

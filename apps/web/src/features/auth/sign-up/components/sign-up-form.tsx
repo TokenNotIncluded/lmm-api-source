@@ -398,6 +398,7 @@ export function SignUpForm({ className, redirectTo, ...props }: AuthFormProps) {
             onWeChatLogin={hasWeChatLogin ? handleOpenWeChatDialog : undefined}
             isWeChatLoading={isWeChatSubmitting}
             className='pt-2'
+            divider={passwordRegistrationEnabled ? 'before' : undefined}
             registrationOnly
             redirectTo={redirectTo}
           />
