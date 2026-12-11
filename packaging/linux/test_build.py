@@ -237,7 +237,7 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual([report["linkage"] for report in info["elf"]], ["static"])
                 self.assertEqual({path for path in info["files"] if path.startswith("/usr/bin/")},
                                  {"/usr/bin/lmm-extensions"})
-                self.assertFalse(any("extore" in path or "purego" in path for path in info["files"]))
+                self.assertFalse(any(path.startswith("/usr/lib/lmm/extensions/") or path.endswith(".so") for path in info["files"]))
                 self.assertFalse(any("libc6" in value or "glibc" in value or value == "musl"
                                      for value in config["depends"]))
 

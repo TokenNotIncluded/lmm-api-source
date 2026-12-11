@@ -11,11 +11,11 @@ func compiledCommerce(component string) (plan, error) {
 	p := plan{prefix: "lmm_" + component, namespaces: []string{"lmm_" + component}}
 	switch component {
 	case "store":
-		// The fresh schema already contains the changes from migrations 002–006.
+		// The compiled schema already includes every current store table.
 		// Reapplying those upgrade scripts would duplicate constraints and tables.
 		p.schema = store.Schema
 		p.grants = []string{
-			"GRANT SELECT,INSERT,UPDATE ON lmm_store.shops,lmm_store.products,lmm_store.variants,lmm_store.orders,lmm_store.commands,lmm_store.stock_movements,lmm_store.money_operations,lmm_store.stock_items,lmm_store.product_likes,lmm_store.placements,lmm_store.extore_flows,lmm_store.extore_connections,lmm_store.extore_products TO ",
+			"GRANT SELECT,INSERT,UPDATE ON lmm_store.shops,lmm_store.products,lmm_store.variants,lmm_store.orders,lmm_store.commands,lmm_store.stock_movements,lmm_store.money_operations,lmm_store.stock_items,lmm_store.product_likes,lmm_store.placements TO ",
 			"GRANT SELECT,INSERT,UPDATE,DELETE ON lmm_store.traffic_days,lmm_store.traffic_receipts,lmm_store.cart_items,lmm_store.favorites TO ",
 		}
 	case "support":

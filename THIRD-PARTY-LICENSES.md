@@ -8,26 +8,15 @@ Rows marked historical preserve earlier distribution attribution; they do not de
 Rust versions follow `services/core/Cargo.lock`; the complete direct Rust review is in [Rust dependencies](docs/rust-dependencies.md).
 Transitive dependencies should be audited before a final external release.
 
-## Historical Extore native distribution
-
-Extore native libraries and the purego bridge were retired from current builds
-on 2026-12-08. Their original distributions retain their licenses and notices;
-this change does not revoke or replace those obligations. The exact source pin,
-target-specific notice generation and installation locations remain documented
-in the [frozen inventory](https://github.com/TokenNotIncluded/lmm-api-source/blob/568573e0be2104cf708657a13d1c543c2832305c/THIRD-PARTY-LICENSES.md)
-and [Extore retirement record](docs/extore.md).
+Notices for older distributions remain available in the
+[frozen license inventory](https://github.com/TokenNotIncluded/lmm-api-source/blob/568573e0be2104cf708657a13d1c543c2832305c/THIRD-PARTY-LICENSES.md).
+Keep the notices supplied with each distribution.
 
 ## Dependency Inventory
 
 | Area | Scope | Ecosystem | Dependency | Version | License |
 | ------------- | ------------- | ----------- | ------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------- |
 | extensions | production | Go | `github.com/BurntSushi/toml` | `v1.6.0` | MIT |
-| extensions | historical native bridge | Go | `github.com/ebitengine/purego` | `v0.11.3` | Apache-2.0; Go-derived code BSD-3-Clause |
-| extensions | historical native catalog | Rust | Extore commerce workspace | `1.0.0`, fixed gitlink | MIT |
-| extensions | historical native catalog | Rust | `zplugin` / `zplugin-macros` | `0.3.1` | MIT OR Apache-2.0 |
-| extensions | historical native catalog | Rust | `zsys` | `0.1.1` | MIT OR Apache-2.0 |
-| extensions | historical native catalog | Rust | `reqwest` | `0.12.28` | MIT OR Apache-2.0 |
-| extensions | historical native catalog | Rust | `serde_json` | `1.0.154` | MIT OR Apache-2.0 |
 | core | production | Rust | `toml` | `1.2.1+spec-1.1.0` (manifest `=1.2.1`) | MIT OR Apache-2.0 |
 | core | production | Rust | `webpki-root-certs` | `1.0.12` | CDLA-Permissive-2.0 |
 | core | production | Rust | `tiktoken-rs` | `0.12.1` | MIT |

@@ -298,9 +298,6 @@ test('fixed-content product edits load private content from the seller endpoint 
   const reads: string[] = []
   const writes: Record<string, unknown>[] = []
   api.get = (async (url: string) => {
-    if (url === '/api/store/extore/connections') {
-      return { data: { success: false, message: 'Extore is not configured' } }
-    }
     reads.push(url)
     assert.equal(
       url,
@@ -455,11 +452,6 @@ for (const configured of [false, true]) {
       }
       if (url === '/api/store/payments/settings') {
         return result({ items: [], fee_bps: 0 })
-      }
-      if (url === '/api/store/extore/connections') {
-        return {
-          data: { success: false, message: 'Extore is not configured' },
-        }
       }
       assert.equal(
         url,

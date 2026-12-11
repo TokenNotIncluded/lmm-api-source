@@ -12,10 +12,6 @@ Authorized developers may commit and push to the same `main`. Agree on the order
 Use the parent repository’s Git-ignored `out/coordination/tasks/` for active work. Record the goal, claimed files, base SHA, status and delivered SHA. Each participant writes a separate reply or atomically updates their own record.
 On a cross-machine handoff, have the recipient read back the actual file and revision. Keep task records separate from credentials, security settings and `.git`.
 
-## Archived Extore integration
-
-Extore was archived by the owner on 2026-12-08. Follow the [retirement contract](docs/extore.md): do not re-enable authorization, synchronization or native plugins. Preserve imported products, credentials and transaction history. The replacement Git store is separate work. Do not deploy Extore or merge or push its `main` branch, which deploys automatically.
-
 ## Find the work
 
 | Task | Entry |

@@ -40,9 +40,9 @@ Core 现在有界读取 429 的错误详情，只输出固定诊断类别；详�
 
 渠道 #47 的供应商返回 `429 / rate_limit_error`，错误说明为 `Upstream rate limit exceeded, please retry later`，没有 `Retry-After`；11:28 的非生成探测仍复现该响应。供应商没有说明具体限制条件，网关部署不代表其服务已经恢复。当前浏览器没有管理员登录状态，已发布路由未修改；仍需供应商恢复或可用且已授权的备用渠道。没有直接连接生产数据库、执行迁移或发起有效的付费推理请求，历史未知用量继续等待权威回执。来源身份、测试、部署与暂存校验修正见[本次事故记录](reports/upstream-rejection-2026-12-08.json)。
 
-### Extore 归档与 GitStore 独立商店（2026-12-08，台北时间）
+### GitStore 独立商店（2026-12-08，台北时间）
 
-[Extore 仓库](https://github.com/TokenNotIncluded/extore)已设为只读归档，活动集成退役，历史商品、库存、订单与收据保留。独立 [GitStore v0.1.0](https://github.com/LIghtJUNction/gitstore/releases/tag/v0.1.0) 已发布 Linux/macOS 的 amd64、arm64 包与校验文件，LMM 固定依赖该版本。当前实现包含每用户稳定的托管 age 身份、资料页公钥复制、文本／文件／唯一库存组合、一次性兑换券、自动交付、库存查询与补货，以及站内余额和卖家自有 EPay 收款。
+历史商品、库存、订单与收据保留。独立 [GitStore v0.1.0](https://github.com/LIghtJUNction/gitstore/releases/tag/v0.1.0) 已发布 Linux/macOS 的 amd64、arm64 包与校验文件，LMM 固定依赖该版本。当前实现包含每用户稳定的托管 age 身份、资料页公钥复制、文本／文件／唯一库存组合、一次性兑换券、自动交付、库存查询与补货，以及站内余额和卖家自有 EPay 收款。
 
 Core94 将普通余额与销售收入分别记账。新销售净收入进入 `sales_credit`，只能用于获授权的消费，不能用于站内转账或原充值退款；预留、释放、完整及分次退款均保留原资金来源。普通余额继续按原规则使用。共享买家、卖家与平台账户、外部退款形成的普通债务及历史 Commerce 分次退款也纳入检查。迁移保留既有普通余额及不可变记录，不追溯推断已混合或已花费的历史资金。
 
@@ -50,7 +50,7 @@ Core94 将普通余额与销售收入分别记账。新销售净收入进入 `sa
 
 账本收据的 9 条原始分录另行重算。测试中的 200 credits 余额订单产生卖家销售收入 190、平台普通手续费 10；随后卖家自有收款订单只支付销售余额手续费 10，外部本金不进入站内钱包。最终普通余额为买家 800、卖家 0、平台 10，销售余额为 0、180、10；两种预留均归零，4 本 journal 各自合计为零。重复兑换和重复库存返回 409，重复回调及文件领取保留原交付。
 
-五种 Core94 catalog 已在隔离 PostgreSQL 中实测；前 93 个组件及原有 136 份 schema SQL 保持原字节。Core92 经 `core-git-store-v1` 升至固定 Core93，再经 `core-git-store-sales-credit-v1` 升至 Core94；当前启动不会代做迁移。本轮没有执行生产数据库迁移或部署，也没有发起真实渠道付款。供应商路径使用隔离签名 fixture，生产启用仍按既有切流合同执行。具体版本、结构指纹、原始收据、失败修复与验收边界见[完整验收记录](reports/gitstore-acceptance-2026-12-08.json)、[使用指南](gitstore.md)及[资金与升级合同](core-git-store.md)。
+五种 Core94 catalog 已在隔离 PostgreSQL 中实测；前 93 个组件及原有 136 份 schema SQL 保持原字节。Core92 经 `core-git-store-v1` 升至固定 Core93，再经 `core-git-store-sales-credit-v1` 升至 Core94；当前启动不会代做迁移。本轮没有执行生产数据库迁移或部署，也没有发起真实渠道付款。供应商路径使用隔离签名 fixture，生产启用仍按既有切流合同执行。具体版本、结构指纹、原始收据、失败修复与验收边界见[完整验收记录](https://github.com/TokenNotIncluded/lmm-api-source/blob/51325aec60f5824ffc05dd3b60949e8283383852/docs/reports/gitstore-acceptance-2026-12-08.json)、[使用指南](gitstore.md)及[资金与升级合同](core-git-store.md)。
 
 ### Core 初始化、历史账务与退役回归修复（2026-12-08，台北时间）
 
@@ -96,7 +96,7 @@ Core92 的可选中继组件已补齐当前 billing、billing + profile、billin
 
 本次只读日志窗口为台北时间 16:00 至 23:32。主节点检查 383 条、备用节点 24 条，均未达到 2,000 条的截断上限；55 条账务阶段观测全部首次返回成功，事件名中的 retry 不代表发生重试。主节点 3 条、备用节点 1 条请求失败事件及各自的 finalize 失败事件均发生于 16:14 附近，仍为上游 429 或取消、供应商完成回执缺失、结算待确认。这两类事件可能属于同一请求，不相加计为失败请求数。该窗口内没有观察到更晚的匹配失败或其他 ERROR／WARN／panic 标记；这不证明历史未知费用已结算。
 
-过时的影子入口操作资料已按[归档索引](archive.md)保留固定 Git 原文，EPay 5004 等资金配置回执继续可追溯。旧影子入口的 503 来自 Arch 主机上既有 vhost 的显式阻断，主站返回 200；本轮仓库清理没有修改生产 DNS、ACL、旧入口配置或 Extore 注册。没有连接生产数据库、创建生产订单或发起真实付费模型调用。历史未知用量继续等待权威回执。详细版本、失败记录、部署和清理范围见[本轮验证记录](reports/request-diagnostics-2026-12-07.json)。
+过时的影子入口操作资料已按[归档索引](archive.md)保留固定 Git 原文，EPay 5004 等资金配置回执继续可追溯。旧影子入口的 503 来自 Arch 主机上既有 vhost 的显式阻断，主站返回 200；本轮仓库清理没有修改生产 DNS、ACL、或旧入口配置。没有连接生产数据库、创建生产订单或发起真实付费模型调用。历史未知用量继续等待权威回执。详细版本、失败记录、部署和清理范围见[本轮验证记录](https://github.com/TokenNotIncluded/lmm-api-source/blob/51325aec60f5824ffc05dd3b60949e8283383852/docs/reports/request-diagnostics-2026-12-07.json)。
 
 ### 全球首页恢复、LMM 中继边界与 429 修复（2026-12-07，台北时间）
 
@@ -253,7 +253,7 @@ Core 固定付款方、报价与请求合同，负责预留和最终记账。隔
 
 ### 控制台与扩展
 
-主线已有渠道筛选、批量操作、编辑器和权限导航。现有浏览器收据标明角色、视口和使用的后端。Extore 已归档，历史商品、库存、订单和收据保留；新商店由独立 GitStore 服务与 Core 资金账本协作完成。[Extore 归档说明](extore.md) · [GitStore 使用与验收](gitstore.md)
+主线已有渠道筛选、批量操作、编辑器和权限导航。现有浏览器收据标明角色、视口和使用的后端。历史商品、库存、订单和收据保留；新商店由独立 GitStore 服务与 Core 资金账本协作完成。[GitStore 使用与验收](gitstore.md)
 
 管理员统计/财务页、时区和 CSV 仍须与旧口径逐项对照。GitStore 的浏览器、独立后端和 Core 资金验收须绑定同一组版本与收据；生产启用仍按离线升级与切流合同执行。管理员审核、助手/MCP/工具/HumanGrant 也各需最终组合回执。[站点财务来源](site-finance-source.md) · [GitStore 资金与升级合同](core-git-store.md)
 
@@ -284,10 +284,10 @@ Core 88 已于 2026-11-26 合入源码主线。真实 PostgreSQL 检查覆盖每
 
 | 需要追查的事实 | 从哪里查 |
 | --- | --- |
-| 单次请求从派发到扣费、流式中断怎样恢复 | [请求选路实测](reports/lmm-request-aware-http-2026-11-19.md) · [固定制品的恢复收据](reports/lmm-launch-validation-2026-11-21.json) · [Responses 连续性](responses-continuity.md) |
+| 单次请求从派发到扣费、流式中断怎样恢复 | [请求选路实测](reports/lmm-request-aware-http-2026-11-19.md) · [固定制品的恢复收据](https://github.com/TokenNotIncluded/lmm-api-source/blob/51325aec60f5824ffc05dd3b60949e8283383852/docs/reports/lmm-launch-validation-2026-11-21.json) · [Responses 连续性](responses-continuity.md) |
 | 旧账号、订单与账本由谁接手，最后一次核验了什么 | [会话恢复](https://github.com/TokenNotIncluded/lmm-api-source/blob/de5a79ecb140202d54fa6e6e326e848258a9bef1/docs/reports/lmm-auth-session-recovery-2026-11-19.md) · [旧付款证据](legacy-provider-verification.md) · [原始私有回执目录索引](https://github.com/TokenNotIncluded/lmm-api-source/blob/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7/docs/progress.md#证据入口) |
 | 历次成功、失败、忽略和未运行分别属于哪个版本 | [精简前的完整原文](https://github.com/TokenNotIncluded/lmm-api-source/blob/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7/docs/progress.md) · [逐项验收矩阵（REL、AUTH、MODEL、SUB、PAY、STORE、APP、CLI、CHECK 等）](https://github.com/TokenNotIncluded/lmm-api-source/blob/04eb2fce5fc549e53b5ddd5933ba10db63feb0d7/docs/progress.md#验收状态) · [历史资料索引](archive.md) |
 
 ## 范围与维护
 
-本页只更新会影响用户、验收或切流决策的变化。记录结论时附上具体提交、运行环境和证据入口，区分开发自测、独立验收、主线合并及生产回读。逐次执行日志、私有数据与凭据留在相应受限证据位置。Extore 的历史部署资料按[归档说明](extore.md)保留，不能作为当前 GitStore 已上线的证据。
+本页只更新会影响用户、验收或切流决策的变化。记录结论时附上具体提交、运行环境和证据入口，区分开发自测、独立验收、主线合并及生产回读。逐次执行日志、私有数据与凭据留在相应受限证据位置。

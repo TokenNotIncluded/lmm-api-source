@@ -20,7 +20,7 @@
 
 ## 2026-11-08 文档整理
 
-当前动态状态只维护在[新架构进度](progress.md)。[新旧架构审计](history/architecture-parity-audit-2026-11-08.md)保留为固定证据快照；旧任务表不再继续填写。以下原文保存在不可变提交中，删除当前副本不删除其来源、失败证据或有效产品要求。
+当前动态状态只维护在[新架构进度](progress.md)。[新旧架构审计](https://github.com/TokenNotIncluded/lmm-api-source/blob/51325aec60f5824ffc05dd3b60949e8283383852/docs/history/architecture-parity-audit-2026-11-08.md)保留为固定证据快照；旧任务表不再继续填写。以下原文保存在不可变提交中，删除当前副本不删除其来源、失败证据或有效产品要求。
 
 | 历史内容 | 固定原文 |
 | --- | --- |
@@ -29,10 +29,10 @@
 | 旧请求运维交付与联合验收叙事 | [request-operations-completion.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/request-operations-completion.md) · [microkernel-business-acceptance.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/microkernel-business-acceptance.md) |
 | 旧单体市场审核与 Pancake | [market-ai-review.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/market-ai-review.md) · [waffo-pancake.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/waffo-pancake.md) · [waffo-pancake-portal.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/waffo-pancake-portal.md) |
 | 2026-10 插件兼容快照 | [dsh-compatibility-2026-10-10.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/dsh-compatibility-2026-10-10.md) · [plugin-compatibility-2026-10-06.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/plugin-compatibility-2026-10-06.md) |
-| 专题指南的旧交付记录 | [nonpayment-completion.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/nonpayment-completion.md) · [wallet-history-read-handoff.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/wallet-history-read-handoff.md) · [extore-shop-binding-followup.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/extore-shop-binding-followup.md) |
+| 专题指南的旧交付记录 | [nonpayment-completion.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/nonpayment-completion.md) · [wallet-history-read-handoff.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/wallet-history-read-handoff.md) |
 | 历史质量执行与失败记录 | [quality.md](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/quality.md) |
 
-供应商计费、钱包历史和 Extore 的稳定说明分别迁入 [model-billing.md](model-billing.md)、[wallet-history.md](wallet-history.md)、[extore.md](extore.md)。完整要求由[配方产品要求](https://github.com/TokenNotIncluded/lmm-api/blob/main/recipes/lmm-api/PRODUCT_REQUIREMENTS.md)维护，历史实现不能自动变成新架构已完成。
+供应商计费和钱包历史 的稳定说明分别迁入 [model-billing.md](model-billing.md)、[wallet-history.md](wallet-history.md)。完整要求由[配方产品要求](https://github.com/TokenNotIncluded/lmm-api/blob/main/recipes/lmm-api/PRODUCT_REQUIREMENTS.md)维护，历史实现不能自动变成新架构已完成。
 
 
 ## 审计与证据边界
@@ -137,7 +137,6 @@
 
 ## 旧商店专题
 
-- [store-extore-import.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/development/store-extore-import.md)
 - [merchant-store-analytics.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/merchant-store-analytics.md)
 - [merchant-store-capability-one-ci-probe.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/merchant-store-capability-one-ci-probe.md)
 - [merchant-store-delivery-templates.md](https://github.com/TokenNotIncluded/lmm-api/blob/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs/merchant-store-delivery-templates.md)
@@ -203,7 +202,3 @@
 ## 过期状态快照（2026-11-13）
 
 - [Core cutover preflight 的 49 组件 WIP 合同与 2026-10-24 ArchDmit 记录](https://github.com/TokenNotIncluded/lmm-api-source/blob/5696aafe8bba500265e3fd1f3617dfffc25bbe44/docs/core-cutover-preflight.md#local-wip-fresh-install-contract-2026-11-04)：只证明对应日期的组件合同和主机观察，不描述当前 66 组件演练，也不构成切流批准。当前状态与阻塞只看[新架构进度](progress.md)，稳定预检规则见[当前预检文档](core-cutover-preflight.md)。
-
-## Extore（2026-12-08）
-
-Extore 的活动授权、商品同步和原生插件已按用户决定归档，保留既有商品、来源和交易记录。当前边界见 [Extore 归档](extore.md)；[归档前完整合同](https://github.com/TokenNotIncluded/lmm-api-source/blob/568573e0be2104cf708657a13d1c543c2832305c/docs/extore.md)与[固定源码](https://github.com/TokenNotIncluded/lmm-api-source/tree/568573e0be2104cf708657a13d1c543c2832305c/services/extensions/internal/extore)保留原有证据及限制。新的 Git 兑换发货后端独立开发和验收，不把历史 Extore 测试计作替代系统验收。

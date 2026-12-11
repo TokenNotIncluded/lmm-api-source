@@ -186,3 +186,52 @@ func TestPostgresLegacyReviewedCatalogueAndOrders(t *testing.T) {
 		t.Fatalf("deleted product resurrected: %v", e)
 	}
 }
+
+// Seed the persisted shape of an imported listing without any upstream mapping.
+// A merchant must be able to edit it without reissuing the original delivery.
+func TestPostgresImportedListingIsManagedLocally(t *testing.T) {
+	ctx := context.Background()
+	repo, err := store.NewPostgres(legacyDatabase(t))
+	must(t, err)
+	seller := store.Account{Kind: "personal", ID: 1}
+	shopID := store.ID("legacy-web-shop-v1", seller)
+	const productID, variantID = "imported-product", "imported-variant"
+	p := store.Product{ID: productID, Title: "Imported", Legacy: &store.LegacyProductMetadata{
+		DefaultVariantID: variantID, Template: "fixed-content", Status: "draft",
+		CreatedAt: 1234, Visibility: "public", PaymentMethods: []string{"balance"},
+	}}
+	v := store.Variant{ID: variantID, ProductID: p.ID, Title: "Default", Quota: -1,
+		Price:  store.Price{Amount: 500000, Unit: "credits"},
+		Legacy: &store.LegacyVariantMetadata{Template: "fixed-content", Enabled: true, FixedContent: "synthetic original delivery"},
+	}
+	must(t, repo.Within(ctx, shopID, func(tx store.Tx) error {
+		if err := tx.Put("shops", shopID, store.Shop{ID: shopID, Owner: seller, Title: "Merchant store"}); err != nil {
+			return err
+		}
+		if err := tx.Put("products", p.ID, p); err != nil {
+			return err
+		}
+		return tx.Put("variants", v.ID, v)
+	}))
+	s, err := store.New(repo, legacyAuthority{}, nil)
+	must(t, err)
+	for _, req := range []store.LegacyRequest{
+		{Action: "save_product", ID: p.ID, Body: json.RawMessage(`{"title":"Local title","price_quota":550000,"template":"fixed-content","payment_methods":["balance"],"pickup_login_required":true}`)},
+		{Action: "save_variant", ID: p.ID, ChildID: v.ID, Body: json.RawMessage(`{"name":"Local variant","template":"fixed-content","price_quota":600000,"enabled":true}`)},
+	} {
+		if _, err := s.Legacy(ctx, "outsider", store.Account{Kind: "personal", ID: 3}, req); !errors.Is(err, store.ErrForbidden) {
+			t.Fatalf("outsider %s returned %v", req.Action, err)
+		}
+		_, err := s.Legacy(ctx, "seller", seller, req)
+		must(t, err)
+	}
+	row, err := repo.FindProduct(ctx, p.ID)
+	must(t, err)
+	if row.Owner != seller || row.Product.Title != "Local title" || row.Product.Legacy.CreatedAt != p.Legacy.CreatedAt || row.Product.Legacy.DefaultVariantID != v.ID || len(row.Variants) != 1 {
+		t.Fatal("local edit replaced the imported product or its default variant")
+	}
+	got := row.Variants[0]
+	if got.ID != v.ID || got.Title != "Local variant" || got.Price.Amount != 600000 || got.Legacy.FixedContent != v.Legacy.FixedContent || strings.Contains(string(row.Product.LegacyPublic), v.Legacy.FixedContent) {
+		t.Fatal("variant edit lost or exposed the original delivery")
+	}
+}

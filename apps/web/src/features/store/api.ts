@@ -4,15 +4,6 @@ import { STORE_ACCESS_COPY } from './access-copy'
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { storeApiRoot } from './api-base'
 import type { StoreCatalogueProduct } from './catalogue-types'
-import type {
-  ExtoreAuthorization,
-  ExtoreCatalog,
-} from './extore-import-protocol'
-import type {
-  ExtoreBatchResult,
-  ExtoreConnections,
-  ExtoreImportResult,
-} from './extore-types'
 import { storeSocialProductResponse } from './product-social-state'
 import { STORE_PUBLISHING_COPY as publishingCopy } from './publishing-copy'
 import { STORE_PURCHASE_LIMIT_COPY } from './quantity'
@@ -197,53 +188,6 @@ async function allStoreCategories(admin = false): Promise<StoreCategoryList> {
   }
 }
 export const storeApi = {
-  extoreConnections: () =>
-    unwrap<ExtoreConnections>(api.get(`${root}/extore/connections`, options)),
-  extoreConnectionCatalog: (id: string) =>
-    unwrap<
-      Omit<ExtoreCatalog, 'products'> & {
-        products: (ExtoreCatalog['products'][number] & {
-          card_summary?: { total?: number; states?: Record<string, number> }
-        })[]
-      }
-    >(
-      api.get(
-        `${root}/extore/connections/${encodeURIComponent(id)}/catalog`,
-        options
-      )
-    ),
-  extoreSync: (id: string, source_id: string) =>
-    unwrap<unknown>(
-      api.post(
-        `${root}/extore/connections/${encodeURIComponent(id)}/sync`,
-        { source_id },
-        options
-      )
-    ),
-  extoreSyncAll: (id: string) =>
-    unwrap<ExtoreBatchResult>(
-      api.post(
-        `${root}/extore/connections/${encodeURIComponent(id)}/sync-all`,
-        {},
-        options
-      )
-    ),
-  extoreDisconnect: (id: string) =>
-    unwrap<{ id: string; revoked_at: number }>(
-      api.post(
-        `${root}/extore/connections/${encodeURIComponent(id)}/disconnect`,
-        {},
-        options
-      )
-    ),
-  extoreAuthorize: (base_url: string, client_id: string) =>
-    unwrap<ExtoreAuthorization>(
-      api.post(`${root}/extore/authorize`, { base_url, client_id }, options)
-    ),
-  extoreCatalog: (callback_url: string) =>
-    unwrap<ExtoreImportResult>(
-      api.post(`${root}/extore/catalog`, { callback_url }, options)
-    ),
   merchantHome: (id: number, signal?: AbortSignal) =>
     unwrap<StoreMerchantHome>(
       api.get(`${root}/merchants/${id}`, { ...options, signal })

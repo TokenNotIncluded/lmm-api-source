@@ -68,10 +68,6 @@ adding the settings state, compact service details and quick navigation dock.
 The artifact revision files identify the exact source for each result. The
 source-export and patch-transport workflow is temporary and is not part of the
 feature diff. The permanent browser script remains under `scripts/`.
-After that source review, two upstream Extore `if` statements receive the
-required braces, and the merged layout is formatted. These do not change the
-rendered UI or callback logic. The final local lint check and the 9 focused
-Extore protocol/callback tests verify those corrections separately.
 
 The browser matrix includes 15 public cases and 17 authenticated console cases.
 Public cases include 320 px narrow screens, short portrait, landscape, tablet,

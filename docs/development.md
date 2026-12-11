@@ -23,8 +23,7 @@
 不能仅改 PR 目标；历史失败、未运行检查和资金义务保留。早期 WIP 交接见
 [固定历史记录](https://github.com/TokenNotIncluded/lmm-api-source/blob/0eae39f10ce8a1d80744ad44e88807e01facfda5/docs/development-branches.md)。
 
-[Extore 已归档](extore.md)，不再装配授权、同步或原生插件。保留历史来源和交易记录，
-新的 Git 商店另行开发与验收；不得合并或推送会自动部署的 Extore `main`。
+既有导入商品由本地商店管理。保留历史来源和交易记录，Git 商店独立开发与验收。
 
 ## 只准备所需工具
 

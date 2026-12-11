@@ -26,7 +26,7 @@ func validateMarketReviewConfiguration(cfg GoConfig) error {
 	if m.CoreTokenFile == m.SettingsFile {
 		return errors.New("market review settings and credential must be independent")
 	}
-	for _, path := range []string{cfg.Host.TokenFile, cfg.Host.PluginStateFile, cfg.Core.IdentityTokenFile, cfg.Core.CommerceTokenFile, cfg.Core.AssistantTokenFile, cfg.Core.PaymentTokenFile, cfg.Core.UserReadTokenFile, cfg.ToolMarket.CoreTokenFile, cfg.ToolMarket.EncryptionKeyFile, cfg.ToolMarket.FixedWitnessTokenFile, cfg.Store.StockKeyFile, cfg.Store.ExtoreKeyFile} {
+	for _, path := range []string{cfg.Host.TokenFile, cfg.Host.PluginStateFile, cfg.Core.IdentityTokenFile, cfg.Core.CommerceTokenFile, cfg.Core.AssistantTokenFile, cfg.Core.PaymentTokenFile, cfg.Core.UserReadTokenFile, cfg.ToolMarket.CoreTokenFile, cfg.ToolMarket.EncryptionKeyFile, cfg.ToolMarket.FixedWitnessTokenFile, cfg.Store.StockKeyFile} {
 		if path != "" && (path == m.CoreTokenFile || path == m.SettingsFile) {
 			return errors.New("market review paths must be independent")
 		}

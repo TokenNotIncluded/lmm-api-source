@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/extore"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/assistant_services"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/store"
@@ -72,16 +71,12 @@ type DatabaseConfig struct {
 
 // StoreConfig is the shop storage pool plus optional dedicated seal keys.
 // stock_key_file is a private raw 32-byte file, never shared with Core tokens.
-// Extore fields remain decodable solely to reject archived configuration clearly.
 type StoreConfig struct {
-	SSMCPSKUs         []store.SSMCPStoreSKU  `toml:"ssmcp_skus"`
-	PickupMail        store.PickupSMTPConfig `toml:"pickup_mail"`
-	DatabaseName      string                 `toml:"database_name"`
-	DatabaseURLFile   string                 `toml:"database_url_file"`
-	StockKeyFile      string                 `toml:"stock_key_file"`
-	ExtoreKeyFile     string                 `toml:"extore_key_file"`
-	ExtoreRedirectURI string                 `toml:"extore_redirect_uri"`
-	ExtorePlugin      extore.NativeConfig    `toml:"extore_plugin"`
+	SSMCPSKUs       []store.SSMCPStoreSKU  `toml:"ssmcp_skus"`
+	PickupMail      store.PickupSMTPConfig `toml:"pickup_mail"`
+	DatabaseName    string                 `toml:"database_name"`
+	DatabaseURLFile string                 `toml:"database_url_file"`
+	StockKeyFile    string                 `toml:"stock_key_file"`
 }
 type LegalConfig struct {
 	ConfigFile string `toml:"config_file"`
@@ -154,11 +149,8 @@ func LoadConfig(path string) (GoConfig, error) {
 	}
 	// The decoder's struct matching also accepts case variants. Only canonical
 	// names belong to this versioned operator contract.
-	allowed := map[string]bool{"store.ssmcp_skus": true, "store.ssmcp_skus.product_id": true, "store.ssmcp_skus.shop_id": true, "store.ssmcp_skus.variant_id": true, "store.ssmcp_skus.seller_kind": true, "store.ssmcp_skus.seller_id": true, "store.pickup_mail": true, "store.pickup_mail.smtp_host": true, "store.pickup_mail.smtp_port": true, "store.pickup_mail.tls_mode": true, "store.pickup_mail.from": true, "store.pickup_mail.username": true, "store.pickup_mail.password_file": true, "store.pickup_mail.ca_file": true, "store.pickup_mail.origin": true, "store.pickup_mail.key_file": true, "version": true, "host": true, "host.listen": true, "host.local_http": true, "host.public_origin": true, "host.token_file": true, "host.plugin_state_file": true, "host.modules": true, "host.web_compat": true, "host.max_in_flight": true, "core": true, "core.socket": true, "core.identity_token_file": true, "core.commerce_token_file": true, "store": true, "store.database_name": true, "store.database_url_file": true, "store.stock_key_file": true, "store.extore_key_file": true, "store.extore_redirect_uri": true, "store.extore_plugin": true, "store.extore_plugin.host_library": true, "store.extore_plugin.plugin_library": true, "store.extore_plugin.ca_file": true, "store.extore_plugin.host_sha256": true, "store.extore_plugin.plugin_sha256": true, "support": true, "support.database_name": true, "support.database_url_file": true, "legal": true, "legal.config_file": true}
+	allowed := map[string]bool{"store.ssmcp_skus": true, "store.ssmcp_skus.product_id": true, "store.ssmcp_skus.shop_id": true, "store.ssmcp_skus.variant_id": true, "store.ssmcp_skus.seller_kind": true, "store.ssmcp_skus.seller_id": true, "store.pickup_mail": true, "store.pickup_mail.smtp_host": true, "store.pickup_mail.smtp_port": true, "store.pickup_mail.tls_mode": true, "store.pickup_mail.from": true, "store.pickup_mail.username": true, "store.pickup_mail.password_file": true, "store.pickup_mail.ca_file": true, "store.pickup_mail.origin": true, "store.pickup_mail.key_file": true, "version": true, "host": true, "host.listen": true, "host.local_http": true, "host.public_origin": true, "host.token_file": true, "host.plugin_state_file": true, "host.modules": true, "host.web_compat": true, "host.max_in_flight": true, "core": true, "core.socket": true, "core.identity_token_file": true, "core.commerce_token_file": true, "store": true, "store.database_name": true, "store.database_url_file": true, "store.stock_key_file": true, "support": true, "support.database_name": true, "support.database_url_file": true, "legal": true, "legal.config_file": true}
 	for _, key := range meta.Keys() {
-		if strings.HasPrefix(key.String(), "store.extore_") {
-			return cfg, extore.ErrArchived
-		}
 		if devRelConfigurationKey(key.String()) || gitStoreConfigurationKey(key.String()) || gitForumConfigurationKey(key.String()) || relayConfigurationKey(key.String()) || paymentConfigurationKey(key.String()) || toolMarketConfigurationKey(key.String()) || supportCustomersConfigurationKey(key.String()) {
 			continue
 		}
@@ -201,7 +193,7 @@ func LoadConfig(path string) (GoConfig, error) {
 	if _, _, err = net.SplitHostPort(cfg.Host.Listen); err != nil {
 		return cfg, errors.New("invalid extension host listen address")
 	}
-	for _, p := range []string{cfg.Host.PluginStateFile, cfg.Checkins.DatabaseURLFile, cfg.Core.CheckinTokenFile, cfg.Core.Socket, cfg.Core.IdentityTokenFile, cfg.Core.CommerceTokenFile, cfg.Core.DirectoryAdTokenFile, cfg.Core.AssistantTokenFile, cfg.Core.UserReadTokenFile, cfg.Core.UserReadSocket, cfg.Store.DatabaseURLFile, cfg.Store.StockKeyFile, cfg.Store.ExtoreKeyFile, cfg.Support.DatabaseURLFile, cfg.Legal.ConfigFile, cfg.Assistant.DatabaseURLFile, cfg.Assistant.CursorKeyFile, cfg.Operations.DatabaseURLFile, cfg.Community.DatabaseURLFile, cfg.Acquisition.DatabaseURLFile, cfg.Scripts.Root, cfg.Scripts.RepositoryKeyFile, cfg.IoNet.KeyFile} {
+	for _, p := range []string{cfg.Host.PluginStateFile, cfg.Checkins.DatabaseURLFile, cfg.Core.CheckinTokenFile, cfg.Core.Socket, cfg.Core.IdentityTokenFile, cfg.Core.CommerceTokenFile, cfg.Core.DirectoryAdTokenFile, cfg.Core.AssistantTokenFile, cfg.Core.UserReadTokenFile, cfg.Core.UserReadSocket, cfg.Store.DatabaseURLFile, cfg.Store.StockKeyFile, cfg.Support.DatabaseURLFile, cfg.Legal.ConfigFile, cfg.Assistant.DatabaseURLFile, cfg.Assistant.CursorKeyFile, cfg.Operations.DatabaseURLFile, cfg.Community.DatabaseURLFile, cfg.Acquisition.DatabaseURLFile, cfg.Scripts.Root, cfg.Scripts.RepositoryKeyFile, cfg.IoNet.KeyFile} {
 		if p != "" && !absolutePath(p) {
 			return cfg, errors.New("extension TOML file and socket paths must be absolute")
 		}

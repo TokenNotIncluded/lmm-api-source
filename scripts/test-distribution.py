@@ -74,7 +74,7 @@ class DistributionTests(unittest.TestCase):
         self.assertFalse(spec.get("libraries"))
         self.assertFalse(spec.get("build_resources"))
         manifest = DIST.verify(self.build(), SHA)
-        self.assertFalse(any(name.startswith("lib/") or "extore" in name or "purego" in name
+        self.assertFalse(any(name.startswith("lib/") or name.endswith((".so", "-plugin.json"))
                              for name in manifest["files"]))
 
     def test_shared_library_validator_keeps_architecture_and_type_checks(self):

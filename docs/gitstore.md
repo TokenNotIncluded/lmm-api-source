@@ -2,7 +2,7 @@
 
 GitStore 为文本、文件和一次性库存提供下单、兑换与自动发货。商家在 `/store/git` 创建商品，买家确认报价或输入兑换码后，从本人订单领取内容。本文说明集成合同、配置和验收方法；具体版本与完成证据统一记录在[项目进度](progress.md)。
 
-后端源码位于独立项目 [LIghtJUNction/gitstore](https://github.com/LIghtJUNction/gitstore)，提供 Go 库和 CLI。本集成采用已发布的 [v0.1.0](https://github.com/LIghtJUNction/gitstore/releases/tag/v0.1.0)，LMM 通过 [go.mod](../services/extensions/go.mod) 与 [go.sum](../services/extensions/go.sum) 锁定依赖，将库嵌入现有 `lmm-extensions` 进程；独立 CLI 可用于显式初始化，也支持其他宿主集成。独立项目的发布、LMM 集成验收和生产启用分别核对。Extore 的历史来源与处理方式见[归档说明](extore.md)。
+后端源码位于独立项目 [LIghtJUNction/gitstore](https://github.com/LIghtJUNction/gitstore)，提供 Go 库和 CLI。本集成采用已发布的 [v0.1.0](https://github.com/LIghtJUNction/gitstore/releases/tag/v0.1.0)，LMM 通过 [go.mod](../services/extensions/go.mod) 与 [go.sum](../services/extensions/go.sum) 锁定依赖，将库嵌入现有 `lmm-extensions` 进程；独立 CLI 可用于显式初始化，也支持其他宿主集成。独立项目的发布、LMM 集成验收和生产启用分别核对。
 
 ## 数据与权限归属
 

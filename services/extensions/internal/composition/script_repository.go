@@ -11,7 +11,7 @@ func scriptRepositoryKey(cfg Config, credentials ...[]byte) ([]byte, error) {
 	if err != nil || len(key) != 32 {
 		return nil, errors.New("private script repository key unavailable")
 	}
-	for _, path := range []string{cfg.StoreStockKeyFile, cfg.StoreExtoreKeyFile, cfg.AssistantCursorKeyFile, cfg.ToolMarketKeyFile} {
+	for _, path := range []string{cfg.StoreStockKeyFile, cfg.AssistantCursorKeyFile, cfg.ToolMarketKeyFile} {
 		if path == "" {
 			continue
 		}

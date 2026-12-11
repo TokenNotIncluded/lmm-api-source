@@ -43,15 +43,9 @@ that minimum; changing its filename cannot make it work on glibc 2.34. Unknown
 libraries, wrong interpreters, or shared libraries with the wrong ELF type are
 errors. Static Rust core and CLI builds retain their existing portable route.
 
-The Go host keeps `CGO_ENABLED=0` and no longer imports the Extore native
-loader. Current Extensions archives contain no Extore shared libraries or
-purego bridge. Packaging still inspects the actual ELF linkage; a build flag
-alone is not accepted as proof that an artifact is static.
-
-Extore-specific configuration is rejected by the archived runtime. Retain
-operator-created credentials, historical Store records and the notices belonging
-to older distributions; package updates do not erase those records. See the
-[Extore retirement contract](../../docs/extore.md).
+Extensions builds use CGO_ENABLED=0. The packager checks the actual ELF
+linkage of each binary. Keep operator-managed credentials, historical Store
+records and the license notices supplied with previous versions.
 
 These are upstream preview packages, not packages accepted into any distribution's
 official repository. Signed publication, vulnerability review, distro lifecycle
@@ -179,9 +173,7 @@ mise exec -- python3 -B packaging/linux/test_native.py -v   # requires reviewed 
 not product runtime behavior. `test_native.py` builds all formats, inspects DEB
 contents and checks repeatability. The read-only `linux-packages.yml` workflow
 builds actual `lmm`, `lmm-core` and `lmm-extensions` binaries for two architectures and tests package
-installation in disposable distro containers. Extore-specific native fixture
-checks are retired with the removed libraries; ordinary package payload,
-installation and service checks remain. Record the exact run and CPU
+installation in disposable distro containers. Record the exact run and CPU
 architecture before claiming a matrix passed. No release or production
 deployment is part of that workflow.
 

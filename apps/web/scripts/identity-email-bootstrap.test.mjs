@@ -8,10 +8,6 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const bootstrap = html.match(
   /<script id="identity-email-bootstrap">([\s\S]*?)<\/script>/
 )[1]
-const callback = readFileSync(
-  new URL('../public/extore-callback.js', import.meta.url),
-  'utf8'
-)
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
 const token = '0123456789abcdef0123456789abcdef'
 const email = 'synthetic+reset@example.test'
@@ -46,20 +42,8 @@ function page(path, runBootstrap = true) {
     if (!runBootstrap && attributes.includes('id="identity-email-bootstrap"')) {
       continue
     }
-    const source = attributes.match(
-      /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i
-    )
-    if (source) {
-      assert.equal(
-        source[1] ?? source[2] ?? source[3],
-        '/extore-callback.js',
-        'the page must not introduce an unreviewed script source'
-      )
-      vm.runInContext(callback, context)
-    } else {
-      assert.doesNotMatch(attributes, /\bsrc\b/i)
-      vm.runInContext(code, context)
-    }
+    assert.doesNotMatch(attributes, /\bsrc\b/i)
+    vm.runInContext(code, context)
   }
   return { window, elements }
 }
@@ -90,23 +74,46 @@ test('historical reset links capture once, strip query/hash and block third part
     assert.equal(window.__lmmEmailReset, undefined)
     assert.equal(page(path).window.__lmmEmailReset, undefined)
   }
-  assert.ok(
-    html.indexOf('id="identity-email-bootstrap"') <
-      html.indexOf('src="/extore-callback.js"')
-  )
-  const firstResource = html.match(
+  const firstResource = html.search(
     /<(?:script|link|img|iframe|audio|video|source)\b[^>]*\b(?:src|href)\s*=/i
   )
-  assert.ok(firstResource, 'the callback bootstrap must be present')
-  assert.equal(
-    firstResource.index,
-    html.indexOf('<script src="/extore-callback.js">'),
-    'callback cleanup must precede every other network resource'
+  assert.ok(
+    firstResource === -1 ||
+      html.indexOf('<script id="identity-email-bootstrap">') < firstResource,
+    'sensitive query cleanup must precede every network resource'
   )
   assert.doesNotMatch(
     bootstrap,
     /localStorage|sessionStorage|fetch\(|sendBeacon/
   )
+})
+
+test('management pages discard authorization parameters without capturing credentials', () => {
+  for (const value of [
+    'code=fixture&state=fixture&iss=fixture',
+    'error=access_denied&state=fixture',
+    'code=one&code=two',
+    'state=only',
+    'error_description=denied',
+    'iss=fixture',
+  ]) {
+    const { window, elements } = page(
+      '/store/manage?' + value + '#' + query
+    )
+    assert.equal(window.location.href, 'https://console.example.test/store/manage')
+    assert.equal(window.__lmmEmailReset, undefined)
+    assert.equal(window.__lmmEmailResetPage, undefined)
+    assert.equal(elements.some((el) => el.tag === 'script'), false)
+    assert.equal(
+      elements.find((el) => el.name === 'referrer')?.content,
+      'no-referrer'
+    )
+    assert.match(
+      elements.find((el) => el.httpEquiv === 'Content-Security-Policy')
+        ?.content,
+      /connect-src 'self'/
+    )
+  }
 })
 
 test('formal fragment links survive early cleanup without putting proofs in requests', () => {
@@ -166,7 +173,13 @@ test('bootstrap failure still excludes tracking on both reset routes', () => {
 })
 
 test('ordinary non-auth pages retain their URL without analytics or reset CSP', () => {
-  for (const path of ['/', '/pricing?tab=models', '/store']) {
+  for (const path of [
+    '/',
+    '/pricing?tab=models',
+    '/store',
+    '/store/manage?tab=inventory',
+    '/oauth/callback?state=fixture&code=fixture',
+  ]) {
     const { window, elements } = page(path)
     assert.equal(window.location.href, `https://console.example.test${path}`)
     assert.equal(elements.filter((el) => el.tag === 'script').length, 0)

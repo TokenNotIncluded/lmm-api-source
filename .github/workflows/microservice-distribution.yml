@@ -263,8 +263,8 @@ jobs:
           '
           if [[ "$COMPONENT" == extensions ]]; then
             docker run --rm --entrypoint /bin/sh lmm-preview-extensions -ec '
-              test ! -e /usr/lib/lmm/extensions/extore
-              test ! -e /usr/share/lmm-extensions/packaging/extore-plugin.json
+              test ! -d /usr/lib/lmm/extensions
+              test ! -d /usr/share/lmm-extensions/packaging
               test -s /usr/share/lmm/legal/site.example.toml
               test ! -e /usr/share/lmm/legal/sites
               test ! -e /usr/share/lmm/legal/site.json

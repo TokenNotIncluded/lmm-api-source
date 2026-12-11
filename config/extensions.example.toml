@@ -48,7 +48,6 @@ max_in_flight = 16
 # Optional private raw 32-byte seal key for per-unit stock contents. Omit to
 # keep stock import disabled; never reuse Core or host credential bytes.
 # stock_key_file = "/etc/lmm.conf.d/secrets/extensions/store-stock-key"
-# Extore is archived. Remove old extore_* settings from active configuration.
 # Preserve existing secret files and historical Store data outside this template.
 # [support]
 # database_name = "lmm_support"

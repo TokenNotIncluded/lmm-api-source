@@ -164,7 +164,7 @@ func (s *Service) PublicConfig(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	_, collectionsSupported := s.repo.(collectionRepository)
-	return map[string]any{"fee_bps": 0, "seller_fee_configurable": false, "promotion_quota": 0, "paid_promotions_supported": false, "minimum_unit_price_quota": floor, "relay_price_quota_per_gib": relay, "credits_per_usd": int64(500000), "external_minimum_quota": int64(5000000), "product_test_mode_supported": true, "store_catalogue_supported": true, "store_collections_supported": collectionsSupported, "store_categories_supported": true, "store_likes_supported": true, "store_svg_media_supported": false, "extore_import_supported": false, "extore_redirect_uri": "", "store_merchant_home_supported": s.merchantHomeReady(), "store_access_supported": false, "store_checkout_recovery_supported": true, "store_visibility_supported": true, "store_self_purchase_supported": s.selfPurchaseAvailable(), "store_terms_supported": true, "store_pickup_mail_supported": s.PickupMailEnabled(), "store_random_delivery_supported": false, "product_purchase_limits_supported": true, "fixed_content_supported": true, "stock_items_supported": s.StockReady(), "product_variants_create_supported": true, "product_link_presets": links.Presets, "linuxdo_units_per_usd": "0", "disclaimer_version": "merchant-store-v1", "disclaimer_text": legacyDisclaimerText, "platform_payment_methods": []any{}, "platform_payment_catalog": []any{}}, nil
+	return map[string]any{"fee_bps": 0, "seller_fee_configurable": false, "promotion_quota": 0, "paid_promotions_supported": false, "minimum_unit_price_quota": floor, "relay_price_quota_per_gib": relay, "credits_per_usd": int64(500000), "external_minimum_quota": int64(5000000), "product_test_mode_supported": true, "store_catalogue_supported": true, "store_collections_supported": collectionsSupported, "store_categories_supported": true, "store_likes_supported": true, "store_svg_media_supported": false, "store_merchant_home_supported": s.merchantHomeReady(), "store_access_supported": false, "store_checkout_recovery_supported": true, "store_visibility_supported": true, "store_self_purchase_supported": s.selfPurchaseAvailable(), "store_terms_supported": true, "store_pickup_mail_supported": s.PickupMailEnabled(), "store_random_delivery_supported": false, "product_purchase_limits_supported": true, "fixed_content_supported": true, "stock_items_supported": s.StockReady(), "product_variants_create_supported": true, "product_link_presets": links.Presets, "linuxdo_units_per_usd": "0", "disclaimer_version": "merchant-store-v1", "disclaimer_text": legacyDisclaimerText, "platform_payment_methods": []any{}, "platform_payment_catalog": []any{}}, nil
 }
 
 func (s *Service) PublicCatalogueQuery(ctx context.Context, q CatalogueQuery) ([]map[string]any, error) {
@@ -512,9 +512,6 @@ func (s *Service) saveLegacyProduct(ctx context.Context, token string, actor Acc
 		if row.Owner != actor {
 			return nil, ErrForbidden
 		}
-		if err := s.requireLocalProductSource(ctx, actor, r.ID); err != nil {
-			return nil, err
-		}
 		shop = Shop{ID: row.ShopID, Owner: row.Owner}
 		p = row.Product
 		if p.Legacy == nil {
@@ -658,9 +655,6 @@ func (s *Service) saveLegacyProduct(ctx context.Context, token string, actor Acc
 }
 
 func (s *Service) saveLegacyVariant(ctx context.Context, actor Account, row LocatedProduct, r LegacyRequest) (any, error) {
-	if err := s.requireLocalProductSource(ctx, actor, row.Product.ID); err != nil {
-		return nil, err
-	}
 	var out Variant
 	err := s.repo.Within(ctx, row.ShopID, func(tx Tx) error {
 		var p Product

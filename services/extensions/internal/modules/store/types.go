@@ -8,12 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"net/http"
 	"reflect"
 	"strings"
 	"sync"
 
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/extore"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/marketreview"
 )
 
@@ -32,9 +30,6 @@ var (
 	ErrSellerTermsRequired      = errors.New("seller_terms_required")
 	ErrSellerTermsNotConfigured = errors.New("seller_terms_not_configured")
 	ErrDisclaimerRequired       = errors.New("disclaimer_required")
-	ErrExtoreArchived           = extore.ErrArchived
-	ErrExtoreReauthorize        = errors.New("extore_reauthorize")
-	ErrExtoreSourceManaged      = errors.New("extore_source_managed")
 )
 
 type TermsUpdatedError struct{ RequestKey string }
@@ -227,10 +222,6 @@ type Service struct {
 	pickupMail         *pickupMailConfig
 	review             *marketreview.Engine
 	stock              *stockCipher
-	extore             *extoreCipher
-	extoreRedirect     string
-	extoreHTTP         *http.Client
-	extoreCatalog      extore.CatalogReader
 	repo               Repository
 	auth               Authority
 	funds              Funds

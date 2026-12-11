@@ -195,27 +195,6 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		Respond(w, value, err)
 	}))
 
-	// Keep stale clients on the API envelope without running any old OAuth,
-	// catalog, sync or revocation operation. Historical records remain untouched.
-	extoreArchived := func(w http.ResponseWriter, r *http.Request) {
-		if _, err := auth.Verify(r.Context(), r); err != nil {
-			Respond(w, nil, err)
-			return
-		}
-		Respond(w, nil, store.ErrExtoreArchived)
-	}
-	for _, pattern := range []string{
-		"POST /api/store/extore/authorize",
-		"POST /api/store/extore/catalog",
-		"GET /api/store/extore/connections",
-		"GET /api/store/extore/connections/{id}/catalog",
-		"POST /api/store/extore/connections/{id}/sync",
-		"POST /api/store/extore/connections/{id}/sync-all",
-		"POST /api/store/extore/connections/{id}/disconnect",
-	} {
-		mux.HandleFunc(pattern, extoreArchived)
-	}
-
 	mux.HandleFunc("GET /api/store/products/{id}/likes", public(func(w http.ResponseWriter, r *http.Request, actor int64) {
 		if _, err := supportQuery(r); err != nil || !supportID(r.PathValue("id")) {
 			Respond(w, nil, store.ErrInvalid)

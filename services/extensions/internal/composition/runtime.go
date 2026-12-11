@@ -12,7 +12,6 @@ import (
 	"github.com/LIghtJUNction/gitforum"
 	"github.com/LIghtJUNction/gitstore"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/coreclient"
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/extore"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/acquisition"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/assistant"
@@ -75,9 +74,6 @@ type Config struct {
 	Store                         StorageConfig
 	StorePickupMail               store.PickupSMTPConfig
 	StoreStockKeyFile             string
-	StoreExtoreKeyFile            string
-	StoreExtoreRedirectURI        string
-	StoreExtorePlugin             extore.NativeConfig
 	Support                       StorageConfig
 	Assistant                     StorageConfig
 	AssistantCursorKeyFile        string
@@ -220,10 +216,6 @@ func (r *Runtime) StartWorkers(parent context.Context, host *modules.Host) {
 }
 
 func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
-	// Reject historical assembly inputs before reading credentials or opening storage.
-	if cfg.StoreExtoreKeyFile != "" || cfg.StoreExtoreRedirectURI != "" || cfg.StoreExtorePlugin.Enabled() {
-		return nil, extore.ErrArchived
-	}
 	// Merchant adapters are assembled from trusted host configuration. The
 	// historical module name remains accepted by existing installations.
 	if paymentConfigured(cfg) && !slices.Contains(cfg.Selected, "payments") {
@@ -441,7 +433,6 @@ func New(ctx context.Context, cfg Config) (_ *Runtime, resultErr error) {
 				return nil, err
 			}
 		}
-		// Extore is archived. Existing imported products use the local Store path.
 		if cfg.StorePickupMail.Enabled() {
 			if err := configureStorePickupMail(r.Store, cfg, cfg.HostCredential, token, commerceToken, paymentToken, assistantToken, supportCustomerToken, supportNoteKey); err != nil {
 				return nil, err

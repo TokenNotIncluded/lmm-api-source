@@ -218,8 +218,6 @@ export interface StoreOrder {
 }
 export interface StoreConfig {
   product_variants_create_supported?: boolean
-  extore_import_supported?: boolean
-  extore_redirect_uri?: string
   fixed_content_supported?: boolean
   stock_items_supported?: boolean
   fee_bps: number

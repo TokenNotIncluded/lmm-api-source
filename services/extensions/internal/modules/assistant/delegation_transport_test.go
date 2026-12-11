@@ -252,7 +252,7 @@ func TestPersonalTextUDSRequiresMandatoryCapability(t *testing.T) {
 	}
 }
 
-func TestGiftCapabilityCannotBeInferredFromPaidTextOrEnableTextByItself(t *testing.T) {
+func TestGiftCapabilityCannotBeInferredFromPaymentOrEnablementTextAlone(t *testing.T) {
 	peer := &assistantRPCFixture{feature: true, major: 1}
 	_, client := newAssistantRPCFixture(t, peer)
 	if status.Code(client.GiftReady(context.Background())) != codes.FailedPrecondition {

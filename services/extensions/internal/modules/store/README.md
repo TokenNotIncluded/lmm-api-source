@@ -169,7 +169,7 @@ self-transfer. The reproducible
 [PostgreSQL check](../../../../../scripts/test-commerce-self-purchase.py) covers
 the SQL upgrade, original funds and debt, exact replay and concurrent calls.
 
-[Extore is archived](../../../../../docs/extore.md). Authorization, import, synchronization and native plugin loading are retired. Existing imported products are managed locally. Historical connection ciphertext, source mappings, secret files, stock, orders, pickup and refund records remain available under their existing ownership rules. Remove retired Extore fields from active configuration before upgrading.
+Sellers manage previously imported products and variants locally. Existing stock, orders, pickup and refund records retain their original ownership and identifiers.
 
 Legacy `merchant_store_*` schemas, writer floors, native startup baselines and
 provider procedures are [fixed historical sources](https://github.com/TokenNotIncluded/lmm-api/tree/c33503f212cbcfab0695d554f57b5153cd4f3bfd/docs),
@@ -263,7 +263,7 @@ persists the result only for the matching attempt. It observes host admission,
 uses a ten-second total network deadline and joins before database close.
 Outcome persistence has a separate three-second cancellation-independent budget.
 The dedicated raw 32-byte mail key must survive restart and remain distinct from
-stock/Extore keys and host/Core credentials. Losing it blocks recovery; startup
+stock keys and host/Core credentials. Losing it blocks recovery; startup
 never generates a replacement or rewrites historical pickup records.
 
 Mail states in the private command are:

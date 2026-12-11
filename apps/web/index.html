@@ -4,9 +4,17 @@
     <meta charset="UTF-8" />
     <script id="identity-email-bootstrap">
       ;(() => {
-        if (!/^\/(?:reset|user\/reset)\/?$/.test(decodeURI(location.pathname)))
-          return
-        window.__lmmEmailResetPage = true
+        const path = decodeURI(location.pathname)
+        const reset = /^\/(?:reset|user\/reset)\/?$/.test(path)
+        const manage = /^\/store\/manage\/?$/.test(path)
+        if (!reset && !manage) return
+        const query = new URLSearchParams(location.search)
+        if (
+          manage &&
+          !['code', 'state', 'iss', 'error', 'error_description'].some((key) =>
+            query.has(key)
+          )
+        ) return
         const referrer = document.createElement('meta')
         referrer.name = 'referrer'
         referrer.content = 'no-referrer'
@@ -16,9 +24,11 @@
         csp.content =
           "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'"
         document.head.appendChild(csp)
-        const query = new URLSearchParams(location.search)
-        const fragment = new URLSearchParams(location.hash.slice(1))
+        const hash = location.hash
         window.history.replaceState(window.history.state, '', location.pathname)
+        if (!reset) return
+        window.__lmmEmailResetPage = true
+        const fragment = new URLSearchParams(hash.slice(1))
         const hasFragment = fragment.has('email') || fragment.has('token')
         if (hasFragment && (query.has('email') || query.has('token'))) return
         const credentials = hasFragment ? fragment : query
@@ -37,9 +47,6 @@
         }
       })()
     </script>
-    <% if (!ssmcpEdition) { %>
-    <script src="/extore-callback.js"></script>
-    <% } %>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"

@@ -86,13 +86,16 @@ func TestCommercePlansUseCompleteCompiledSchemasAndNarrowGrants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, feature := range []string{"store_variant_price_unit", "store_product_public_id", "lmm_store.stock_items", "lmm_store.extore_connections", "lmm_store.cart_items", "lmm_store.favorites"} {
+	for _, feature := range []string{"store_variant_price_unit", "store_product_public_id", "lmm_store.stock_items", "lmm_store.placements", "lmm_store.cart_items", "lmm_store.favorites"} {
 		if !strings.Contains(p.schema, feature) {
 			t.Fatalf("missing fresh store feature %s", feature)
 		}
 	}
 	if p.market || len(p.namespaces) != 1 || p.namespaces[0] != "lmm_store" || len(p.grants) != 2 {
 		t.Fatal("store plan scope")
+	}
+	if p.grants[0] != "GRANT SELECT,INSERT,UPDATE ON lmm_store.shops,lmm_store.products,lmm_store.variants,lmm_store.orders,lmm_store.commands,lmm_store.stock_movements,lmm_store.money_operations,lmm_store.stock_items,lmm_store.product_likes,lmm_store.placements TO " {
+		t.Fatal("store write authority changed")
 	}
 	if p.grants[1] != "GRANT SELECT,INSERT,UPDATE,DELETE ON lmm_store.traffic_days,lmm_store.traffic_receipts,lmm_store.cart_items,lmm_store.favorites TO " {
 		t.Fatal("store deletion authority changed")

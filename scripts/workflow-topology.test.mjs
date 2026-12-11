@@ -125,9 +125,6 @@ test('workflows initialize only their required pinned submodules', () => {
     assert.doesNotMatch(source, /submodules:\s*(?:true|recursive)/);
   }
   assert.match(workflow('lmm'), /name: Initialize the pinned CLI only\n        working-directory: \.\n/);
-  for (const name of Object.keys(dependencies)) {
-    assert.doesNotMatch(workflow(name), /git submodule update[^\n]*packages\/extore|check-extore-plugin-pin/);
-  }
 });
 
 test('retired single-server deployment tools cannot bypass the preview boundary', () => {
@@ -488,7 +485,6 @@ test('native package uploads keep the explicit package evidence inventory', () =
   ]);
   assert.match(source, /readelf --wide --program-headers --dynamic out\/extensions\/lmm-extensions/);
   assert.match(source, /cmp out\/extensions\/lmm-extensions out\/extensions-musl\/lmm-extensions/);
-  assert.doesNotMatch(source, /extore-plugin-smoke|lmm-extore-alpine-fixture/);
 });
 
 test('automatic Core checks partition every Rust target across independent runners', () => {
@@ -653,6 +649,5 @@ test('financial and RPC acceptance run independently and remain required in Core
   assert.match(financial, /bash scripts\/install-ci-postgresql18\.sh/);
   assert.match(financial, /docker pull postgres:18-alpine@sha256:[0-9a-f]{64}/);
   assert.match(financial, /LMM_FINANCIAL_PG_TEST: "1"\n        run: python3 -B scripts\/run-reviewed-financial-tests\.py/);
-  assert.doesNotMatch(rpc, /packages\/extore|check-extore-plugin-pin/);
   assert.match(rpc, /run: \|[\s\S]*python3 -B scripts\/test-core-rpc-docker\.py/);
 });

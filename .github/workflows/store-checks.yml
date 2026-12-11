@@ -22,6 +22,10 @@ on:
         description: Run the Go race suite, isolated PostgreSQL and Core payment recovery only
         type: boolean
         default: false
+      run_commerce_process:
+        description: Run the real Core and Extensions store restart and refund test
+        type: boolean
+        default: false
       run_core_age:
         description: Run the Core identity qualification
         type: boolean
@@ -64,7 +68,7 @@ jobs:
           cache-dependency-path: services/extensions/go.sum
       - name: Verify Store ownership, archival and recovery
         if: ${{ !inputs.all_modules && !inputs.backend_only }}
-        run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/support ./internal/modules/gitstorefunds ./internal/modules/wallet ./internal/webcompat
+        run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/support ./internal/modules/gitstorefunds ./internal/modules/wallet ./internal/webcompat
       - name: Exercise real Store persistence and recovery with isolated PostgreSQL
         if: ${{ !cancelled() }}
         working-directory: services/extensions/internal/modules/store/pgtest
@@ -101,8 +105,8 @@ jobs:
           go mod verify
           go vet ./...
           go test -mod=readonly -race -count=1 -timeout=12m ./...
-  joint-payment:
-    if: inputs.backend_only
+  joint-process:
+    if: inputs.backend_only || inputs.run_commerce_process
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -137,10 +141,20 @@ jobs:
           sudo --preserve-env=GITHUB_ACTIONS python3 ../../scripts/prepare-ci-apt.py
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends --yes protobuf-compiler
-      - name: Verify payment recovery across the Core and Extensions processes
+      - name: Build the Extensions host for process tests
+        working-directory: services/extensions
+        run: CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/lmm-extensions" ./cmd/extensions
+      - name: Verify store checkout, lost acknowledgments and refund recovery
+        if: inputs.run_commerce_process
         working-directory: services/core
         run: |
-          CGO_ENABLED=0 go build -C ../extensions -mod=readonly -trimpath -o "$RUNNER_TEMP/lmm-extensions" ./cmd/extensions
+          export LMM_RELAY_EXTENSION_BIN="$RUNNER_TEMP/lmm-extensions"
+          export LMM_RELAY_EXTENSION_SHA256="$(sha256sum "$LMM_RELAY_EXTENSION_BIN" | cut -d ' ' -f1)"
+          cargo test --locked --test commerce_process -- --nocapture
+      - name: Verify payment recovery across the Core and Extensions processes
+        if: inputs.backend_only
+        working-directory: services/core
+        run: |
           CGO_ENABLED=0 go test -C ../extensions -mod=readonly -c -o "$RUNNER_TEMP/lmm-payment-bootstrap" ./internal/modules/payments
           # This target also imports the credit recovery tests from payments_process.
           cargo test --locked --no-run --test payments_refund_process
@@ -167,8 +181,8 @@ jobs:
         with:
           bun-version: '1.3.14'
       - run: bun install --frozen-lockfile
-      - name: Verify retired callback privacy
-        run: node --test apps/web/scripts/extore-callback.test.mjs
+      - name: Verify identity bootstrap
+        run: node --test apps/web/scripts/identity-email-bootstrap.test.mjs
       - name: Verify GitStore request state and public identity UI
         working-directory: apps/web
         run: |
