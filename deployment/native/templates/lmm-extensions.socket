@@ -1,0 +1,12 @@
+[Unit]
+Description=LMM Extensions HTTP listener
+
+[Socket]
+ListenStream=127.0.0.1:8081
+FileDescriptorName=lmm-extensions-http
+Accept=no
+FlushPending=no
+Backlog=4096
+
+[Install]
+WantedBy=sockets.target

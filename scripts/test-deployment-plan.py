@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Exercise environment selection and source-pinned deployment inventory."""
+import configparser
 import importlib.util
 import json
 import os
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +25,17 @@ def target(name):
 
 
 class DeploymentPlanTests(unittest.TestCase):
+    def test_extensions_socket_keeps_the_configured_listener_during_restart(self):
+        unit = configparser.ConfigParser(interpolation=None)
+        unit.read_string((ROOT / "deployment/native/templates/lmm-extensions.socket").read_text())
+        host = tomllib.loads((ROOT / "config/extensions.example.toml").read_text())["host"]
+        listener = unit["Socket"]
+        self.assertEqual(listener["ListenStream"], host["listen"])
+        self.assertEqual(listener["FileDescriptorName"], "lmm-extensions-http")
+        self.assertFalse(listener.getboolean("Accept", fallback=True))
+        self.assertFalse(listener.getboolean("FlushPending", fallback=True))
+        self.assertEqual(unit["Install"]["WantedBy"], "sockets.target")
+
     def test_inventory_is_not_limited_to_a_pair_of_servers(self):
         targets = [target("node" + str(i)) for i in range(9)]
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
