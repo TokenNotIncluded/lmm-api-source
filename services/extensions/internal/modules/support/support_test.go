@@ -264,6 +264,42 @@ func TestConcurrentMessageReplayAndConversationIsolation(t *testing.T) {
 	_, err = s.Thread(ctx, buyerToken, "shop", c.ID, other.ID+":00000000000000000001", 10)
 	want(t, err, store.ErrInvalid)
 }
+func TestStatusResponseMatchesStorageAndDuplicateWritesKeepPosition(t *testing.T) {
+	f := newWebFixture(t)
+	ctx := context.Background()
+	c := f.open(t)
+	for _, step := range []struct {
+		action, status string
+		closed         bool
+	}{{"close", "resolved", true}, {"reopen", "open", false}} {
+		request := ConversationChange{ShopID: "shop", ConversationID: c.ID, Key: step.action, Action: step.action}
+		raw, err := f.s.Change(ctx, buyerToken, request)
+		must(t, err)
+		var result Conversation
+		must(t, json.Unmarshal(raw, &result))
+		row, err := f.repo.FindConversation(ctx, c.ID)
+		must(t, err)
+		if result.Closed != step.closed || !result.UpdatedAt.Equal(row.Conversation.UpdatedAt) {
+			t.Fatalf("%s returned stale state: %+v / %+v", step.action, result, row.Conversation)
+		}
+		replay, err := f.s.Change(ctx, buyerToken, request)
+		must(t, err)
+		if string(replay) != string(raw) {
+			t.Fatalf("%s replay changed response", step.action)
+		}
+		// Both clients may retry the same target state, even under a new key.
+		request.Key += "-again"
+		_, err = f.s.Change(ctx, buyerToken, request)
+		must(t, err)
+		must(t, f.s.StatusWeb(ctx, sellerToken, 1, c.ID, step.status))
+		after, err := f.repo.FindConversation(ctx, c.ID)
+		must(t, err)
+		if after.Conversation.Closed != step.closed || !after.Conversation.UpdatedAt.Equal(result.UpdatedAt) {
+			t.Fatalf("%s retry moved the thread", step.action)
+		}
+	}
+}
+
 func TestCloseReopenAndPermissionRevocation(t *testing.T) {
 	s, auth, _ := fixture(t, true)
 	ctx := context.Background()

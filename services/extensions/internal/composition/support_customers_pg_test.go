@@ -107,6 +107,9 @@ func TestSupportCustomersIsolatedPostgres(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = first.Exec("DROP SCHEMA lmm_support CASCADE") })
 	checkCustomerPools(t, first, second)
+	t.Run("message continuity", func(t *testing.T) {
+		checkSupportMessages(t, first, second)
+	})
 }
 
 func checkCustomerPools(t *testing.T, first, second *sql.DB) {
@@ -188,5 +191,95 @@ func checkCustomerPools(t *testing.T, first, second *sql.DB) {
 	}
 	if _, err = wrong.ListCustomersWeb(ctx, fixtureCredential(202), 202, "", 0, 30); !errors.Is(err, store.ErrUnavailable) {
 		t.Fatal("wrong key did not fail", err)
+	}
+}
+
+// A historical thread has local sequence suffixes and no global counter.
+// Exercise the Web read/write paths across independent PostgreSQL pools.
+func checkSupportMessages(t *testing.T, first, second *sql.DB) {
+	ctx := context.Background()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := func(db *sql.DB) (*support.Postgres, *support.Service) {
+		t.Helper()
+		repo, err := support.NewPostgres(db)
+		check(err)
+		s, err := support.New(repo, customerPGAuthority{}, customerPGDirectory{})
+		check(err)
+		return repo, s
+	}
+	repo, a := service(first)
+	_, b := service(second)
+	const shop, legacy, fresh = "support-ci", "legacy", "fresh"
+	buyer := store.Account{Kind: "personal", ID: 303}
+	seller := store.Account{Kind: "personal", ID: 404}
+	buy, sell := fixtureCredential(buyer.ID), fixtureCredential(seller.ID)
+	base := time.Unix(1700000000, 0).UTC()
+	check(repo.Within(ctx, shop, func(tx support.Tx) error {
+		c := support.Conversation{ID: legacy, ShopID: shop, Buyer: buyer, Seller: seller, CreatedAt: base, UpdatedAt: base, Sequence: 2, SellerReadID: 2}
+		if err := tx.Put("conversations", legacy, c); err != nil {
+			return err
+		}
+		for _, suffix := range []string{"00000000000000000001", "00000000000000000002"} {
+			m := support.Message{ID: legacy + ":" + suffix, ConversationID: legacy, AuthorUserID: buyer.ID, AuthorAccount: buyer, Body: "old", CreatedAt: base}
+			if err := tx.Put("messages", m.ID, m); err != nil {
+				return err
+			}
+		}
+		later := base.Add(100 * time.Millisecond)
+		return tx.Put("conversations", fresh, support.Conversation{ID: fresh, ShopID: shop, Buyer: buyer, Seller: seller, CreatedAt: later, UpdatedAt: later})
+	}))
+	for offset, id := range []string{fresh, legacy} {
+		rows, err := b.ListWeb(ctx, sell, seller.ID, "seller", "open", false, offset, 1)
+		check(err)
+		if len(rows) != 1 || rows[0].ID != id || rows[0].UnreadCount != 0 {
+			t.Fatalf("offset %d: %+v", offset, rows)
+		}
+	}
+	relations, err := repo.CustomerRelationships(ctx, seller.ID)
+	check(err)
+	if len(relations) != 1 || relations[0].ConversationID != fresh {
+		t.Fatalf("latest conversation: %+v", relations)
+	}
+	msg, err := a.SendWeb(ctx, buy, buyer.ID, legacy, "message-one", "new")
+	check(err)
+	again, err := b.SendWeb(ctx, buy, buyer.ID, legacy, "message-one", "new")
+	check(err)
+	if msg.ID <= 2 || msg != again {
+		t.Fatalf("message ID regressed or replay duplicated: %+v %+v", msg, again)
+	}
+	rows, err := b.ListWeb(ctx, sell, seller.ID, "seller", "open", true, 0, 30)
+	check(err)
+	if len(rows) != 1 || rows[0].ID != legacy || rows[0].UnreadCount != 1 || rows[0].LastMessageID != msg.ID {
+		t.Fatalf("unread after delivery: %+v", rows)
+	}
+	newest, err := b.HistoryWeb(ctx, sell, seller.ID, legacy, 0, 1)
+	check(err)
+	if !newest.HasMore || len(newest.Items) != 1 || newest.Items[0] != msg {
+		t.Fatalf("newest: %+v", newest)
+	}
+	older, err := a.HistoryWeb(ctx, sell, seller.ID, legacy, msg.ID, 2)
+	check(err)
+	if older.HasMore || len(older.Items) != 2 || older.Items[0].ID != 1 || older.Items[1].ID != 2 {
+		t.Fatalf("older: %+v", older)
+	}
+	check(b.MarkReadWeb(ctx, sell, seller.ID, legacy, msg.ID))
+	check(a.MarkReadWeb(ctx, sell, seller.ID, legacy, 1))
+	rows, err = a.ListWeb(ctx, sell, seller.ID, "seller", "", true, 0, 30)
+	check(err)
+	if len(rows) != 0 {
+		t.Fatalf("late receipt regressed: %+v", rows)
+	}
+	next, err := b.SendWeb(ctx, buy, buyer.ID, fresh, "message-two", "another")
+	check(err)
+	if next.ID <= msg.ID {
+		t.Fatalf("global counter regressed: %d <= %d", next.ID, msg.ID)
+	}
+	if err = a.MarkReadWeb(ctx, sell, seller.ID, legacy, next.ID); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("other conversation receipt: %v", err)
 	}
 }

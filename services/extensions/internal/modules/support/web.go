@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/store"
@@ -312,8 +311,9 @@ func (s *Service) StatusWeb(ctx context.Context, token string, actor int64, id, 
 		if actor != c.Buyer.ID && actor != c.Seller.ID {
 			return store.ErrForbidden
 		}
-		c.Closed = status == "resolved"
-		c.UpdatedAt = time.Now().UTC()
+		if !c.setClosed(status == "resolved") {
+			return nil
+		}
 		return tx.Put("conversations", id, c)
 	})
 }

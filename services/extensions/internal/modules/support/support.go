@@ -65,6 +65,16 @@ type Conversation struct {
 	BuyerReadID   int64         `json:"buyer_read_id,omitempty"`
 	SellerReadID  int64         `json:"seller_read_id,omitempty"`
 }
+
+func (c *Conversation) setClosed(closed bool) bool {
+	if c.Closed == closed {
+		return false
+	}
+	c.Closed = closed
+	c.UpdatedAt = time.Now().UTC()
+	return true
+}
+
 type Message struct {
 	NumericID      int64         `json:"numeric_id,omitempty"`
 	ID             string        `json:"id"`
@@ -235,6 +245,7 @@ func (s *Service) Change(ctx context.Context, token string, r ConversationChange
 			return err
 		}
 		var value any
+		changed := true
 		switch r.Action {
 		case "message":
 			if !store.Text(r.Body, 16000) {
@@ -243,14 +254,17 @@ func (s *Service) Change(ctx context.Context, token string, r ConversationChange
 			if c.Closed {
 				return store.ErrConflict
 			}
-			if c.Sequence == math.MaxInt64 {
+			// Legacy histories use the per-thread sequence as a numeric cursor.
+			// New IDs must also advance past every persisted receipt.
+			last := max(c.Sequence, c.LastMessageID, c.BuyerReadID, c.SellerReadID)
+			if last == math.MaxInt64 {
 				return store.ErrConflict
 			}
 			c.Sequence++
-			numericID := c.Sequence
-			if sequence, ok := tx.(interface{ NextMessageID() (int64, error) }); ok {
+			numericID := last + 1
+			if sequence, ok := tx.(interface{ NextMessageID(int64) (int64, error) }); ok {
 				var err error
-				numericID, err = sequence.NextMessageID()
+				numericID, err = sequence.NextMessageID(numericID)
 				if err != nil {
 					return err
 				}
@@ -261,18 +275,17 @@ func (s *Service) Change(ctx context.Context, token string, r ConversationChange
 			}
 			value = message
 			c.LastMessageID = numericID
-		case "close":
-			c.Closed = true
-			value = c
-		case "reopen":
-			c.Closed = false
+			c.UpdatedAt = message.CreatedAt
+		case "close", "reopen":
+			changed = c.setClosed(r.Action == "close")
 			value = c
 		default:
 			return store.ErrInvalid
 		}
-		c.UpdatedAt = time.Now().UTC()
-		if err := tx.Put("conversations", c.ID, c); err != nil {
-			return err
+		if changed {
+			if err := tx.Put("conversations", c.ID, c); err != nil {
+				return err
+			}
 		}
 		data, err := json.Marshal(value)
 		if err != nil {

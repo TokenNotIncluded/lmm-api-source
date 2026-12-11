@@ -2,7 +2,9 @@ package support
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/store"
@@ -27,7 +29,7 @@ func (p *Postgres) CustomerRelationships(ctx context.Context, seller int64) ([]C
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	rows, err := p.db.QueryContext(ctx, `SELECT DISTINCT ON ((body->'buyer'->>'id')::bigint) (body->'buyer'->>'id')::bigint,id FROM lmm_support.conversations WHERE body->'seller'->>'kind'='personal' AND (body->'seller'->>'id')::bigint=$1 AND body->'buyer'->>'kind'='personal' AND (body->'buyer'->>'id')::bigint<>$1 ORDER BY (body->'buyer'->>'id')::bigint,COALESCE(body->>'updated_at',body->>'created_at') DESC,id DESC LIMIT 5001`, seller)
+	rows, err := p.db.QueryContext(ctx, `SELECT DISTINCT ON ((body->'buyer'->>'id')::bigint) (body->'buyer'->>'id')::bigint,id FROM lmm_support.conversations WHERE body->'seller'->>'kind'='personal' AND (body->'seller'->>'id')::bigint=$1 AND body->'buyer'->>'kind'='personal' AND (body->'buyer'->>'id')::bigint<>$1 ORDER BY (body->'buyer'->>'id')::bigint,COALESCE(NULLIF(body->>'updated_at','0001-01-01T00:00:00Z'),body->>'created_at')::timestamptz DESC,id DESC LIMIT 5001`, seller)
 	if err != nil {
 		return nil, err
 	}
@@ -55,9 +57,17 @@ func (t *postgresTx) RateLimitTime() (int64, error) {
 // NextMessageID is a global, durable sequence in this extension's existing
 // JSONB command table. Allocation participates in the same message transaction;
 // no PostgreSQL sequence or core/schema change is needed.
-func (t *postgresTx) NextMessageID() (int64, error) {
+func (t *postgresTx) NextMessageID(minimum int64) (int64, error) {
 	var n int64
-	err := t.tx.QueryRowContext(t.ctx, `INSERT INTO lmm_support.commands(shop_id,id,body) VALUES ('@compat','message-sequence','{"value":1}') ON CONFLICT(shop_id,id) DO UPDATE SET body=jsonb_build_object('value',(lmm_support.commands.body->>'value')::bigint+1) RETURNING (body->>'value')::bigint`).Scan(&n)
+	err := t.tx.QueryRowContext(t.ctx, `INSERT INTO lmm_support.commands AS counter(shop_id,id,body)
+		VALUES ('@compat','message-sequence',jsonb_build_object('value',$1::bigint))
+		ON CONFLICT(shop_id,id) DO UPDATE
+		SET body=jsonb_build_object('value',GREATEST((counter.body->>'value')::bigint+1,$1::bigint))
+		WHERE (counter.body->>'value')::bigint < 9223372036854775807
+		RETURNING (body->>'value')::bigint`, minimum).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, store.ErrConflict
+	}
 	return n, err
 }
 
@@ -101,7 +111,7 @@ func (p *Postgres) ListForActor(ctx context.Context, actor int64, role, status s
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	rows, err := p.db.QueryContext(ctx, `SELECT c.shop_id,c.body,(SELECT count(*) FROM lmm_support.messages m WHERE m.shop_id=c.shop_id AND m.body->>'conversation_id'=c.id AND (m.body->>'author_user_id')::bigint<>$1 AND COALESCE((m.body->>'numeric_id')::bigint,split_part(m.id,':',2)::bigint)>COALESCE((c.body->>($2::text||'_read_id'))::bigint,0)) AS unread_count FROM lmm_support.conversations c WHERE c.body->$2::text->>'kind'='personal' AND (c.body->$2::text->>'id')::bigint=$1 AND ($3='' OR COALESCE((c.body->>'closed')::boolean,false)=($3='resolved')) AND (NOT $4 OR EXISTS(SELECT 1 FROM lmm_support.messages m WHERE m.shop_id=c.shop_id AND m.body->>'conversation_id'=c.id AND (m.body->>'author_user_id')::bigint<>$1 AND COALESCE((m.body->>'numeric_id')::bigint,split_part(m.id,':',2)::bigint)>COALESCE((c.body->>($2::text||'_read_id'))::bigint,0))) ORDER BY COALESCE(c.body->>'updated_at',c.body->>'created_at') DESC,c.id DESC OFFSET $5 LIMIT $6`, actor, role, status, unread, offset, limit)
+	rows, err := p.db.QueryContext(ctx, `SELECT c.shop_id,c.body,(SELECT count(*) FROM lmm_support.messages m WHERE m.shop_id=c.shop_id AND m.body->>'conversation_id'=c.id AND (m.body->>'author_user_id')::bigint<>$1 AND COALESCE((m.body->>'numeric_id')::bigint,split_part(m.id,':',2)::bigint)>COALESCE((c.body->>($2::text||'_read_id'))::bigint,0)) AS unread_count FROM lmm_support.conversations c WHERE c.body->$2::text->>'kind'='personal' AND (c.body->$2::text->>'id')::bigint=$1 AND ($3='' OR COALESCE((c.body->>'closed')::boolean,false)=($3='resolved')) AND (NOT $4 OR EXISTS(SELECT 1 FROM lmm_support.messages m WHERE m.shop_id=c.shop_id AND m.body->>'conversation_id'=c.id AND (m.body->>'author_user_id')::bigint<>$1 AND COALESCE((m.body->>'numeric_id')::bigint,split_part(m.id,':',2)::bigint)>COALESCE((c.body->>($2::text||'_read_id'))::bigint,0))) ORDER BY COALESCE(NULLIF(c.body->>'updated_at','0001-01-01T00:00:00Z'),c.body->>'created_at')::timestamptz DESC,c.id DESC OFFSET $5 LIMIT $6`, actor, role, status, unread, offset, limit)
 	if err != nil {
 		return nil, err
 	}
