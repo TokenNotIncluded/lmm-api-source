@@ -322,7 +322,7 @@ func (o Order) State() string {
 		return "review"
 	}
 	for _, job := range o.Jobs {
-		if job.State != "review" {
+		if job.State != "review" && job.State != "rejected" {
 			continue
 		}
 		switch job.Kind {
@@ -362,18 +362,23 @@ func (o Order) State() string {
 	return "awaiting_payment"
 }
 func (o Order) due() time.Time {
-	var due time.Time
+	var due, leasedUntil time.Time
 	for _, j := range o.Jobs {
 		if j.State != "pending" && j.State != "running" {
 			continue
 		}
 		t := j.NextAttempt
-		if j.State == "running" && j.LeaseUntil.After(t) {
-			t = j.LeaseUntil
+		if j.State == "running" && j.LeaseUntil.After(leasedUntil) {
+			leasedUntil = j.LeaseUntil
 		}
 		if due.IsZero() || t.Before(due) {
 			due = t
 		}
+	}
+	// Step serializes the whole order. Do not take a slot from another
+	// order while a sibling job still owns the lease.
+	if leasedUntil.After(due) {
+		return leasedUntil
 	}
 	return due
 }

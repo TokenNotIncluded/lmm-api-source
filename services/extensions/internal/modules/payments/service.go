@@ -271,6 +271,8 @@ func (s *Service) RequestRefund(ctx context.Context, credential, id, key string,
 			if old.AmountMinor != amount {
 				return ErrConflict
 			}
+			// A retry can also repair a pending refund written by an older host.
+			queueHoldLookup(o, old, s.now())
 			return nil
 		}
 		if !o.Credited() || o.RefundFence || o.ErrorCode != "" {
@@ -286,6 +288,9 @@ func (s *Service) RequestRefund(ctx context.Context, credential, id, key string,
 			return ErrConflict
 		}
 		o.Refunds[rid] = Refund{ID: rid, AmountMinor: amount, HoldKey: holdKey, State: "hold_pending"}
+		// The caller may disconnect after Core commits. Persist a receipt
+		// lookup first and allow the synchronous request time to finish.
+		queueHoldLookup(o, o.Refunds[rid], s.now().Add(10*time.Second))
 		return nil
 	})
 	if err != nil {
@@ -296,12 +301,21 @@ func (s *Service) RequestRefund(ctx context.Context, credential, id, key string,
 	receipt, callErr := s.core.Hold(ctx, credential, o.Intent.ID, holdKey, amount)
 	err = s.store.Mutate(ctx, id, func(o *Order) error {
 		r := o.Refunds[rid]
-		if r.HoldReceipt != "" || r.State == "rejected" {
+		if r.HoldReceipt != "" || r.State != "hold_pending" {
 			return nil
 		}
+		lookup := stableKey("lookup-hold", rid)
+		j := o.Jobs[lookup]
 		if callErr != nil || !receiptMatches(receipt, o.Intent.ID, holdKey, RefundHeld) {
-			enqueue(o, Job{Key: stableKey("lookup-hold", rid), Kind: "lookup_hold", RefundID: rid}, s.now())
+			if j.State == "pending" {
+				j.NextAttempt = s.now()
+				o.Jobs[lookup] = j
+			}
 			return nil
+		}
+		// A concurrent lookup can no longer finish under its old lease.
+		if j.State == "pending" || j.State == "running" {
+			delete(o.Jobs, lookup)
 		}
 		acceptHold(o, &r, receipt, s.now())
 		o.Refunds[rid] = r
@@ -319,6 +333,12 @@ func (s *Service) RequestRefund(ctx context.Context, credential, id, key string,
 	}
 	return o.Refunds[rid], nil
 }
+func queueHoldLookup(o *Order, r Refund, when time.Time) {
+	if r.State == "hold_pending" && r.HoldReceipt == "" && r.HoldKey != "" {
+		enqueue(o, Job{Key: stableKey("lookup-hold", r.ID), Kind: "lookup_hold", RefundID: r.ID}, when)
+	}
+}
+
 func acceptHold(o *Order, r *Refund, receipt Receipt, now time.Time) {
 	if receipt.State == Rejected {
 		r.State = "rejected"
@@ -779,11 +799,14 @@ func (s *Service) reconcile(ctx context.Context, o Order, a Adapter, refundID st
 			return err
 		}
 	}
-	// Explicit trusted-worker recovery retries financial settlement only, using
-	// its original accepted proof and key. Core decides whether capacity is now
-	// sufficient. Never requeue a provider write or manufacture failure evidence.
+	// Repair missing receipt checks from older hosts. Settlement retries use
+	// the original proof and key. Never requeue a provider write or a hold.
 	return s.store.Mutate(ctx, o.ID, func(o *Order) error {
-		resumeRefundSettlements(o, s.now())
+		now := s.now()
+		for _, r := range o.Refunds {
+			queueHoldLookup(o, r, now)
+		}
+		resumeRefundSettlements(o, now)
 		return nil
 	})
 }

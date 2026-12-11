@@ -75,6 +75,14 @@ func (s *Service) Step(ctx context.Context, id string) error {
 		})
 		for _, key := range keys {
 			j := o.Jobs[key]
+			if j.Kind == "lookup_hold" {
+				r := o.Refunds[j.RefundID]
+				if r.HoldReceipt != "" || r.State != "hold_pending" {
+					j.State = "done"
+					o.Jobs[key] = j
+					continue
+				}
+			}
 			if j.Kind == "refund_lookup" {
 				r := o.Refunds[j.RefundID]
 				if r.State == "committed" || r.State == "released" || r.State == "rejected" {

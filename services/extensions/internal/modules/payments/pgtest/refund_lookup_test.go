@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -85,6 +86,22 @@ func (c *refundLookupCore) BeginRefundDispatch(ctx context.Context, id int64, ke
 	}
 	return c.result(ctx, id, key, p.RefundHeld)
 }
+
+// Simulate losing the caller after the hold is durably recorded, before Go
+// can persist the returned receipt.
+type disconnectAfterHold struct {
+	p.Core
+	cancel context.CancelFunc
+}
+
+func (c disconnectAfterHold) Hold(ctx context.Context, user string, id int64, key string, n int64) (p.Receipt, error) {
+	r, err := c.Core.Hold(ctx, user, id, key, n)
+	if err == nil {
+		c.cancel()
+	}
+	return r, err
+}
+
 func refundLookupSignature(raw []byte) []byte {
 	h := hmac.New(sha256.New, []byte(refundLookupSecret))
 	_, _ = h.Write(raw)
@@ -243,6 +260,16 @@ func TestIndependentRefundLookupChild(t *testing.T) {
 	}
 	id := os.Getenv("LMM_INDEPENDENT_REFUND_ORDER")
 	switch stage {
+	case "cancel-hold":
+		request, cancel := context.WithCancel(ctx)
+		defer cancel()
+		interrupted, err := p.New(store, disconnectAfterHold{&refundLookupCore{db: db}, cancel}, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = interrupted.RequestRefund(request, "synthetic-session", id, "independent_refund_key_"+id, 300); err == nil || request.Err() == nil {
+			t.Fatal("hold writeback was not interrupted")
+		}
 	case "submit":
 		if _, err = s.RequestRefund(ctx, "synthetic-session", id, "independent_refund_key_"+id, 300); err != nil {
 			t.Fatal(err)
@@ -570,6 +597,38 @@ CREATE TABLE independent_refund_calls(intent_id bigint NOT NULL,state text NOT N
 		}
 		if o.State() != want {
 			t.Errorf("terminal %s masked by lookup review: got %s want %s", state, o.State(), want)
+		}
+	}
+	// Start a fresh child with no knowledge of the previous request.
+	// Its only recovery input is the durable snapshot and indexed due time.
+	const interruptedID = "top_820"
+	order := p.Order{ID: interruptedID, ChannelID: 1, Namespace: "stripe/acct_independent/test", Intent: p.Intent{ID: 820, AccountID: 42, CreatedBy: 7, Provider: "stripe", Merchant: "acct_independent", Environment: "test", Currency: "USD", AmountMinor: 1000, Key: "independent_intent_key_" + interruptedID, RequestHash: make([]byte, 32)}, PaymentID: "pi_" + interruptedID, ProviderPaid: true, CreditState: "confirmed", CreditReceipt: "probe_original_credit", Refunds: map[string]p.Refund{}, Jobs: map[string]p.Job{}}
+	if err = store.Insert(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+	child("cancel-hold", interruptedID)
+	var due time.Time
+	if err = db.QueryRowContext(ctx, "SELECT due_at FROM payment_orders WHERE id=$1", interruptedID).Scan(&due); err != nil || due.After(time.Now().Add(15*time.Second)) || count("POST", interruptedID) != 0 {
+		t.Fatalf("no durable hold recovery deadline after cancellation: %v %v", due, err)
+	}
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case <-time.After(time.Until(due)):
+	}
+	ready, err := store.DueOrders(ctx, time.Now(), 100)
+	if err != nil || !slices.Contains(ready, interruptedID) {
+		t.Fatal("interrupted order missing from due queue", err)
+	}
+	child("work", interruptedID)
+	child("work", interruptedID)
+	recovered := refundLookupOrder(t, store, interruptedID)
+	if len(recovered.Refunds) != 1 || count("POST", interruptedID) != 1 {
+		t.Fatal("expected exactly one recovered refund")
+	}
+	for _, r := range recovered.Refunds {
+		if r.HoldReceipt != "probe_"+r.HoldKey || r.DispatchReceipt == "" || r.Dispatch != p.DispatchResponded {
+			t.Fatal("failed to recover the initial receipt")
 		}
 	}
 	seen := map[int]bool{}
