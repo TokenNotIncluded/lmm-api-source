@@ -92,7 +92,7 @@ function getDesktopNavLinkClassName(
   }
 
   return cn(
-    'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none touch-manipulation rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors duration-200',
+    'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none touch-manipulation rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors duration-200 motion-reduce:transition-none',
     stateClassName,
     disabled && 'pointer-events-none opacity-50'
   )
@@ -114,8 +114,8 @@ function getMobileNavLinkClassName(
   }
 
   return cn(
-    'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none touch-manipulation flex min-h-11 items-center gap-3 py-3 text-base font-medium tracking-tight transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
-    mobileOpen ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0',
+    'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none touch-manipulation flex min-h-11 items-center gap-3 py-3 text-base font-medium tracking-tight transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
+    mobileOpen ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0',
     stateClassName,
     disabled && 'pointer-events-none opacity-50'
   )
@@ -388,7 +388,7 @@ export function PublicHeader(props: PublicHeaderProps) {
                   />
                 ) : (
                   <>
-                    <div className='flex size-7 shrink-0 items-center justify-center transition-all duration-300 group-hover:scale-105'>
+                    <div className='flex size-7 shrink-0 items-center justify-center transition-transform duration-200 motion-safe:group-hover:scale-105 motion-reduce:transition-none'>
                       {logoContent}
                     </div>
                     <span className='truncate text-sm font-semibold tracking-tight'>
@@ -401,6 +401,13 @@ export function PublicHeader(props: PublicHeaderProps) {
                   </>
                 )}
               </Link>
+            )}
+
+            {editorialHeader && (
+              <div
+                data-feedback-slot=''
+                className='ms-auto flex shrink-0 empty:hidden'
+              />
             )}
 
             {/* Desktop nav */}
@@ -561,20 +568,20 @@ export function PublicHeader(props: PublicHeaderProps) {
                 <div className='relative size-4'>
                   <span
                     className={cn(
-                      'absolute inset-x-0 block h-[1.5px] origin-center rounded-full bg-current transition-all duration-300',
-                      mobileOpen ? 'top-[7px] rotate-45' : 'top-[3px]'
+                      'absolute inset-x-0 block h-[1.5px] top-[7px] origin-center rounded-full bg-current transition-transform duration-200 motion-reduce:transition-none',
+                      mobileOpen ? 'rotate-45' : '-translate-y-1'
                     )}
                   />
                   <span
                     className={cn(
-                      'absolute inset-x-0 top-[7px] block h-[1.5px] rounded-full bg-current transition-all duration-300',
+                      'absolute inset-x-0 top-[7px] block h-[1.5px] rounded-full bg-current transition-[scale,opacity] duration-150 motion-reduce:transition-none',
                       mobileOpen ? 'scale-x-0 opacity-0' : 'opacity-100'
                     )}
                   />
                   <span
                     className={cn(
-                      'absolute inset-x-0 block h-[1.5px] origin-center rounded-full bg-current transition-all duration-300',
-                      mobileOpen ? 'top-[7px] -rotate-45' : 'top-[11px]'
+                      'absolute inset-x-0 block h-[1.5px] top-[7px] origin-center rounded-full bg-current transition-transform duration-200 motion-reduce:transition-none',
+                      mobileOpen ? '-rotate-45' : 'translate-y-1'
                     )}
                   />
                 </div>
@@ -587,7 +594,7 @@ export function PublicHeader(props: PublicHeaderProps) {
       {/* Mobile full-screen overlay */}
       <div
         className={cn(
-          'fixed inset-x-0 top-0 z-40 h-dvh overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] min-[1360px]:pointer-events-none min-[1360px]:hidden',
+          'fixed inset-x-0 top-0 z-40 h-dvh overflow-hidden transition-opacity duration-200 ease-out motion-reduce:transition-none min-[1360px]:pointer-events-none min-[1360px]:hidden',
           editorialHeader
             ? 'forge-public-mobile-overlay'
             : 'bg-background text-foreground',
@@ -619,7 +626,9 @@ export function PublicHeader(props: PublicHeaderProps) {
                 link.disabled
               )
               const transitionStyle = {
-                transitionDelay: mobileOpen ? `${100 + i * 50}ms` : '0ms',
+                transitionDelay: mobileOpen
+                  ? `${Math.min(i * 12, 60)}ms`
+                  : '0ms',
               }
               if (link.external) {
                 return (
@@ -659,12 +668,12 @@ export function PublicHeader(props: PublicHeaderProps) {
 
           <div
             className={cn(
-              'flex shrink-0 flex-col gap-3 transition-all duration-500',
+              'flex shrink-0 flex-col gap-3 transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
               mobileOpen
                 ? 'translate-y-0 opacity-100'
-                : 'translate-y-4 opacity-0'
+                : 'translate-y-1.5 opacity-0'
             )}
-            style={{ transitionDelay: mobileOpen ? '250ms' : '0ms' }}
+            style={{ transitionDelay: mobileOpen ? '60ms' : '0ms' }}
           >
             {showThemeSwitch && mobileOpen && (
               <div className='flex min-h-11 items-center justify-between gap-3 px-3 text-sm [&_button]:size-11'>

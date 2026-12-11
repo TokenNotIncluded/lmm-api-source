@@ -59,6 +59,22 @@ test('the opening motion field preserves the provider marks and later chapters',
   ])
 })
 
+test('the three opening fields keep every strand through phone sampling and morphs', () => {
+  const signals = HOME_SEQUENCES[0].slice(0, 3).map(getSculpture)
+  for (const { points } of signals) {
+    assert.ok(points.length <= 12000)
+    assert.equal(points.length, signals[0].points.length)
+    const strands = new Set(points.map((point) => point.part))
+    const phone = new Set<number>()
+    for (let i = 0; i < 4800; i++) {
+      const index = Math.floor((i / 4800) * points.length)
+      phone.add(points[index].part)
+      assert.equal(points[index].part, signals[0].points[index].part)
+    }
+    assert.deepEqual(phone, strands)
+  }
+})
+
 test('retired scenes are absent and scene clocks continue across morphs', () => {
   const ids = new Set<string>(HOME_SEQUENCES.flat())
   for (const id of [

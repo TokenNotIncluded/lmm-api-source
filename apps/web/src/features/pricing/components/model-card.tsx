@@ -151,7 +151,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
               className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'
             >
               {t(entry.shortLabel)}{' '}
-              <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
+              <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
                 {entry.formatted}
                 {hasDurationPrice && (
                   <span className='text-muted-foreground ml-1 text-xs font-normal'>
@@ -175,7 +175,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       <>
         <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
           {t('Input')}{' '}
-          <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
+          <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
             {formatPrice(
               props.model,
               'input',
@@ -187,7 +187,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         </span>
         <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
           {t('Output')}{' '}
-          <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
+          <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
             {formatPrice(
               props.model,
               'output',
@@ -200,7 +200,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         {hasCachedPrice && (
           <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
             {t('Cached')}{' '}
-            <span className='text-foreground mt-1 block text-sm font-semibold wrap-anywhere'>
+            <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
               {formatPrice(
                 props.model,
                 'cache',
@@ -220,7 +220,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   } else {
     priceSummary = (
       <span className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'>
-        <span className='text-foreground text-sm font-semibold wrap-anywhere'>
+        <span className='text-foreground text-base font-semibold tracking-tight wrap-anywhere'>
           {formatRequestPrice(
             props.model,
             displayCurrency,
@@ -235,13 +235,13 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   return (
     <div
       className={cn(
-        'bg-card text-card-foreground flex min-w-0 flex-col rounded-xl p-4 sm:p-5',
+        'bg-card/75 text-card-foreground hover:bg-card focus-within:bg-card flex min-w-0 flex-col rounded-2xl p-4 transition-colors duration-200 motion-reduce:transition-none sm:p-5',
         props.compareSelected && 'ring-primary/50 ring-2'
       )}
     >
       <div className='flex min-w-0 items-center gap-2.5'>
         <div
-          className='bg-background flex size-10 shrink-0 items-center justify-center rounded-lg'
+          className='flex size-8 shrink-0 items-center justify-center'
           aria-hidden='true'
         >
           {modelIcon || (
@@ -329,7 +329,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         <ModelPerfBadge perf={props.perf} className='pt-1' />
       </div>
 
-      <div className='border-border/60 mt-4 flex flex-wrap items-center justify-end gap-1 border-t pt-2'>
+      <div className='mt-4 flex flex-wrap items-center justify-end gap-1'>
         {props.onToggleCompare && (
           <button
             type='button'
@@ -361,10 +361,13 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         <button
           type='button'
           onClick={props.onClick}
-          className='text-primary hover:bg-primary/10 focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-1 rounded-md px-3 py-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none sm:min-h-8 sm:py-1.5'
+          className='group/details text-primary hover:bg-primary/10 focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-1 rounded-md px-3 py-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 motion-reduce:transition-none sm:min-h-8 sm:py-1.5'
         >
           {t('Details')}
-          <ChevronRight className='size-3.5' aria-hidden='true' />
+          <ChevronRight
+            className='size-3.5 motion-safe:transition-transform motion-safe:group-hover/details:translate-x-0.5 motion-safe:group-focus-visible/details:translate-x-0.5'
+            aria-hidden='true'
+          />
         </button>
       </div>
     </div>
