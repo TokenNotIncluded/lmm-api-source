@@ -138,3 +138,43 @@ jobs:
           done
       - name: Check Web types
         run: bun run typecheck:web
+
+  verify-core-backend:
+    if: github.event.head_commit.message == 'ci - verify Core settings, commerce, wallet and payment logic in isolation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      RUST_TEST_THREADS: "1"
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Prepare pinned compiler and protobuf
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          sudo --preserve-env=GITHUB_ACTIONS python3 scripts/prepare-ci-apt.py
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Exercise settings, exchange rates, commerce and receipt logic
+        working-directory: services/core
+        run: |
+          cargo test --locked --lib -- options_http:: config:: payments:: commerce:: wallet:: ssmcp_relay:: support_projection:: billing:: pricing_http:: subscriptions::
+      - name: Verify service projections, orders and payment persistence
+        working-directory: services/core
+        if: ${{ !cancelled() }}
+        run: |
+          cargo test --locked --no-fail-fast --test commerce --test payments --test wallet_projection --test support_projection --test financial_profile --test topup_info_http
