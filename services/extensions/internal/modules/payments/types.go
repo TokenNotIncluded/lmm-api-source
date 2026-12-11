@@ -297,6 +297,14 @@ type Order struct {
 	ErrorCode      string               `json:"error_code,omitempty"`
 }
 
+func (j Job) active() bool { return j.State == "pending" || j.State == "running" }
+
+func (r Refund) awaitingHold() bool { return r.State == "hold_pending" && r.HoldReceipt == "" }
+
+func (r Refund) terminal() bool {
+	return r.State == "committed" || r.State == "released" || r.State == "rejected"
+}
+
 // Credited says only that Rust durably posted the original credit. It does NOT
 // expose a spendable balance. A refund may have removed some or all of it.
 func (o Order) Credited() bool { return o.CreditState == "confirmed" && o.CreditReceipt != "" }
@@ -309,7 +317,7 @@ func (o Order) State() string {
 	for _, r := range o.Refunds {
 		if r.State == "committed" {
 			refunded += r.AmountMinor
-		} else if r.State != "released" && r.State != "rejected" {
+		} else if !r.terminal() {
 			pending = true
 		}
 	}
@@ -338,7 +346,7 @@ func (o Order) State() string {
 			refund, exists := o.Refunds[job.RefundID]
 			// Signed provider status alone cannot free a hold. Only the
 			// completed Core result makes an older stopped job irrelevant.
-			if exists && (refund.State == "committed" || refund.State == "released" || refund.State == "rejected") {
+			if exists && refund.terminal() {
 				continue
 			}
 		}
@@ -364,7 +372,7 @@ func (o Order) State() string {
 func (o Order) due() time.Time {
 	var due, leasedUntil time.Time
 	for _, j := range o.Jobs {
-		if j.State != "pending" && j.State != "running" {
+		if !j.active() {
 			continue
 		}
 		t := j.NextAttempt

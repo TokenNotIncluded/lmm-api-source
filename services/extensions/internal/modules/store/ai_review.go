@@ -30,11 +30,7 @@ func (s *Service) AIReviewHistory(ctx context.Context, token string, actor Accou
 		return nil, err
 	}
 	if row.Owner != actor {
-		a, ok := s.auth.(administrativeAuthority)
-		if !ok {
-			return nil, ErrUnavailable
-		}
-		if _, err := a.CheckAdmin(ctx, token, false); err != nil {
+		if _, err := s.legacyReviewer(ctx, token); err != nil {
 			return nil, err
 		}
 	}
@@ -42,6 +38,14 @@ func (s *Service) AIReviewHistory(ctx context.Context, token string, actor Accou
 		return nil, ErrNotFound
 	}
 	return row.Product.AIReview.Records(), nil
+}
+
+func (s *Service) legacyReviewer(ctx context.Context, token string) (int64, error) {
+	a, ok := s.auth.(administrativeAuthority)
+	if !ok {
+		return 0, ErrUnavailable
+	}
+	return a.CheckAdmin(ctx, token, false)
 }
 
 type aiReviewQueue interface {
@@ -121,23 +125,12 @@ func (s *Service) WorkAIReviews(ctx context.Context, limit int) error {
 				}
 				now := time.Now().Unix()
 				apply, approve := p.AIReview.Complete(*claim, result, callErr, modes.Store, current, enabled, manual, now)
-				if apply {
-					p.Published, p.Legacy.Approved = approve, approve
-					p.Legacy.Status = "rejected"
-					if approve {
-						p.Legacy.Status = "published"
-					}
-					p.Legacy.ReviewedBy, p.Legacy.ReviewedAt, p.Legacy.UpdatedAt = 0, now, now
-					p.Legacy.ReviewNote = ""
-					variants, err := variantsFor(tx, p.ID)
-					if err != nil {
-						return err
-					}
-					if err = snapshotLegacy(&p, row.Owner, variants); err != nil {
-						return err
-					}
+				if !apply {
+					return tx.Put("products", p.ID, p)
 				}
-				return tx.Put("products", p.ID, p)
+				p.recordLegacyReview(approve, 0, "", now)
+				p.Legacy.UpdatedAt = now
+				return putLegacyProduct(tx, &p, row.Owner)
 			})
 		})
 		if err != nil {

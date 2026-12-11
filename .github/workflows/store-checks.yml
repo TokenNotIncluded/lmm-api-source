@@ -18,6 +18,10 @@ on:
         description: Run every Web test and the full Go race suite with isolated databases
         type: boolean
         default: false
+      backend_only:
+        description: Run the Go race suite, isolated PostgreSQL and Core payment recovery only
+        type: boolean
+        default: false
       run_core_age:
         description: Run the Core identity qualification
         type: boolean
@@ -59,7 +63,7 @@ jobs:
           go-version: '1.27.2'
           cache-dependency-path: services/extensions/go.sum
       - name: Verify Store ownership, archival and recovery
-        if: ${{ !inputs.all_modules }}
+        if: ${{ !inputs.all_modules && !inputs.backend_only }}
         run: go test -mod=readonly -race -count=1 -timeout=12m ./internal/extore ./internal/app ./internal/composition ./internal/modules/store ./internal/modules/support ./internal/modules/gitstorefunds ./internal/modules/wallet ./internal/webcompat
       - name: Exercise real Store persistence and recovery with isolated PostgreSQL
         if: ${{ !cancelled() }}
@@ -76,7 +80,7 @@ jobs:
           psql "$LMM_STORE_TEST_DSN" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lmm_support_ci_test'
           go test -mod=readonly -race -count=1 -v -run '^(TestSupportCustomersIsolatedPostgres|TestPostgres.*)$' ./internal/webcompat ./internal/composition
       - name: Verify all extension modules, including payment persistence
-        if: ${{ !cancelled() && inputs.all_modules }}
+        if: ${{ !cancelled() && (inputs.all_modules || inputs.backend_only) }}
         env:
           PAYMENT_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/lmm_payments_test?sslmode=disable
         run: |
@@ -97,7 +101,62 @@ jobs:
           go mod verify
           go vet ./...
           go test -mod=readonly -race -count=1 -timeout=12m ./...
+  joint-payment:
+    if: inputs.backend_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      GOWORK: 'off'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: services/extensions/go.sum
+      - name: Prepare the Core toolchain and protobuf
+        working-directory: services/core
+        run: |
+          rustc --version
+          sudo --preserve-env=GITHUB_ACTIONS python3 ../../scripts/prepare-ci-apt.py
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Verify payment recovery across the Core and Extensions processes
+        working-directory: services/core
+        run: |
+          CGO_ENABLED=0 go build -C ../extensions -mod=readonly -trimpath -o "$RUNNER_TEMP/lmm-extensions" ./cmd/extensions
+          CGO_ENABLED=0 go test -C ../extensions -mod=readonly -c -o "$RUNNER_TEMP/lmm-payment-bootstrap" ./internal/modules/payments
+          # This target also imports the credit recovery tests from payments_process.
+          cargo test --locked --no-run --test payments_refund_process
+          identify() {
+            local path
+            path="$(realpath "$2")"
+            test -x "$path"
+            export "LMM_PAYMENT_${1}_BIN=$path"
+            export "LMM_PAYMENT_${1}_SHA256=$(sha256sum "$path" | cut -d ' ' -f1)"
+          }
+          identify CORE target/debug/lmm-core
+          identify GO "$RUNNER_TEMP/lmm-extensions"
+          identify BOOTSTRAP "$RUNNER_TEMP/lmm-payment-bootstrap"
+          cargo test --locked --test payments_refund_process -- --nocapture
   web:
+    if: ${{ !inputs.backend_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -132,7 +191,7 @@ jobs:
       - name: Check Web types
         run: bun run typecheck:web
   web-suite:
-    if: inputs.all_modules
+    if: inputs.all_modules && !inputs.backend_only
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -155,6 +214,7 @@ jobs:
           LMM_WEB_TEST_JOBS: '2'
         run: bun run test
   distribution:
+    if: ${{ !inputs.backend_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -175,7 +235,7 @@ jobs:
           python3 -B -m unittest discover -s packaging/linux -p test_build.py
 
   core-age:
-    if: inputs.run_core_age
+    if: inputs.run_core_age && !inputs.backend_only
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -225,7 +285,7 @@ jobs:
         working-directory: services/core
         run: cargo +1.100.0 test --locked --test identity_age_keys -- --nocapture
   core-git-store-metadata:
-    if: inputs.prepare_gitstore_schema
+    if: inputs.prepare_gitstore_schema && !inputs.backend_only
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -267,7 +327,7 @@ jobs:
           retention-days: 7
 
   core-git-store-sales-credit-metadata:
-    if: inputs.prepare_sales_credit_schema
+    if: inputs.prepare_sales_credit_schema && !inputs.backend_only
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -309,7 +369,7 @@ jobs:
           retention-days: 7
 
   gitstore-browser:
-    if: inputs.run_gitstore_browser
+    if: inputs.run_gitstore_browser && !inputs.backend_only
     name: GitStore real browser and ledger qualification
     runs-on: ubuntu-24.04
     timeout-minutes: 75

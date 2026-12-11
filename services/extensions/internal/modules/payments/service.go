@@ -123,9 +123,14 @@ func (s *Service) CheckoutCatalog(ctx context.Context) ([]PublicChannel, error) 
 	return channels, nil
 }
 
+func (req PrepareRequest) validQuantity() bool {
+	return req.RequestedCreditUnits >= 0 && (validAmount(req.AmountMinor) ||
+		req.AmountMinor == 0 && req.RequestedCreditUnits > 0)
+}
+
 func (s *Service) requestedAdapter(req PrepareRequest) (Adapter, error) {
 	a := s.adapterSnapshot()[req.ChannelID]
-	if a == nil || !a.Channel().Enabled || !validKey(req.Key) || (req.RequestedCreditUnits < 0 || !validAmount(req.AmountMinor) && !(req.AmountMinor == 0 && req.RequestedCreditUnits > 0)) || req.Currency != a.Channel().Currency {
+	if a == nil || !a.Channel().Enabled || !validKey(req.Key) || !req.validQuantity() || req.Currency != a.Channel().Currency {
 		return nil, ErrInvalid
 	}
 	if fixed, ok := a.(interface{ FixedAmountMinor() int64 }); ok && (req.AmountMinor != fixed.FixedAmountMinor() || req.DiscountCode != "") {
@@ -136,8 +141,14 @@ func (s *Service) requestedAdapter(req PrepareRequest) (Adapter, error) {
 
 // Core owns pricing. A credit-quantity request may omit its charge, but the
 // returned intent must preserve the exact requested credit and a positive charge.
-func matchesRequestedQuote(req PrepareRequest, intent Intent) bool {
-	return validAmount(intent.AmountMinor) &&
+func matchesRequestedQuote(req PrepareRequest, intent Intent, c Channel) bool {
+	return intent.ID > 0 && intent.CreatedBy > 0 && intent.AccountID > 0 &&
+		(req.AccountID == 0 || intent.AccountID == req.AccountID) &&
+		intent.Key == req.Key && len(intent.RequestHash) == 32 &&
+		intent.Provider == c.Provider && intent.Merchant == c.Merchant &&
+		intent.Environment == c.Environment && intent.Currency == req.Currency &&
+		intent.CreditUnits > 0 && intent.CreditUnit == "credit_500k_usd" &&
+		validAmount(intent.AmountMinor) &&
 		(req.AmountMinor == 0 || intent.AmountMinor == req.AmountMinor) &&
 		(req.RequestedCreditUnits == 0 || intent.CreditUnits == req.RequestedCreditUnits)
 }
@@ -152,8 +163,7 @@ func (s *Service) Preview(ctx context.Context, credential string, req PrepareReq
 	if err != nil {
 		// Configuration may change after an unknown successful prepare. Only
 		// structurally invalid requests are safe to abandon with HTTP 400.
-		if validKey(req.Key) && validCurrency(req.Currency) && req.RequestedCreditUnits >= 0 &&
-			(validAmount(req.AmountMinor) || req.AmountMinor == 0 && req.RequestedCreditUnits > 0) {
+		if validKey(req.Key) && validCurrency(req.Currency) && req.validQuantity() {
 			return Intent{}, ErrUnavailable
 		}
 		return Intent{}, err
@@ -169,8 +179,7 @@ func (s *Service) Preview(ctx context.Context, credential string, req PrepareReq
 		return Intent{}, err
 	}
 	c := a.Channel()
-	if intent.ID <= 0 || intent.AccountID <= 0 || intent.CreatedBy <= 0 || !matchesRequestedQuote(req, intent) || intent.Currency != req.Currency || intent.Key != req.Key ||
-		intent.Provider != c.Provider || intent.Merchant != c.Merchant || intent.Environment != c.Environment || len(intent.RequestHash) != 32 || intent.CreditUnits <= 0 || intent.CreditUnit != "credit_500k_usd" {
+	if !matchesRequestedQuote(req, intent, c) {
 		return Intent{}, ErrConflict
 	}
 	intent.RequestedCreditUnits = req.RequestedCreditUnits
@@ -209,8 +218,7 @@ func (s *Service) Create(ctx context.Context, credential string, req PrepareRequ
 		return Order{}, err
 	}
 	c := a.Channel()
-	if intent.ID <= 0 || intent.CreatedBy <= 0 || intent.AccountID != req.AccountID || !matchesRequestedQuote(req, intent) || intent.Currency != req.Currency || intent.Key != req.Key ||
-		intent.Provider != c.Provider || intent.Merchant != c.Merchant || intent.Environment != c.Environment || len(intent.RequestHash) != 32 || intent.CreditUnits <= 0 || intent.CreditUnit != "credit_500k_usd" {
+	if !matchesRequestedQuote(req, intent, c) {
 		return Order{}, ErrConflict
 	}
 	intent.RequestedCreditUnits = req.RequestedCreditUnits
@@ -301,7 +309,7 @@ func (s *Service) RequestRefund(ctx context.Context, credential, id, key string,
 	receipt, callErr := s.core.Hold(ctx, credential, o.Intent.ID, holdKey, amount)
 	err = s.store.Mutate(ctx, id, func(o *Order) error {
 		r := o.Refunds[rid]
-		if r.HoldReceipt != "" || r.State != "hold_pending" {
+		if !r.awaitingHold() {
 			return nil
 		}
 		lookup := stableKey("lookup-hold", rid)
@@ -334,7 +342,7 @@ func (s *Service) RequestRefund(ctx context.Context, credential, id, key string,
 	return o.Refunds[rid], nil
 }
 func queueHoldLookup(o *Order, r Refund, when time.Time) {
-	if r.State == "hold_pending" && r.HoldReceipt == "" && r.HoldKey != "" {
+	if r.awaitingHold() && r.HoldKey != "" {
 		enqueue(o, Job{Key: stableKey("lookup-hold", r.ID), Kind: "lookup_hold", RefundID: r.ID}, when)
 	}
 }

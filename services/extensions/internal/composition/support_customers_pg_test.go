@@ -282,4 +282,44 @@ func checkSupportMessages(t *testing.T, first, second *sql.DB) {
 	if err = a.MarkReadWeb(ctx, sell, seller.ID, legacy, next.ID); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("other conversation receipt: %v", err)
 	}
+
+	// Put a read thread ahead of a thread with two unread messages. A
+	// seller's own reply is unread only for the buyer.
+	_, err = a.SendWeb(ctx, buy, buyer.ID, fresh, "message-three", "third")
+	check(err)
+	reply, err := b.SendWeb(ctx, sell, seller.ID, legacy, "reply-one", "reply")
+	check(err)
+	for _, tc := range []struct {
+		role   string
+		unread bool
+		offset int
+		id     string
+		count  int64
+	}{
+		{"seller", false, 0, legacy, 0},
+		{"seller", false, 1, fresh, 2},
+		{"seller", true, 0, fresh, 2},
+		{"seller", true, 1, "", 0},
+		{"buyer", true, 0, legacy, 1},
+		{"buyer", true, 1, "", 0},
+	} {
+		token, actor := sell, seller.ID
+		if tc.role == "buyer" {
+			token, actor = buy, buyer.ID
+		}
+		page, err := a.ListWeb(ctx, token, actor, tc.role, "open", tc.unread, tc.offset, 1)
+		check(err)
+		if tc.id == "" && len(page) == 0 {
+			continue
+		}
+		if len(page) != 1 || page[0].ID != tc.id || page[0].UnreadCount != tc.count {
+			t.Fatalf("page %+v: %+v", tc, page)
+		}
+	}
+	check(a.MarkReadWeb(ctx, buy, buyer.ID, legacy, reply.ID))
+	rows, err = b.ListWeb(ctx, buy, buyer.ID, "buyer", "", true, 0, 1)
+	check(err)
+	if len(rows) != 0 {
+		t.Fatalf("expected empty buyer inbox after reading reply: %+v", rows)
+	}
 }

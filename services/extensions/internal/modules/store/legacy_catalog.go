@@ -11,8 +11,6 @@ import (
 	"io"
 	"net/url"
 	"time"
-
-	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/marketreview"
 )
 
 type CatalogueQuery struct {
@@ -285,6 +283,15 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 		return nil, err
 	}
 	switch r.Action {
+	case "submit_product", "unlist_product", "delete_product", "cancel_order", "reconcile_order":
+		if len(r.Body) > 0 {
+			var empty map[string]any
+			if legacyDecode(r.Body, &empty) != nil || empty == nil || len(empty) != 0 {
+				return nil, ErrInvalid
+			}
+		}
+	}
+	switch r.Action {
 	case "mainland_products", "save_mainland_products":
 		return s.adminMainlandProducts(ctx, token, r)
 	case "save_product_link_presets":
@@ -307,66 +314,57 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 		return s.setProductCategory(ctx, actor, r)
 	case "pickup_link":
 		return s.legacyPickupLink(ctx, token, actor, r.ID)
-	case "submit_product", "unlist_product", "delete_product", "cancel_order", "reconcile_order":
-		if len(r.Body) > 0 {
-			var empty map[string]any
-			if legacyDecode(r.Body, &empty) != nil || empty == nil || len(empty) != 0 {
-				return nil, ErrInvalid
-			}
-		}
-	}
-	switch r.Action {
 	case "accept_disclaimer":
 		return s.acceptLegacyDisclaimer(ctx, actor, r)
 	case "my_terms", "save_terms":
 		return s.legacyTerms(ctx, actor, r)
 	case "my_products", "reviews":
-		if r.Offset < 0 || r.Offset > 100000 || !Page(r.Limit) {
-			return nil, ErrInvalid
-		}
-		reviews := r.Action == "reviews"
-		if reviews {
-			a, ok := s.auth.(administrativeAuthority)
-			if !ok {
-				return nil, ErrUnavailable
-			}
-			if _, err := a.CheckAdmin(ctx, token, false); err != nil {
-				return nil, err
-			}
-		}
-		idx, ok := s.repo.(legacyReadIndex)
-		if !ok {
-			return nil, ErrUnavailable
-		}
-		rows, err := idx.ListLegacyProducts(ctx, actor.ID, reviews, r.Offset, r.Limit)
-		if err != nil {
-			return nil, err
-		}
-		out := []map[string]any{}
-		for _, row := range rows {
-			v, err := s.merchantProductView(row, actor.ID)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, v)
-		}
-		return legacyPage(out, len(out), r.Offset, r.Limit), nil
+		return s.listLegacyProducts(ctx, token, actor, r)
 	case "save_product":
 		return s.saveLegacyProduct(ctx, token, actor, r)
 	case "my_orders", "by_request_key", "create_order", "get_order", "pay_order", "reconcile_order", "cancel_order", "refunds", "request_refund", "decide_refund", "cancel_refund", "proactive_refund":
 		return s.legacyOrder(ctx, token, actor, r)
 	}
+	return s.legacyProductAction(ctx, token, actor, r)
+}
+
+func (s *Service) listLegacyProducts(ctx context.Context, token string, actor Account, r LegacyRequest) (any, error) {
+	if r.Offset < 0 || r.Offset > 100000 || !Page(r.Limit) {
+		return nil, ErrInvalid
+	}
+	reviews := r.Action == "reviews"
+	if reviews {
+		if _, err := s.legacyReviewer(ctx, token); err != nil {
+			return nil, err
+		}
+	}
+	idx, ok := s.repo.(legacyReadIndex)
+	if !ok {
+		return nil, ErrUnavailable
+	}
+	rows, err := idx.ListLegacyProducts(ctx, actor.ID, reviews, r.Offset, r.Limit)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, row := range rows {
+		v, err := s.merchantProductView(row, actor.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return legacyPage(out, len(out), r.Offset, r.Limit), nil
+}
+
+func (s *Service) legacyProductAction(ctx context.Context, token string, actor Account, r LegacyRequest) (any, error) {
 	row, err := s.LocateProduct(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}
-	reviewer := int64(0)
+	var reviewer int64
 	if r.Action == "review_product" {
-		a, ok := s.auth.(administrativeAuthority)
-		if !ok {
-			return nil, ErrUnavailable
-		}
-		reviewer, err = a.CheckAdmin(ctx, token, false)
+		reviewer, err = s.legacyReviewer(ctx, token)
 		if err != nil {
 			return nil, err
 		}
@@ -379,10 +377,10 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 	if row.Product.Legacy.Status == "deleted" && r.Action != "delete_product" {
 		return nil, ErrNotFound
 	}
-	if r.Action == "draft_product" || r.Action == "preview_product" {
+	switch r.Action {
+	case "draft_product", "preview_product":
 		return s.merchantProductView(row, actor.ID)
-	}
-	if r.Action == "fixed_content" {
+	case "fixed_content":
 		var content string
 		err := s.repo.Within(ctx, row.ShopID, func(tx Tx) error {
 			var variant Variant
@@ -396,196 +394,10 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 			return nil
 		})
 		return map[string]any{"content": content}, err
-	}
-	if r.Action == "create_variant" || r.Action == "save_variant" || r.Action == "variant_enabled" {
+	case "create_variant", "save_variant", "variant_enabled":
 		return s.saveLegacyVariant(ctx, actor, row, r)
 	}
-	var reviewRoute marketreview.Route
-	if r.Action == "submit_product" {
-		reviewRoute = s.review.Route(ctx)
-	}
-	err = s.review.With(ctx, func(reviewModes marketreview.Modes) error {
-		return s.repo.Within(ctx, row.ShopID, func(tx Tx) error {
-			var p Product
-			if err := tx.Get("products", r.ID, &p); err != nil {
-				return err
-			}
-			m := p.Legacy
-			if m == nil {
-				return ErrUnavailable
-			}
-			if m.Status == "deleted" {
-				if r.Action == "delete_product" {
-					return nil
-				}
-				return ErrNotFound
-			}
-			switch r.Action {
-			case "submit_product":
-				if err := checkSubmittedPrices(tx, p); err != nil {
-					return err
-				}
-				terms, err := readLegacyTerms(tx)
-				if err != nil {
-					return err
-				}
-				if terms == nil {
-					return ErrSellerTermsNotConfigured
-				}
-				if effectiveVisibility(m.Visibility, m.TestMode) == "private" {
-					return ErrInvalid
-				}
-				if m.Status != "draft" && m.Status != "rejected" {
-					return ErrConflict
-				}
-				m.Status = "pending"
-				p.Published = false
-				parts := []string{p.Title, m.Description}
-				for _, link := range m.Links {
-					parts = append(parts, link.Title)
-				}
-				text, textErr := marketreview.PublicText(parts...)
-				version := ID(p.Title, m.Description, m.Links, m.UpdatedAt, p.AIReview.Sequence+1)
-				if err := p.AIReview.Enqueue("product", p.ID, version, row.Owner.ID, reviewModes.Store, reviewRoute, text, textErr, time.Now().Unix()); err != nil {
-					return err
-				}
-			case "review_product":
-				var in struct {
-					Approve bool   `json:"approve"`
-					Note    string `json:"note"`
-				}
-				if err := legacyDecode(r.Body, &in); err != nil {
-					return err
-				}
-				if len(in.Note) > 4000 {
-					return ErrInvalid
-				}
-				if m.Status != "pending" && !p.AIReview.Automatic() {
-					return ErrConflict
-				}
-				if in.Approve {
-					terms, err := readLegacyTerms(tx)
-					if err != nil {
-						return err
-					}
-					if terms == nil {
-						return ErrSellerTermsNotConfigured
-					}
-					m.Status = "published"
-					p.Published = true
-					m.Approved = true
-				} else {
-					m.Status = "rejected"
-					p.Published = false
-					m.Approved = false
-				}
-				m.ReviewedBy = reviewer
-				m.ReviewedAt = time.Now().Unix()
-				m.ReviewNote = in.Note
-				p.AIReview.Invalidate("overridden", time.Now().Unix())
-			case "unlist_product":
-				p.AIReview.Invalidate("stale", time.Now().Unix())
-				m.Status = "unlisted"
-				p.Published = false
-			case "delete_product":
-				// Retire the listing and its review together, retaining order and inventory history.
-				p.AIReview.Invalidate("stale", time.Now().Unix())
-				m.Status = "deleted"
-				p.Published = false
-			case "paused":
-				var in struct {
-					Paused *bool `json:"paused"`
-				}
-				if legacyDecode(r.Body, &in) != nil || in.Paused == nil {
-					return ErrInvalid
-				}
-				if !m.Approved || (m.Status != "published" && m.Status != "paused") {
-					return ErrConflict
-				}
-				if *in.Paused {
-					m.Status = "paused"
-					p.Published = false
-				} else {
-					m.Status = "published"
-					p.Published = true
-				}
-			case "listing":
-				var in struct {
-					Listed *bool `json:"listed"`
-				}
-				if legacyDecode(r.Body, &in) != nil || in.Listed == nil {
-					return ErrInvalid
-				}
-				if *in.Listed {
-					if m.Status != "unlisted" || m.ReviewedAt == 0 || !m.Approved {
-						return ErrConflict
-					}
-					terms, err := readLegacyTerms(tx)
-					if err != nil {
-						return err
-					}
-					if terms == nil {
-						return ErrSellerTermsNotConfigured
-					}
-					m.Status = "published"
-					p.Published = true
-				} else {
-					m.Status = "unlisted"
-					p.Published = false
-				}
-			case "sale_limit", "sales_availability":
-				var field struct {
-					Limit     json.RawMessage `json:"sale_limit"`
-					Available json.RawMessage `json:"available_count"`
-				}
-				if legacyDecode(r.Body, &field) != nil {
-					return ErrInvalid
-				}
-				raw, extra := field.Limit, field.Available
-				if r.Action == "sales_availability" {
-					raw, extra = field.Available, field.Limit
-				}
-				if len(raw) == 0 || len(extra) != 0 {
-					return ErrInvalid
-				}
-				if bytes.Equal(raw, []byte("null")) {
-					m.SaleLimit = nil
-					break
-				}
-				var limit int64
-				if json.Unmarshal(raw, &limit) != nil || limit < 0 {
-					return ErrInvalid
-				}
-				if r.Action == "sales_availability" {
-					stats, ok := tx.(interface{ paidProductQuantity(string) (int64, error) })
-					if !ok {
-						return ErrUnavailable
-					}
-					paid, err := stats.paidProductQuantity(p.ID)
-					if err != nil {
-						return err
-					}
-					if paid < 0 || limit > legacySafeInteger-paid {
-						return ErrInvalid
-					}
-					limit += paid
-				}
-				m.SaleLimit = &limit
-			default:
-				return ErrUnavailable
-			}
-			m.UpdatedAt = time.Now().Unix()
-			vs, err := variantsFor(tx, p.ID)
-			if err != nil {
-				return err
-			}
-			if err := snapshotLegacy(&p, row.Owner, vs); err != nil {
-				return err
-			}
-			return tx.Put("products", p.ID, p)
-		})
-	})
-	return nil, err
+	return nil, s.changeLegacyListing(ctx, row, r, reviewer)
 }
 
 func validateLegacyVariant(in LegacyVariantInput, floor int64) error {
@@ -726,7 +538,24 @@ func (s *Service) saveLegacyProduct(ctx context.Context, token string, actor Acc
 		fresh := p.Legacy == nil
 		old := p.Legacy
 		p.AIReview.Invalidate("stale", now)
-		m := &LegacyProductMetadata{Description: in.Description, ImageURLs: in.ImageURLs, Contact: in.Contact, Links: in.Links, Visibility: "public", PurchaseLoginRequired: true, MaxQuantityPerOrder: in.MaxQuantityPerOrder, MaxQuantityPerBuyer: in.MaxQuantityPerBuyer, Template: in.Template, DeliveryStrategy: "sequential", PaymentMethods: in.PaymentMethods, PickupLoginRequired: in.PickupLoginRequired, PickupCodeRequired: in.PickupCodeRequired, EmailPickupLink: in.EmailPickupLink, Status: "draft", CreatedAt: now, UpdatedAt: now}
+		m := &LegacyProductMetadata{
+			Description:           in.Description,
+			ImageURLs:             in.ImageURLs,
+			Contact:               in.Contact,
+			Links:                 in.Links,
+			Visibility:            "public",
+			PurchaseLoginRequired: true,
+			MaxQuantityPerOrder:   in.MaxQuantityPerOrder,
+			MaxQuantityPerBuyer:   in.MaxQuantityPerBuyer,
+			Template:              in.Template,
+			DeliveryStrategy:      "sequential",
+			PaymentMethods:        in.PaymentMethods,
+			PickupLoginRequired:   in.PickupLoginRequired,
+			PickupCodeRequired:    in.PickupCodeRequired,
+			EmailPickupLink:       in.EmailPickupLink,
+			CreatedAt:             now,
+			UpdatedAt:             now,
+		}
 		if m.ImageURLs == nil {
 			m.ImageURLs = []string{}
 		}
@@ -759,8 +588,8 @@ func (s *Service) saveLegacyProduct(ctx context.Context, token string, actor Acc
 			m.CategoryID = *in.CategoryID
 		}
 		p.Title = in.Title
-		p.Published = false
 		p.Legacy = m
+		p.setLegacyStatus("draft")
 		if fresh {
 			inputs := in.Variants
 			if len(inputs) == 0 {
@@ -816,14 +645,7 @@ func (s *Service) saveLegacyProduct(ctx context.Context, token string, actor Acc
 				return err
 			}
 		}
-		vs, err := variantsFor(tx, p.ID)
-		if err != nil {
-			return err
-		}
-		if err := snapshotLegacy(&p, actor, vs); err != nil {
-			return err
-		}
-		return tx.Put("products", p.ID, p)
+		return putLegacyProduct(tx, &p, actor)
 	})
 	if err != nil {
 		return nil, err
@@ -913,27 +735,31 @@ func (s *Service) saveLegacyVariant(ctx context.Context, actor Account, row Loca
 		if err := tx.Put("variants", out.ID, out); err != nil {
 			return err
 		}
-		p.Published = false
-		p.Legacy.Status = "draft"
+		p.setLegacyStatus("draft")
 		p.AIReview.Invalidate("stale", time.Now().Unix())
 		p.Legacy.Approved = false
 		p.Legacy.ReviewedAt = 0
 		p.Legacy.ReviewedBy = 0
 		p.Legacy.ReviewNote = ""
 		p.Legacy.UpdatedAt = now
-		vs, err := variantsFor(tx, p.ID)
-		if err != nil {
-			return err
-		}
-		if err := snapshotLegacy(&p, actor, vs); err != nil {
-			return err
-		}
-		return tx.Put("products", p.ID, p)
+		return putLegacyProduct(tx, &p, actor)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return legacyVariantView(out, row.Product.Legacy.DefaultVariantID, false), nil
+}
+
+// Save the product and its public view from the same transaction's variant state.
+func putLegacyProduct(tx Tx, p *Product, owner Account) error {
+	vs, err := variantsFor(tx, p.ID)
+	if err != nil {
+		return err
+	}
+	if err := snapshotLegacy(p, owner, vs); err != nil {
+		return err
+	}
+	return tx.Put("products", p.ID, *p)
 }
 
 func snapshotLegacy(p *Product, owner Account, vs []Variant) error {

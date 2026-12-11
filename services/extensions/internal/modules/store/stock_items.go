@@ -473,14 +473,7 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 		if err := tx.Get("products", row.Product.ID, &p); err != nil {
 			return err
 		}
-		vs, err := variantsFor(tx, p.ID)
-		if err != nil {
-			return err
-		}
-		if err := snapshotLegacy(&p, row.Owner, vs); err != nil {
-			return err
-		}
-		return tx.Put("products", p.ID, p)
+		return putLegacyProduct(tx, &p, row.Owner)
 	})
 	if errors.Is(err, ErrNotFound) && r.Action == "stock_remove" {
 		return nil, ErrNotFound
