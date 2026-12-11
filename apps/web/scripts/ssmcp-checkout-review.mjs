@@ -527,7 +527,8 @@ async function review(browser, width, member) {
         .filter({ hasText: t('Store purchase disclaimer v1').slice(0, 12) })
         .last()
       await disclaimer.waitFor()
-      const platform = terms.locator('#store-platform-disclaimer-accepted')
+      const checkboxes = terms.getByRole('checkbox')
+      const platform = checkboxes.nth(1)
       if (state.firstPurchase) {
         await platform.waitFor()
         const needsScroll = await disclaimer.evaluate(
@@ -543,7 +544,7 @@ async function review(browser, width, member) {
       } else {
         assert.equal(await platform.count(), 0)
       }
-      await terms.locator('#store-accept-seller-terms').tap()
+      await checkboxes.first().tap()
       await confirmation.tap({ trial: true })
       assert.equal(
         state.requests.some((r) => r === 'POST ' + shop + '/orders'),
