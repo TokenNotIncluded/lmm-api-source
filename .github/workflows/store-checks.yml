@@ -149,7 +149,8 @@ jobs:
         working-directory: services/core
         run: |
           export LMM_RELAY_EXTENSION_BIN="$RUNNER_TEMP/lmm-extensions"
-          export LMM_RELAY_EXTENSION_SHA256="$(sha256sum "$LMM_RELAY_EXTENSION_BIN" | cut -d ' ' -f1)"
+          LMM_RELAY_EXTENSION_SHA256="$(sha256sum "$LMM_RELAY_EXTENSION_BIN" | cut -d ' ' -f1)"
+          export LMM_RELAY_EXTENSION_SHA256
           cargo test --locked --test commerce_process -- --nocapture
       - name: Verify payment recovery across the Core and Extensions processes
         if: inputs.backend_only

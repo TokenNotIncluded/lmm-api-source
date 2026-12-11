@@ -316,15 +316,10 @@ func TestIndependentRefundLookupChild(t *testing.T) {
 	default:
 		t.Fatal("unknown child phase")
 	}
-	checkpoint := struct {
+	checkpoint(os.Getenv("LMM_INDEPENDENT_REFUND_MARKER"), struct {
 		PID   int
 		Order p.Order
-	}{os.Getpid(), refundLookupOrder(t, store, id)}
-	raw, _ := json.Marshal(checkpoint)
-	marker := os.Getenv("LMM_INDEPENDENT_REFUND_MARKER")
-	if err = os.WriteFile(marker, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
+	}{os.Getpid(), refundLookupOrder(t, store, id)})
 	if stage == "submit" {
 		for {
 			time.Sleep(time.Hour)
@@ -455,8 +450,14 @@ CREATE TABLE independent_refund_calls(intent_id bigint NOT NULL,state text NOT N
 			Order p.Order
 		}
 		raw, e := os.ReadFile(marker)
-		if e != nil || json.Unmarshal(raw, &checkpoint) != nil || checkpoint.PID != cmd.Process.Pid || checkpoint.Order.ID != id {
-			t.Fatal("child did not read original PG order", e)
+		if e != nil {
+			t.Fatalf("%s %s checkpoint read: %v", stage, id, e)
+		}
+		if e := json.Unmarshal(raw, &checkpoint); e != nil {
+			t.Fatalf("%s %s checkpoint decode (%d bytes): %v", stage, id, len(raw), e)
+		}
+		if checkpoint.PID != cmd.Process.Pid || checkpoint.Order.ID != id {
+			t.Fatalf("%s checkpoint pid=%d order=%s, want pid=%d order=%s", stage, checkpoint.PID, checkpoint.Order.ID, cmd.Process.Pid, id)
 		}
 		t.Logf("phase=%s order=%s pid=%d", stage, id, checkpoint.PID)
 	}

@@ -44,7 +44,8 @@ type processCheckpoint struct {
 	Receipt string `json:"receipt"`
 }
 
-func checkpoint(path string, value processCheckpoint) {
+// The parent may terminate the child as soon as the final name is visible.
+func checkpoint(path string, value any) {
 	raw, err := json.Marshal(value)
 	if err != nil || os.WriteFile(path+".tmp", raw, 0600) != nil || os.Rename(path+".tmp", path) != nil {
 		panic("cannot persist synthetic process checkpoint")

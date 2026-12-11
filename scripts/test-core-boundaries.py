@@ -26,7 +26,7 @@ OFFLINE_ASSISTANT_HISTORY = "services/extensions/internal/freshinstall/assistant
 OFFLINE_SNAPSHOT = "services/extensions/internal/modules/toolmarket/install_snapshot.go"
 OFFLINE_TOKEN_SHA256 = {
     # Closed store/support plan; BEGIN/COMMIT are stripped only after one-pair checks.
-    OFFLINE_COMMERCE_PLAN: '97c1a80f76fae7a6bf08cc57ff3174f0ece4f5a67238bf7163fc26e0cbde39f2',
+    OFFLINE_COMMERCE_PLAN: '35ca8959d7ac1625f4b5d1d56b0a03011382cf3021c31a6ae7fe33e6a18e43b8',
     # Reviewed 2026-11-14 against exact prior source 2e2ae58; semantic
     # role/recovery/CAS tests below stay independent of these fingerprints.
     # APP01 owner-only v2->v3: preserve predecessor grants/data, scrub new ACLs,
@@ -55,7 +55,7 @@ STORE_READ_QUERIES = {'services/extensions/internal/modules/store/purchase_limit
 
 COMPOSITION_BUNDLE = "services/extensions/internal/composition/storage_bundle.go"
 BUNDLE_POLICY_TOKEN_SHA256 = "b39c25bc002b666ec19316028b7fa91e93d1775f27aa70a3dfe35b4272ec2061"
-STORAGE_TOKEN_SHA256 = "814a5afffc258cd2284b4437dc407b09bc5d7bde822f141466fba840da600e7e"
+STORAGE_TOKEN_SHA256 = "b12995d93267c291f58e8a34d6d3b45846801e4d3d35ba8ac5840a49c856f3f1"
 COMPOSITION_STORAGE = "services/extensions/internal/composition/storage.go"
 COMPOSITION_PAYMENTS = "services/extensions/internal/composition/payments.go"
 COMPOSITION_ASSISTANT = "services/extensions/internal/composition/assistant.go"
