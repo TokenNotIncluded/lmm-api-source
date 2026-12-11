@@ -371,7 +371,17 @@ func (s *Service) legacyOrder(ctx context.Context, token string, actor Account, 
 				return view, ErrPending
 			}
 		}
-		return map[string]any{"order_id": o.ID, "method": "balance", "amount_minor": 0, "amount": "0", "currency": "", "status": "paid"}, nil
+		// A replay can match the original successful payment receipt after
+		// the order has moved on to a refund. Report the current order state.
+		switch o.State {
+		case Paid, Fulfilled, Settled:
+			return map[string]any{"order_id": o.ID, "method": "balance", "amount_minor": 0, "amount": "0", "currency": "", "status": "paid"}, nil
+		case PaymentPending, SettlementPending:
+			view, _ := legacyOrderView(row)
+			return view, ErrPending
+		default:
+			return nil, ErrConflict
+		}
 	}
 	return nil, ErrUnavailable
 }

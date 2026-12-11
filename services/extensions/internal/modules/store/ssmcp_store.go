@@ -405,13 +405,13 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 		if legacyDecode(r.Body, &in) != nil || !Key(in.RequestKey) || !Key(in.VariantID) || in.Quantity < 1 {
 			return nil, ErrInvalid
 		}
-		binding, ok := s.binding(in.ProductID, in.VariantID)
-		if !ok {
-			return nil, ErrForbidden
-		}
+		binding, active := s.binding(in.ProductID, in.VariantID)
 		// Recover the original order before checking mutable listing state.
-		_, err := s.buyerOrder(ctx, token, actor, ID("order", actor, actor.ID, in.RequestKey))
+		prior, err := s.buyerOrder(ctx, token, actor, ID("order", actor, actor.ID, in.RequestKey))
 		if errors.Is(err, ErrNotFound) {
+			if !active {
+				return nil, ErrForbidden
+			}
 			row, locateErr := s.service.LocateProduct(ctx, in.ProductID)
 			if locateErr != nil {
 				return nil, locateErr
@@ -424,6 +424,15 @@ func (s *SSMCPStore) Execute(ctx context.Context, token string, actor Account, r
 			}
 		} else if err != nil {
 			return nil, err
+		} else if !active {
+			// A lost creation response can outlive the selection. Match the
+			// frozen SKU before Legacy checks the original checkout details.
+			o := prior.Order
+			binding = SSMCPStoreSKU{ProductID: in.ProductID, ShopID: prior.ShopID, VariantID: in.VariantID,
+				SellerKind: o.Seller.Kind, SellerID: o.Seller.ID}
+			if o.Legacy == nil || in.ProductID != o.Legacy.ProductID || in.VariantID != o.VariantID || !slices.Contains(s.orders, binding) {
+				return nil, ErrForbidden
+			}
 		}
 		r.ssmcpSKU = &binding
 	case "claim_metadata", "claim":

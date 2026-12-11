@@ -100,7 +100,16 @@ func TestPostgresSellerSelfPurchaseAccessDeliveryAndRefund(t *testing.T) {
 	if _, err := request("seller", "decide_refund", orderID, refund["id"].(string), map[string]any{"decision": "approve"}); !errors.Is(err, store.ErrPending) {
 		t.Fatal("lost refund ACK did not stay pending", err)
 	}
+	checkStalePay := func() {
+		t.Helper()
+		session, err := request("seller", "pay_order", orderID, "", map[string]any{})
+		if !errors.Is(err, store.ErrConflict) || session != nil || port.payEffects != 2 || port.captureEffects != 1 {
+			t.Fatalf("payment replay during or after refund: session=%v err=%v effects=%d captures=%d", session, err, port.payEffects, port.captureEffects)
+		}
+	}
+	checkStalePay()
 	must(t, s.RecoverMoney(ctx))
+	checkStalePay()
 	row, err = repo.FindOrder(ctx, orderID)
 	must(t, err)
 	if row.Order.State != store.Refunded || port.payEffects != 2 || port.captureEffects != 1 {

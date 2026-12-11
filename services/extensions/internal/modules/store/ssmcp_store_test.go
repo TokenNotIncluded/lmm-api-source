@@ -292,6 +292,43 @@ func TestSSMCPStoreBuyerRefundLifecycleReusesOrdinaryStore(t *testing.T) {
 	}
 }
 
+func TestSSMCPStorePaymentReplayAfterRefund(t *testing.T) {
+	f := ssmcpSetup(t)
+	id := f.create(t)
+	for range 2 {
+		session, err := f.call(t, "pay_order", id, map[string]any{})
+		must(t, err)
+		if session.(map[string]any)["status"] != "paid" {
+			t.Fatal("settled payment replay should still succeed")
+		}
+	}
+	refund, err := f.call(t, "request_refund", id, map[string]any{"request_key": "refund-replay", "reason": "Synthetic refund", "mode": "full"})
+	must(t, err)
+	// Lose the approval response. Only reconciliation should advance the refund.
+	f.funds.execute = func(MoneyCommand) (Receipt, error) { return Receipt{}, ErrPending }
+	_, err = f.s.service.Legacy(context.Background(), sellerToken, f.binding.seller(), LegacyRequest{
+		Action: "decide_refund", ID: id, ChildID: refund.(map[string]any)["id"].(string),
+		Body: json.RawMessage(`{"decision":"approve"}`),
+	})
+	wantError(t, err, ErrPending)
+	checkReplay := func(status string) {
+		t.Helper()
+		session, err := f.call(t, "pay_order", id, map[string]any{})
+		if !errors.Is(err, ErrConflict) || session != nil {
+			t.Fatalf("payment replay for %s returned session=%v err=%v", status, session, err)
+		}
+		order, err := f.call(t, "get_order", id, nil)
+		must(t, err)
+		if order.(map[string]any)["status"] != status || f.funds.execCalls.Load() != 2 || f.funds.captureCalls.Load() != 1 {
+			t.Fatal("payment replay changed the order or repeated a financial operation")
+		}
+	}
+	checkReplay("refund_pending")
+	_, err = f.call(t, "reconcile_order", id, nil)
+	must(t, err)
+	checkReplay("refunded")
+}
+
 func TestSSMCPStorePurchaseGuardIsAtomicAndDoesNotChangeRequestHash(t *testing.T) {
 	f := ssmcpSetup(t)
 	p := Purchase{ShopID: f.binding.ShopID, VariantID: "other-variant", Buyer: Account{Kind: "personal", ID: 2}, Quantity: 1, Key: "direct-scope-guard", Policy: &LegacyCheckoutPolicy{Version: f.checkout.SellerTermsVersion, Accepted: true}}
@@ -376,6 +413,24 @@ func TestMainlandCatalogueExplicitApprovalAndRemoval(t *testing.T) {
 	wantError(t, err, ErrNotFound)
 	_, err = f.call(t, "get_order", id, nil)
 	must(t, err)
+	// The original create response was lost before the admin removed this
+	// SKU. Recovery must also work when only persisted history remains.
+	f.s, err = NewSSMCPStore(f.s.service, nil)
+	must(t, err)
+	replay, err := f.call(t, "create_order", "", f.checkout)
+	must(t, err)
+	result := replay.(map[string]any)
+	if result["created"] != false || result["order"].(map[string]any)["id"] != id {
+		t.Fatal("removed listing replay did not return the original order")
+	}
+	changed := f.checkout
+	changed.Quantity++
+	_, err = f.call(t, "create_order", "", changed)
+	wantError(t, err, ErrConflict)
+	changed = f.checkout
+	changed.VariantID = "other-variant"
+	_, err = f.call(t, "create_order", "", changed)
+	wantError(t, err, ErrForbidden)
 	f.checkout.RequestKey = "new-key"
 	_, err = f.call(t, "create_order", "", f.checkout)
 	wantError(t, err, ErrForbidden)
