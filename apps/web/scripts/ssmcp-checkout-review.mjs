@@ -303,7 +303,10 @@ async function fixtures(context, state) {
             platform_payment_methods: ['platform:waffo_pancake'],
           })
         if (p === shop + '/disclaimer')
-          return ok({ version: '1', accepted: true })
+          return ok({
+            version: 'merchant-store-v1',
+            accepted: !state.firstPurchase,
+          })
         if (p === payments + '/channels') {
           if (state.mode === 'failure')
             return route.fulfill({ status: 502, json: { success: false } })
@@ -501,6 +504,7 @@ async function review(browser, width, member) {
       assert.ok(quote.request_key)
       assert.match(await panel.innerText(), /CNY\s*10\.25/)
       await capture(page, name + '-quote')
+      state.firstPurchase = width === 320
       state.balanceOnly = true
       await go('/store')
       await trafficCard
@@ -518,7 +522,28 @@ async function review(browser, width, member) {
         .waitFor()
       const confirmation = button('Agree and place order')
       assert.ok(await confirmation.isDisabled())
-      await terms.getByRole('checkbox').tap()
+      const disclaimer = terms
+        .locator('div[tabindex="0"]')
+        .filter({ hasText: t('Store purchase disclaimer v1').slice(0, 12) })
+        .last()
+      await disclaimer.waitFor()
+      const platform = terms.locator('#store-platform-disclaimer-accepted')
+      if (state.firstPurchase) {
+        await platform.waitFor()
+        const needsScroll = await disclaimer.evaluate(
+          (el) => el.scrollHeight > el.clientHeight + 8
+        )
+        if (needsScroll) {
+          assert.ok(await platform.isDisabled())
+          await disclaimer.focus()
+          await page.keyboard.press('End')
+        }
+        await platform.tap()
+        assert.equal(await confirmation.isDisabled(), true)
+      } else {
+        assert.equal(await platform.count(), 0)
+      }
+      await terms.locator('#store-accept-seller-terms').tap()
       await confirmation.tap({ trial: true })
       assert.equal(
         state.requests.some((r) => r === 'POST ' + shop + '/orders'),
