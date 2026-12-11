@@ -159,9 +159,9 @@ try {
           const style = getComputedStyle(input)
           const space =
             input.clientWidth -
-            parseFloat(style.paddingLeft) -
-            parseFloat(style.paddingRight)
-          return space / parseFloat(style.fontSize)
+            Number.parseFloat(style.paddingLeft) -
+            Number.parseFloat(style.paddingRight)
+          return space / Number.parseFloat(style.fontSize)
         })
       )
       assert.ok(
