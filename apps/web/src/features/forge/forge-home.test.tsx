@@ -261,10 +261,8 @@ test('preserves the configured site identity', async () => {
   try {
     assert.equal(document.title, 'Community API')
     assert.equal(
-      rendered.container
-        .querySelector('.lmm-core-steps')
-        ?.getAttribute('aria-label'),
-      'Explore Community API'
+      rendered.container.querySelector('#lmm-home-title')?.textContent,
+      'Community API'
     )
   } finally {
     await unmountHome(rendered)
@@ -278,12 +276,12 @@ for (const reduced of [false, true]) {
     try {
       const home = rendered.container.querySelector('.lmm-home')
       assert.ok(home)
-      assert.deepEqual(
-        Array.from(home.children, (element) => element.className),
-        ['lmm-cinema']
+      assert.equal(home.querySelectorAll('canvas[data-film]').length, 1)
+      assert.equal(
+        home.querySelector('[data-cinema-panel], [data-cinema-jump]'),
+        null
       )
-      assert.equal(home.querySelectorAll('[data-cinema-panel]').length, 4)
-      assert.ok(home.querySelector('[data-film]'))
+      assert.equal(home.querySelectorAll('a').length, 1)
       assert.ok(home.querySelector('[data-motion-toggle]'))
       assert.equal(home.querySelector('a[href="#lmm-connect-title"]'), null)
     } finally {
@@ -299,7 +297,7 @@ for (const language of ['zh-CN', 'zh-TW']) {
     try {
       assert.equal(
         rendered.container.querySelector('#lmm-home-title')?.textContent,
-        'One API. Many models.'
+        'LMM API'
       )
       assert.equal(rendered.container.querySelector('#lmm-connect-title'), null)
     } finally {
@@ -364,60 +362,44 @@ describe('ForgeHome configured destinations', () => {
     }
   })
 
-  for (const requireAuth of [false, true]) {
-    test(`the pricing action ${requireAuth ? 'requires sign-in' : 'opens public pricing'}`, async () => {
-      const rendered = await renderHome(null, {
-        headerNavModules: JSON.stringify({
-          pricing: { enabled: true, requireAuth },
-        }),
-      })
-      try {
-        const pricing = Array.from(
-          rendered.container.querySelectorAll<HTMLAnchorElement>('.lmm-home a')
-        ).find((link) => link.textContent?.includes('View pricing'))
-        assert.ok(pricing)
-        assert.equal(
-          pricing.getAttribute('href'),
-          requireAuth ? '/sign-in?redirect=%2Fpricing' : '/pricing'
-        )
-      } finally {
-        await unmountHome(rendered)
-      }
+  test('keeps pricing and developer links in navigation, outside the artwork', async () => {
+    const rendered = await renderHome(null, {
+      headerNavModules: JSON.stringify({
+        pricing: { enabled: true, requireAuth: false },
+        developers: true,
+      }),
     })
-  }
+    try {
+      for (const path of ['/pricing', '/developers']) {
+        assert.ok(rendered.container.querySelector(`a[href="${path}"]`))
+        assert.equal(
+          rendered.container.querySelector(`.lmm-home a[href="${path}"]`),
+          null
+        )
+      }
+    } finally {
+      await unmountHome(rendered)
+    }
+  })
 })
 
-test('the public protocol selector links to the matching builder and exposes the configured URL', async () => {
+test('home presents the brand without an endpoint picker, vendor names or a routing pitch', async () => {
   const rendered = await renderHome(null)
   try {
     const home = rendered.container.querySelector('.lmm-home')
     assert.ok(home)
-    const protocols = home.querySelectorAll<HTMLButtonElement>(
-      '.lmm-protocols button'
+    assert.equal(
+      home.querySelector('[data-protocol],.lmm-endpoints,.lmm-protocols'),
+      null
     )
-    assert.equal(protocols.length, 4)
-    for (const [index, id, path] of [
-      [1, 'chat', '/v1/chat/completions'],
-      [2, 'messages', '/v1/messages'],
-      [3, 'gemini', '/v1beta/models/{model}:generateContent'],
-    ] as const) {
-      await act(async () => {
-        protocols[index].click()
-      })
-      assert.equal(protocols[index].getAttribute('aria-pressed'), 'true')
-      assert.equal(
-        home.querySelector('[data-film]')?.getAttribute('data-protocol'),
-        id
-      )
-      assert.equal(
-        home.querySelector('.lmm-endpoint-line code')?.textContent,
-        `https://console.example.test${path}`
-      )
-      assert.equal(
-        home.querySelector('.lmm-endpoints a')?.getAttribute('href'),
-        `/developers?protocol=${id}#request-builder`
-      )
-    }
+    assert.doesNotMatch(
+      home.textContent ?? '',
+      /One API|Many models|OpenAI|Claude|Gemini|中转|多种模型/i
+    )
+    assert.equal(
+      rendered.container.querySelectorAll('a[href^="/sign-in"]').length,
+      1
+    )
   } finally {
     await unmountHome(rendered)
   }
@@ -427,9 +409,7 @@ describe('Primary account action', () => {
   test('leads with the account action and removes the tool market from the homepage', async () => {
     const rendered = await renderHome(null)
     try {
-      const actions = rendered.container.querySelectorAll(
-        '.lmm-intro-actions a'
-      )
+      const actions = rendered.container.querySelectorAll('.lmm-home a')
       assert.equal(
         actions[0]?.getAttribute('href'),
         '/sign-in?redirect=%2Fdashboard'
@@ -440,17 +420,8 @@ describe('Primary account action', () => {
       assert.equal(home.querySelector('a[href="/ssmcp"]'), null)
       assert.equal(home.textContent?.includes('Tool market'), false)
       assert.equal(rendered.container.textContent?.includes('ssmcpd'), false)
-      assert.ok(
-        Array.from(rendered.container.querySelectorAll('a[href="/"]')).some(
-          (link) => link.textContent?.trim() === 'Home'
-        )
-      )
-      assert.deepEqual(
-        Array.from(home.querySelectorAll('[data-cinema-panel]'), (panel) =>
-          panel.getAttribute('data-cinema-panel')
-        ),
-        ['0', '1', '2', '3']
-      )
+      assert.ok(rendered.container.querySelector('a[href="/"][aria-label]'))
+      assert.equal(actions.length, 1)
     } finally {
       await unmountHome(rendered)
     }

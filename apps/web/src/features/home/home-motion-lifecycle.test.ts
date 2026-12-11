@@ -30,7 +30,6 @@ function fixture({ graphics = true, observers = true } = {}) {
   const listeners = new Set<() => void>()
   let nextFrame = 0
   let disconnected = 0
-  let sectionTop = 64
   let intersection:
     | ((entries: { isIntersecting: boolean }[]) => void)
     | undefined
@@ -90,87 +89,28 @@ function fixture({ graphics = true, observers = true } = {}) {
       frames.delete(id)
     },
   }
-  const scrollOffsets: number[] = []
-  Object.defineProperty(view, 'scrollBy', {
-    value: (options: ScrollToOptions) => {
-      scrollOffsets.push(options.top ?? 0)
-      sectionTop -= options.top ?? 0
-      view.document.dispatchEvent(new view.Event('scroll'))
-    },
-  })
   const previous = new Map<string, PropertyDescriptor | undefined>()
   for (const [key, value] of Object.entries(globals)) {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
     Object.defineProperty(globalThis, key, { configurable: true, value })
   }
   view.document.body.innerHTML = `<main>
-    <section data-cinema><div data-cinema-inner style="top: 64px"><canvas data-film></canvas>
-      ${Array.from(
-        { length: 4 },
-        (_, index) => `<section data-cinema-panel="${index}">
-        ${index ? `<canvas data-chapter-film="${index}"></canvas>` : ''}
-        <h2>Chapter ${index}</h2><a href="/chapter-${index}">Open ${index}</a></section>`
-      ).join('')}
-      <ol>${[0, 2, 1, 3].map((index) => `<li><button data-cinema-jump="${index}">Chapter ${index}</button></li>`).join('')}</ol>
-    </div></section>
-    <button data-motion-toggle><span data-play-label>Resume</span><span data-pause-label>Pause</span></button>
-    <section data-story>
-      <div data-story-step></div><div data-story-step></div><div data-story-step></div>
-      <div data-story-panel><button>One</button></div>
-      <div data-story-panel><button>Two</button></div>
-      <div data-story-panel><button>Three</button></div>
-    </section></main>`
+    <div data-cinema><canvas data-film></canvas>
+      <a data-account-action href="/sign-in">Sign in</a>
+      <button data-motion-toggle hidden><span data-play-label>Resume</span><span data-pause-label>Pause</span></button>
+    </div></main>`
   const fixtureRoot = view.document.querySelector('main')
   assert.ok(fixtureRoot)
   // Cross happy-dom's structural DOM types once at the browser fixture boundary.
   const root = fixtureRoot as unknown as HTMLElement
-  const cinema = root.querySelector<HTMLElement>('[data-cinema]')!
-  const inner = root.querySelector<HTMLElement>('[data-cinema-inner]')!
-  const scenePanels = [
-    ...root.querySelectorAll<HTMLElement>('[data-cinema-panel]'),
-  ]
   const canvases = [...root.querySelectorAll<HTMLCanvasElement>('canvas')]
-  const panelTops = scenePanels.map((_, index) => 64 + index * 1200)
-  const canvasTops = canvases.map(() => 80)
-  const chapterScrolls: {
-    chapter: number
-    options: ScrollIntoViewOptions
-  }[] = []
-  const scrollStacked = (chapter: number) => {
-    scenePanels.forEach((_, index) => {
-      panelTops[index] = 64 + (index - chapter) * 1200
-      canvasTops[index] = 80 + (index - chapter) * 1200
-    })
-    view.document.dispatchEvent(new view.Event('scroll'))
-  }
-  scenePanels.forEach((panel, index) => {
-    Object.defineProperty(panel, 'getBoundingClientRect', {
-      value: () => ({
-        top: panelTops[index],
-        height: 1200,
-        bottom: panelTops[index] + 1200,
-      }),
-    })
-    Object.defineProperty(panel, 'scrollIntoView', {
-      value: (options: ScrollIntoViewOptions) => {
-        chapterScrolls.push({ chapter: index, options })
-        scrollStacked(index)
-      },
-    })
-  })
-  Object.defineProperty(cinema, 'getBoundingClientRect', {
-    value: () => ({ top: sectionTop, height: 3780, bottom: sectionTop + 3780 }),
-  })
-  Object.defineProperty(inner, 'getBoundingClientRect', {
-    value: () => ({ top: 64, height: 836, bottom: 900 }),
-  })
-  for (const [index, canvas] of canvases.entries()) {
+  for (const canvas of canvases) {
     Object.defineProperty(canvas, 'clientWidth', { value: 400 })
     Object.defineProperty(canvas, 'clientHeight', { value: 300 })
     Object.defineProperty(canvas, 'getBoundingClientRect', {
       value: () => ({
-        top: canvasTops[index],
-        bottom: canvasTops[index] + 300,
+        top: 80,
+        bottom: 80 + 300,
         left: 0,
         width: 400,
         height: 300,
@@ -216,11 +156,7 @@ function fixture({ graphics = true, observers = true } = {}) {
   resize(1440, 900)
   return {
     root,
-    scrollOffsets,
-    chapterScrolls,
-    scrollStacked,
     view,
-    inner,
     canvases,
     frames,
     paints,
@@ -254,17 +190,6 @@ function fixture({ graphics = true, observers = true } = {}) {
       frames.clear()
       for (const callback of pending) callback(now)
     },
-    advanceToChapter(chapter: number) {
-      for (let frame = 0; frame < 22; frame++) {
-        this.tick()
-        if (inner.dataset.chapter === String(chapter)) return
-      }
-      assert.equal(inner.dataset.chapter, String(chapter))
-    },
-    scroll(chapter: number) {
-      sectionTop = 64 - ((3780 - 836) * chapter) / 3
-      view.document.dispatchEvent(new view.Event('scroll'))
-    },
     stop() {
       cleanup?.()
       cleanup = undefined
@@ -280,21 +205,13 @@ function fixture({ graphics = true, observers = true } = {}) {
   }
 }
 
-const panels = (root: HTMLElement) => [
-  ...root.querySelectorAll<HTMLElement>('[data-cinema-panel]'),
-]
-
 test('the poster paints with one owned loop, suspends offscreen and resumes when visible', () => {
   const page = fixture()
   try {
     page.mount()
     page.tick()
-    // While images load, the page retains a static image fallback. This test
-    // verifies owned animation and offscreen work; browser review verifies
-    // the decoded image's point-sampled artwork.
     assert.ok((page.paints.get(page.canvases[0]) ?? 0) > 0)
     assert.equal(page.root.dataset.motion, 'playing')
-    assert.equal(page.root.style.getPropertyValue('--home-chapters'), '4')
     assert.equal(page.frames.size, 1)
     page.visible(false)
     assert.equal(page.frames.size, 0)
@@ -357,148 +274,37 @@ test('pause draws a static frame and resume restores a single animation loop', (
   }
 })
 
-test('reduced motion stops animation and exposes all chapters and the useful connection panel', () => {
+test('reduced motion shows the orbit once and keeps the account action available', () => {
   const page = fixture()
   try {
-    page.mount()
-    page.tick()
     page.reduce(true)
+    page.mount()
     page.tick()
     assert.equal(page.root.dataset.motion, 'reduced')
     assert.equal(page.frames.size, 0)
+    const toggle = page.root.querySelector<HTMLButtonElement>(
+      '[data-motion-toggle]'
+    )!
+    assert.equal(toggle.hidden, true)
+    assert.equal(page.canvases[0].dataset.ready, 'true')
     assert.equal(
-      page.root.querySelector<HTMLElement>('[data-motion-toggle]')!.hidden,
-      true
-    )
-    assert.ok(
-      panels(page.root).every(
-        (panel) => !panel.inert && panel.getAttribute('aria-hidden') === 'false'
-      )
-    )
-    const story = [
-      ...page.root.querySelectorAll<HTMLElement>('[data-story-panel]'),
-    ]
-    assert.deepEqual(
-      story.map((panel) => panel.inert),
-      [true, true, false]
-    )
-    assert.ok(
-      page.canvases
-        .slice(1)
-        .every((canvas) => (page.paints.get(canvas) ?? 0) > 0)
+      page.root.querySelector('[data-account-action]')?.getAttribute('href'),
+      '/sign-in'
     )
     page.reduce(false)
     page.tick()
+    assert.equal(toggle.hidden, false)
     assert.equal(page.frames.size, 1)
-  } finally {
-    page.close()
-  }
-})
-
-test('all four manual chapters are keyboard accessible and native scrolling takes over', () => {
-  const page = fixture()
-  try {
-    page.mount()
+    page.reduce(true)
     page.tick()
-    for (const chapter of [1, 2, 3, 0]) {
-      const button = page.root.querySelector<HTMLButtonElement>(
-        `[data-cinema-jump="${chapter}"]`
-      )!
-      button.focus()
-      button.click()
-      page.advanceToChapter(chapter)
-      assert.equal(button.getAttribute('aria-pressed'), 'true')
-      assert.equal(page.inner.dataset.chapter, String(chapter))
-      assert.deepEqual(
-        panels(page.root).map((panel) => panel.inert),
-        Array.from({ length: 4 }, (_, index) => index !== chapter)
-      )
-      const progress = Number(button.style.getPropertyValue('--chapter-progress'))
-      assert.ok(progress > 0 && progress <= 1)
-      assert.ok(page.scrollOffsets.length > 0)
-    }
-    for (const chapter of [1, 2, 3, 0]) {
-      page.scroll(chapter)
-      page.advanceToChapter(chapter)
-      assert.equal(page.inner.dataset.chapter, String(chapter))
-    }
+    assert.equal(page.frames.size, 0)
   } finally {
     page.close()
   }
 })
-
-for (const [width, height] of [
-  [320, 700],
-  [390, 844],
-  [900, 900],
-  [844, 390],
-  [1440, 600],
-]) {
-  test(`the ${width} by ${height} page exposes all chapters and navigates native stacked content`, () => {
-    const page = fixture()
-    try {
-      page.resize(width, height)
-      page.scrollStacked(0)
-      page.mount()
-      page.tick()
-      assert.equal(page.root.dataset.cinemaLayout, 'stacked')
-      assert.ok(
-        panels(page.root).every(
-          (panel) =>
-            !panel.inert && panel.getAttribute('aria-hidden') === 'false'
-        )
-      )
-      assert.equal(
-        page.paints.size,
-        1,
-        'offscreen chapter canvases are not rendered'
-      )
-      for (const chapter of [1, 2, 3, 0]) {
-        const button = page.root.querySelector<HTMLButtonElement>(
-          `[data-cinema-jump="${chapter}"]`
-        )
-        assert.ok(button)
-        button.focus()
-        button.click()
-        page.tick()
-        assert.deepEqual(page.chapterScrolls.at(-1), {
-          chapter,
-          options: { block: 'start', behavior: 'smooth' },
-        })
-        assert.equal(page.inner.dataset.chapter, String(chapter))
-        assert.equal(button.getAttribute('aria-pressed'), 'true')
-        assert.ok(panels(page.root).every((panel) => !panel.inert))
-        assert.ok((page.paints.get(page.canvases[chapter]) ?? 0) > 0)
-        assert.equal(
-          page.frames.size,
-          1,
-          'chapter canvases share one animation loop'
-        )
-      }
-      page.scrollStacked(3)
-      page.tick()
-      assert.equal(
-        page.inner.dataset.chapter,
-        '3',
-        'native scrolling updates navigation'
-      )
-      page.resize(1440, 900)
-      page.tick()
-      assert.equal(page.root.dataset.cinemaLayout, 'immersive')
-      assert.equal(panels(page.root).filter((panel) => !panel.inert).length, 1)
-      page.resize(width, height)
-      page.tick()
-      assert.equal(page.root.dataset.cinemaLayout, 'stacked')
-      assert.ok(panels(page.root).every((panel) => !panel.inert))
-      assert.equal(page.frames.size, 1)
-    } finally {
-      page.close()
-    }
-  })
-}
 
 for (const options of [{ graphics: false }, { observers: false }]) {
-  test(`static fallback preserves all four chapters when ${options.graphics === false ? 'canvas' : 'observers'} is unavailable`, () => {
+  test(`static fallback preserves sign-in when ${options.graphics === false ? 'canvas' : 'observers'} is unavailable`, () => {
     const page = fixture(options)
     try {
       page.mount()
@@ -509,12 +315,8 @@ for (const options of [{ graphics: false }, { observers: false }]) {
         page.root.querySelector<HTMLElement>('[data-motion-toggle]')!.hidden,
         true
       )
-      assert.ok(
-        panels(page.root).every(
-          (panel) =>
-            !panel.inert && panel.getAttribute('aria-hidden') === 'false'
-        )
-      )
+      assert.ok(page.root.querySelector('[data-account-action]'))
+      assert.equal(page.paints.size, options.graphics === false ? 0 : 1)
     } finally {
       page.close()
     }
@@ -533,15 +335,8 @@ test('cleanup releases every canvas, observer, frame and preference listener', (
     assert.equal(page.disconnected, 2)
     assert.equal(page.preferenceListeners, 0)
     assert.equal(page.root.dataset.motion, undefined)
-    assert.equal(page.root.style.getPropertyValue('--home-chapters'), '')
     assert.ok(
       page.canvases.every((canvas) => canvas.width === 0 && canvas.height === 0)
-    )
-    assert.equal(page.root.dataset.cinemaLayout, undefined)
-    assert.ok(
-      panels(page.root).every(
-        (panel) => !panel.inert && !panel.hasAttribute('aria-hidden')
-      )
     )
     page.reduce(true)
     page.resize(1440, 900)
@@ -549,64 +344,6 @@ test('cleanup releases every canvas, observer, frame and preference listener', (
     page.root.querySelector<HTMLButtonElement>('[data-motion-toggle]')!.click()
     page.tick()
     assert.equal(page.frames.size, 0)
-  } finally {
-    page.close()
-  }
-})
-
-test('the connection guide changes chapters while the poster is offscreen without painting it', () => {
-  const page = fixture()
-  try {
-    const story = page.root.querySelector<HTMLElement>('[data-story]')!
-    const steps = [
-      ...page.root.querySelectorAll<HTMLElement>('[data-story-step]'),
-    ]
-    const guidePanels = [
-      ...page.root.querySelectorAll<HTMLElement>('[data-story-panel]'),
-    ]
-    let current = 0
-    Object.defineProperty(story, 'getBoundingClientRect', {
-      value: () => ({
-        top: 100 - current * 240,
-        height: 720,
-        bottom: 820 - current * 240,
-      }),
-    })
-    steps.forEach((step, index) => {
-      Object.defineProperty(step, 'offsetHeight', { value: 120 })
-      Object.defineProperty(step, 'getBoundingClientRect', {
-        value: () => ({
-          top: page.view.innerHeight / 2 - 60 + (index - current) * 240,
-          height: 120,
-          bottom: page.view.innerHeight / 2 + 60 + (index - current) * 240,
-        }),
-      })
-    })
-    page.mount()
-    page.tick()
-    assert.equal(story.dataset.chapter, '0')
-    page.visible(false)
-    assert.equal(page.frames.size, 0)
-    const painted = page.canvases.map((canvas) => page.paints.get(canvas) ?? 0)
-    for (const chapter of [1, 2, 0]) {
-      current = chapter
-      page.view.document.dispatchEvent(new page.view.Event('scroll'))
-      page.tick()
-      assert.equal(story.dataset.chapter, String(chapter))
-      assert.deepEqual(
-        guidePanels.map((panel) => panel.inert),
-        [0, 1, 2].map((index) => index !== chapter)
-      )
-      assert.deepEqual(
-        guidePanels.map((panel) => panel.getAttribute('aria-hidden')),
-        [0, 1, 2].map((index) => String(index !== chapter))
-      )
-      assert.deepEqual(
-        page.canvases.map((canvas) => page.paints.get(canvas) ?? 0),
-        painted
-      )
-      assert.equal(page.frames.size, 0)
-    }
   } finally {
     page.close()
   }

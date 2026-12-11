@@ -26,6 +26,7 @@ import { LMM_BRAND_NAME } from '@/components/lmm-brand-mark'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
+import { useAuthStore } from '@/stores/auth-store'
 
 import './forge-public-shell.css'
 import './forge-navigation.css'
@@ -43,9 +44,17 @@ export function ForgePublicShell(props: ForgePublicShellProps) {
   const isHome = useRouterState({
     select: (state) => state.location.pathname === '/',
   })
-  const navLinks = useTopNavLinks('public').map((link) =>
-    link.href === '/' ? { ...link, title: t('Home') } : link
-  )
+  const signedIn = useAuthStore((state) => Boolean(state.auth.user))
+  const links = useTopNavLinks('public')
+  const navLinks =
+    isHome && links.length
+      ? [
+          ...links.filter((link) => link.href !== '/'),
+          { title: t('Store'), href: '/store', secondary: true },
+        ]
+      : links.map((link) =>
+          link.href === '/' ? { ...link, title: t('Home') } : link
+        )
 
   useEffect(() => {
     const previousTitle = document.title
@@ -66,6 +75,7 @@ export function ForgePublicShell(props: ForgePublicShellProps) {
       }
       navLinks={navLinks}
       showNotifications={false}
+      showAuthButtons={!isHome || signedIn}
       headerProps={{
         useDynamicNavLinks: false,
         className: isHome

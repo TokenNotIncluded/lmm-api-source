@@ -75,36 +75,24 @@ function fixture() {
   }
 }
 
-test('the motion field renders offline and other chapters keep their own scene', () => {
+test('the interactive orbit keeps moving without cycling through provider marks', () => {
   const view = fixture()
   try {
     const { element, poster, pixels } = view.canvas()
-    poster.draw(0, pointer, 0, true)
+    poster.draw(pointer, 0, true)
     assert.equal(element.dataset.ready, 'true')
-    assert.equal(element.dataset.sculpture, 'signalOrbit')
-    assert.ok(pixels().some((n, i) => i % 4 !== 3 && n !== 7))
-    poster.draw(3, pointer, 0, true)
-    assert.equal(element.dataset.sculpture, 'pelicanBicycle')
-  } finally {
-    view.close()
-  }
-})
-
-test('page and mobile canvas clocks are independent and survive pause', () => {
-  const view = fixture()
-  try {
-    const first = view.canvas(),
-      second = view.canvas()
-    for (let i = 0; i < 122; i++) first.poster.draw(0, pointer, 0.08)
-    assert.equal(first.element.dataset.sculpture, 'signalSphere')
-    second.poster.draw(0, pointer, 0, true)
-    assert.equal(second.element.dataset.sculpture, 'signalOrbit')
-    for (let i = 0; i < 10; i++) first.poster.draw(0, pointer, 10, true)
-    assert.equal(first.element.dataset.sculpture, 'signalSphere')
-    first.poster.draw(3, pointer, 0.08)
-    assert.equal(first.element.dataset.sculpture, 'pelicanBicycle')
-    first.poster.draw(0, pointer, 0, true)
-    assert.equal(first.element.dataset.sculpture, 'signalSphere')
+    const first = pixels()
+    assert.ok(first.some((n, i) => i % 4 !== 3 && n !== 7))
+    // Cross the former automatic provider rotation, even with stale picker state.
+    element.dataset.protocol = 'chat'
+    for (let i = 0; i < 345; i++) {
+      poster.draw(pointer, 0.08)
+      assert.equal(element.dataset.sculpture, 'signalOrbit')
+    }
+    assert.notDeepEqual(pixels(), first)
+    const paused = pixels()
+    poster.draw(pointer, 1, true)
+    assert.deepEqual(pixels(), paused)
   } finally {
     view.close()
   }
@@ -115,20 +103,20 @@ test('pause freezes brush offsets, theme redraws use light pixels, disposal is f
   try {
     const { element, poster, pixels } = view.canvas()
     const brush = { ...pointer, active: true, vx: 500 }
-    for (let i = 0; i < 5; i++) poster.draw(2, brush, 1 / 30)
-    poster.draw(2, brush, 0, true)
+    for (let i = 0; i < 5; i++) poster.draw(brush, 1 / 30)
+    poster.draw(brush, 0, true)
     const frozen = pixels()
-    poster.draw(2, pointer, 0.06, true)
+    poster.draw(pointer, 0.06, true)
     assert.deepEqual(pixels(), frozen)
     view.light()
-    poster.draw(2, pointer, 0, true)
+    poster.draw(pointer, 0, true)
     assert.deepEqual(Array.from(pixels().slice(0, 4)), [246, 244, 240, 255])
     poster.dispose()
     assert.equal(element.width, 0)
     assert.equal(element.height, 0)
     assert.equal(element.dataset.ready, undefined)
     const disposed = pixels()
-    poster.draw(1, brush, 0.08)
+    poster.draw(brush, 0.08)
     assert.deepEqual(pixels(), disposed)
   } finally {
     view.close()
@@ -142,41 +130,15 @@ test('ready fires once after the first real frame, not at construction or after 
     const first = view.canvas(() => calls++)
     await Promise.resolve()
     assert.equal(calls, 0)
-    first.poster.draw(0, pointer, 0, true)
-    first.poster.draw(0, pointer, 0, true)
+    first.poster.draw(pointer, 0, true)
+    first.poster.draw(pointer, 0, true)
     await Promise.resolve()
     assert.equal(calls, 1)
     const second = view.canvas(() => calls++)
-    second.poster.draw(0, pointer, 0, true)
+    second.poster.draw(pointer, 0, true)
     second.poster.dispose()
     await Promise.resolve()
     assert.equal(calls, 1)
-  } finally {
-    view.close()
-  }
-})
-
-test('the selected protocol holds its mark, keeps the other chapters separate and releases the opening loop', () => {
-  const view = fixture()
-  try {
-    const { element, poster } = view.canvas()
-    for (const [protocol, mark] of [
-      ['chat', 'openaiMark'],
-      ['messages', 'claudeMark'],
-      ['gemini', 'geminiMark'],
-      ['base', 'signalOrbit'],
-    ]) {
-      element.dataset.protocol = protocol
-      poster.draw(0, pointer, 0, true)
-      assert.equal(element.dataset.sculpture, mark)
-      poster.draw(1, pointer, 0, true)
-      assert.equal(element.dataset.sculpture, 'shop')
-      for (let i = 0; i < 120; i++) poster.draw(0, pointer, 0.08)
-      assert.equal(
-        element.dataset.sculpture,
-        protocol === 'base' ? 'signalSphere' : mark
-      )
-    }
   } finally {
     view.close()
   }

@@ -169,86 +169,6 @@ async function assertTarget(locator, label) {
   assert.ok(target.unobstructed, `${label}: target is covered ${details}`)
 }
 
-async function chapterState(home, chapter, immersive) {
-  const state = await home.evaluate((element) => ({
-    active: Number(
-      element.querySelector('[data-cinema-inner]').dataset.chapter
-    ),
-    selected: [...element.querySelectorAll('[data-cinema-jump]')]
-      .filter((button) => button.getAttribute('aria-pressed') === 'true')
-      .map((button) => Number(button.dataset.cinemaJump)),
-    panels: [...element.querySelectorAll('[data-cinema-panel]')].map(
-      (panel) => ({
-        chapter: Number(panel.dataset.cinemaPanel),
-        inert: panel.inert,
-        hidden: panel.getAttribute('aria-hidden'),
-      })
-    ),
-    overflow: document.documentElement.scrollWidth - innerWidth,
-  }))
-  assert.equal(state.active, chapter)
-  assert.deepEqual(state.selected, [chapter])
-  for (const panel of state.panels) {
-    const hidden = immersive && panel.chapter !== chapter
-    assert.equal(panel.inert, hidden, `Chapter ${panel.chapter}: inert state`)
-    assert.equal(
-      panel.hidden,
-      String(hidden),
-      `Chapter ${panel.chapter}: aria-hidden`
-    )
-  }
-  assert.ok(state.overflow <= 1, 'Horizontal document overflow')
-  return state
-}
-
-async function waitForChapter(page, chapter) {
-  await page.waitForFunction(
-    (value) => {
-      const root = document.querySelector('.lmm-home')
-      const inner = root?.querySelector('[data-cinema-inner]')
-      const selected = root?.querySelector(
-        `[data-cinema-jump="${value}"][aria-pressed="true"]`
-      )
-      const progress = Number(inner?.style.getPropertyValue('--scene-progress'))
-      return (
-        Number(inner?.dataset.chapter) === value &&
-        !!selected &&
-        (root.dataset.cinemaLayout !== 'immersive' ||
-          Math.abs(progress - value) < 0.025)
-      )
-    },
-    chapter,
-    { timeout: 8000 }
-  )
-  await settle(page)
-}
-
-async function scrollProgress(home, progress) {
-  // Use the actual scroll container and DOM geometry; no internal motion API.
-  return home.evaluate((root, value) => {
-    const cinema = root.querySelector('[data-cinema]')
-    const inner = root.querySelector('[data-cinema-inner]')
-    const rect = cinema.getBoundingClientRect()
-    const top = Number.parseFloat(getComputedStyle(inner).top) || 0
-    const lastChapter = root.querySelectorAll('[data-cinema-panel]').length - 1
-    const distance =
-      rect.top -
-      top +
-      ((rect.height - inner.getBoundingClientRect().height) * value) /
-        lastChapter
-    let parent = cinema.parentElement
-    while (
-      parent &&
-      (!/(auto|scroll)/.test(getComputedStyle(parent).overflowY) ||
-        parent.scrollHeight <= parent.clientHeight)
-    ) {
-      parent = parent.parentElement
-    }
-    ;(parent ?? window).scrollBy({ top: distance, behavior: 'instant' })
-    return { requestedProgress: value, distance }
-  }, progress)
-}
-
 try {
   for (const scenario of selected) {
     const { name, width, height, theme, motion, language, assistantEnabled } =
@@ -284,7 +204,7 @@ try {
       ]) {
         const original = CanvasRenderingContext2D.prototype[method]
         CanvasRenderingContext2D.prototype[method] = function (...args) {
-          if (this.canvas.matches('[data-film], [data-chapter-film]')) {
+          if (this.canvas.matches('[data-film]')) {
             window.__lmmHomeReviewPaints.total += 1
             if (!this.canvas.isConnected)
               window.__lmmHomeReviewPaints.detached += 1
@@ -345,53 +265,48 @@ try {
       )
       await settle(page)
       const home = page.locator('.lmm-home')
-      const immersive =
-        (await home.getAttribute('data-cinema-layout')) === 'immersive'
-      evidence.layout = immersive ? 'immersive' : 'stacked'
-      const innerPosition = await home
-        .locator('[data-cinema-inner]')
-        .evaluate((inner) => getComputedStyle(inner).position)
-      assert.equal(
-        innerPosition,
-        immersive ? 'sticky' : 'relative',
-        `${name}: CSS and motion layout disagree`
-      )
-      if (['laptop', 'landscape'].includes(name)) {
-        assert.equal(
-          immersive,
-          false,
-          `${name}: short screens need a stacked layout`
-        )
-      }
       assert.equal(await page.locator('html').getAttribute('lang'), language)
       assert.equal(await home.locator('h1').count(), 1)
-      assert.equal(await home.locator('[data-cinema-panel]').count(), 4)
-      assert.equal(await home.locator('canvas[data-film]').count(), 1)
-      assert.equal(await home.locator('[data-account-action]').count(), 1)
-      assert.ok(
-        (await home.locator('.lmm-intro .lmm-home-eyebrow').innerText()).trim()
+      assert.equal(await home.locator('h1').textContent(), 'LMM')
+      assert.equal(await home.locator('canvas').count(), 1)
+      assert.doesNotMatch(
+        await home.innerText(),
+        /One API|Many models|OpenAI|Claude|Gemini|中转|多种模型/i
       )
-      assert.deepEqual(
+      assert.equal(
         await home
-          .locator('[data-cinema-jump]')
-          .evaluateAll((buttons) =>
-            buttons.map((button) => Number(button.dataset.cinemaJump))
-          ),
-        [0, 1, 2, 3]
+          .locator('[data-cinema-jump], [data-protocol], .lmm-endpoints')
+          .count(),
+        0
       )
-      await waitForChapter(page, 0)
-      evidence.checks.initial = await chapterState(home, 0, immersive)
-      const primary = home.locator('.lmm-intro-actions [data-account-action]')
+      assert.equal(await home.locator('a').count(), 1)
+      const primary = home.locator('[data-account-action]')
       await primary.waitFor()
-      assert.equal(await home.locator('.lmm-intro-actions a').count(), 2)
       assert.equal(await page.locator('a[href="/ssmcp"]').count(), 0)
-      for (const action of await home.locator('.lmm-intro-actions a').all()) {
-        await action.scrollIntoViewIfNeeded()
-        await assertTarget(action, `${name}: intro action`)
-      }
-      // Inspect the actual initial frame before visiting lower chapters.
-      await home.locator('#lmm-home-title').scrollIntoViewIfNeeded()
-      await waitForChapter(page, 0)
+      assert.equal(await page.locator('a[href^="/sign-in"]').count(), 1)
+      await assertTarget(primary, `${name}: account action`)
+      const bounds = await home.evaluate((element) => {
+        const action = element
+          .querySelector('[data-account-action]')
+          .getBoundingClientRect()
+        const orbit = element
+          .querySelector('[data-film]')
+          .getBoundingClientRect()
+        return {
+          width: document.documentElement.scrollWidth,
+          actionBottom: action.bottom,
+          spacing: action.top - orbit.bottom,
+          center: orbit.left + orbit.width / 2,
+        }
+      })
+      assert.ok(
+        bounds.width <= width &&
+          bounds.actionBottom <= height + 1 &&
+          bounds.spacing >= -1,
+        JSON.stringify(bounds)
+      )
+      assert.ok(Math.abs(bounds.center - width / 2) < 2)
+      evidence.checks.initial = bounds
       await capture('initial')
 
       const toggle = home.locator('[data-motion-toggle]')
@@ -413,8 +328,6 @@ try {
         await toggle.click()
         assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
         assert.equal(await home.getAttribute('data-motion'), 'paused')
-        // In a stacked layout, the top control and hero may occupy different screens.
-        // Sample the visible artwork so offscreen suspension is not mistaken for pause.
         await heroCanvas.scrollIntoViewIfNeeded()
         evidence.checks.paused = await assertStill(page, name)
         await toggle.scrollIntoViewIfNeeded()
@@ -425,61 +338,11 @@ try {
         evidence.checks.resumed = await assertMoving(page, name)
       }
 
-      evidence.checks.chapters = []
-      for (const chapter of [1, 2, 3]) {
-        const jump = home.locator(`[data-cinema-jump="${chapter}"]`)
-        await jump.scrollIntoViewIfNeeded()
-        await assertTarget(jump, `${name}: chapter ${chapter}`)
-        // Keyboard activation verifies the same route through the chapter control.
-        await jump.focus()
-        await jump.press('Enter')
-        await waitForChapter(page, chapter)
-        evidence.checks.chapters.push(
-          await chapterState(home, chapter, immersive)
-        )
-        await capture(`chapter-${chapter}`)
-      }
-
-      if (immersive) {
-        // A paused native scroll gives a reproducible midpoint for visual inspection.
-        await toggle.click()
-        assert.equal(await home.getAttribute('data-motion'), 'paused')
-        evidence.checks.midpointScroll = await scrollProgress(home, 0.5)
-        await page.waitForFunction(() => {
-          const inner = document.querySelector('[data-cinema-inner]')
-          return (
-            Math.abs(
-              Number(inner.style.getPropertyValue('--scene-progress')) - 0.5
-            ) < 0.025
-          )
-        })
-        await settle(page)
-        await capture('transition-midpoint')
-        evidence.checks.midpointStill = await assertStill(
-          page,
-          `${name}: midpoint`
-        )
-        // Further native scrolling must continue to the adjacent chapter.
-        await scrollProgress(home, 1)
-        await waitForChapter(page, 1)
-        evidence.checks.nativeScroll = await chapterState(home, 1, true)
-        await toggle.click()
-      } else {
-        const adjacent = home.locator('[data-cinema-panel="3"]')
-        await adjacent.evaluate((panel) =>
-          panel.scrollIntoView({ block: 'start', behavior: 'instant' })
-        )
-        await waitForChapter(page, 3)
-        evidence.checks.nativeScroll = await chapterState(home, 3, false)
-        if (motion === 'reduce')
-          evidence.checks.reducedAfterScroll = await assertStill(page, name)
-        await capture('stacked-page', true)
-      }
-
-      const first = home.locator('[data-cinema-jump="0"]')
-      await first.scrollIntoViewIfNeeded()
-      await first.click()
-      await waitForChapter(page, 0)
+      assert.equal(
+        await heroCanvas.getAttribute('data-sculpture'),
+        'signalOrbit'
+      )
+      await capture('orbit')
       await primary.scrollIntoViewIfNeeded()
       await assertTarget(primary, `${name}: primary keyboard entry`)
       const beforeNavigation = await paints(page)
@@ -491,10 +354,7 @@ try {
           url.searchParams.get('redirect') === '/dashboard'
       )
       await page.locator('input[autocomplete="username"]').waitFor()
-      assert.equal(
-        await page.locator('[data-film], [data-chapter-film]').count(),
-        0
-      )
+      assert.equal(await page.locator('[data-film]').count(), 0)
       evidence.checks.afterNavigation = await assertStill(
         page,
         `${name}: left home`

@@ -1,17 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
-import {
-  getSculpture,
-  HOME_SEQUENCES,
-  sequenceAt,
-  type SculptureId,
-} from './home-sculptures'
-import {
-  hash,
-  mix as lerp,
-  smooth,
-  type Point,
-  type Vec3,
-} from './sculptures/geometry'
+import { hash, mix as lerp, type Point, type Vec3 } from './sculptures/geometry'
+import { signalOrbit } from './sculptures/signal'
 
 type Pointer = {
   x: number
@@ -84,7 +73,14 @@ export function createHomePoster(
     { length: count * 2 },
     (_, i) => hash(i) - 0.5
   )
-  const ages = new Float64Array(HOME_SEQUENCES.length)
+  const orbit = signalOrbit()
+  const [yaw, pitch] = orbit.view ?? [0, 0]
+  const cy = Math.cos(yaw),
+    sy = Math.sin(yaw),
+    cp = Math.cos(pitch),
+    sp = Math.sin(pitch)
+  // Start in the same pose as the original opening frame. Never reset the orbit.
+  let age = 1.15
   const position: Vec3 = [0, 0, 0]
   let bitmap: ImageData | undefined,
     pixels: Uint32Array | undefined,
@@ -93,52 +89,9 @@ export function createHomePoster(
   let width = 0,
     height = 0,
     ratio = 1
-  let colors = new WeakMap<Point[], Paint>()
+  let colors: Paint | undefined
   let palette = posterPalette([23, 23, 23])
   let themeKey: string | undefined
-  // Hold the selected protocol until the visitor returns to Base URL.
-  // A single transition shares the existing painter, time budget and pause state.
-  let selection: SculptureId | undefined
-  let previous: SculptureId | undefined
-  let selectionMix = 1
-  let selectedAge = 0
-  let previousAge = 0
-  const opening = (seconds: number, still: boolean) => {
-    const protocol = canvas.dataset.protocol
-    const requested =
-      protocol === 'chat'
-        ? 'openaiMark'
-        : protocol === 'messages'
-          ? 'claudeMark'
-          : protocol === 'gemini'
-            ? 'geminiMark'
-            : undefined
-    const auto = sequenceAt(0, ages[0])
-    if (requested !== selection) {
-      previous =
-        selectionMix < 0.5 && previous
-          ? previous
-          : (selection ?? (auto.mix < 0.5 ? auto.from : auto.to))
-      previousAge = selection ? selectedAge : auto.age
-      selection = requested
-      selectedAge = 0
-      selectionMix = 0
-      if (!selection) ages[0] = 0
-    }
-    if (!selection && selectionMix === 1) return auto
-    if (!selection && selectionMix === 0) selectedAge = sequenceAt(0, 0).age
-    selectedAge += seconds
-    previousAge += seconds
-    selectionMix = still ? 1 : Math.min(1, selectionMix + seconds / 0.64)
-    const target = selection ?? 'signalOrbit'
-    return {
-      from: selectionMix === 1 ? target : (previous ?? target),
-      to: target,
-      mix: selectionMix === 1 ? 0 : smooth(selectionMix),
-      age: selectionMix === 1 ? selectedAge : previousAge,
-      nextAge: selectedAge,
-    } as const
-  }
   const refreshTheme = () => {
     const key = document.documentElement.className
     if (key === themeKey) return
@@ -150,7 +103,7 @@ export function createHomePoster(
       (color >>> 8) & 255,
       color & 255,
     ])
-    colors = new WeakMap()
+    colors = undefined
     paintGround()
   }
   /** Geometry carries the depth; the stage stays flat and neutral. */
@@ -161,7 +114,7 @@ export function createHomePoster(
     (palette.light ? 0.45 : 0.2) +
     ((palette.light ? 0.55 : 0.8) * tone) / (TONES - 1)
   const paintFor = (points: Point[]) => {
-    let paint = colors.get(points)
+    let paint = colors
     if (!paint) {
       paint = {
         tones: new Uint32Array(points.length * TONES),
@@ -184,12 +137,12 @@ export function createHomePoster(
         )
         paint.trail[i] = palette.coverage(pixel, 0.14)
       }
-      colors.set(points, paint)
+      colors = paint
     }
     return paint
   }
   return {
-    draw(progress: number, pointer: Pointer, delta: number, still = false) {
+    draw(pointer: Pointer, delta: number, still = false) {
       if (!alive) return
       const w = canvas.clientWidth,
         h = canvas.clientHeight
@@ -208,72 +161,23 @@ export function createHomePoster(
         themeKey = undefined
       }
       refreshTheme()
-      const chapter = Math.min(
-        ages.length - 1,
-        Math.max(0, Number.isFinite(progress) ? progress : 0)
-      )
-      const from = Math.floor(chapter),
-        to = Math.min(ages.length - 1, from + 1),
-        pageMix = smooth(chapter - from)
       const seconds = still
         ? 0
         : Math.min(0.08, Math.max(0, Number.isFinite(delta) ? delta : 0))
-      if (!still) {
-        ages[from] += seconds
-        if (to !== from && pageMix > 0) ages[to] += seconds
-      }
-      const left =
-          from === 0 ? opening(seconds, still) : sequenceAt(from, ages[from]),
-        right = sequenceAt(to, ages[to])
-      const visible = pageMix < 0.5 ? left : right
-      const sculpture = visible.mix < 0.5 ? visible.from : visible.to
-      if (canvas.dataset.sculpture !== sculpture) {
-        canvas.dataset.sculpture = sculpture
-      }
+      age += seconds
+      const pose = orbit.animate(age)
+      const paint = paintFor(orbit.points)
       // Free-floating stipple: no lattice, so no brick rows or moiré bands.
       const size = Math.max(1, Math.round((w < 480 ? 1.25 : 1.5) * ratio)),
         round = size >= 3,
         trailStart = size + 1
-      const inputs = [
-        {
-          id: left.from,
-          weight: (1 - pageMix) * (1 - left.mix),
-          age: left.age,
-        },
-        { id: left.to, weight: (1 - pageMix) * left.mix, age: left.nextAge },
-        { id: right.from, weight: pageMix * (1 - right.mix), age: right.age },
-        { id: right.to, weight: pageMix * right.mix, age: right.nextAge },
-      ]
-      const layers = inputs
-        .filter((l) => l.weight > 0)
-        .map((layer) => {
-          const model = getSculpture(layer.id),
-            [yaw, pitch] = model.view ?? [0, 0]
-          return {
-            ...layer,
-            model,
-            pose: model.animate(layer.age),
-            paint: paintFor(model.points),
-            cy: Math.cos(yaw),
-            sy: Math.sin(yaw),
-            cp: Math.cos(pitch),
-            sp: Math.sin(pitch),
-          }
-        })
-      const spread =
-        (1 - pageMix) * Math.sin(Math.PI * left.mix) ** 2 +
-        pageMix * Math.sin(Math.PI * right.mix) ** 2
-      const n = Math.min(
-        count,
-        Math.max(...layers.map((l) => l.model.points.length))
-      )
+      const n = Math.min(count, orbit.points.length)
       if (!n || !bitmap || !pixels || !depths || !ground) return
       pixels.set(ground)
       depths.fill(-Infinity)
-      // Leave room for dispersal in every direction, then return to the resting frame.
-      const scale = Math.min(w * 0.34, h * 0.35) * (1 - spread * 0.08),
+      const scale = Math.min(w * 0.34, h * 0.35),
         centerX = w / 2,
-        centerY = h * (0.48 + spread * 0.015)
+        centerY = h * 0.48
       const stride = canvas.width,
         rows = canvas.height
       const brushX = pointer.x - pointer.previousX,
@@ -283,51 +187,22 @@ export function createHomePoster(
       const radius = Math.min(w, h) * (0.22 + speed / 22000)
       const recovery = Math.exp(-20 * seconds)
       for (let i = 0; i < n; i++) {
-        let x = 0,
-          y = 0,
-          z = 0,
-          red = 0,
-          green = 0,
-          blue = 0
-        let tone = 0,
-          pixel = 0,
-          trail = 0
-        for (const layer of layers) {
-          const sample = Math.floor((i / n) * layer.model.points.length),
-            p = layer.model.points[sample]
-          position[0] = p.x
-          position[1] = p.y
-          position[2] = p.z
-          layer.pose(p, position)
-          const rx = position[0] * layer.cy + position[2] * layer.sy
-          const rz = position[2] * layer.cy - position[0] * layer.sy
-          x += rx * layer.weight
-          y += (position[1] * layer.cp + rz * layer.sp) * layer.weight
-          z += (rz * layer.cp - position[1] * layer.sp) * layer.weight
-          tone = sample * TONES + TONES - 1
-          pixel = layer.paint.tones[tone]
-          if (layers.length === 1) {
-            trail = layer.paint.trail[sample]
-          } else {
-            red += (pixel & 255) * layer.weight
-            green += ((pixel >>> 8) & 255) * layer.weight
-            blue += ((pixel >>> 16) & 255) * layer.weight
-          }
-        }
-        x += scatter[i * 2] * spread * 0.18
-        y += (scatter[i * 2 + 1] * 0.2 + 0.08) * spread
-        z += scatter[i * 2] * spread * 0.12
+        const sample = Math.floor((i / n) * orbit.points.length)
+        const point = orbit.points[sample]
+        position[0] = point.x
+        position[1] = point.y
+        position[2] = point.z
+        pose(point, position)
+        const x = position[0] * cy + position[2] * sy
+        const rz = position[2] * cy - position[0] * sy
+        const y = position[1] * cp + rz * sp
+        const z = rz * cp - position[1] * sp
         const depth = Math.min(
           TONES - 1,
           Math.max(0, Math.round((z + 0.9) * 0.55 * (TONES - 1)))
         )
-        if (layers.length > 1) {
-          const solid = pack(red, green, blue)
-          pixel = palette.coverage(solid, depthAlpha(depth))
-          trail = palette.coverage(solid, 0.14)
-        } else {
-          pixel = layers[0].paint.tones[tone - (TONES - 1) + depth]
-        }
+        const pixel = paint.tones[sample * TONES + depth]
+        const trail = paint.trail[sample]
         const perspective = 3.9 / (3.9 - z * 0.42)
         const px = centerX + x * scale * perspective
         const py = centerY - y * scale * perspective
@@ -421,6 +296,7 @@ export function createHomePoster(
       // Notify only after a real frame. A microtask avoids re-entering the owner.
       if (!ready) {
         ready = true
+        canvas.dataset.sculpture = 'signalOrbit'
         canvas.dataset.ready = 'true'
         queueMicrotask(() => {
           if (alive) onReady()
@@ -437,7 +313,7 @@ export function createHomePoster(
       pixels = undefined
       depths = undefined
       ground = undefined
-      colors = new WeakMap()
+      colors = undefined
     },
   }
 }

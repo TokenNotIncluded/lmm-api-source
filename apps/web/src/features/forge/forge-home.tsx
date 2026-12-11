@@ -21,14 +21,10 @@ import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { StoreIcon } from '@/components/layout/components/store-icon'
 import { Button } from '@/components/ui/button'
 import { HomeLanding } from '@/features/home/home-landing'
-import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
-import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 import { getAuthenticatedLandingRoute } from '@/lib/console-activation'
-import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { ForgePublicShell } from './forge-public-shell'
@@ -36,11 +32,7 @@ import { ForgePublicShell } from './forge-public-shell'
 export function ForgeHome() {
   const { t, i18n } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const { status } = useStatus()
   const { systemName } = useSystemConfig()
-  const navLinks = useTopNavLinks('public')
-  const navigation = parseHeaderNavModulesFromStatus(status)
-  const pricingLink = navLinks.find((link) => link.href === '/pricing')
   const rootRef = useRef<HTMLElement>(null)
   const presetLanguage = i18n.resolvedLanguage || i18n.language || 'en'
   useEffect(() => {
@@ -67,7 +59,6 @@ export function ForgeHome() {
       <HomeLanding
         rootRef={rootRef}
         brandName={systemName}
-        navigation={navigation}
         t={t}
         primaryAction={
           <Button
@@ -82,27 +73,8 @@ export function ForgeHome() {
             }
           >
             {user ? t('Open console') : t('Sign in')}
+            <ArrowRight data-icon='inline-end' aria-hidden='true' />
           </Button>
-        }
-        storeAction={
-          <Button size='lg' render={<Link to='/store' />}>
-            <StoreIcon data-icon='inline-start' aria-hidden='true' />
-            {t('Browse products')}
-          </Button>
-        }
-        pricingAction={
-          pricingLink ? (
-            <Link
-              to={pricingLink.requiresAuth ? '/sign-in' : '/pricing'}
-              search={
-                pricingLink.requiresAuth ? { redirect: '/pricing' } : undefined
-              }
-              className='lmm-text-link'
-            >
-              {t('View pricing')}
-              <ArrowRight aria-hidden='true' />
-            </Link>
-          ) : null
         }
       />
     </ForgePublicShell>

@@ -153,7 +153,7 @@ export const publicSiteTools: WebMcpToolFactory = () => [
     name: 'lmm_home_read',
     title: 'Read the LMM home page summary',
     description:
-      'Read what LMM is in one call: the products behind the single endpoint, the connection methods, the public entry points and how to get started. Read-only.',
+      'Read public links and setup instructions for LMM API. Read-only.',
     inputSchema: EMPTY_INPUT_SCHEMA,
     annotations: { readOnlyHint: true },
     execute: async (_rawInput, options) => {
@@ -164,7 +164,7 @@ export const publicSiteTools: WebMcpToolFactory = () => [
         page: '/',
         product: {
           name: 'LMM',
-          summary: 'One base URL for chat, reasoning, vision and audio models.',
+          summary: 'Sign in to manage API keys and review usage.',
           base_url: `${siteOrigin()}/v1`,
           protocols: [
             'OpenAI Chat Completions',
