@@ -48,6 +48,23 @@ func (c *costFacts) FirstCashPayments(ctx context.Context, ids []int64) (communi
 	return result, nil
 }
 
+type reportFacts struct {
+	*costFacts
+	duplicate bool
+}
+
+func (r *reportFacts) ReadyCashPaymentTotals(context.Context) error { return nil }
+func (r *reportFacts) CashPaymentTotals(_ context.Context, ids []int64, _, _ int64) (community.CashPaymentTotals, error) {
+	if len(ids) != 2 || ids[0] != 77 || ids[1] != 78 {
+		return community.CashPaymentTotals{}, errors.New("incorrect cohort")
+	}
+	users := []community.CashPaymentUser{{UserID: 78}, {UserID: 77, Currencies: []community.CashCurrency{{Currency: "USD", PaidMicros: 7, RefundMicros: 2, NetMicros: 5, Orders: 1}}}}
+	if r.duplicate {
+		users[0].UserID = 77
+	}
+	return community.CashPaymentTotals{Users: users}, nil
+}
+
 func TestCostPostgresHTTP(t *testing.T) {
 	dsn := os.Getenv("ACQUISITION_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -90,6 +107,21 @@ func TestCostPostgresHTTP(t *testing.T) {
 		mux.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
 		return w
 	}
+	t.Run("report reuses the cohort and rejects duplicate totals", func(t *testing.T) {
+		facts := &reportFacts{costFacts: reader}
+		service.UserRead = facts
+		defer func() { service.UserRead = reader }()
+		reportURL := fmt.Sprintf("/api/admin/acquisition/report?from=%d&to=%d", now-30*daySeconds, now-20*daySeconds)
+		w := request("GET", reportURL, "")
+		var got struct{ Data acquisitionReport }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Data.Payments) != 1 || got.Data.Payments[0].Net != 5 {
+			t.Fatalf("report %d %s", w.Code, w.Body.String())
+		}
+		facts.duplicate = true
+		if w := request("GET", reportURL, ""); w.Code != 503 {
+			t.Fatalf("duplicate report totals %d %s", w.Code, w.Body.String())
+		}
+	})
 	path := fmt.Sprintf("/api/admin/acquisition/cost?link_id=%s&from=%d&to=%d&observation_days=7&currency=USD", link, now-30*daySeconds, now-20*daySeconds)
 	body := fmt.Sprintf(`{"link_id":%q,"from":%d,"to":%d,"observation_days":7,"currency":"USD","amount_micros":1000001}`, link, now-30*daySeconds, now-20*daySeconds)
 	if w := request("PUT", "/api/admin/acquisition/cost", body); w.Code != 200 {

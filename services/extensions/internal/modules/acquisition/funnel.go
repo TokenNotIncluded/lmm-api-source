@@ -70,7 +70,7 @@ func (h *handlers) funnel(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	raw, err := h.registrationSnapshot(ctx)
+	users, err := h.registrationSnapshot(ctx)
 	if err != nil {
 		respond(w, nil, err)
 		return
@@ -105,7 +105,7 @@ func (h *handlers) funnel(w http.ResponseWriter, r *http.Request, a actor) {
  FROM filtered f LEFT JOIN lmm_acquisition.accounts a ON a.user_id=f.user_id AND a.created_at >= $5
  LEFT JOIN lmm_acquisition.consents c ON c.user_id=f.user_id
  WHERE ($6='' OR a.registration_campaign=$6) AND ($7='' OR a.registration_content=$7))
- SELECT json_build_object('unknown',EXISTS(SELECT 1 FROM cohort WHERE registered_at IS NULL),'items',coalesce((SELECT json_agg(selected ORDER BY user_id) FROM selected),'[]'::json))`, string(raw), from, to, source, now-AccountDays*daySeconds, campaign, content, now, int64(days)*daySeconds).Scan(&payload)
+ SELECT json_build_object('unknown',EXISTS(SELECT 1 FROM cohort WHERE registered_at IS NULL),'items',coalesce((SELECT json_agg(selected ORDER BY user_id) FROM selected),'[]'::json))`, users, from, to, source, now-AccountDays*daySeconds, campaign, content, now, int64(days)*daySeconds).Scan(&payload)
 	if err != nil || json.Unmarshal(payload, &doc) != nil || doc.Unknown {
 		respond(w, nil, errUnavailable)
 		return

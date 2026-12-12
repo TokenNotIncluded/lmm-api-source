@@ -50,7 +50,7 @@ func (v revokeActivityRead) NativeActivity(ctx context.Context, ids []int64, fro
 
 func TestAdminQueriesRejectAmbiguityBeforeReadingData(t *testing.T) {
 	mux := http.NewServeMux()
-	service := &Service{now: time.Now}
+	service := &Service{now: func() time.Time { return time.Unix(1800000000, 0) }}
 	service.Register(mux, listVerifier{6})
 	for _, path := range []string{
 		"links?page=abc", "links?page=0", "links?page=-1", "links?page=",
@@ -60,12 +60,28 @@ func TestAdminQueriesRejectAmbiguityBeforeReadingData(t *testing.T) {
 		"users/export?from=1&to=2&source=%zz", "users/export?from=1&to=2&source=a&source=b",
 		"visitors?from=1&from=2&to=3", "report?from=1&to=2&to=3",
 		"funnel?from=1&to=2&observation_days=7&observation_days=8",
-		"cost?from=1&to=2&observation_days=7&currency=USD&currency=EUR",
+		"cost?link_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&from=1799900000&to=1799990000&observation_days=7&currency=USD&currency=EUR",
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/acquisition/"+path, nil))
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), ErrInvalid.code) {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestRegistrationSnapshotProjectsOnlySQLColumns(t *testing.T) {
+	for _, tc := range []struct{ role, want string }{
+		{"user", `[{"user_id":77,"registered_at":null}]`}, {"admin", "[]"}, {"superadmin", "[]"},
+	} {
+		h := handlers{s: &Service{UserRead: testUserRead{role: tc.role}}}
+		rows, err := h.registrationSnapshot(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := rows.Value()
+		if err != nil || value != tc.want {
+			t.Errorf("%s: %v %v", tc.role, value, err)
 		}
 	}
 }

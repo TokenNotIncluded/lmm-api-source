@@ -29,13 +29,13 @@ func (h *handlers) exportUsers(w http.ResponseWriter, r *http.Request, a actor) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	raw, err := h.registrationSnapshot(ctx)
+	users, err := h.registrationSnapshot(ctx)
 	if err != nil {
 		respond(w, nil, err)
 		return
 	}
 	var data []byte
-	err = h.s.db.QueryRowContext(ctx, registrationQuery+`, exported AS (SELECT f.*,coalesce(c.source,'') AS corrected_source,coalesce(c.revision,0) AS correction_revision FROM filtered f LEFT JOIN lmm_acquisition.correction_heads c ON c.user_id=f.user_id AND c.updated_at >= $5 ORDER BY f.registered_at DESC,f.user_id DESC LIMIT 10001) SELECT json_build_object('unknown',(SELECT count(*) FROM cohort WHERE registered_at IS NULL),'items',coalesce((SELECT json_agg(exported) FROM exported),'[]'::json))`, string(raw), from, to, source, h.s.now().Unix()-AccountDays*daySeconds).Scan(&data)
+	err = h.s.db.QueryRowContext(ctx, registrationQuery+`, exported AS (SELECT f.*,coalesce(c.source,'') AS corrected_source,coalesce(c.revision,0) AS correction_revision FROM filtered f LEFT JOIN lmm_acquisition.correction_heads c ON c.user_id=f.user_id AND c.updated_at >= $5 ORDER BY f.registered_at DESC,f.user_id DESC LIMIT 10001) SELECT json_build_object('unknown',(SELECT count(*) FROM cohort WHERE registered_at IS NULL),'items',coalesce((SELECT json_agg(exported) FROM exported),'[]'::json))`, users, from, to, source, h.s.now().Unix()-AccountDays*daySeconds).Scan(&data)
 	if err != nil {
 		respond(w, nil, errUnavailable)
 		return

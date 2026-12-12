@@ -79,7 +79,7 @@ func (h *handlers) cost(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	identity, err := h.registrationSnapshot(ctx)
+	users, err := h.registrationSnapshot(ctx)
 	if err != nil {
 		respond(w, nil, err)
 		return
@@ -105,7 +105,7 @@ func (h *handlers) cost(w http.ResponseWriter, r *http.Request, a actor) {
 		respond(w, nil, errUnavailable)
 		return
 	}
-	rows, err := tx.QueryContext(ctx, `WITH identity AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS u(user_id bigint,registered_at bigint)), attributed AS (SELECT u.user_id,coalesce(u.registered_at,c.registered_at) AS registered_at FROM identity u LEFT JOIN lmm_acquisition.cohort c USING(user_id) JOIN lmm_acquisition.accounts a USING(user_id) WHERE a.registration_link_id=$2 AND a.created_at>=$5) SELECT user_id,registered_at FROM attributed WHERE registered_at IS NULL OR (registered_at>=$3 AND registered_at<$4) ORDER BY user_id`, string(identity), scope.LinkID, from, to, now-AccountDays*daySeconds)
+	rows, err := tx.QueryContext(ctx, `WITH identity AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS u(user_id bigint,registered_at bigint)), attributed AS (SELECT u.user_id,coalesce(u.registered_at,c.registered_at) AS registered_at FROM identity u LEFT JOIN lmm_acquisition.cohort c USING(user_id) JOIN lmm_acquisition.accounts a USING(user_id) WHERE a.registration_link_id=$2 AND a.created_at>=$5) SELECT user_id,registered_at FROM attributed WHERE registered_at IS NULL OR (registered_at>=$3 AND registered_at<$4) ORDER BY user_id`, users, scope.LinkID, from, to, now-AccountDays*daySeconds)
 	if err != nil {
 		respond(w, nil, errUnavailable)
 		return

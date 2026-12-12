@@ -70,18 +70,13 @@ func (h *handlers) report(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	raw, err := h.registrationSnapshot(ctx)
+	users, err := h.registrationSnapshot(ctx)
 	if err != nil {
 		respond(w, nil, err)
 		return
 	}
 	reader, ok := h.s.UserRead.(cashTotalsReader)
 	if !ok || reader.ReadyCashPaymentTotals(ctx) != nil {
-		respond(w, nil, errUnavailable)
-		return
-	}
-	var users []community.RegistrationUser
-	if json.Unmarshal(raw, &users) != nil {
 		respond(w, nil, errUnavailable)
 		return
 	}
@@ -112,7 +107,7 @@ func (h *handlers) report(w http.ResponseWriter, r *http.Request, a actor) {
  EXISTS(SELECT 1 FROM lmm_acquisition.activities d WHERE d.user_id=f.user_id AND d.day=(f.first_success_at/86400)*86400+7*86400) AS retained,
  EXISTS(SELECT 1 FROM lmm_acquisition.activity_gaps g WHERE g.from_at<CASE WHEN f.first_success_at>0 THEN least($7::bigint,(f.first_success_at/86400)*86400+8*86400) ELSE $7::bigint END AND g.through_at>f.registered_at) AS gap
  FROM filtered f LEFT JOIN lmm_acquisition.accounts a ON a.user_id=f.user_id AND a.created_at>=$5 LEFT JOIN lmm_acquisition.consents c ON c.user_id=f.user_id)
- SELECT json_build_object('unknown',EXISTS(SELECT 1 FROM cohort WHERE registered_at IS NULL),'items',coalesce((SELECT json_agg(selected ORDER BY user_id) FROM selected),'[]'::json))`, string(raw), from, to, "", now-AccountDays*daySeconds, cfg.StartedAt, now).Scan(&data)
+ SELECT json_build_object('unknown',EXISTS(SELECT 1 FROM cohort WHERE registered_at IS NULL),'items',coalesce((SELECT json_agg(selected ORDER BY user_id) FROM selected),'[]'::json))`, users, from, to, "", now-AccountDays*daySeconds, cfg.StartedAt, now).Scan(&data)
 	var doc struct {
 		Unknown bool
 		Items   []struct {
@@ -228,8 +223,8 @@ func (h *handlers) report(w http.ResponseWriter, r *http.Request, a actor) {
 	const safe = int64(9007199254740991)
 	for start := 0; start < len(users); start += 100 {
 		batch := users[start:min(start+100, len(users))]
-		ids := []int64{}
-		wanted := map[int64]bool{}
+		ids := make([]int64, 0, len(batch))
+		wanted := make(map[int64]bool, len(batch))
 		for _, u := range batch {
 			ids = append(ids, u.UserID)
 			wanted[u.UserID] = true
@@ -244,7 +239,7 @@ func (h *handlers) report(w http.ResponseWriter, r *http.Request, a actor) {
 			respond(w, nil, errUnavailable)
 			return
 		}
-		paymentSources := map[int64]string{}
+		paymentSources := make(map[int64]string, len(batch))
 		for _, f := range first.Users {
 			if !wanted[f.UserID] {
 				respond(w, nil, errUnavailable)
@@ -258,14 +253,13 @@ func (h *handlers) report(w http.ResponseWriter, r *http.Request, a actor) {
 			}
 			paymentSources[f.UserID] = source
 		}
-		seen := map[int64]bool{}
 		for _, u := range totals.Users {
 			source, ok := paymentSources[u.UserID]
-			if !ok || seen[u.UserID] || u.UnclassifiedOrders < 0 || u.UnclassifiedOrders > safe-out.Unclassified {
+			if !ok || u.UnclassifiedOrders < 0 || u.UnclassifiedOrders > safe-out.Unclassified {
 				respond(w, nil, errUnavailable)
 				return
 			}
-			seen[u.UserID] = true
+			delete(paymentSources, u.UserID)
 			out.Unclassified += u.UnclassifiedOrders
 			currencies := map[string]bool{}
 			for _, c := range u.Currencies {
