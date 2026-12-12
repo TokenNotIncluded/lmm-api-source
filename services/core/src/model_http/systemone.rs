@@ -514,7 +514,7 @@ async fn execute(
         if !attempt.is_available() {
             return Err(RelayError::RouteUnavailable);
         }
-        let mut response = connection
+        let response = connection
             .client()
             .execute(upstream_request)
             .await
@@ -525,44 +525,11 @@ async fn execute(
                 native_http::cooldown_deadline(&connection, &response),
             )
             .await;
-        if !connection.matches_peer(response.remote_addr())
-            || !response.status().is_success()
-            || response.headers().contains_key(header::CONTENT_ENCODING)
-        {
+        if !response.status().is_success() {
             return Err(RelayError::SettlementPending);
         }
-        if !response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| {
-                v.split(';')
-                    .next()
-                    .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
-            })
-        {
-            return Err(RelayError::SettlementPending);
-        }
-        let cap = gateway
-            .limits
-            .upstream_bytes
-            .min(gateway.limits.output_bytes);
-        if response.content_length().is_some_and(|n| n > cap as u64) {
-            return Err(RelayError::SettlementPending);
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = tokio::time::timeout(gateway.limits.read_timeout, response.chunk())
-            .await
-            .map_err(|_| RelayError::SettlementPending)?
-            .map_err(|_| RelayError::SettlementPending)?
-        {
-            if chunk.len() > gateway.limits.transport_chunk_bytes
-                || bytes.len().checked_add(chunk.len()).is_none_or(|n| n > cap)
-            {
-                return Err(RelayError::SettlementPending);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes =
+            native_http::read_response_bytes(&connection, response, &gateway.limits).await?;
         let mut observed = contract::Response::parse(&request, &bytes)?;
         let normalized =
             serde_json::to_vec(&observed.output).map_err(|_| RelayError::SettlementPending)?;

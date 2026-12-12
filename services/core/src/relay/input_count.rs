@@ -319,11 +319,7 @@ async fn count_once(
             if response.status() != reqwest::StatusCode::OK {
                 return Err(RelayError::UpstreamStatus(response.status().as_u16()));
             }
-            if response
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .is_none_or(|v| v.split(';').next().unwrap_or("").trim() != "application/json")
+            if !super::has_media_type(response.headers(), "application/json")
                 || response
                     .headers()
                     .get(header::CONTENT_ENCODING)

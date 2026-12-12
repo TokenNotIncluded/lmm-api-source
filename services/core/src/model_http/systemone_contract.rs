@@ -1,17 +1,14 @@
 //! Frozen native System One contract, not an OpenAI Chat conversion.
 //! Source: official TypeSafe OpenAPI ee599512cbea3a198b34af3f60addcd72b381d3521196f93c70ae83185c057c3
 //! plus frozen images.md/errors.md under output/remaining-20261020/models/jev-20261020.
+use crate::relay::unique_json;
 use crate::{
     image::ImageMediaType,
     model_http::image_provider::{self, ImageUpload},
     relay::{RelayError, Usage},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::{
-    Deserialize,
-    de::{MapAccess, Visitor},
-};
-use serde_json::{Map, Value, value::RawValue};
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 const BODY: usize = 32 * 1024 * 1024;
 const IMAGE: usize = 16 * 1024 * 1024;
@@ -57,80 +54,6 @@ pub(crate) struct Response {
     pub usage: Usage,
 }
 
-// RawValue validates JSON syntax and preserves each value's real token kind.
-// Typed maps reject duplicates without interpreting arbitrary_precision's
-// private numeric map carrier or reserving any user-controlled object keys.
-struct RawObject<'a>(BTreeMap<String, &'a RawValue>);
-impl<'de> Deserialize<'de> for RawObject<'de> {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl<'de> Visitor<'de> for V {
-            type Value = RawObject<'de>;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a JSON object with unique keys")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Self::Value, A::Error> {
-                let mut values = BTreeMap::new();
-                while let Some(key) = a.next_key::<String>()? {
-                    if values.contains_key(&key) {
-                        return Err(serde::de::Error::custom("duplicate JSON key"));
-                    }
-                    values.insert(key, a.next_value::<&'de RawValue>()?);
-                }
-                Ok(RawObject(values))
-            }
-        }
-        d.deserialize_map(V)
-    }
-}
-fn invalid_json() -> RelayError {
-    RelayError::Invalid("invalid or ambiguous System One JSON")
-}
-fn decode_raw(raw: &RawValue, depth: usize) -> Result<Value, RelayError> {
-    if depth > 128 {
-        return Err(RelayError::Invalid(
-            "System One JSON nesting exceeds implementation bound",
-        ));
-    }
-    let raw = raw.get().trim();
-    match raw.as_bytes().first() {
-        Some(b'{') => {
-            let object: RawObject<'_> = serde_json::from_str(raw).map_err(|_| invalid_json())?;
-            let mut values = Map::new();
-            for (key, value) in object.0 {
-                values.insert(key, decode_raw(value, depth + 1)?);
-            }
-            Ok(Value::Object(values))
-        }
-        Some(b'[') => {
-            let values: Vec<&RawValue> = serde_json::from_str(raw).map_err(|_| invalid_json())?;
-            values
-                .into_iter()
-                .map(|value| decode_raw(value, depth + 1))
-                .collect::<Result<Vec<_>, _>>()
-                .map(Value::Array)
-        }
-        Some(b'"') => serde_json::from_str::<String>(raw)
-            .map(Value::String)
-            .map_err(|_| invalid_json()),
-        Some(b't' | b'f') => serde_json::from_str::<bool>(raw)
-            .map(Value::Bool)
-            .map_err(|_| invalid_json()),
-        Some(b'n') => {
-            serde_json::from_str::<()>(raw).map_err(|_| invalid_json())?;
-            Ok(Value::Null)
-        }
-        Some(b'-' | b'0'..=b'9') => {
-            let number: serde_json::Number =
-                serde_json::from_str(raw).map_err(|_| invalid_json())?;
-            if !number.as_f64().is_some_and(f64::is_finite) {
-                return Err(RelayError::Invalid("nonfinite System One number"));
-            }
-            Ok(Value::Number(number))
-        }
-        _ => Err(invalid_json()),
-    }
-}
 fn json(body: &[u8]) -> Result<Value, RelayError> {
     if body.len() > BODY {
         return Err(RelayError::Limit("System One body"));
@@ -138,8 +61,13 @@ fn json(body: &[u8]) -> Result<Value, RelayError> {
     if body.starts_with(&[0xef, 0xbb, 0xbf]) {
         return Err(RelayError::Invalid("System One BOM is unsupported"));
     }
-    let raw: &RawValue = serde_json::from_slice(body).map_err(|_| invalid_json())?;
-    decode_raw(raw, 0)
+    unique_json::parse(body).map_err(|error| {
+        RelayError::Invalid(match error {
+            unique_json::Error::Invalid => "invalid or ambiguous System One JSON",
+            unique_json::Error::Depth => "System One JSON nesting exceeds implementation bound",
+            unique_json::Error::Nonfinite => "nonfinite System One number",
+        })
+    })
 }
 fn object<'a>(v: &'a Value, allowed: &[&str]) -> Result<&'a Map<String, Value>, RelayError> {
     let o = v

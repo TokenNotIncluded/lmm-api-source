@@ -432,7 +432,7 @@ impl PreparedImageCall {
         // Wait for response headers with header_timeout. Do not clamp to
         // write_timeout: image hosts often spend tens of seconds generating
         // before the first response header arrives.
-        let mut response = timeout(
+        let response = timeout(
             self.limits.header_timeout,
             self.connection.client().execute(self.request),
         )
@@ -450,38 +450,13 @@ impl PreparedImageCall {
             );
             return Err(RelayError::SettlementPending);
         }
-        if response.headers().get(header::CONTENT_ENCODING).is_some() {
-            return Err(RelayError::SettlementPending);
-        }
-        let content_type = response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        if !content_type
-            .split(';')
-            .next()
-            .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"))
+        if response.headers().contains_key(header::CONTENT_ENCODING)
+            || !crate::relay::has_media_type(response.headers(), "application/json")
         {
             return Err(RelayError::SettlementPending);
         }
-        let cap = RESPONSE_BYTES.min(self.limits.upstream_bytes);
-        if response.content_length().is_some_and(|n| n > cap as u64) {
-            return Err(RelayError::SettlementPending);
-        }
-        let mut raw = Vec::new();
-        while let Some(chunk) = timeout(self.limits.read_timeout, response.chunk())
-            .await
-            .map_err(|_| RelayError::SettlementPending)?
-            .map_err(|_| RelayError::SettlementPending)?
-        {
-            if chunk.len() > self.limits.transport_chunk_bytes
-                || raw.len().checked_add(chunk.len()).is_none_or(|n| n > cap)
-            {
-                return Err(RelayError::SettlementPending);
-            }
-            raw.extend_from_slice(&chunk);
-        }
+        let raw =
+            super::native_http::read_bounded_body(response, &self.limits, RESPONSE_BYTES).await?;
         let observation = observe_wire(
             &raw,
             self.requested_n,

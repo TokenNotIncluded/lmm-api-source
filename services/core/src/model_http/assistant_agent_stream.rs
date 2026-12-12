@@ -49,13 +49,7 @@ impl ModelGateway {
         .await;
         if !p.connection.matches_peer(response.remote_addr())
             || !response.status().is_success()
-            || response
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .and_then(|h| h.to_str().ok())
-                .and_then(|s| s.split(';').next())
-                .map(str::trim)
-                != Some("text/event-stream")
+            || !relay::has_media_type(response.headers(), "text/event-stream")
             || response
                 .headers()
                 .get(header::CONTENT_ENCODING)

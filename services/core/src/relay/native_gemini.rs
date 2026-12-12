@@ -2,69 +2,13 @@
 //! Wire reference: googleapis/python-genai ddd7d821497afe97a392e599ccffd5dd5011e44c
 //! (Apache-2.0); independently implemented, no upstream source copied.
 use super::request::BodyTier;
+use super::unique_json;
 #[cfg(test)]
 use super::{BlockKind, Event, FinishReason, Usage};
 use super::{ClientProtocol, Limits, RelayError, Request, UpstreamProtocol};
-use serde::{
-    Deserialize,
-    de::{MapAccess, SeqAccess, Visitor},
-};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-// Value normally overwrites duplicate keys. Walk every object, including tool
-// arguments and schemas, before any conversion can hide ambiguous input.
-struct Unique(Value);
-impl<'de> Deserialize<'de> for Unique {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl<'de> Visitor<'de> for V {
-            type Value = Unique;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("unambiguous JSON")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Unique, A::Error> {
-                let mut out = Map::new();
-                while let Some(k) = a.next_key::<String>()? {
-                    if out.contains_key(&k) {
-                        return Err(serde::de::Error::custom("duplicate key"));
-                    }
-                    out.insert(k, a.next_value::<Unique>()?.0);
-                }
-                Ok(Unique(Value::Object(out)))
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Unique, A::Error> {
-                let mut out = Vec::new();
-                while let Some(v) = a.next_element::<Unique>()? {
-                    out.push(v.0);
-                }
-                Ok(Unique(Value::Array(out)))
-            }
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_string<E: serde::de::Error>(self, v: String) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_unit<E: serde::de::Error>(self) -> Result<Unique, E> {
-                Ok(Unique(Value::Null))
-            }
-        }
-        d.deserialize_any(V)
-    }
-}
 fn keys<'a>(v: &'a Value, allowed: &[&str]) -> Result<&'a Map<String, Value>, RelayError> {
     let o = v
         .as_object()
@@ -141,9 +85,8 @@ pub(crate) fn parse(
     if body.len() > limits.request_bytes {
         return Err(RelayError::Limit("request body"));
     }
-    let mut v = serde_json::from_slice::<Unique>(body)
-        .map_err(|_| RelayError::Invalid("invalid or ambiguous Gemini JSON"))?
-        .0;
+    let mut v = unique_json::parse(body)
+        .map_err(|_| RelayError::Invalid("invalid or ambiguous Gemini JSON"))?;
     let tier = BodyTier::take(
         v.as_object_mut()
             .ok_or(RelayError::Invalid("expected Gemini object"))?,
@@ -567,9 +510,8 @@ impl NativeEncoder {
                 ));
             }
             BlockKind::Tool { id, name, .. } => {
-                let args = serde_json::from_str::<Unique>(&b.text)
-                    .map_err(|_| RelayError::Protocol("incomplete function arguments"))?
-                    .0;
+                let args = unique_json::parse(b.text.as_bytes())
+                    .map_err(|_| RelayError::Protocol("incomplete function arguments"))?;
                 if !args.is_object() {
                     return Err(RelayError::Protocol("function arguments must be object"));
                 }
@@ -967,7 +909,7 @@ mod tests {
             br#"{"a":1,"a":2}"#.as_slice(),
             br#"{"nested":{"a":1,"\u0061":2}}"#.as_slice(),
         ] {
-            assert!(serde_json::from_slice::<Unique>(duplicate).is_err());
+            assert!(unique_json::parse(duplicate).is_err());
         }
     }
 
@@ -1080,6 +1022,8 @@ mod tests {
     fn gemini_native_maps_tools_sampling_and_limits() {
         let body=br#"{"contents":[{"parts":[{"text":"a"}]}],"tools":[{"functionDeclarations":[{"name":"f","parameters":{"type":"OBJECT","properties":{"x":{"type":"STRING"}}}}]}],"toolConfig":{"functionCallingConfig":{"mode":"ANY","allowedFunctionNames":["f"]}},"generationConfig":{"maxOutputTokens":8,"temperature":0.5,"topP":0.8,"stopSequences":["end"]}}"#;
         let r = parse("m", false, body, &Limits::default()).unwrap();
+        assert_eq!(r.temperature, Some(0.5));
+        assert_eq!(r.top_p, Some(0.8));
         assert_eq!(r.max_output_tokens, 8);
         assert_eq!(r.tools[0].parameters["properties"]["x"]["type"], "string");
         let limits = Limits {

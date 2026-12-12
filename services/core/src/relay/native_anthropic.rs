@@ -1,67 +1,12 @@
 //! Bounded Anthropic Messages client adapter. Cache breakpoints retain native boundaries; hosted tools fail closed.
 use super::request::{BodyTier, InputBlock, Message, Request, Role};
+use super::unique_json;
 #[cfg(test)]
 use super::{BlockKind, Event, FinishReason, Usage};
 use super::{ClientProtocol, Limits, RelayError, UpstreamProtocol};
-use serde::{
-    Deserialize,
-    de::{MapAccess, SeqAccess, Visitor},
-};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
-// Value alone silently overwrites duplicate keys, including inside tool arguments.
-struct Unique(Value);
-impl<'de> Deserialize<'de> for Unique {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl<'de> Visitor<'de> for V {
-            type Value = Unique;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("unambiguous JSON")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Unique, A::Error> {
-                let mut m = Map::new();
-                while let Some(k) = a.next_key::<String>()? {
-                    if m.contains_key(&k) {
-                        return Err(serde::de::Error::custom("duplicate key"));
-                    }
-                    m.insert(k, a.next_value::<Unique>()?.0);
-                }
-                Ok(Unique(Value::Object(m)))
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Unique, A::Error> {
-                let mut v = Vec::new();
-                while let Some(x) = a.next_element::<Unique>()? {
-                    v.push(x.0);
-                }
-                Ok(Unique(Value::Array(v)))
-            }
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_string<E: serde::de::Error>(self, v: String) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<Unique, E> {
-                Ok(Unique(json!(v)))
-            }
-            fn visit_unit<E: serde::de::Error>(self) -> Result<Unique, E> {
-                Ok(Unique(Value::Null))
-            }
-        }
-        d.deserialize_any(V)
-    }
-}
 fn keys(v: &Value, scope: &'static str, allowed: &[&str]) -> Result<(), RelayError> {
     let m = v
         .as_object()
@@ -283,9 +228,8 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
     if body.len() > limits.request_bytes {
         return Err(RelayError::Limit("request body"));
     }
-    let mut v = serde_json::from_slice::<Unique>(body)
-        .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON"))?
-        .0;
+    let mut v =
+        unique_json::parse(body).map_err(|_| RelayError::Invalid("invalid or ambiguous JSON"))?;
     let tier = BodyTier::take(
         v.as_object_mut()
             .ok_or(RelayError::Invalid("expected object"))?,
@@ -687,7 +631,13 @@ impl NativeEncoder {
                 json!({"type":"thinking","thinking":s,"signature":if empty{""}else{&b.signature}})
             }
             BlockKind::Tool { id, name, .. } => {
-                json!({"type":"tool_use","id":id,"name":name,"input":if empty{json!({})}else{serde_json::from_str::<Unique>(s).map_err(|_|RelayError::Protocol("invalid tool JSON"))?.0}})
+                let input = if empty {
+                    json!({})
+                } else {
+                    unique_json::parse(s.as_bytes())
+                        .map_err(|_| RelayError::Protocol("invalid tool JSON"))?
+                };
+                json!({"type":"tool_use","id":id,"name":name,"input":input})
             }
             BlockKind::Refusal => return Err(RelayError::Unsupported("native refusal block")),
             BlockKind::ReasoningSummary => {
@@ -826,9 +776,8 @@ impl NativeEncoder {
                     return Err(RelayError::Unsupported("unsigned native thinking"));
                 }
                 if matches!(b.kind, BlockKind::Tool { .. })
-                    && !serde_json::from_str::<Unique>(&b.text)
+                    && !unique_json::parse(b.text.as_bytes())
                         .map_err(|_| RelayError::Protocol("invalid tool JSON"))?
-                        .0
                         .is_object()
                 {
                     return Err(RelayError::Protocol("tool JSON must be object"));
@@ -977,6 +926,23 @@ mod tests {
             ..Usage::default()
         }
     }
+    #[test]
+    fn native_anthropic_accepts_fractional_sampling_parameters() {
+        let body = request(json!({"temperature":0.25,"top_p":0.8}));
+        let parsed = parse(&body, &Limits::default()).unwrap();
+        assert_eq!(parsed.temperature, Some(0.25));
+        assert_eq!(parsed.top_p, Some(0.8));
+        for temperature in [json!(1.1), json!("0.25")] {
+            assert!(
+                parse(
+                    &request(json!({"temperature":temperature})),
+                    &Limits::default()
+                )
+                .is_err()
+            );
+        }
+    }
+
     #[test]
     fn native_anthropic_cache_creation_details_preserve_only_present_dimensions() {
         for details in [

@@ -590,40 +590,12 @@ impl Worker {
         if !response.status().is_success() {
             return Err(RelayError::UpstreamStatus(response.status().as_u16()));
         }
-        let expected = if self.request.stream {
-            "text/event-stream"
-        } else {
-            "application/json"
-        };
-        let content_type = response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(';').next())
-            .map(str::trim);
-        if content_type != Some(expected) {
-            return Err(RelayError::Protocol("unexpected upstream content type"));
-        }
-        if response
-            .headers()
-            .get(header::CONTENT_ENCODING)
-            .is_some_and(|v| v.as_bytes() != b"identity")
-        {
-            return Err(RelayError::Protocol(
-                "compressed upstream bodies are disabled",
-            ));
-        }
-        let max_body = if self.request.stream {
-            self.limits.upstream_bytes
-        } else {
-            self.limits.output_bytes
-        };
-        if response
-            .content_length()
-            .is_some_and(|n| n > max_body as u64)
-        {
-            return Err(RelayError::Limit("upstream body"));
-        }
+        let max_body = super::upstream_body_limit(
+            response.headers(),
+            response.content_length(),
+            self.request.stream,
+            &self.limits,
+        )?;
         let mut decoder = Decoder::new(route.protocol, &self.limits);
         if self.request.stream {
             self.head()?;

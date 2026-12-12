@@ -5,6 +5,54 @@ use super::{
 use serde_json::{Value, json};
 
 #[test]
+fn upstream_response_checks_media_encoding_and_stream_specific_limits() {
+    use super::upstream_body_limit;
+    use axum::http::{HeaderMap, HeaderValue, header};
+
+    let limits = Limits {
+        output_bytes: 32,
+        upstream_bytes: 64,
+        ..Limits::default()
+    };
+    for (stream, media, cap) in [
+        (true, "Text/Event-Stream ; charset=utf-8", 64usize),
+        (false, "Application/JSON; charset=utf-8", 32usize),
+    ] {
+        let mut headers = HeaderMap::new();
+        assert!(upstream_body_limit(&headers, None, stream, &limits).is_err());
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(media));
+        assert_eq!(
+            upstream_body_limit(&headers, Some(cap as u64), stream, &limits).unwrap(),
+            cap
+        );
+        assert!(matches!(
+            upstream_body_limit(&headers, Some(cap as u64 + 1), stream, &limits),
+            Err(RelayError::Limit(_))
+        ));
+        assert!(upstream_body_limit(&headers, None, !stream, &limits).is_err());
+        headers.insert(
+            header::CONTENT_ENCODING,
+            HeaderValue::from_static("identity"),
+        );
+        assert!(upstream_body_limit(&headers, None, stream, &limits).is_ok());
+        headers.append(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        assert!(upstream_body_limit(&headers, None, stream, &limits).is_err());
+        headers.remove(header::CONTENT_ENCODING);
+        headers.append(header::CONTENT_TYPE, HeaderValue::from_static("text/plain"));
+        assert!(upstream_body_limit(&headers, None, stream, &limits).is_err());
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static(if stream {
+                "text/event-streaming"
+            } else {
+                "application/jsonp"
+            }),
+        );
+        assert!(upstream_body_limit(&headers, None, stream, &limits).is_err());
+    }
+}
+
+#[test]
 fn generation_target_deadline_is_opt_in_and_bounded() {
     use std::time::Duration;
 

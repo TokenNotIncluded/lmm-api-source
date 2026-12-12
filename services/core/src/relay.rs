@@ -30,6 +30,7 @@ mod standard_only_tests;
 #[cfg(test)]
 mod tests;
 mod types;
+pub(crate) mod unique_json;
 mod vision;
 #[cfg(test)]
 mod vision_tests;
@@ -426,6 +427,45 @@ struct Worker {
 
 mod rejection;
 use rejection::rejection_kind;
+
+pub(crate) fn has_media_type(headers: &reqwest::header::HeaderMap, expected: &str) -> bool {
+    let mut values = headers.get_all(header::CONTENT_TYPE).iter();
+    values
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|media| media.trim().eq_ignore_ascii_case(expected))
+        && values.next().is_none()
+}
+
+fn upstream_body_limit(
+    headers: &reqwest::header::HeaderMap,
+    length: Option<u64>,
+    stream: bool,
+    limits: &Limits,
+) -> Result<usize, RelayError> {
+    let (expected, cap) = if stream {
+        ("text/event-stream", limits.upstream_bytes)
+    } else {
+        ("application/json", limits.output_bytes)
+    };
+    if !has_media_type(headers, expected) {
+        return Err(RelayError::Protocol("unexpected upstream content type"));
+    }
+    if headers
+        .get_all(header::CONTENT_ENCODING)
+        .iter()
+        .any(|v| v.as_bytes() != b"identity")
+    {
+        return Err(RelayError::Protocol(
+            "compressed upstream bodies are disabled",
+        ));
+    }
+    if length.is_some_and(|n| n > cap as u64) {
+        return Err(RelayError::Limit("upstream body"));
+    }
+    Ok(cap)
+}
 
 pub(crate) fn valid_upstream_request_id(value: &str) -> bool {
     !value.is_empty()
@@ -1213,40 +1253,12 @@ impl Worker {
                 })
                 .await?;
         };
-        let expected = if self.request.stream {
-            "text/event-stream"
-        } else {
-            "application/json"
-        };
-        let content_type = response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(';').next())
-            .map(str::trim);
-        if content_type != Some(expected) {
-            return Err(RelayError::Protocol("unexpected upstream content type"));
-        }
-        if response
-            .headers()
-            .get(header::CONTENT_ENCODING)
-            .is_some_and(|v| v.as_bytes() != b"identity")
-        {
-            return Err(RelayError::Protocol(
-                "compressed upstream bodies are disabled",
-            ));
-        }
-        let max_body = if self.request.stream {
-            self.inner.limits.upstream_bytes
-        } else {
-            self.inner.limits.output_bytes
-        };
-        if response
-            .content_length()
-            .is_some_and(|n| n > max_body as u64)
-        {
-            return Err(RelayError::Limit("upstream body"));
-        }
+        let max_body = upstream_body_limit(
+            response.headers(),
+            response.content_length(),
+            self.request.stream,
+            &self.inner.limits,
+        )?;
         let mut decoder = Decoder::new_with_cache_creation_mode(
             route.protocol,
             &self.inner.limits,

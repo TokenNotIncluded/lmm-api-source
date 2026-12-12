@@ -124,26 +124,26 @@ pub(super) async fn read_error_response_bytes(
 
 async fn read_body(
     connection: &ProviderConnection,
-    mut response: reqwest::Response,
+    response: reqwest::Response,
     limits: &Limits,
     require_json: bool,
 ) -> Result<Vec<u8>, RelayError> {
     if !connection.matches_peer(response.remote_addr())
         || response.headers().contains_key(header::CONTENT_ENCODING)
-        || (require_json
-            && !response
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|v| {
-                    v.split(';')
-                        .next()
-                        .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
-                }))
+        || (require_json && !relay::has_media_type(response.headers(), "application/json"))
     {
         return Err(RelayError::SettlementPending);
     }
-    let cap = limits.upstream_bytes.min(limits.output_bytes);
+    read_bounded_body(response, limits, limits.output_bytes).await
+}
+
+// Images have a separate response cap. The transport restrictions apply to all native bodies.
+pub(super) async fn read_bounded_body(
+    mut response: reqwest::Response,
+    limits: &Limits,
+    output_cap: usize,
+) -> Result<Vec<u8>, RelayError> {
+    let cap = limits.upstream_bytes.min(output_cap);
     if response.content_length().is_some_and(|n| n > cap as u64) {
         return Err(RelayError::SettlementPending);
     }

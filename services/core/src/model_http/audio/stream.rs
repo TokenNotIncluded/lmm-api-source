@@ -34,15 +34,7 @@ pub(super) fn launch(start: StreamStart) -> Result<Response> {
     } = start;
     if !connection.matches_peer(upstream.remote_addr())
         || upstream.headers().contains_key(header::CONTENT_ENCODING)
-        || !upstream
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|h| h.to_str().ok())
-            .is_some_and(|h| {
-                h.split(';')
-                    .next()
-                    .is_some_and(|v| v.trim().eq_ignore_ascii_case("text/event-stream"))
-            })
+        || !crate::relay::has_media_type(upstream.headers(), "text/event-stream")
     {
         return Err(RelayError::SettlementPending);
     }

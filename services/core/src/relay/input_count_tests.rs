@@ -406,7 +406,12 @@ async fn input_count_real_local_exchange_binds_complete_projection_and_response(
                 "Bearer synthetic-counter-only"
             );
             capture.lock().unwrap().push(bytes.to_vec());
-            async { Json(json!({"object":"response.input_tokens","input_tokens":24})) }
+            async {
+                (
+                    [(header::CONTENT_TYPE, "Application/JSON ; charset=utf-8")],
+                    Json(json!({"object":"response.input_tokens","input_tokens":24})),
+                )
+            }
         }),
     );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

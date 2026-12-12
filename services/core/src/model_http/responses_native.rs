@@ -360,11 +360,7 @@ pub(super) async fn read_stream(
     } = source;
     if !connection.matches_peer(response.remote_addr())
         || response.headers().contains_key(header::CONTENT_ENCODING)
-        || !response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.split(';').next() == Some("text/event-stream"))
+        || !relay::has_media_type(response.headers(), "text/event-stream")
     {
         return Err(RelayError::SettlementPending);
     }
