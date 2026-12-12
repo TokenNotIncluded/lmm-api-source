@@ -330,25 +330,9 @@ func toolMarketQuery(r *http.Request) (url.Values, error) {
 	return query, nil
 }
 func toolMarketPage(query url.Values) (int, int, error) {
-	offset, limit := 0, 20
-	var err error
-	if value, ok := query["offset"]; ok {
-		offset, err = strconv.Atoi(value[0])
-		if err != nil {
-			return 0, 0, toolmarket.ErrInvalid
-		}
-	}
-	if value, ok := query["limit"]; ok {
-		limit, err = strconv.Atoi(value[0])
-		if err != nil {
-			return 0, 0, toolmarket.ErrInvalid
-		}
-	}
-	if offset < 0 || offset > 10000 || limit < 1 || limit > 100 {
-		return 0, 0, toolmarket.ErrInvalid
-	}
-	return offset, limit, nil
+	return pageParams(query, 20, 10000, toolmarket.ErrInvalid)
 }
+
 func toolMarketBody(w http.ResponseWriter, r *http.Request) (json.RawMessage, error) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {

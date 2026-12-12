@@ -7,17 +7,15 @@ import (
 	"encoding/json"
 	"github.com/lib/pq"
 	"net/http"
-	"strconv"
 	"time"
 )
 
 // Aggregate consenting browsers, not people. Read one consistent analytics
 // snapshot while Core supplies current role authority in bounded batches.
 func (h *handlers) visitors(w http.ResponseWriter, r *http.Request, a actor) {
-	from, e1 := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
-	to, e2 := strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
+	_, from, to, err := reportQuery(r)
 	now := h.s.now().Unix()
-	if e1 != nil || e2 != nil || from <= 0 || to <= from || to-from > 366*daySeconds || to > now+60 {
+	if err != nil || to > now+60 {
 		respond(w, nil, ErrInvalid)
 		return
 	}

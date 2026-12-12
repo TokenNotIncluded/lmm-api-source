@@ -156,11 +156,12 @@ func RegisterStore(mux RouteRegistrar, auth *Authenticator, service StoreService
 		Respond(w, map[string]any{"items": items, "offset": query.Offset, "limit": query.Limit, "has_more": len(items) == query.Limit, "seller": nil}, nil)
 	}))
 	mux.HandleFunc("GET /api/store/categories", public(func(w http.ResponseWriter, r *http.Request, _ int64) {
-		if _, err := supportQuery(r, "offset", "limit"); err != nil {
+		q, err := supportQuery(r, "offset", "limit")
+		if err != nil {
 			Respond(w, nil, err)
 			return
 		}
-		offset, limit, err := Page(r)
+		offset, limit, err := storePage(q)
 		if err != nil {
 			Respond(w, nil, err)
 			return
@@ -402,7 +403,7 @@ func storeCatalogueQuery(r *http.Request) (store.CatalogueQuery, error) {
 		return store.CatalogueQuery{}, err
 	}
 	query := store.CatalogueQuery{Text: q.Get("q"), Sort: q.Get("sort"), CategoryID: q.Get("category_id"), Tag: q.Get("tag"), Stock: q.Get("stock")}
-	query.Offset, query.Limit, err = Page(r)
+	query.Offset, query.Limit, err = storePage(q)
 	if err != nil {
 		return query, err
 	}
@@ -464,7 +465,7 @@ func storeLegacyQuery(r *http.Request, route storeWebRoute) (store.LegacyRequest
 		return request, err
 	}
 	if route.page {
-		request.Offset, request.Limit, err = Page(r)
+		request.Offset, request.Limit, err = storePage(q)
 		if err != nil {
 			return request, err
 		}

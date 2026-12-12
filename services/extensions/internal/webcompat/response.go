@@ -86,38 +86,36 @@ func responseError(err error) (int, string, string) {
 	}
 }
 
-// Page preserves the legacy offset/limit defaults and limits. Duplicate or
-// malformed query parameters fail closed rather than selecting an arbitrary one.
-func Page(r *http.Request) (offset, limit int, err error) {
-	if r == nil || r.URL == nil {
-		return 0, 0, store.ErrInvalid
-	}
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		return 0, 0, store.ErrInvalid
-	}
-	offset, limit = 0, 30
-	for name, target := range map[string]*int{"offset": &offset, "limit": &limit} {
-		values, present := query[name]
-		if !present {
-			continue
-		}
-		if len(values) != 1 {
-			return 0, 0, store.ErrInvalid
-		}
-		*target, err = strconv.Atoi(values[0])
+// Query keys and multiplicity have already been checked by the route.
+func pageParams(query url.Values, defaultLimit, maxOffset int, invalid error) (int, int, error) {
+	offset, limit := 0, defaultLimit
+	var err error
+	if query.Has("offset") {
+		offset, err = strconv.Atoi(query.Get("offset"))
 		if err != nil {
-			return 0, 0, store.ErrInvalid
+			return 0, 0, invalid
 		}
 	}
-	if !validPage(offset, limit) {
-		return 0, 0, store.ErrInvalid
+	if query.Has("limit") {
+		limit, err = strconv.Atoi(query.Get("limit"))
+		if err != nil {
+			return 0, 0, invalid
+		}
+	}
+	if !validPage(offset, limit, maxOffset) {
+		return 0, 0, invalid
 	}
 	return offset, limit, nil
 }
 
-func validPage(offset, limit int) bool {
-	return offset >= 0 && offset <= 100000 && limit >= 1 && limit <= 100
+const storeMaxOffset = 100000
+
+func storePage(query url.Values) (int, int, error) {
+	return pageParams(query, 30, storeMaxOffset, store.ErrInvalid)
+}
+
+func validPage(offset, limit, maxOffset int) bool {
+	return offset >= 0 && offset <= maxOffset && limit >= 1 && limit <= 100
 }
 
 // RespondList does not claim a total count. As in the legacy handler, a full page
@@ -127,7 +125,7 @@ func RespondList[T any](w http.ResponseWriter, items []T, offset, limit int, err
 		Respond(w, nil, err)
 		return
 	}
-	if !validPage(offset, limit) {
+	if !validPage(offset, limit, storeMaxOffset) {
 		Respond(w, nil, store.ErrInvalid)
 		return
 	}

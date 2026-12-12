@@ -102,7 +102,8 @@ func TestPagePreservesLegacyBoundsAndRejectsAmbiguity(t *testing.T) {
 		t.Run(tc.query, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
 			r.URL.RawQuery = tc.query
-			offset, limit, err := Page(r)
+			page, err := storeCatalogueQuery(r)
+			offset, limit := page.Offset, page.Limit
 			if tc.invalid {
 				if !errors.Is(err, store.ErrInvalid) {
 					t.Fatalf("offset=%d limit=%d err=%v", offset, limit, err)

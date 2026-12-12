@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/community"
 	"net/http"
-	"strconv"
 	"time"
 )
 
@@ -15,19 +14,10 @@ type registrationReader interface {
 }
 
 func (h *handlers) users(w http.ResponseWriter, r *http.Request, a actor) {
-	from, e1 := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
-	to, e2 := strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
-	page := 1
-	if raw := r.URL.Query().Get("page"); raw != "" {
-		var err error
-		page, err = strconv.Atoi(raw)
-		if err != nil {
-			respond(w, nil, ErrInvalid)
-			return
-		}
-	}
-	source := r.URL.Query().Get("source")
-	if e1 != nil || e2 != nil || from <= 0 || to <= from || to-from > 366*daySeconds || page < 1 || page > 100000 || len(source) > 253 {
+	q, from, to, err := reportQuery(r)
+	page, pageErr := positiveParam(q, "page", 1, 100000)
+	source := q.Get("source")
+	if err != nil || pageErr != nil || len(source) > 253 {
 		respond(w, nil, ErrInvalid)
 		return
 	}

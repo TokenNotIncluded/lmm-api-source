@@ -54,13 +54,11 @@ type connectionReader interface {
 }
 
 func (h *handlers) funnel(w http.ResponseWriter, r *http.Request, a actor) {
-	q := r.URL.Query()
-	from, e1 := strconv.ParseInt(q.Get("from"), 10, 64)
-	to, e2 := strconv.ParseInt(q.Get("to"), 10, 64)
-	days, e3 := strconv.Atoi(q.Get("observation_days"))
+	q, from, to, err := reportQuery(r)
+	days, daysErr := strconv.Atoi(q.Get("observation_days"))
 	now := h.s.now().Unix()
 	source, campaign, content := q.Get("source"), q.Get("campaign"), q.Get("content")
-	if e1 != nil || e2 != nil || e3 != nil || from <= 0 || to <= from || to-from > 366*daySeconds || to > now+60 || days < 1 || days > 90 || len(source) > 253 || len(campaign) > 80 || len(content) > 80 {
+	if err != nil || daysErr != nil || to > now+60 || days < 1 || days > 90 || len(source) > 253 || len(campaign) > 80 || len(content) > 80 {
 		respond(w, nil, ErrInvalid)
 		return
 	}

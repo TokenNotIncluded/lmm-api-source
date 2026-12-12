@@ -69,13 +69,11 @@ type costReport struct {
 }
 
 func (h *handlers) cost(w http.ResponseWriter, r *http.Request, a actor) {
-	q := r.URL.Query()
-	from, e1 := strconv.ParseInt(q.Get("from"), 10, 64)
-	to, e2 := strconv.ParseInt(q.Get("to"), 10, 64)
-	days, e3 := strconv.Atoi(q.Get("observation_days"))
+	q, from, to, err := reportQuery(r)
+	days, daysErr := strconv.Atoi(q.Get("observation_days"))
 	scope := costScope{LinkID: q.Get("link_id"), From: from, To: to, Days: days, Currency: q.Get("currency")}
 	now := h.s.now().Unix()
-	if e1 != nil || e2 != nil || e3 != nil || !scope.valid(now) {
+	if err != nil || daysErr != nil || !scope.valid(now) {
 		respond(w, nil, ErrInvalid)
 		return
 	}

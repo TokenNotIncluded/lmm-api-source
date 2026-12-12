@@ -240,7 +240,11 @@ func respond(w http.ResponseWriter, value any, err error) {
 		code = e.status
 		body = map[string]any{"success": false, "code": e.code, "message": e.message}
 	}
-	encoded, _ := json.Marshal(body)
+	encoded, marshalErr := json.Marshal(body)
+	if marshalErr != nil {
+		code = errUnavailable.status
+		encoded, _ = json.Marshal(map[string]any{"success": false, "code": errUnavailable.code, "message": errUnavailable.message})
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	noStore(w)
 	w.WriteHeader(code)

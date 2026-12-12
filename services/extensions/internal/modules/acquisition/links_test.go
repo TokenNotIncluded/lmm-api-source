@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 type listVerifier struct{ level int32 }
@@ -46,6 +47,37 @@ func (v revokeActivityRead) NativeActivity(ctx context.Context, ids []int64, fro
 	}
 	return v.testUserRead.NativeActivity(ctx, ids, from, to)
 }
+
+func TestAdminQueriesRejectAmbiguityBeforeReadingData(t *testing.T) {
+	mux := http.NewServeMux()
+	service := &Service{now: time.Now}
+	service.Register(mux, listVerifier{6})
+	for _, path := range []string{
+		"links?page=abc", "links?page=0", "links?page=-1", "links?page=",
+		"links?page_size=", "links?page_size=0", "links?page=1&page=2",
+		"links?q=%zz", "links?status=active&status=archived",
+		"users?from=1&to=2&page=1&page=2", "users?from=1&to=2&page=",
+		"users/export?from=1&to=2&source=%zz", "users/export?from=1&to=2&source=a&source=b",
+		"visitors?from=1&from=2&to=3", "report?from=1&to=2&to=3",
+		"funnel?from=1&to=2&observation_days=7&observation_days=8",
+		"cost?from=1&to=2&observation_days=7&currency=USD&currency=EUR",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/acquisition/"+path, nil))
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), ErrInvalid.code) {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestInvalidReportJSONDoesNotReturnSuccess(t *testing.T) {
+	rec := httptest.NewRecorder()
+	respond(rec, json.RawMessage("{"), nil)
+	if rec.Code != http.StatusServiceUnavailable || !json.Valid(rec.Body.Bytes()) || !strings.Contains(rec.Body.String(), errUnavailable.code) {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestLinksPostgresHTTP(t *testing.T) {
 	dsn := os.Getenv("ACQUISITION_TEST_DATABASE_URL")
 	if dsn == "" {

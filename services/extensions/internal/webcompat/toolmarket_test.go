@@ -164,6 +164,20 @@ func TestToolMarketBuiltinPeerComesFromAcceptedConnection(t *testing.T) {
 		t.Fatal("untrusted forwarding header supplied builtin peer", rec.Code, f.request.ActualPeerIP)
 	}
 }
+func TestToolMarketPaginationDefaultsAndCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		query         string
+		offset, limit int
+	}{{"", 0, 20}, {"?offset=10000&limit=100", 10000, 100}} {
+		f := &marketTransportFake{}
+		rec := httptest.NewRecorder()
+		marketMux(t, &authCore{}, f).ServeHTTP(rec, marketHTTP("GET", "/api/tool-market"+tc.query, "", false))
+		if rec.Code != 200 || f.businessCalls != 1 || f.query.Offset != tc.offset || f.query.Limit != tc.limit {
+			t.Fatal(tc.query, rec.Code, f.query)
+		}
+	}
+}
+
 func TestToolMarketPaginationAndQueryAmbiguityRejectBeforeBusiness(t *testing.T) {
 	for _, path := range []string{"/api/tool-market?offset=-1", "/api/tool-market?limit=101", "/api/tool-market?offset=10001", "/api/tool-market?q=a&q=b", "/api/tool-market?limit=1&limit=2", "/api/tool-market?limit=wat", "/api/tool-market?unknown=x", "/api/tool-market/mine/services?offset=0&offset=1"} {
 		core, f := &authCore{}, &marketTransportFake{}

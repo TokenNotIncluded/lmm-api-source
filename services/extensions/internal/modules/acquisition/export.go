@@ -21,10 +21,9 @@ func csvCell(value string) string {
 	return value
 }
 func (h *handlers) exportUsers(w http.ResponseWriter, r *http.Request, a actor) {
-	from, e1 := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
-	to, e2 := strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
-	source := r.URL.Query().Get("source")
-	if e1 != nil || e2 != nil || from <= 0 || to <= from || to-from > 366*daySeconds || len(source) > 253 {
+	q, from, to, err := reportQuery(r)
+	source := q.Get("source")
+	if err != nil || len(source) > 253 {
 		respond(w, nil, ErrInvalid)
 		return
 	}
@@ -61,17 +60,27 @@ func (h *handlers) exportUsers(w http.ResponseWriter, r *http.Request, a actor) 
 		respond(w, nil, errLimit)
 		return
 	}
-	records := [][]string{{"user_id", "registered_at_unix", "observed_source", "evidence", "manual_corrected_source", "correction_revision", "first_observed_success_at_unix", "filter_source", "registration_from_inclusive", "registration_to_exclusive"}}
-	for _, row := range doc.Items {
-		record := []string{strconv.FormatInt(row.UserID, 10), strconv.FormatInt(row.RegisteredAt, 10), row.Source, row.Evidence, row.Corrected, strconv.FormatInt(row.Revision, 10), strconv.FormatInt(row.FirstSuccess, 10), source, strconv.FormatInt(from, 10), strconv.FormatInt(to, 10)}
-		for i, value := range record {
-			record[i] = csvCell(value)
-		}
-		records = append(records, record)
-	}
+	// Buffer only the encoded CSV so an error cannot send a partial download.
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
-	writer.WriteAll(records)
+	if err := writer.Write([]string{"user_id", "registered_at_unix", "observed_source", "evidence", "manual_corrected_source", "correction_revision", "first_observed_success_at_unix", "filter_source", "registration_from_inclusive", "registration_to_exclusive"}); err != nil {
+		respond(w, nil, errUnavailable)
+		return
+	}
+	filter, start, end := csvCell(source), strconv.FormatInt(from, 10), strconv.FormatInt(to, 10)
+	for _, row := range doc.Items {
+		record := []string{
+			csvCell(strconv.FormatInt(row.UserID, 10)), csvCell(strconv.FormatInt(row.RegisteredAt, 10)),
+			csvCell(row.Source), csvCell(row.Evidence), csvCell(row.Corrected),
+			csvCell(strconv.FormatInt(row.Revision, 10)), csvCell(strconv.FormatInt(row.FirstSuccess, 10)),
+			filter, start, end,
+		}
+		if err := writer.Write(record); err != nil {
+			respond(w, nil, errUnavailable)
+			return
+		}
+	}
+	writer.Flush()
 	if writer.Error() != nil {
 		respond(w, nil, errUnavailable)
 		return

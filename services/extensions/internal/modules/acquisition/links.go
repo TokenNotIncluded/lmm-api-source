@@ -4,26 +4,20 @@ package acquisition
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
 func (h *handlers) links(w http.ResponseWriter, r *http.Request, a actor) {
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	if page < 1 {
-		page = 1
-	}
-	size := 100
-	if raw := r.URL.Query().Get("page_size"); raw != "" {
-		size, _ = strconv.Atoi(raw)
-	}
-	search := strings.TrimSpace(r.URL.Query().Get("q"))
-	status := r.URL.Query().Get("status")
+	q, queryErr := filters(r)
+	page, pageErr := positiveParam(q, "page", 1, 100000)
+	size, sizeErr := positiveParam(q, "page_size", 100, 100)
+	search := strings.TrimSpace(q.Get("q"))
+	status := q.Get("status")
 	if status == "" {
 		status = "all"
 	}
-	if page > 100000 || size < 1 || size > 100 || utf8.RuneCountInString(search) > 80 {
+	if queryErr != nil || pageErr != nil || sizeErr != nil || utf8.RuneCountInString(search) > 80 {
 		respond(w, nil, ErrInvalid)
 		return
 	}

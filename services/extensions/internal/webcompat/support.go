@@ -78,7 +78,7 @@ func RegisterSupport(mux RouteRegistrar, auth *Authenticator, service SupportSer
 			Respond(w, nil, err)
 			return
 		}
-		offset, limit, err := Page(r)
+		offset, limit, err := storePage(q)
 		role, state, unread := "buyer", q.Get("status"), "false"
 		if q.Has("role") {
 			role = q.Get("role")
@@ -200,7 +200,7 @@ func RegisterSupport(mux RouteRegistrar, auth *Authenticator, service SupportSer
 			Respond(w, nil, err)
 			return
 		}
-		offset, limit, err := Page(r)
+		offset, limit, err := storePage(q)
 		search := strings.TrimSpace(q.Get("q"))
 		if err != nil || !supportText(search, 100) {
 			Respond(w, nil, store.ErrInvalid)
