@@ -48,6 +48,7 @@ mod responses_plan_observer;
 mod responses_websocket;
 #[cfg(test)]
 mod responses_websocket_tests;
+mod retry_guard;
 mod routing;
 #[cfg(test)]
 mod selected_bound_tests;
@@ -134,6 +135,7 @@ pub struct ModelGateway {
     access: Arc<BTreeMap<i64, String>>,
     bridge: Arc<Bridge>,
     relay: Relay,
+    retry_guard: Arc<retry_guard::Guard>,
     limits: Limits,
     local_streaming: bool,
     responses_websocket: bool,
@@ -287,6 +289,7 @@ impl ModelGateway {
             access: Arc::new(key_groups),
             bridge,
             relay,
+            retry_guard: Arc::default(),
             systemone: native_host::Host::new(limits.max_in_flight.min(2)),
             native_http: native_host::Host::new(limits.max_in_flight.min(4)),
             limits,
@@ -1262,11 +1265,6 @@ async fn dispatch_authorized(
         Ok(None) => (),
         Err(e) => return fail(billing::error(e)),
     }
-    if let Err(error) =
-        crate::request_limits::admit(&gateway.bridge.pool, principal.user_id(), &group, &id).await
-    {
-        return fail(routing::admission_error(error));
-    }
     let context = RequestContext {
         request_id: id.clone(),
         actor_user_id: principal.user_id(),
@@ -1300,6 +1298,25 @@ async fn dispatch_authorized(
         hash.update([0, u8::from(operation.stream)]);
     }
     hash.update(&body);
+    let fingerprint: [u8; 32] = hash.finalize().into();
+    let retry_key = retry_guard::Key::single(&authorized, fingerprint);
+    if let Some(key) = retry_key
+        && let Some(seconds) = gateway
+            .retry_guard
+            .remaining(key, std::time::Instant::now())
+    {
+        // No admission, reservation or provider call for a locally throttled copy.
+        let mut response = fail(RelayError::Busy);
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        return response;
+    }
+    if let Err(error) =
+        crate::request_limits::admit(&gateway.bridge.pool, principal.user_id(), &group, &id).await
+    {
+        return fail(routing::admission_error(error));
+    }
     let mut worker = [0; 32];
     rand::rand_core::UnwrapErr(SysRng).fill_bytes(&mut worker);
     {
@@ -1319,7 +1336,7 @@ async fn dispatch_authorized(
                 secret,
                 group,
                 worker,
-                fingerprint: hash.finalize().into(),
+                fingerprint,
                 oauth_issuer: if principal.oauth_source().is_some() {
                     gateway.oauth2.clone()
                 } else {
@@ -1368,8 +1385,16 @@ async fn dispatch_authorized(
             crate::history_read::performance::record(&bridge.pool, client, &completion).await;
         }
     });
+    let result = head.await;
+    if let Some(key) = retry_key {
+        gateway.retry_guard.observe(
+            key,
+            std::time::Instant::now(),
+            matches!(&result, Ok(Err(RelayError::UpstreamUnavailable(_)))),
+        );
+    }
     with_request_id(
-        match head.await {
+        match result {
             Ok(Ok(head)) => {
                 let mut response = Body::from_stream(body).into_response();
                 *response.status_mut() =

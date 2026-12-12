@@ -694,6 +694,30 @@ async fn route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay(pool
 }
 
 #[sqlx::test(migrations = false)]
+async fn route_failover_pg_duplicate_503_backs_off_before_reservation(pool: PgPool) {
+    let f = fixture(pool, 100_000_000).await;
+    let bad = FailedSupplier::start(FailureReply::UnreviewedStatus(503)).await;
+    let g = gateway(&f, &bad.base, vec![]).with_local_streaming();
+    for key in ["busy-one", "busy-two"] {
+        let (status, _, id) = call(&g, &f, key, false, None).await;
+        assert_eq!(status, 503);
+        assert_eq!(receipt(&g, &id).await.state, "reconcile");
+    }
+    // The original idempotency record still takes precedence.
+    assert_eq!(call(&g, &f, "busy-one", false, None).await.0, 409);
+    let (status, body, id) = call(&g, &f, "busy-three", false, None).await;
+    assert_eq!(status, 429);
+    assert!(body.contains("relay_busy"));
+    assert!(!id.is_empty());
+    assert!(g.bridge.charging.resolve(&id).await.unwrap().is_none());
+    assert_eq!(requests(&f.pool).await, 2);
+    assert_eq!(bad.hits.load(Ordering::SeqCst), 2);
+    let (status, _, _) = call(&g, &f, "different-body", true, None).await;
+    assert_eq!(status, 503);
+    assert_eq!(bad.hits.load(Ordering::SeqCst), 3);
+}
+
+#[sqlx::test(migrations = false)]
 async fn route_failover_pg_oversized_503_keeps_original_status_without_replay(pool: PgPool) {
     let f = fixture(pool, 10_000_000).await;
     let good = CompatibilityProvider::start().await;

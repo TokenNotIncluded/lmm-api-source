@@ -519,6 +519,13 @@ jobs:
               tee "$RUNNER_TEMP/anthropic-stream-ledger.log"
             grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-stream-ledger.log"
           fi
+          if [[ -f src/model_http/retry_guard.rs ]]; then
+            for test in model_http::retry_guard::tests::cooldown_is_bounded_exact_and_resets \
+              model_http::selected_bound_tests::route_failover_tests::route_failover_pg_duplicate_503_backs_off_before_reservation; do
+              cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never | tee "$RUNNER_TEMP/duplicate-503.log"
+              grep -Fx "test $test ... ok" "$RUNNER_TEMP/duplicate-503.log"
+            done
+          fi
           if grep -Fq 'fn service_unavailable_preserves_bounded_advice_without_replay' tests/relay_http.rs; then
             test=service_unavailable_preserves_bounded_advice_without_replay
             cargo +1.100.0 test --locked --test relay_http "$test" -- --exact --color=never | tee "$RUNNER_TEMP/service-unavailable.log"

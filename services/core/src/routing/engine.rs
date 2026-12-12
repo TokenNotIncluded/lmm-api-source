@@ -1573,6 +1573,18 @@ impl RoutePlan {
             .unwrap_or(self.route.config.failover.max_attempts)
     }
 
+    /// Avoid cloning a quote or delaying a usable fallback after an overload.
+    pub(crate) fn only_candidate_identity(&self) -> Option<(u64, u64, CredentialRef)> {
+        let [candidate] = self.candidates.as_slice() else {
+            return None;
+        };
+        Some((
+            self.route.config.id,
+            candidate.target.config.id,
+            candidate.credential,
+        ))
+    }
+
     pub(crate) fn planned_len(&self) -> usize {
         self.candidates.len().min(usize::from(self.attempt_limit()))
     }
