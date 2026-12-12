@@ -169,6 +169,10 @@ async function checkOverviewMotion(page, width) {
   await settle(page)
   assert.equal(await selected.textContent(), next)
   assert.notEqual(await offset(), initial)
+  await metrics.scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: path.join(output, `selected-metric-${width}.png`),
+  })
   await buttons.filter({ hasText: start }).first().click()
   const links = page.locator(
     width === 390 ? '.console-mobile-dock' : '[data-slot=sidebar-content]'

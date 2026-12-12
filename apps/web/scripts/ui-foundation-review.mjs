@@ -52,7 +52,7 @@ async function checkTabSurface(page, reduced) {
   for (const key of ['x', 'y', 'width', 'height']) {
     assert.ok(
       Math.abs(surface[key] - tab[key]) < 2,
-      'Tab surface drift: ' + key
+      `Tab surface drift: ${key}`
     )
   }
   const style = await marker.evaluate((el) => {

@@ -665,22 +665,22 @@ test('legal-consent policies for Passkey OAuth and WeChat remain disabled before
   assert.ok(consent)
   const dividers = methodDividers(host)
   assert.equal(dividers.length, 1)
-  assert.equal(dividers[0].textContent, 'Or')
+  assert.equal(dividers[0].textContent, 'Or continue with')
   const orderedControls = [
     consent,
-    buttonByAccessibleName(host, 'Continue with Google'),
-    buttonByAccessibleName(host, 'Continue with WeChat'),
-    dividers[0],
     inputByName(host, 'username'),
     inputByName(host, 'password'),
     passwordSubmitButton(host),
     buttonByName(host, 'Sign in with Passkey'),
+    dividers[0],
+    buttonByAccessibleName(host, 'Continue with Google'),
+    buttonByAccessibleName(host, 'Continue with WeChat'),
   ]
   for (const [index, control] of orderedControls.slice(1).entries()) {
     assert.ok(
       orderedControls[index].compareDocumentPosition(control) &
         Node.DOCUMENT_POSITION_FOLLOWING,
-      'Consent precedes Google, other OAuth options and the password form'
+      'Consent precedes password, Passkey and third-party sign-in options'
     )
   }
   assert.equal(passwordSubmitButton(host).disabled, false)
