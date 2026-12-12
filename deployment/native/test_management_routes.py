@@ -35,7 +35,7 @@ def backend(name):
             if self.command != 'HEAD':
                 self.wfile.write(raw)
 
-        do_GET = do_HEAD = do_PATCH = do_PUT = do_POST = handle_call
+        do_GET = do_HEAD = do_PATCH = do_PUT = do_POST = do_DELETE = handle_call
 
         def log_message(self, *_args):
             pass
@@ -146,6 +146,30 @@ class NativeManagementRoutes(NativeRouteFixture):
                 self.assertEqual(actual['path'], path)
                 self.assertEqual(actual['body'], body or '')
                 self.assertEqual(actual['authorization'], 'Bearer synthetic-native-route-session')
+
+    def test_acquisition_routes_preserve_policy_and_consent_boundaries(self):
+        for resource, allowed in (
+            ('visit', ('POST',)),
+            ('consent', ('POST', 'DELETE')),
+            ('self-report', ('GET', 'PUT', 'DELETE')),
+        ):
+            path = '/api/acquisition/' + resource
+            for method in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'):
+                with self.subTest(method=method, path=path):
+                    body = '{"fixture":true}' if method in ('POST', 'PUT') else None
+                    before = len(self.go.calls)
+                    status, raw = self.request(method, path + '?source=test', body)
+                    if method not in allowed:
+                        self.assertEqual(status, 418 if method == 'OPTIONS' else 405)
+                        self.assertEqual(len(self.go.calls), before)
+                        continue
+                    self.assertEqual(status, 200)
+                    self.assertEqual(json.loads(raw), {
+                        'backend': 'go', 'method': method, 'path': path + '?source=test',
+                        'body': body or '', 'policy_path': path,
+                        'authorization': 'Bearer synthetic-native-route-session',
+                    })
+            self.assertEqual(self.request('POST', path + '/unowned')[0], 418)
 
     def test_checkin_routes_preserve_credentials_queries_and_method_boundary(self):
         for method, path, body in (
