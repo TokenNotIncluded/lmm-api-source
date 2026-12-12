@@ -320,10 +320,7 @@ async fn count_once(
                 return Err(RelayError::UpstreamStatus(response.status().as_u16()));
             }
             if !super::has_media_type(response.headers(), "application/json")
-                || response
-                    .headers()
-                    .get(header::CONTENT_ENCODING)
-                    .is_some_and(|v| v.as_bytes() != b"identity")
+                || !super::identity_encoding_only(response.headers())
             {
                 return Err(RelayError::Protocol("invalid input count content type"));
             }

@@ -50,10 +50,7 @@ impl ModelGateway {
         if !p.connection.matches_peer(response.remote_addr())
             || !response.status().is_success()
             || !relay::has_media_type(response.headers(), "text/event-stream")
-            || response
-                .headers()
-                .get(header::CONTENT_ENCODING)
-                .is_some_and(|h| h.as_bytes() != b"identity")
+            || !relay::identity_encoding_only(response.headers())
         {
             return Err(RelayError::SettlementPending);
         }

@@ -4,7 +4,7 @@ use serde::{
     de::{MapAccess, Visitor},
 };
 use serde_json::{Map, Value, value::RawValue};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 // RawValue validates JSON syntax and preserves each value's real token kind.
 // Typed maps reject duplicates without interpreting arbitrary_precision's
@@ -21,10 +21,10 @@ impl<'de> Deserialize<'de> for RawObject<'de> {
             fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Self::Value, A::Error> {
                 let mut values = BTreeMap::new();
                 while let Some(key) = a.next_key::<String>()? {
-                    if values.contains_key(&key) {
+                    let Entry::Vacant(entry) = values.entry(key) else {
                         return Err(serde::de::Error::custom("duplicate JSON key"));
-                    }
-                    values.insert(key, a.next_value::<&'de RawValue>()?);
+                    };
+                    entry.insert(a.next_value::<&'de RawValue>()?);
                 }
                 Ok(RawObject(values))
             }

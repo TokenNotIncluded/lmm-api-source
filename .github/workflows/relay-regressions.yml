@@ -57,6 +57,9 @@ jobs:
           LMM_WS_ARTIFACTS="$(mktemp -d "$RUNNER_TEMP/relay-ws-XXXXXXXX")"
           export LMM_WS_ARTIFACTS
           cases=(
+            anthropic_agent_stream_assembles_native_tools_and_original_usage
+            image_provider_response_format_omission_and_url_are_bound_before_dispatch
+            image_provider_rejects_ambiguous_malformed_secret_and_unknown_payloads
             upstream_response_checks_media_encoding_and_stream_specific_limits
             input_count_real_local_exchange_binds_complete_projection_and_response
             input_count_status_and_body_cap_fail_without_observation

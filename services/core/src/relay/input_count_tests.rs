@@ -455,18 +455,45 @@ async fn input_count_real_local_exchange_binds_complete_projection_and_response(
 
 #[tokio::test]
 async fn input_count_status_and_body_cap_fail_without_observation() {
-    for (status, bytes) in [
+    for (status, bytes, mixed_encoding, expected) in [
         (
             StatusCode::TOO_MANY_REQUESTS,
             r#"{"error":"synthetic"}"#.to_owned(),
+            false,
+            RelayError::UpstreamStatus(429),
         ),
-        (StatusCode::OK, " ".repeat(129)),
+        (
+            StatusCode::OK,
+            " ".repeat(129),
+            false,
+            RelayError::Limit("input count response"),
+        ),
+        (
+            StatusCode::OK,
+            r#"{"object":"response.input_tokens","input_tokens":24}"#.to_owned(),
+            true,
+            RelayError::Protocol("invalid input count content type"),
+        ),
     ] {
         let app = Router::new().route(
             "/count",
             post(move || {
                 let bytes = bytes.clone();
-                async move { (status, [(header::CONTENT_TYPE, "application/json")], bytes) }
+                async move {
+                    use axum::response::IntoResponse;
+                    let mut response =
+                        (status, [(header::CONTENT_TYPE, "application/json")], bytes)
+                            .into_response();
+                    if mixed_encoding {
+                        for encoding in ["identity", "gzip"] {
+                            response.headers_mut().append(
+                                header::CONTENT_ENCODING,
+                                header::HeaderValue::from_static(encoding),
+                            );
+                        }
+                    }
+                    response
+                }
             }),
         );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -489,11 +516,7 @@ async fn input_count_status_and_body_cap_fail_without_observation() {
         .await
         .err()
         .unwrap();
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            assert_eq!(error, RelayError::UpstreamStatus(429));
-        } else {
-            assert_eq!(error, RelayError::Limit("input count response"));
-        }
+        assert_eq!(error, expected);
         server.abort();
     }
 }

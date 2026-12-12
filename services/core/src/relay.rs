@@ -438,6 +438,13 @@ pub(crate) fn has_media_type(headers: &reqwest::header::HeaderMap, expected: &st
         && values.next().is_none()
 }
 
+pub(crate) fn identity_encoding_only(headers: &reqwest::header::HeaderMap) -> bool {
+    headers
+        .get_all(header::CONTENT_ENCODING)
+        .iter()
+        .all(|value| value.as_bytes() == b"identity")
+}
+
 fn upstream_body_limit(
     headers: &reqwest::header::HeaderMap,
     length: Option<u64>,
@@ -452,11 +459,7 @@ fn upstream_body_limit(
     if !has_media_type(headers, expected) {
         return Err(RelayError::Protocol("unexpected upstream content type"));
     }
-    if headers
-        .get_all(header::CONTENT_ENCODING)
-        .iter()
-        .any(|v| v.as_bytes() != b"identity")
-    {
+    if !identity_encoding_only(headers) {
         return Err(RelayError::Protocol(
             "compressed upstream bodies are disabled",
         ));
@@ -911,11 +914,7 @@ impl Worker {
             .is_some_and(|length| length > limit as u64)
         {
             Some("body_too_large")
-        } else if response
-            .headers()
-            .get(header::CONTENT_ENCODING)
-            .is_some_and(|value| value.as_bytes() != b"identity")
-        {
+        } else if !identity_encoding_only(response.headers()) {
             Some("unsupported_content_encoding")
         } else {
             None
