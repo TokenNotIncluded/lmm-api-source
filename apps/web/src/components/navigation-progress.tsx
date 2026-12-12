@@ -17,22 +17,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useRouterState } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
-import LoadingBar, { type LoadingBarRef } from 'react-top-loading-bar'
+
+import './loading-state.css'
 
 export function NavigationProgress() {
-  const ref = useRef<LoadingBarRef>(null)
-  const state = useRouterState()
-
-  useEffect(() => {
-    if (state.status === 'pending') {
-      ref.current?.continuousStart()
-    } else {
-      ref.current?.complete()
-    }
-  }, [state.status])
+  const pending = useRouterState({
+    select: (state) => state.status === 'pending',
+  })
+  if (!pending) return null
 
   return (
-    <LoadingBar color='var(--muted-foreground)' ref={ref} shadow height={2} />
+    <div className='route-loading-track' aria-hidden='true'>
+      <span />
+    </div>
   )
 }

@@ -106,7 +106,8 @@ export function mountHomeMotion(root: HTMLElement) {
   const brush = (
     clientX: number,
     clientY: number,
-    source: EventTarget | null
+    source: EventTarget | null,
+    press = false
   ) => {
     if (!film || !supported || paused || reduced.matches) return
     const eventTarget = source as Element | null
@@ -119,6 +120,9 @@ export function mountHomeMotion(root: HTMLElement) {
       return
     }
     const rect = canvas.getBoundingClientRect()
+    if (press && visible && !document.hidden) {
+      film.pluck(clientX - rect.left, clientY - rect.top)
+    }
     if (!pointerTarget.active) {
       pointer.x = pointer.previousX = clientX - rect.left
       pointer.y = pointer.previousY = clientY - rect.top
@@ -137,7 +141,12 @@ export function mountHomeMotion(root: HTMLElement) {
       event.pointerType === 'touch' ||
       event.pointerType === 'pen'
     ) {
-      brush(event.clientX, event.clientY, event.target)
+      brush(
+        event.clientX,
+        event.clientY,
+        event.target,
+        event.type === 'pointerdown' && event.isPrimary && event.button === 0
+      )
     }
   }
   // Native scrolling cancels pointer events. Passive touch events keep the

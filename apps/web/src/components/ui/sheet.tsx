@@ -82,7 +82,7 @@ function SheetContent({
         data-slot='sheet-content'
         data-side={side}
         className={cn(
-          'gap-4 overflow-hidden data-ending-style:opacity-0 data-starting-style:opacity-0 bg-popover text-popover-foreground fixed z-50 flex flex-col bg-clip-padding text-sm shadow-xl transition duration-200 ease-out motion-reduce:transition-none',
+          'gap-4 overflow-hidden data-ending-style:opacity-0 data-starting-style:opacity-0 bg-popover text-popover-foreground fixed z-50 flex flex-col bg-clip-padding text-sm shadow-xl transition-[opacity,translate] duration-220 ease-[cubic-bezier(0.2,0.8,0.2,1)] data-ending-style:duration-140 data-ending-style:ease-in motion-reduce:transition-none',
           side === 'right' &&
             'inset-y-0 right-0 h-full w-3/4 border-l data-ending-style:translate-x-[1rem] data-starting-style:translate-x-[1rem] sm:max-w-sm',
           side === 'left' &&

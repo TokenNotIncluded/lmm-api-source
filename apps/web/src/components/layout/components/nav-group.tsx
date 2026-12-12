@@ -18,7 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { type MouseEvent, type ReactNode, useState, useEffect } from 'react'
+import {
+  type MouseEvent,
+  type ReactNode,
+  useState,
+  useEffect,
+  useId,
+} from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import {
@@ -56,12 +62,19 @@ import type {
   NavGroup as NavGroupProps,
 } from '../types'
 import { ChatPresetsItem } from './chat-presets-item'
+import { ConsoleNavigationMarker } from './console-navigation-marker'
 
 /**
  * Sidebar navigation group component
  * Renders a group of navigation items, supporting regular links and collapsible submenus
  */
-export function NavGroup({ title, items }: NavGroupProps) {
+export function NavGroup({
+  title,
+  items,
+  selectionId,
+}: NavGroupProps & { selectionId?: string }) {
+  // Keep the marker inside each independently clipped disclosure.
+  const groupId = useId()
   const { state, isMobile } = useSidebar()
   const href = useLocation({ select: (location) => location.href })
   const { openPanel } = useModelPlaza()
@@ -87,6 +100,7 @@ export function NavGroup({ title, items }: NavGroupProps) {
               <SidebarMenuLink
                 key={key}
                 item={navItem}
+                selectionId={selectionId ?? groupId}
                 href={href}
                 onModelPanelClick={
                   navItem.interaction === 'model-panel' ? openPanel : undefined
@@ -134,12 +148,15 @@ function SidebarMenuLink({
   item,
   href,
   onModelPanelClick,
+  selectionId,
 }: {
   item: NavLink
+  selectionId: string
   href: string
   onModelPanelClick?: (trigger: HTMLElement) => void
 }) {
   const { setOpenMobile } = useSidebar()
+  const active = checkIsActive(href, item)
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (onModelPanelClick) {
       event.preventDefault()
@@ -153,7 +170,7 @@ function SidebarMenuLink({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        isActive={checkIsActive(href, item)}
+        isActive={active}
         tooltip={item.title}
         render={<Link to={item.url} onClick={handleClick} />}
       >
@@ -161,6 +178,9 @@ function SidebarMenuLink({
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
         {item.badge && <NavBadge>{item.badge}</NavBadge>}
       </SidebarMenuButton>
+      {active && (
+        <ConsoleNavigationMarker surface='sidebar' selectionId={selectionId} />
+      )}
     </SidebarMenuItem>
   )
 }
@@ -176,6 +196,7 @@ function SidebarMenuCollapsible({
   href: string
 }) {
   const { setOpenMobile } = useSidebar()
+  const selectionId = useId()
   // 检查当前路径是否匹配子菜单项
   const isSubItemActive = checkIsActive(href, item)
   // 使用受控状态，初始值基于当前路径是否匹配
@@ -207,20 +228,34 @@ function SidebarMenuCollapsible({
       </CollapsibleTrigger>
       <CollapsibleContent className='CollapsibleContent'>
         <SidebarMenuSub>
-          {item.items.map((subItem) => (
-            <SidebarMenuSubItem key={subItem.title}>
-              <SidebarMenuSubButton
-                isActive={checkIsActive(href, subItem)}
-                render={
-                  <Link to={subItem.url} onClick={() => setOpenMobile(false)} />
-                }
-              >
-                {subItem.icon && <subItem.icon className='shrink-0' />}
-                <span className='min-w-0 flex-1 truncate'>{subItem.title}</span>
-                {subItem.badge && <NavBadge>{subItem.badge}</NavBadge>}
-              </SidebarMenuSubButton>
-            </SidebarMenuSubItem>
-          ))}
+          {item.items.map((subItem) => {
+            const active = checkIsActive(href, subItem)
+            return (
+              <SidebarMenuSubItem key={subItem.title}>
+                <SidebarMenuSubButton
+                  isActive={active}
+                  render={
+                    <Link
+                      to={subItem.url}
+                      onClick={() => setOpenMobile(false)}
+                    />
+                  }
+                >
+                  {subItem.icon && <subItem.icon className='shrink-0' />}
+                  <span className='min-w-0 flex-1 truncate'>
+                    {subItem.title}
+                  </span>
+                  {subItem.badge && <NavBadge>{subItem.badge}</NavBadge>}
+                </SidebarMenuSubButton>
+                {active && (
+                  <ConsoleNavigationMarker
+                    surface='sidebar'
+                    selectionId={selectionId}
+                  />
+                )}
+              </SidebarMenuSubItem>
+            )
+          })}
         </SidebarMenuSub>
       </CollapsibleContent>
     </Collapsible>

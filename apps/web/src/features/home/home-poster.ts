@@ -84,6 +84,11 @@ export function createHomePoster(
     sp = Math.sin(pitch)
   // Start in the same pose as the original opening frame. Never reset the orbit.
   let age = 1.15
+  // The most recent press owns one short wave. Use the film clock so a
+  // suspended tab or paused frame cannot advance the wave independently.
+  let pluckedAt = -Infinity,
+    originX = 0,
+    originY = 0
   const position: Vec3 = [0, 0, 0]
   let bitmap: ImageData | undefined,
     pixels: Uint32Array | undefined,
@@ -139,6 +144,14 @@ export function createHomePoster(
     return paint
   }
   return {
+    pluck(x: number, y: number) {
+      if (!alive || !width || !height) return
+      if (x < 0 || x > width || y < 0 || y > height) return
+      const scale = Math.min(width * 0.34, height * 0.35)
+      originX = (x - width / 2) / scale
+      originY = (height / 2 - y) / scale
+      pluckedAt = age
+    },
     draw(pointer: Pointer, delta: number, still = false) {
       if (!alive) return
       const w = canvas.clientWidth,
@@ -190,6 +203,9 @@ export function createHomePoster(
       const speed = Math.min(1600, Math.hypot(pointer.vx, pointer.vy))
       const radius = Math.min(w, h) * (0.22 + speed / 22000)
       const recovery = Math.exp(-20 * seconds)
+      const progress = Math.min(1, (age - pluckedAt) / 0.84)
+      const front = 2.65 * progress
+      const amplitude = Math.min(1, progress * 10) * (1 - progress ** 2) ** 2
       for (let i = 0; i < n; i++) {
         const sample = Math.floor((i / n) * orbit.points.length)
         const point = orbit.points[sample]
@@ -197,15 +213,35 @@ export function createHomePoster(
         position[1] = point.y
         position[2] = point.z
         pose(point, position)
-        const x = position[0] * cy + position[2] * sy
+        let x = position[0] * cy + position[2] * sy
         const rz = position[2] * cy - position[0] * sy
-        const y = position[1] * cp + rz * sp
-        const z = rz * cp - position[1] * sp
+        let y = position[1] * cp + rz * sp
+        let z = rz * cp - position[1] * sp
+        // Flex the fold outward and lift the crest into the light. A compact
+        // profile with flat edges rejoins the moving surface without a seam.
+        let crest = 0
+        if (amplitude > 0) {
+          const rx = x - originX
+          const ry = y - originY
+          const distance = Math.sqrt(rx * rx + ry * ry + 0.12 * z * z)
+          const band = (distance - front) / 0.36
+          if (Math.abs(band) < 1) {
+            crest = amplitude * (1 - band * band) ** 2
+            const push = (0.105 * crest) / Math.max(0.28, distance)
+            x += push * rx
+            y += push * ry
+            z += 0.22 * crest
+          }
+        }
         // Upper-left light grazes the front folds as the orbit rotates.
         const wave = phaseX[sample] * waveX + phaseY[sample] * waveY
         const highlight = Math.max(0, (wave - 0.76) / 0.24)
         const light =
-          0.59 + z * 0.56 + (y - x) * 0.115 + highlight * highlight * 0.35
+          0.59 +
+          z * 0.56 +
+          (y - x) * 0.115 +
+          highlight * highlight * 0.35 +
+          crest * 0.24
         const size = dotSize === 1 && light > 0.91 ? 2 : dotSize
         const depth = Math.min(
           TONES - 1,

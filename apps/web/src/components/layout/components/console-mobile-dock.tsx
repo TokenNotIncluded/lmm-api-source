@@ -7,12 +7,14 @@ import {
   ScrollText,
   Wallet,
 } from 'lucide-react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useSidebar } from '@/components/ui/sidebar'
 import { useRootSidebarNavigation } from '@/hooks/use-sidebar-view'
 
 import { findConsoleNavItem } from '../lib/console-navigation'
+import { ConsoleNavigationMarker } from './console-navigation-marker'
 
 const destinations = [
   { url: '/dashboard/overview', icon: ChartNoAxesCombined },
@@ -24,6 +26,7 @@ const destinations = [
 /** The rail occupies layout space; it never covers forms, tables or save actions. */
 export function ConsoleMobileDock() {
   const { t } = useTranslation()
+  const selectionId = useId()
   const { isMobile, setOpenMobile } = useSidebar()
   const navGroups = useRootSidebarNavigation()
   const pathname = useLocation({ select: (location) => location.pathname })
@@ -38,12 +41,19 @@ export function ConsoleMobileDock() {
         return (
           <Link
             key={url}
+            className='relative'
             to={url as LinkProps['to']}
             aria-label={item.title}
             aria-current={current === item ? 'page' : undefined}
           >
             <Icon aria-hidden='true' className='size-5' />
             <span>{url === '/usage-logs/common' ? t('Logs') : item.title}</span>
+            {current === item && (
+              <ConsoleNavigationMarker
+                surface='dock'
+                selectionId={selectionId}
+              />
+            )}
           </Link>
         )
       })}

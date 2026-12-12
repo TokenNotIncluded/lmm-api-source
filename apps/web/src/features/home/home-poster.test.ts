@@ -160,3 +160,39 @@ test('rotating across the point budget matches a fresh drawing at either width',
     view.close()
   }
 })
+
+test('a tap lifts nearby strands first, crosses the orbit and settles without drift', () => {
+  const view = fixture()
+  try {
+    for (const width of [390, 720]) {
+      const idle = view.canvas(undefined, width)
+      const tapped = view.canvas(undefined, width)
+      const advance = () => {
+        idle.poster.draw(pointer, 0.08)
+        tapped.poster.draw(pointer, 0.08)
+      }
+      const changed = (left: boolean) => {
+        const before = idle.pixels()
+        const after = tapped.pixels()
+        return after.some(
+          (value, i) =>
+            value !== before[i] && (i >> 2) % width < width / 2 === left
+        )
+      }
+      advance()
+      tapped.poster.pluck(width * 0.76, width / 2)
+      advance()
+      assert.ok(changed(false))
+      assert.ok(!changed(true))
+      const frozen = tapped.pixels()
+      tapped.poster.draw(pointer, 1, true)
+      assert.deepEqual(tapped.pixels(), frozen)
+      for (let i = 0; i < 5; i++) advance()
+      assert.ok(changed(true))
+      for (let i = 0; i < 5; i++) advance()
+      assert.deepEqual(tapped.pixels(), idle.pixels())
+    }
+  } finally {
+    view.close()
+  }
+})

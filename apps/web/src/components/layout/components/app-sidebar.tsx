@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { X } from 'lucide-react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -44,6 +45,7 @@ export function AppSidebar() {
   const { t } = useTranslation()
   const { collapsible, variant } = useLayout()
   const { setOpenMobile } = useSidebar()
+  const selectionId = useId()
   const density = useSidebarDensity()
   const navGroups = useRootSidebarNavigation()
   const groups = organizeConsoleNavigation(
@@ -84,7 +86,11 @@ export function AppSidebar() {
               group.id === 'console-primary' ||
               group.id === 'console-management' ||
               group.id === 'onboarding' ? (
-                <NavGroup key={group.id || group.title} {...group} />
+                <NavGroup
+                  key={group.id || group.title}
+                  {...group}
+                  selectionId={selectionId}
+                />
               ) : (
                 <ConsoleNavSection
                   key={group.id || group.title}

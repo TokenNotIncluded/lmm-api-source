@@ -132,7 +132,11 @@ export function OverviewUsageCharts() {
   const tokensUnavailable =
     metric === 'tokens' && !empty && usage?.hasTextTokenData === false
   return (
-    <section className='overview-usage-charts' aria-label={provenance}>
+    <section
+      className='overview-usage-charts'
+      aria-label={provenance}
+      aria-busy={query.isFetching}
+    >
       <header className='overview-chart-toolbar'>
         <div>
           <h2 className='text-xl font-semibold tracking-tight'>
@@ -140,6 +144,11 @@ export function OverviewUsageCharts() {
           </h2>
           <p className='overview-chart-caption'>
             {allAccounts ? provenance : t('Your account only')}
+            {query.isRefetching && (
+              <span className='overview-chart-refresh'>
+                <span className='sr-only'>{t('Loading')}</span>
+              </span>
+            )}
           </p>
         </div>
         <div className='overview-chart-controls'>
@@ -169,6 +178,11 @@ export function OverviewUsageCharts() {
             <option value={7}>{t('Last 7 days')}</option>
             <option value={30}>{t('Last 30 days')}</option>
           </select>
+          {loading && user && (
+            <div className='overview-model-control' aria-hidden='true'>
+              <Skeleton className='h-11 w-full' />
+            </div>
+          )}
           {models.length > 0 && user && (
             <div className='overview-model-control'>
               <select
@@ -219,7 +233,7 @@ export function OverviewUsageCharts() {
                 type='button'
                 key={value}
                 size='sm'
-                variant={metric === value ? 'outline' : 'ghost'}
+                variant='ghost'
                 aria-pressed={metric === value}
                 onClick={() => setMetric(value)}
               >
@@ -237,7 +251,12 @@ export function OverviewUsageCharts() {
         </p>
       )}
       {loading && (
-        <div className='overview-chart-grid' aria-busy='true'>
+        <div
+          className='overview-chart-grid'
+          role='status'
+          aria-label={t('Loading')}
+          aria-busy='true'
+        >
           <Skeleton className='h-80 rounded-2xl' />
           <Skeleton className='h-80 rounded-2xl' />
         </div>
@@ -252,6 +271,7 @@ export function OverviewUsageCharts() {
           <Button
             type='button'
             variant='outline'
+            disabled={query.isFetching}
             onClick={() => void query.refetch()}
           >
             {t('Retry')}

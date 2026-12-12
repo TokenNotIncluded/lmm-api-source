@@ -41,13 +41,34 @@
   background: color-mix(in oklch, var(--foreground) 10%, transparent);
 }
 
-.page-loading-track span {
+/* One indeterminate signal, clipped to its own track. A short route
+   change completes before the signal appears. */
+.route-loading-track {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.page-loading-track span,
+.route-loading-track span {
   display: block;
-  width: 40%;
+  width: 34%;
   height: 100%;
-  border-radius: inherit;
+  border-radius: 999px;
   background: var(--primary);
-  animation: page-loading-progress 1.8s ease-in-out infinite;
+  transform-origin: center;
+  animation: loading-signal 1.45s linear infinite both;
+}
+
+.route-loading-track span {
+  animation-delay: 140ms;
+}
+
+:dir(rtl):is(.page-loading-track, .route-loading-track) {
+  transform: scaleX(-1);
 }
 
 .page-loading-content p {
@@ -58,19 +79,24 @@
   line-height: 1.6;
 }
 
-@keyframes page-loading-progress {
-  from {
-    transform: translateX(-100%);
+@keyframes loading-signal {
+  0% {
+    transform: translateX(-85%) scaleX(0.35);
   }
-  to {
-    transform: translateX(350%);
+  42% {
+    transform: translateX(65%) scaleX(1.15);
+  }
+  80%,
+  100% {
+    transform: translateX(280%) scaleX(0.35);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-loading-track span {
-    width: 100%;
+  .page-loading-track span,
+  .route-loading-track span {
+    margin-inline: auto;
     animation: none;
-    opacity: 0.55;
+    opacity: 0.7;
   }
 }

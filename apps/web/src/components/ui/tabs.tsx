@@ -42,7 +42,7 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  'group/tabs-list inline-flex max-w-full w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col rounded-xl p-1 group-data-vertical/tabs:rounded-2xl data-[variant=line]:rounded-none',
+  'group/tabs-list relative isolate inline-flex max-w-full w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col rounded-xl p-1 group-data-vertical/tabs:rounded-2xl data-[variant=line]:rounded-none',
   {
     variants: {
       variant: {
@@ -62,6 +62,7 @@ const tabsListVariants = cva(
 function TabsList({
   className,
   variant = 'default',
+  children,
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
   return (
@@ -70,7 +71,10 @@ function TabsList({
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {children}
+      <TabsPrimitive.Indicator data-slot='tabs-indicator' />
+    </TabsPrimitive.List>
   )
 }
 

@@ -1,0 +1,80 @@
+/* Copyright (C) 2026 LIghtJUNction. AGPL-3.0-or-later. */
+
+/* Base UI supplies the selected tab's geometry in list coordinates. Keep the
+   trigger's own selected state until the indicator has a measured position. */
+[data-slot='tabs-indicator'] {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  pointer-events: none;
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  transform: translate(var(--active-tab-left), var(--active-tab-top));
+  background: var(--background);
+  border-radius: var(--radius-lg);
+}
+
+.dark [data-slot='tabs-indicator'] {
+  background: var(--card);
+}
+
+[data-slot='tabs-list']:has(> [data-slot='tabs-indicator']:not([hidden]))
+  > [data-slot='tabs-trigger'][data-active] {
+  background-color: transparent;
+}
+
+[data-slot='tabs-list']:has(> [data-slot='tabs-indicator']:not([hidden]))
+  > [data-slot='tabs-trigger']::after {
+  display: none;
+}
+
+:is([data-variant='line'], [data-variant='navigation'])
+  > [data-slot='tabs-indicator'] {
+  background: var(--foreground);
+  border-radius: 2px;
+}
+
+[data-slot='tabs-list']:not([data-variant='default'])
+  > [data-slot='tabs-indicator'][data-orientation='horizontal'] {
+  top: calc(var(--active-tab-height) - 2px);
+  height: 2px;
+}
+
+[data-slot='tabs-list']:not([data-variant='default'])
+  > [data-slot='tabs-indicator'][data-orientation='vertical'] {
+  left: calc(var(--active-tab-width) - 2px);
+  width: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot='tabs-indicator'] {
+    transition:
+      transform 230ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      width 190ms ease-out,
+      height 190ms ease-out;
+  }
+
+  /* The parent recedes only while another dialog owns the focus. Keep
+     centering and soft keyboard positioning independent of the transition. */
+  .lmm-dialog-surface {
+    transition:
+      opacity 130ms ease-out,
+      scale 210ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform 210ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .lmm-dialog-surface[data-nested-dialog-open] {
+    scale: 0.985;
+  }
+
+  .lmm-dialog-surface:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    scale: 0.985;
+    transform: translateY(6px);
+  }
+
+  .lmm-dialog-surface[data-ending-style] {
+    transition-duration: 120ms;
+    transition-timing-function: ease-in;
+  }
+}

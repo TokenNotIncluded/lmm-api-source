@@ -346,6 +346,27 @@ try {
         'signalOrbit'
       )
       await capture('orbit')
+      if (
+        [1440, 390].includes(width) &&
+        theme === 'dark' &&
+        language === 'zh-CN'
+      ) {
+        const box = await heroCanvas.boundingBox()
+        const x = box.x + box.width * 0.76
+        const y = box.y + box.height * 0.5
+        if (width < 1024) await page.touchscreen.tap(x, y)
+        else await page.mouse.click(x, y)
+        if (motion === 'reduce') {
+          await assertStill(page, name)
+        } else {
+          await page.waitForTimeout(100)
+          await capture('press')
+          await page.waitForTimeout(280)
+          await capture('wave')
+          await page.waitForTimeout(520)
+          await capture('settled')
+        }
+      }
       await primary.scrollIntoViewIfNeeded()
       await assertTarget(primary, `${name}: primary keyboard entry`)
       const beforeNavigation = await paints(page)

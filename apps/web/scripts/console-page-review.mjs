@@ -137,6 +137,57 @@ async function dismissConsent(page) {
   if (await reject.isVisible()) await reject.click()
 }
 
+async function checkOverviewMotion(page, width) {
+  const surface = width === 390 ? 'dock' : 'sidebar'
+  const marker = page.locator(`[data-console-selection="${surface}"]:visible`)
+  const active = async () => {
+    await marker.waitFor()
+    assert.equal(await marker.count(), 1)
+    return marker.evaluate((node) => {
+      const rect = node.getBoundingClientRect()
+      return {
+        x: rect.x,
+        y: rect.y,
+        pointer: getComputedStyle(node).pointerEvents,
+      }
+    })
+  }
+  const before = await active()
+  assert.equal(before.pointer, 'none')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const metrics = page.locator('.overview-chart-metrics')
+  const buttons = metrics.getByRole('button')
+  await metrics.waitFor()
+  const selected = metrics.locator('[aria-pressed=true]')
+  const start = await selected.textContent()
+  const offset = () =>
+    metrics.evaluate((node) => getComputedStyle(node, '::before').transform)
+  const initial = await offset()
+  const target = metrics.locator('[aria-pressed=false]').first()
+  const next = await target.textContent()
+  await target.click()
+  await settle(page)
+  assert.equal(await selected.textContent(), next)
+  assert.notEqual(await offset(), initial)
+  await buttons.filter({ hasText: start }).first().click()
+  const links = page.locator(
+    width === 390 ? '.console-mobile-dock' : '[data-slot=sidebar-content]'
+  )
+  for (const path of ['/keys', '/dashboard/overview']) {
+    const link = links.locator(`a[href="${path}"]:visible`).first()
+    await link.click()
+    await page.waitForURL((url) => url.pathname === path)
+    await settle(page)
+    const after = await active()
+    assert.equal(after.pointer, 'none')
+    const distance = Math.hypot(after.x - before.x, after.y - before.y)
+    assert.ok(path === '/keys' ? distance > 4 : distance < 2)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await metrics.waitFor()
+  assert.equal(await offset(), 'none')
+}
+
 async function snapshot(page, persona, destination, errors, suffix = '') {
   await settle(page)
   const name = `${persona}${destination.replaceAll('/', '-')}-${page.viewportSize().width}${suffix}`
@@ -318,6 +369,9 @@ try {
           window.dispatchEvent(new PopStateEvent('popstate'))
         }, destination)
         await settle(page)
+        if (destination === '/dashboard/overview' && persona === 'l1') {
+          await checkOverviewMotion(page, width)
+        }
         if (populatedPricing) {
           for (const model of [
             'gpt-5-mini',

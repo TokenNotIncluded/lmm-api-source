@@ -117,9 +117,14 @@ test('administrator usage requests all accounts and leaves uncovered history una
     .getState()
     .auth.setUser({ id: 882, username: 'administrator', role: 100 })
   const requests: string[] = []
+  let resumePersonal!: () => void
+  const personalResponse = new Promise<void>((resolve) => {
+    resumePersonal = resolve
+  })
   api.get = (async (url: string) => {
     requests.push(url)
     const allAccounts = url === '/api/data'
+    if (!allAccounts) await personalResponse
     return {
       data: {
         success: true,
@@ -197,9 +202,19 @@ test('administrator usage requests all accounts and leaves uncovered history una
     scope.dispatchEvent(new Event('change', { bubbles: true }))
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
+  const section = container.querySelector('.overview-usage-charts')
+  assert.equal(section?.getAttribute('aria-busy'), 'true')
+  assert.ok(container.querySelector('.overview-chart-refresh'))
+  assert.doesNotMatch(
+    container.textContent ?? '',
+    /All accounts: native Core usage/
+  )
   await act(async () => {
+    resumePersonal()
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
+  assert.equal(section?.getAttribute('aria-busy'), 'false')
+  assert.equal(container.querySelector('.overview-chart-refresh'), null)
   assert.deepEqual(requests, ['/api/data', '/api/data/self'])
   assert.match(
     container.textContent ?? '',

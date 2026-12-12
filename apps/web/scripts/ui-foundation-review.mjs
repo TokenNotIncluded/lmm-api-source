@@ -41,6 +41,28 @@ async function settle(page) {
   })
 }
 
+async function checkTabSurface(page, reduced) {
+  await settle(page)
+  const list = page.getByRole('tablist', { name: '记录类型' })
+  const marker = list.locator('[data-slot="tabs-indicator"]')
+  const active = list.getByRole('tab', { selected: true })
+  const surface = await marker.boundingBox()
+  const tab = await active.boundingBox()
+  assert.ok(surface && tab)
+  for (const key of ['x', 'y', 'width', 'height']) {
+    assert.ok(
+      Math.abs(surface[key] - tab[key]) < 2,
+      'Tab surface drift: ' + key
+    )
+  }
+  const style = await marker.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return [css.pointerEvents, css.transitionDuration]
+  })
+  assert.equal(style[0], 'none')
+  assert.equal(style[1] === '0s', reduced)
+}
+
 async function capture(page, name, errors, fullPage = true) {
   await settle(page)
   const dimensions = await page.evaluate(() => ({
@@ -109,6 +131,7 @@ try {
       await draft.fill('切换后保留')
       await page.getByRole('tab', { name: '历史记录', exact: true }).click()
       await draft.waitFor({ state: 'hidden' })
+      await checkTabSurface(page, false)
       assert.equal(await draft.isVisible(), false)
       await page.getByRole('tab', { name: '概览', exact: true }).click()
       await draft.waitFor({ state: 'visible' })
@@ -256,6 +279,8 @@ try {
         true
       )
       await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.getByRole('tab', { name: '历史记录', exact: true }).click()
+      await checkTabSurface(page, true)
       // Tailwind transition-none disables the property; its inherited duration
       // may remain nonzero without producing any transition.
       const transitionProperty = await toggle.evaluate(

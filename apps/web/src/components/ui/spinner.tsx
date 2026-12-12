@@ -38,7 +38,10 @@ function Spinner({ className, strokeWidth = 2, ...props }: SpinnerProps) {
       strokeWidth={strokeWidth}
       role='status'
       aria-label={t('Loading')}
-      className={cn('size-4 animate-spin', className)}
+      className={cn(
+        'size-4 animate-spin motion-reduce:animate-none',
+        className
+      )}
       {...props}
     />
   )
