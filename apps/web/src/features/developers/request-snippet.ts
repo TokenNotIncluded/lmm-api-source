@@ -6,7 +6,7 @@ it under the terms of the GNU Affero General Public License as
 published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
-export type RequestShape = 'openai' | 'anthropic' | 'gemini'
+export type RequestShape = 'responses' | 'openai' | 'anthropic' | 'gemini'
 export type RequestLanguage = 'curl' | 'javascript' | 'python'
 
 export function buildRequestBody(
@@ -14,6 +14,7 @@ export function buildRequestBody(
   model: string,
   prompt: string
 ) {
+  if (shape === 'responses') return { model, input: prompt }
   if (shape === 'anthropic') {
     return {
       model,
