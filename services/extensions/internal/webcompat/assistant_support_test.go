@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/assistant/access"
@@ -120,17 +121,34 @@ func TestAssistantSupportRejectsMissingSessionAndMapsErrors(t *testing.T) {
 			t.Fatalf("%v: %d %s", tc.err, w.Code, w.Body)
 		}
 	}
-	port.err = nil
-	for _, path := range []string{"/api/assistant/support/self?conversation_id=-1", "/api/assistant/support/self?conversation_id=x"} {
-		if w := assistantRequest(mux, "GET", path, webToken, ""); w.Code != 422 {
-			t.Fatalf("%s: %d", path, w.Code)
-		}
-	}
 	if w := assistantRequest(mux, "GET", "/api/assistant/support/0", webToken, ""); w.Code != 404 {
 		t.Fatalf("zero id: %d", w.Code)
 	}
-	if w := assistantRequest(mux, "POST", "/api/assistant/support", webToken, `{"kind":"handoff","user_id":9}`); w.Code != 422 {
-		t.Fatalf("unknown field accepted: %d", w.Code)
+}
+
+func TestAssistantSupportRejectsInvalidInputBeforeCallingService(t *testing.T) {
+	for _, tc := range []struct{ method, path, body string }{
+		{"GET", "/self?conversation_id=-1", ""},
+		{"GET", "/self?conversation_id=x", ""},
+		{"GET", "/self?conversation_id=%zz", ""},
+		{"GET", "/self?conversation_id=1&conversation_id=2", ""},
+		{"GET", "/self?conversation=7", ""},
+		{"POST", "", `{"kind":"handoff","user_id":9}`},
+		{"POST", "/5/messages", `{"content":"one","content":"two"}`},
+		{"POST", "/5/accept", "null"},
+		{"POST", "/5/accept", "{}]"},
+		{"POST", "/5/accept", "{}" + strings.Repeat(" ", access.MaxBodyBytes-1)},
+		{"POST", "/5/close", `{"cancel":null}`},
+		{"POST", "/5/close", `{"cancel":true,"Cancel":false}`},
+	} {
+		port := &supportPort{}
+		mux := http.NewServeMux()
+		RegisterAssistantSupport(mux, newAuth(t, &authCore{}), port)
+		w := assistantRequest(mux, tc.method, "/api/assistant/support"+tc.path, webToken, tc.body)
+		out := decodeSupport(t, w.Body.Bytes())
+		if w.Code != http.StatusUnprocessableEntity || out["code"] != "ASSISTANT_SUPPORT_INVALID" || port.token != "" {
+			t.Fatalf("%s %s %.60q: %d %s, called=%v", tc.method, tc.path, tc.body, w.Code, w.Body, port.token != "")
+		}
 	}
 }
 

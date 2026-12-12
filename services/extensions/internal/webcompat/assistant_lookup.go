@@ -3,7 +3,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -36,11 +35,7 @@ func registerAssistantConversationLookup(mux RouteRegistrar, chat AssistantChat,
 			assistantRespond(w, mapping, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(http.StatusAccepted)
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "", "data": mapping})
+		writeAssistantJSON(w, http.StatusAccepted, map[string]any{"success": true, "message": "", "data": mapping})
 	}))
 	mux.HandleFunc("POST /api/assistant/turns/{turn}/conversation/recover", protected(func(w http.ResponseWriter, r *http.Request, token string) {
 		recovery, ok := chat.(AssistantConversationRecovery)
@@ -59,11 +54,7 @@ func registerAssistantConversationLookup(mux RouteRegistrar, chat AssistantChat,
 			assistantRespond(w, mapping, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(http.StatusAccepted)
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "code": "ASSISTANT_CONVERSATION_RECOVERY_UNKNOWN", "message": "Original conversation receipt is not confirmed.", "data": mapping})
+		writeAssistantJSON(w, http.StatusAccepted, map[string]any{"success": false, "code": "ASSISTANT_CONVERSATION_RECOVERY_UNKNOWN", "message": "Original conversation receipt is not confirmed.", "data": mapping})
 	}))
 
 }

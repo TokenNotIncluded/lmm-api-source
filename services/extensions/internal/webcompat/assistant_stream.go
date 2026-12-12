@@ -98,7 +98,7 @@ func assistantSSE(w http.ResponseWriter, r *http.Request, run func(func(assistan
 				return err
 			}
 		}
-		if !seen || event.Round != round {
+		if !seen || event.Round != round || event.Phase == "tool" {
 			if err := send("replace", map[string]string{"content": ""}); err != nil {
 				return err
 			}
@@ -108,9 +108,6 @@ func assistantSSE(w http.ResponseWriter, r *http.Request, run func(func(assistan
 		case "model":
 			return send("replace", map[string]string{"content": event.Text})
 		case "tool":
-			if err := send("replace", map[string]string{"content": ""}); err != nil {
-				return err
-			}
 			return send("progress", map[string]any{"phase": "tool", "step": event.Round})
 		default:
 			return nil

@@ -3,7 +3,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -48,10 +47,8 @@ func RegisterAssistantSupport(mux RouteRegistrar, auth *Authenticator, support A
 			fn(w, r, token, id)
 		})
 	}
-	body := func(w http.ResponseWriter, r *http.Request, out any) bool {
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(out) != nil || decoder.More() {
+	body := func(w http.ResponseWriter, r *http.Request, out any, fields ...string) bool {
+		if supportDecode(w, r, access.MaxBodyBytes, out, fields...) != nil {
 			supportRespond(w, nil, access.ErrInvalid)
 			return false
 		}
@@ -62,21 +59,21 @@ func RegisterAssistantSupport(mux RouteRegistrar, auth *Authenticator, support A
 		supportRespond(w, map[string]any{"eligible": eligible}, err)
 	}))
 	mux.HandleFunc("GET /api/assistant/support/self", protected(func(w http.ResponseWriter, r *http.Request, token string) {
-		conversation := int64(0)
-		if values := r.URL.Query()["conversation_id"]; len(values) > 0 {
-			var err error
+		query, err := supportQuery(r, "conversation_id")
+		var conversation int64
+		if values, ok := query["conversation_id"]; err == nil && ok {
 			conversation, err = strconv.ParseInt(values[0], 10, 64)
-			if len(values) != 1 || err != nil || conversation < 0 {
-				supportRespond(w, nil, access.ErrInvalid)
-				return
-			}
+		}
+		if err != nil || conversation < 0 {
+			supportRespond(w, nil, access.ErrInvalid)
+			return
 		}
 		request, err := support.WebSupportSelf(r.Context(), token, conversation)
 		supportRespond(w, map[string]any{"request": request}, err)
 	}))
 	mux.HandleFunc("POST /api/assistant/support", protected(func(w http.ResponseWriter, r *http.Request, token string) {
 		var input assistant_services.WebSupportInput
-		if !body(w, r, &input) {
+		if !body(w, r, &input, "conversation_id", "kind", "topic", "preferred_time", "scheduled_at") {
 			return
 		}
 		request, created, err := support.WebCreateSupport(r.Context(), token, input)
@@ -91,7 +88,7 @@ func RegisterAssistantSupport(mux RouteRegistrar, auth *Authenticator, support A
 			Content      string `json:"content"`
 			ClientTurnID string `json:"client_turn_id,omitempty"`
 		}
-		if !body(w, r, &input) {
+		if !body(w, r, &input, "content", "client_turn_id") {
 			return
 		}
 		message, err := support.WebSendSupportMessage(r.Context(), token, id, input.ClientTurnID, input.Content)
@@ -109,7 +106,7 @@ func RegisterAssistantSupport(mux RouteRegistrar, auth *Authenticator, support A
 		var input struct {
 			Cancel bool `json:"cancel"`
 		}
-		if !body(w, r, &input) {
+		if !body(w, r, &input, "cancel") {
 			return
 		}
 		request, err := support.WebCloseSupport(r.Context(), token, id, input.Cancel)
@@ -142,8 +139,5 @@ func supportRespond(w http.ResponseWriter, value any, err error) {
 		code = status
 		body = map[string]any{"success": false, "code": label, "message": "Human support request could not be completed."}
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
+	writeAssistantJSON(w, code, body)
 }

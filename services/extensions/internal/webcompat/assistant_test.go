@@ -286,3 +286,16 @@ func TestAssistantPresetSettingsWebRejectsAmbiguousAndOwnerSuppliedBodies(t *tes
 		}
 	}
 }
+
+func TestAssistantJSONEncodesBeforeCommittingStatus(t *testing.T) {
+	w := httptest.NewRecorder()
+	writeAssistantJSON(w, http.StatusAccepted, map[string]any{"data": json.RawMessage("{")})
+	res := w.Result()
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusServiceUnavailable || !json.Valid(w.Body.Bytes()) || !strings.Contains(w.Body.String(), `"code":"ASSISTANT_UNAVAILABLE"`) {
+		t.Fatalf("invalid fallback: %d %s", res.StatusCode, w.Body)
+	}
+	if res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("headers: %v", res.Header)
+	}
+}

@@ -392,19 +392,11 @@ func assistantChatRespond(w http.ResponseWriter, reply assistant.PersonalChatRep
 		return
 	}
 	if reply.State != "settled" || reply.Text == "" {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		status, body := assistantOperationResponse(reply)
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(body)
+		writeAssistantJSON(w, status, body)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	body := assistantChatSuccessBody(reply)
-	_ = json.NewEncoder(w).Encode(body)
+	writeAssistantJSON(w, http.StatusOK, assistantChatSuccessBody(reply))
 }
 
 func assistantOperationResponse(reply assistant.PersonalChatReply) (int, map[string]any) {
@@ -500,6 +492,10 @@ func assistantRespond(w http.ResponseWriter, value any, err error) {
 		}
 		body = map[string]any{"success": false, "code": label, "message": "Assistant request could not be completed."}
 	}
+	writeAssistantJSON(w, code, body)
+}
+
+func writeAssistantJSON(w http.ResponseWriter, code int, body any) {
 	data, marshalErr := json.Marshal(body)
 	if marshalErr != nil {
 		code = http.StatusServiceUnavailable

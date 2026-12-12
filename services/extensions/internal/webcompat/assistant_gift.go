@@ -2,7 +2,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -71,9 +70,5 @@ func RegisterAssistantGifts(mux RouteRegistrar, auth *Authenticator, gifts Assis
 }
 
 func assistantGiftFailure(w http.ResponseWriter, code, message string) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(http.StatusServiceUnavailable)
-	_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "code": code, "retryable": false, "message": message})
+	writeAssistantJSON(w, http.StatusServiceUnavailable, map[string]any{"success": false, "code": code, "retryable": false, "message": message})
 }

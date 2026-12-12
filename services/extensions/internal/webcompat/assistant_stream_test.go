@@ -142,3 +142,26 @@ func TestAssistantSSECancelAndSnapshotCursorContract(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+func TestAssistantSSEClearsEachToolTransitionOnce(t *testing.T) {
+	w := httptest.NewRecorder()
+	assistantSSE(w, httptest.NewRequest("GET", "/", nil), func(consume func(assistant.AgentOutput) error) (assistant.PersonalChatReply, error) {
+		for _, event := range []assistant.AgentOutput{
+			{Phase: "tool"}, {Phase: "model", Text: "partial"}, {Phase: "tool"}, {Phase: "tool", Round: 1},
+		} {
+			if err := consume(event); err != nil {
+				return assistant.PersonalChatReply{}, err
+			}
+		}
+		return assistant.PersonalChatReply{State: "settled", Text: "answer"}, nil
+	})
+	var events []string
+	for _, line := range strings.Split(w.Body.String(), "\n") {
+		if event, ok := strings.CutPrefix(line, "event: "); ok {
+			events = append(events, event)
+		}
+	}
+	if strings.Join(events, ",") != "ready,replace,progress,replace,replace,progress,replace,progress,done" || strings.Count(w.Body.String(), `data: {"content":""}`) != 3 {
+		t.Fatalf("unexpected resets: %s", w.Body)
+	}
+}
