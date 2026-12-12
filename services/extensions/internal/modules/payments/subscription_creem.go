@@ -32,15 +32,9 @@ type CreemSubscriptionCore interface {
 	AcceptCreemSubscriptionEvent(context.Context, *pb.AcceptCreemSubscriptionEventRequest) (*pb.CreemSubscriptionEvent, error)
 	GetCreemSubscriptionEvent(context.Context, *pb.GetCreemSubscriptionEventRequest) (*pb.CreemSubscriptionEvent, error)
 }
-type CreemHostedCheckout struct {
-	ID        string `json:"id"`
-	URL       string `json:"url"`
-	ExpiresAt int64  `json:"expires_at"`
-}
-type CreemPurchaseView struct {
-	Order    *pb.CreemSubscriptionOrder
-	Checkout *CreemHostedCheckout
-}
+type CreemHostedCheckout = hostedCheckout
+type CreemPurchaseView = hostedPurchase[*pb.CreemSubscriptionOrder]
+
 type CreemSubscriptions struct {
 	core         CreemSubscriptionCore
 	db           *sql.DB
