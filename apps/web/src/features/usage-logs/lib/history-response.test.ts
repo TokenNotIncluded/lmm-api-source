@@ -94,6 +94,18 @@ test('legacy log pages preserve source identity and unknown values without nativ
   assert.equal(Object.hasOwn(result.items[0], 'quota_usd'), false)
 })
 
+test('the personal archive hint is optional and must be boolean', () => {
+  const data = { ...page(), history_unmapped: true }
+  const result = parseLogsPage({ success: true, data }, 'common')
+  assert.deepEqual(result, { ...data, kind: 'common' })
+  assert.throws(() =>
+    parseLogsPage(
+      { success: true, data: { ...data, history_unmapped: 'false' } },
+      'common'
+    )
+  )
+})
+
 test('native OAuth receipts retain an explicit null API key identity', () => {
   const result = parseLogsPage(
     { success: true, data: page([{ ...nativeLog, token_id: null }]) },

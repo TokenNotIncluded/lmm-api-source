@@ -25,9 +25,12 @@ export function useInitialUsageSource(
     nativeReady &&
     nativeLogs?.kind === 'common'
 
+  const unmapped =
+    ready && !config.isAdmin && nativeLogs.history_unmapped === true
   const eligible = ready && initialUsageSourcePending
   const checkMatches = eligible && nativeLogs.total === 0
-  const needsRange = archive?.isAdmin !== config.isAdmin
+  const needsRange =
+    archive?.isAdmin !== config.isAdmin || archive?.unmapped === true
   const history = useQuery({
     queryKey: [
       'usage-initial-history',
@@ -56,7 +59,8 @@ export function useInitialUsageSource(
         ? { matches: result.data.total > 0, range: result.data.imported_range }
         : null
     },
-    enabled: ready && (checkMatches || needsRange) && !!config.scope,
+    enabled:
+      ready && !unmapped && (checkMatches || needsRange) && !!config.scope,
     staleTime: 300_000,
     retry: false,
     refetchOnWindowFocus: false,
@@ -64,6 +68,15 @@ export function useInitialUsageSource(
   })
 
   useEffect(() => {
+    // No identity mapping is different from a verified empty archive.
+    // Ignore cached probe results for this session until the mapping exists.
+    if (unmapped) {
+      if (!archive?.unmapped || archive.isAdmin) {
+        setArchive({ isAdmin: false, unmapped: true })
+      }
+      if (eligible) resolveInitialUsageSource(false)
+      return
+    }
     if (
       ready &&
       needsRange &&
@@ -80,6 +93,9 @@ export function useInitialUsageSource(
     }
   }, [
     ready,
+    unmapped,
+    archive?.unmapped,
+    archive?.isAdmin,
     needsRange,
     setArchive,
     config.isAdmin,

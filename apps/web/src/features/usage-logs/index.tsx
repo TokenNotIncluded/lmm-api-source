@@ -80,7 +80,10 @@ function UsageLogsContent() {
           {historical ? t('Imported history') : t('Usage Logs')}
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          {(historical || (scopedArchive && scopedArchive.range !== null)) && (
+          {(historical ||
+            (scopedArchive &&
+              !scopedArchive.unmapped &&
+              scopedArchive.range !== null)) && (
             <Button
               type='button'
               variant='ghost'

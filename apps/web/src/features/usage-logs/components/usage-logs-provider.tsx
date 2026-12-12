@@ -33,6 +33,7 @@ export type LogsViewScope = 'all' | 'self'
 export type UsageSource = 'native' | 'historical'
 
 interface ArchiveScope {
+  unmapped?: boolean
   isAdmin: boolean
   range?: [number, number] | null
 }

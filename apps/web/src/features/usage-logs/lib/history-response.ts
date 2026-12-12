@@ -48,6 +48,7 @@ const historicalPageSchema = z.object({
   items: z.array(historicalLogSchema),
 })
 const commonPageSchema = z.object({
+  history_unmapped: z.boolean().optional(),
   ...pagination,
   source: z.string().optional(),
   items: z.array(

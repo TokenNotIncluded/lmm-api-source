@@ -48,6 +48,7 @@ const columnFilters = [{ id: 'model_name', value: 'migrated-model' }]
 
 type FixtureProps = {
   nativeTotal?: number
+  unmapped?: boolean
   nativeReady?: boolean
   isAdmin?: boolean
   source?: 'native' | 'historical'
@@ -56,6 +57,7 @@ type FixtureProps = {
 
 function Fixture({
   nativeTotal = 0,
+  unmapped,
   nativeReady = true,
   isAdmin = false,
 }: FixtureProps) {
@@ -63,7 +65,14 @@ function Fixture({
     useUsageLogsContext()
   const { isAdminView } = useLogsViewScope()
   useInitialUsageSource(
-    { kind: 'common', total: nativeTotal, items: [], page: 1, page_size: 20 },
+    {
+      kind: 'common',
+      total: nativeTotal,
+      items: [],
+      page: 1,
+      page_size: 20,
+      history_unmapped: unmapped,
+    },
     nativeReady,
     {
       logCategory: 'common',
@@ -79,7 +88,13 @@ function Fixture({
   return (
     <>
       <output
-        data-range={archive?.range === null ? 'none' : archive?.range?.[1]}
+        data-range={
+          archive?.unmapped
+            ? 'unmapped'
+            : archive?.range === null
+              ? 'none'
+              : archive?.range?.[1]
+        }
         data-pending={initialUsageSourcePending}
         data-admin={isAdminView}
       >
@@ -284,6 +299,31 @@ test('a nonempty initial native total wins even if its page has no rows', async 
     end_timestamp: '0',
   })
 })
+
+for (const nativeTotal of [0, 2]) {
+  test(`an unmapped personal account skips archive probes with ${nativeTotal} native rows`, async () => {
+    let probes = 0
+    api.defaults.adapter = async (config) => {
+      probes++
+      return {
+        config,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data: historyPage(2),
+      }
+    }
+    const view = await mount({ nativeTotal, unmapped: true })
+    await waitFor(view.resolved)
+    assert.equal(probes, 0)
+    assert.equal(view.source(), 'native')
+    assert.equal(view.latest(), 'unmapped')
+    await view.render({ nativeTotal, unmapped: false })
+    await waitFor(() => view.latest() === '1704067300')
+    assert.equal(probes, 1)
+    assert.equal(view.source(), 'native')
+  })
+}
 
 for (const unavailable of [false, true]) {
   test(`${unavailable ? 'unavailable' : 'empty'} history keeps the native source`, async () => {
