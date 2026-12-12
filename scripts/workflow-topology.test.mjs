@@ -187,7 +187,7 @@ test('Workflows use bounded manual and publication triggers', () => {
   }
 });
 
-test('main quick checks typecheck every Web change without running unrelated error suites', (t) => {
+test('main quick checks select Web suites and service boundaries by changed paths', (t) => {
   const source = workflow('main-checks');
   const step = source.split('      - name: Check the pushed changes\n')[1].split('\n      - ')[0];
   const script = step.split('        run: |\n')[1].replace(/^          /gm, '');
@@ -210,6 +210,8 @@ test('main quick checks typecheck every Web change without running unrelated err
     ['apps/web/src/lib/http-client.ts', true, true],
     ['bun.lock', true, true],
     ['services/core/src/main.rs', false, false],
+    ['services/extensions/internal/modules/payments/subscription_creem.go', false, false],
+    ['scripts/test-core-boundaries.py', false, false],
   ]) {
     const before = git('rev-parse', 'HEAD');
     const file = join(directory, path);
@@ -226,6 +228,7 @@ test('main quick checks typecheck every Web change without running unrelated err
     const flags = readFileSync(output, 'utf8').trim().split('\n');
     assert.equal(flags.includes('web_types=true'), types, path);
     assert.equal(flags.includes('web_errors=true'), errors, path);
+    assert.equal(flags.includes('service_boundaries=true'), path.startsWith('services/') || path === 'scripts/test-core-boundaries.py', path);
   }
   const job = source.split('  web-errors:\n')[1];
   assert.ok(job.includes("if: ${{ needs.quick.outputs.web_types == 'true' || needs.quick.outputs.web_errors == 'true' }}"));

@@ -17,21 +17,41 @@ type hostedCheckout struct {
 	ExpiresAt int64  `json:"expires_at"`
 }
 
-type hostedPurchase[Order proto.Message] struct {
-	Order    Order
-	Checkout *hostedCheckout
+type hostedPurchase interface {
+	orderAndCheckout() (proto.Message, *hostedCheckout)
+}
+
+func (v *StripePurchaseView) orderAndCheckout() (proto.Message, *hostedCheckout) {
+	if v == nil || v.Order == nil {
+		return nil, nil
+	}
+	return v.Order, (*hostedCheckout)(v.Checkout)
+}
+
+func (v *CreemPurchaseView) orderAndCheckout() (proto.Message, *hostedCheckout) {
+	if v == nil || v.Order == nil {
+		return nil, nil
+	}
+	return v.Order, (*hostedCheckout)(v.Checkout)
+}
+
+func (v *PancakePurchaseView) orderAndCheckout() (proto.Message, *hostedCheckout) {
+	if v == nil || v.Order == nil {
+		return nil, nil
+	}
+	return v.Order, (*hostedCheckout)(v.Checkout)
 }
 
 // Only the HTTP contract is shared. Each provider owns its order and event types,
 // checkout creation, callback verification and Core calls.
-type hostedSubscriptions[Order, Event proto.Message] interface {
+type hostedSubscriptions[Order, Event proto.Message, View hostedPurchase] interface {
 	Prepare(context.Context, string, string, int64, int64) (Order, error)
-	Read(context.Context, string, string) (*hostedPurchase[Order], error)
-	Confirm(context.Context, string, string) (*hostedPurchase[Order], error)
+	Read(context.Context, string, string) (View, error)
+	Confirm(context.Context, string, string) (View, error)
 	Accept(context.Context, int64, *http.Request) (Event, error)
 }
 
-func hostedSubscriptionMux[Order, Event proto.Message](s hostedSubscriptions[Order, Event]) *http.ServeMux {
+func hostedSubscriptionMux[Order, Event proto.Message, View hostedPurchase](s hostedSubscriptions[Order, Event, View]) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /orders", func(w http.ResponseWriter, r *http.Request) {
 		user, err := userCredential(r)
@@ -61,7 +81,7 @@ func hostedSubscriptionMux[Order, Event proto.Message](s hostedSubscriptions[Ord
 		subscriptionJSON(w, order)
 	})
 
-	orderHandler := func(load func(context.Context, string, string) (*hostedPurchase[Order], error)) http.HandlerFunc {
+	orderHandler := func(load func(context.Context, string, string) (View, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			user, err := userCredential(r)
 			if err != nil {
@@ -73,17 +93,18 @@ func hostedSubscriptionMux[Order, Event proto.Message](s hostedSubscriptions[Ord
 				subscriptionHTTPError(w, err)
 				return
 			}
-			if view == nil {
+			order, c := view.orderAndCheckout()
+			if order == nil {
 				subscriptionHTTPError(w, ErrUnavailable)
 				return
 			}
-			raw, err := (protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}).Marshal(view.Order)
+			raw, err := (protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}).Marshal(order)
 			if err != nil {
 				subscriptionHTTPError(w, ErrUnavailable)
 				return
 			}
 			var checkout map[string]string
-			if c := view.Checkout; c != nil {
+			if c != nil {
 				checkout = map[string]string{"id": c.ID, "url": c.URL, "expires_at": strconv.FormatInt(c.ExpiresAt, 10)}
 			}
 			paymentJSON(w, http.StatusOK, map[string]any{"order": json.RawMessage(raw), "checkout": checkout})

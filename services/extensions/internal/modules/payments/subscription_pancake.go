@@ -30,9 +30,15 @@ type PancakeSubscriptionCore interface {
 	AcceptPancakeSubscriptionEvent(context.Context, *pb.AcceptPancakeSubscriptionEventRequest) (*pb.PancakeSubscriptionEvent, error)
 	GetPancakeSubscriptionEvent(context.Context, *pb.GetPancakeSubscriptionEventRequest) (*pb.PancakeSubscriptionEvent, error)
 }
-type PancakeHostedCheckout = hostedCheckout
-type PancakePurchaseView = hostedPurchase[*pb.PancakeSubscriptionOrder]
-
+type PancakeHostedCheckout struct {
+	ID        string `json:"id"`
+	URL       string `json:"url"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+type PancakePurchaseView struct {
+	Order    *pb.PancakeSubscriptionOrder
+	Checkout *PancakeHostedCheckout
+}
 type PancakeSubscriptions struct {
 	configuration *PancakeConfiguration
 

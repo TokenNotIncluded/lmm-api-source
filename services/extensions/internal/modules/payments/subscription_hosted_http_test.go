@@ -23,6 +23,9 @@ func (f *hostedFixture) Prepare(_ context.Context, user, key string, plan, chann
 }
 func (f *hostedFixture) Read(_ context.Context, user, id string) (*StripePurchaseView, error) {
 	f.calls = append(f.calls, "read")
+	if id == "missing-order" {
+		return &StripePurchaseView{}, nil
+	}
 	if id == "missing-view" {
 		return nil, nil
 	}
@@ -62,6 +65,7 @@ func TestHostedSubscriptionHTTP(t *testing.T) {
 		{"POST", "/callbacks/0", "", 0, 400, ""},
 		{"POST", "/orders", body, 1, 200, `"state_created":"9007199254740993"`},
 		{"GET", "/orders/missing-view", "", 0, 503, ""},
+		{"GET", "/orders/missing-order", "", 0, 503, ""},
 		{"GET", "/orders/o1", "", 0, 200, `"checkout":null`},
 		{"POST", "/orders/o1/confirm", "", 0, 200, `"expires_at":"9007199254740993"`},
 		{"POST", "/orders/o1/cancel-renewal", "", 0, 202, ""},
@@ -84,7 +88,7 @@ func TestHostedSubscriptionHTTP(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
 		}
 	}
-	if got := strings.Join(f.calls, ","); got != "prepare,read,read,confirm,cancel,accept" {
+	if got := strings.Join(f.calls, ","); got != "prepare,read,read,read,confirm,cancel,accept" {
 		t.Fatal(got)
 	}
 }

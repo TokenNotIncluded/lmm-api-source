@@ -30,6 +30,10 @@ jobs:
             echo 'workflow_lint=true' >> "$GITHUB_OUTPUT"
           fi
           if ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
+            services/core services/extensions scripts/test-core-boundaries.py .github/workflows/main-checks.yml; then
+            echo 'service_boundaries=true' >> "$GITHUB_OUTPUT"
+          fi
+          if ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
             ':(glob)services/core/**/*.rs' services/core/Cargo.toml services/core/rust-toolchain.toml \
             ':(glob)**/rustfmt.toml' ':(glob)**/.rustfmt.toml' .github/workflows/main-checks.yml; then
             echo 'core_format=true' >> "$GITHUB_OUTPUT"
@@ -61,6 +65,9 @@ jobs:
         run: |
           node --test scripts/workflow-topology.test.mjs
           python3 -B -m unittest discover -s scripts/ci -p 'test_core_cadence.py'
+      - name: Check service boundaries
+        if: ${{ !cancelled() && steps.changed.outputs.service_boundaries == 'true' }}
+        run: python3 -B scripts/test-core-boundaries.py
       - name: Show the pinned Core formatting diff
         if: ${{ !cancelled() && steps.changed.outputs.core_format == 'true' }}
         working-directory: services/core

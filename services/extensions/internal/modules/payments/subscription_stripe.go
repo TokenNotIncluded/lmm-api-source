@@ -33,9 +33,15 @@ type StripeSubscriptionCore interface {
 	AcceptStripeSubscriptionEvent(context.Context, *pb.AcceptEPaySubscriptionProofRequest) (*pb.StripeSubscriptionEvent, error)
 	GetStripeSubscriptionEvent(context.Context, *pb.GetEPaySubscriptionProofRequest) (*pb.StripeSubscriptionEvent, error)
 }
-type StripeHostedCheckout = hostedCheckout
-type StripePurchaseView = hostedPurchase[*pb.StripeSubscriptionOrder]
-
+type StripeHostedCheckout struct {
+	ID        string `json:"id"`
+	URL       string `json:"url"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+type StripePurchaseView struct {
+	Order    *pb.StripeSubscriptionOrder
+	Checkout *StripeHostedCheckout
+}
 type StripeSubscriptions struct {
 	core         StripeSubscriptionCore
 	db           *sql.DB
