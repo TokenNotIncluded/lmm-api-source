@@ -31,10 +31,42 @@ fn codex_client_metadata_is_checked_on_native_continuation() {
     assert!(parse(&body).is_err());
 }
 
+#[test]
+fn native_responses_require_unambiguous_items_and_tool_arguments() {
+    let parse = |raw: &[u8]| Request::parse(Kind::ResponsesContext, raw);
+    assert!(parse(br#"{"model":"m","input":[{"type":"reasoning","encrypted_content":"first","encrypted_content":"second"}]}"#).is_err());
+    let request = parse(br#"{"model":"m","input":"hi","temperature":0.5}"#).unwrap();
+    for (args, accepted) in [
+        (r#"{"x":{"key":1,"Key":2}}"#, true),
+        (r#"{"x":{"key":1,"key":2}}"#, false),
+        (r#"{"x":1,"\u0078":2}"#, false),
+        ("[]", false),
+    ] {
+        let call =
+            json!({"type":"function_call", "name":"lookup", "call_id":"c1", "arguments":args});
+        let body = json!({"model":"m", "input":[call]});
+        let receipt = json!({"id":"r", "object":"response", "status":"completed", "output":[call],
+            "usage":{"input_tokens":2, "output_tokens":1, "total_tokens":3}});
+        assert_eq!(
+            parse(&serde_json::to_vec(&body).unwrap()).is_ok(),
+            accepted,
+            "{args}"
+        );
+        assert_eq!(
+            request
+                .response(&serde_json::to_vec(&receipt).unwrap())
+                .is_ok(),
+            accepted,
+            "{args}"
+        );
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Reply {
     Valid,
     PrettyJson,
+    DuplicateUsage,
     MissingUsage,
     ExcessUsage,
     InvalidTerminal,
@@ -82,6 +114,7 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
     };
     match p.reply {
         Reply::Valid
+        | Reply::DuplicateUsage
         | Reply::PrettyJson
         | Reply::TailAfterTerminal
         | Reply::SecondTerminal
@@ -97,6 +130,19 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
             output["object"] = "response".into();
         }
     }
+    // The last count is consistent with the total, so last-key-wins would silently settle.
+    let encode = |value: &Value| {
+        let raw = value.to_string();
+        if matches!(p.reply, Reply::DuplicateUsage) {
+            raw.replacen(
+                r#""input_tokens":"#,
+                r#""input_tokens":99,"input_tokens":"#,
+                1,
+            )
+        } else {
+            raw
+        }
+    };
     if body["stream"] == true {
         assert_eq!(body["tools"][0]["type"], "function");
         assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
@@ -108,7 +154,7 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
         );
         let terminal = format!(
             "event: response.completed\ndata: {}\n\n",
-            json!({"type":"response.completed","response":output})
+            encode(&json!({"type":"response.completed","response":output}))
         );
         let tail = match p.reply {
             Reply::TailAfterTerminal => "invalid-tail".to_owned(),
@@ -136,6 +182,13 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
                         Ok::<_, std::io::Error>(Bytes::from(tail))
                     })),
             ),
+        )
+            .into_response();
+    }
+    if matches!(p.reply, Reply::DuplicateUsage) {
+        return (
+            [(header::CONTENT_TYPE, "application/json")],
+            encode(&output),
         )
             .into_response();
     }
@@ -368,14 +421,13 @@ async fn compact_pg_roundtrip_restart_and_unique_real_charges(pool: sqlx::PgPool
 #[sqlx::test(migrations = false)]
 async fn compact_pg_unknown_receipts_keep_hold_across_restart_without_dispatch(pool: sqlx::PgPool) {
     let f = native_http::test_support::fixture(pool, 10000, &["compact-public"]).await;
-    for (i, mode) in [
+    let cases = [
+        Reply::DuplicateUsage,
         Reply::MissingUsage,
         Reply::ExcessUsage,
         Reply::InvalidTerminal,
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    ];
+    for (i, mode) in cases.into_iter().enumerate() {
         let (p, task) = supplier(mode, false).await;
         let g = gateway(&f.pool, &p, true, Protocol::OpenAiResponses);
         let key = format!("compact-unknown-{i}");
@@ -398,7 +450,8 @@ async fn compact_pg_unknown_receipts_keep_hold_across_restart_without_dispatch(p
         task.abort();
     }
     let b = f.ledger.balance(f.account).await.unwrap();
-    assert_eq!((b.available_units, b.reserved_units), (6400, 3600));
+    let held = 1200 * cases.len() as i64;
+    assert_eq!((b.available_units, b.reserved_units), (10000 - held, held));
 }
 
 #[sqlx::test(migrations = false)]
@@ -590,14 +643,13 @@ async fn compact_pg_media_and_unpriced_input_rejected_before_reserve(pool: sqlx:
 #[sqlx::test(migrations = false)]
 async fn compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold(pool: sqlx::PgPool) {
     let f = native_http::test_support::fixture(pool, 10000, &["compact-public"]).await;
-    for (i, mode) in [
+    let cases = [
+        Reply::DuplicateUsage,
         Reply::TailAfterTerminal,
         Reply::SecondTerminal,
         Reply::NeverEof,
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    ];
+    for (i, mode) in cases.into_iter().enumerate() {
         let (p, task) = supplier(mode, false).await;
         let mut g = gateway(&f.pool, &p, true, Protocol::OpenAiResponses);
         g.limits.total_timeout = std::time::Duration::from_millis(700);
@@ -643,7 +695,8 @@ async fn compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold(pool: sqlx::
         task.abort();
     }
     let b = f.ledger.balance(f.account).await.unwrap();
-    assert_eq!((b.available_units, b.reserved_units), (6400, 3600));
+    let held = 1200 * cases.len() as i64;
+    assert_eq!((b.available_units, b.reserved_units), (10000 - held, held));
 }
 
 #[sqlx::test(migrations = false)]

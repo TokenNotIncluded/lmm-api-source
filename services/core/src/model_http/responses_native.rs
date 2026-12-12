@@ -59,16 +59,30 @@ fn present_speed<'de, D: serde::Deserializer<'de>>(
 }
 
 pub(super) fn handles(value: &serde_json::Value) -> bool {
-    value["input"].as_array().is_some_and(|items| {
+    has_opaque_input(&value["input"])
+}
+
+fn has_opaque_input(input: &serde_json::Value) -> bool {
+    input.as_array().is_some_and(|items| {
         items
             .iter()
             .any(|item| item["type"] == "compaction" || item.get("encrypted_content").is_some())
     })
 }
+
+fn valid_function_call(item: &serde_json::Value) -> bool {
+    item["call_id"].as_str().is_some_and(|id| !id.is_empty())
+        && item["name"].is_string()
+        && item["arguments"].as_str().is_some_and(|args| {
+            relay::unique_json::parse(args.as_bytes()).is_ok_and(|v| v.is_object())
+        })
+}
+
 impl Request {
     pub(super) fn parse(kind: Kind, raw: &[u8]) -> Result<Self, RelayError> {
-        let mut r: Self = serde_json::from_slice(raw)
-            .map_err(|_| RelayError::Invalid("invalid native Responses request"))?;
+        let invalid = || RelayError::Invalid("invalid native Responses request");
+        let body = relay::unique_json::parse(raw).map_err(|_| invalid())?;
+        let mut r: Self = serde_json::from_value(body).map_err(|_| invalid())?;
         r.compact = kind == Kind::ResponsesCompact;
         if r.compact
             && (r.temperature.is_some()
@@ -98,30 +112,25 @@ impl Request {
         }
         if let Some(items) = r.input.as_array() {
             for item in items {
-                let kind = item["type"].as_str();
-                if matches!(kind, Some("compaction" | "reasoning")) {
-                    if !item["encrypted_content"]
-                        .as_str()
-                        .is_some_and(|s| !s.is_empty())
-                    {
-                        return Err(RelayError::Invalid(
-                            "opaque Responses item requires encrypted_content",
-                        ));
+                match item["type"].as_str() {
+                    Some("compaction" | "reasoning") => {
+                        if !item["encrypted_content"]
+                            .as_str()
+                            .is_some_and(|s| !s.is_empty())
+                        {
+                            return Err(RelayError::Invalid(
+                                "opaque Responses item requires encrypted_content",
+                            ));
+                        }
                     }
-                } else if matches!(kind, Some("function_call" | "function_call_output")) {
-                    if !item["call_id"].as_str().is_some_and(|s| !s.is_empty())
-                        || (kind == Some("function_call_output") && !item["output"].is_string())
-                        || (kind == Some("function_call")
-                            && (!item["name"].is_string()
-                                || !item["arguments"].as_str().is_some_and(|args| {
-                                    serde_json::from_str::<serde_json::Value>(args)
-                                        .is_ok_and(|v| v.is_object())
-                                })))
-                    {
+                    Some("function_call") if valid_function_call(item) => {}
+                    Some("function_call_output")
+                        if item["call_id"].as_str().is_some_and(|id| !id.is_empty())
+                            && item["output"].is_string() => {}
+                    Some("function_call" | "function_call_output") => {
                         return Err(RelayError::Invalid("invalid compact function item"));
                     }
-                } else {
-                    validate_message(item)?;
+                    _ => validate_message(item)?,
                 }
             }
         }
@@ -133,14 +142,13 @@ impl Request {
                 "unsupported native Responses include",
             ));
         }
-        // Reuse normal function/schema/reasoning validation without interpreting opaque input as text.
-        let mut validation =
-            serde_json::to_value(&r).map_err(|_| RelayError::Invalid("native controls"))?;
-        validation.as_object_mut().unwrap().remove("include");
-        validation
-            .as_object_mut()
-            .unwrap()
-            .remove("previous_response_id");
+        // Avoid copying opaque history into a throwaway validation request.
+        let input = std::mem::take(&mut r.input);
+        let mut validation = serde_json::to_value(&r).map_err(|_| invalid())?;
+        r.input = input;
+        let controls = validation.as_object_mut().ok_or_else(invalid)?;
+        controls.remove("include");
+        controls.remove("previous_response_id");
         validation["input"] = "validate native controls".into();
         validation["store"] = false.into();
         validation["stream"] = false.into();
@@ -166,11 +174,7 @@ impl Request {
         )
     }
     pub(super) fn opaque(&self) -> bool {
-        self.input.as_array().is_some_and(|items| {
-            items
-                .iter()
-                .any(|item| item["type"] == "compaction" || item.get("encrypted_content").is_some())
-        })
+        has_opaque_input(&self.input)
     }
     pub(super) fn prompt_cache_hint(&self) -> Option<relay::PromptCacheHint<'_>> {
         self.prompt_cache_key
@@ -233,16 +237,16 @@ impl Request {
         raw: &[u8],
     ) -> Result<(serde_json::Value, relay::Usage), RelayError> {
         let invalid = || RelayError::Protocol("invalid native Responses terminal receipt");
-        let v: serde_json::Value = serde_json::from_slice(raw).map_err(|_| invalid())?;
+        let v = relay::unique_json::parse(raw).map_err(|_| invalid())?;
+        let output = v["output"].as_array().ok_or_else(invalid)?;
         if v.get("error").is_some_and(|e| !e.is_null())
             || !v["id"].as_str().is_some_and(|id| !id.is_empty())
-            || !v["output"].is_array()
         {
             return Err(invalid());
         }
         if self.compact {
             if v["object"] != "response.compaction"
-                || !v["output"].as_array().unwrap().iter().any(|item| {
+                || !output.iter().any(|item| {
                     item["type"] == "compaction"
                         && item["encrypted_content"]
                             .as_str()
@@ -256,20 +260,14 @@ impl Request {
         {
             return Err(invalid());
         }
-        for item in v["output"].as_array().unwrap() {
+        for item in output {
             match item["type"].as_str() {
                 Some("compaction" | "reasoning")
                     if item["encrypted_content"]
                         .as_str()
                         .is_some_and(|s| !s.is_empty()) => {}
                 Some("reasoning") if item["summary"].is_array() => (),
-                Some("function_call")
-                    if item["call_id"].is_string()
-                        && item["name"].is_string()
-                        && item["arguments"].as_str().is_some_and(|s| {
-                            serde_json::from_str::<serde_json::Value>(s)
-                                .is_ok_and(|v| v.is_object())
-                        }) => {}
+                Some("function_call") if valid_function_call(item) => {}
                 _ => validate_message(item).map_err(|_| invalid())?,
             }
         }
@@ -396,7 +394,7 @@ pub(super) async fn read_stream(
                 if frame.data.contains(credential) {
                     return Err(RelayError::SettlementPending);
                 }
-                let mut event: serde_json::Value = serde_json::from_str(&frame.data)
+                let mut event = relay::unique_json::parse(frame.data.as_bytes())
                     .map_err(|_| RelayError::Protocol("invalid native SSE JSON"))?;
                 let name = event["type"]
                     .as_str()

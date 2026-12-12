@@ -98,6 +98,12 @@ jobs:
             gemini_stream_separates_signed_parts_and_resumes_the_last_text_across_frames
             responses_metadata_keeps_terminal_usage
             anthropic_stream_accepts_inactive_stop_details_and_reports_usage
+            native_responses_require_unambiguous_items_and_tool_arguments
+            codex_client_metadata_is_checked_on_native_continuation
+            compact_pg_roundtrip_restart_and_unique_real_charges
+            compact_pg_pretty_json_checkpoint_matches_exact_client_body
+            compact_pg_unknown_receipts_keep_hold_across_restart_without_dispatch
+            compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold
             compact_pg_sse_tools_stream_live_and_terminal_waits_for_real_settlement
             audio_stream_pg_checkpoints_before_delivery_then_settles_once
             key_pool_affinity_honors_health_and_preserves_the_round_robin_cursor
