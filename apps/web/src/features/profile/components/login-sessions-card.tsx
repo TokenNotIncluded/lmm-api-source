@@ -23,7 +23,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import axios from 'axios'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -91,7 +91,8 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [sessionsOpen, setSessionsOpen] = useState(false)
+  const target = useLocation({ select: (location) => location.hash })
+  const [sessionsOpen, setSessionsOpen] = useState(target === 'login-sessions')
   const [revokeTarget, setRevokeTarget] = useState<LoginSession | null>(null)
   const [confirmOthers, setConfirmOthers] = useState(false)
 
@@ -240,16 +241,17 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
     <>
       <Collapsible open={sessionsOpen} onOpenChange={setSessionsOpen}>
         <Card data-card-hover='false'>
-          <CardHeader>
+          <CardHeader className='@max-[44rem]/profile:flex @max-[44rem]/profile:flex-col @max-[44rem]/profile:items-start'>
             <CardTitle>{t('Login sessions')}</CardTitle>
             <CardDescription>
               {t('Review and sign out devices currently using your account.')}
             </CardDescription>
-            <CardAction className='flex items-center gap-2'>
+            <CardAction className='flex max-w-full items-center gap-2 @max-[44rem]/profile:mt-2 @max-[44rem]/profile:w-full @max-[44rem]/profile:justify-between'>
               <Button
                 type='button'
                 variant='outline'
                 size='sm'
+                className='h-auto min-h-11 min-w-0 whitespace-normal'
                 disabled={!hasOtherSessions || revokeOthersMutation.isPending}
                 onClick={() => setConfirmOthers(true)}
               >
@@ -265,7 +267,8 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
                   <Button
                     type='button'
                     variant='outline'
-                    size='icon-sm'
+                    size='icon'
+                    className='size-11 shrink-0'
                     aria-label={t(sessionsOpen ? 'Collapse' : 'Expand')}
                   />
                 }

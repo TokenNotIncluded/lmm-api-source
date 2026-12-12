@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -79,40 +80,48 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
       id='wallet-balance'
       aria-labelledby='wallet-balance-heading'
       tabIndex={-1}
-      className='bg-card flex min-w-0 flex-col rounded-2xl p-5 sm:p-6'
+      className='wallet-summary'
     >
-      <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
-        <h2
-          className='text-base font-semibold tracking-tight'
-          id='wallet-balance-heading'
-        >
-          {reference ? t('Reference value') : t('Current Balance')}
-        </h2>
-        {props.balanceAction}
-      </div>
-      <p className='mt-3 text-3xl leading-tight font-medium tracking-tight tabular-nums sm:text-4xl'>
-        {reference ? `≈ ${reference}` : balance}
-      </p>
-      {financialAvailable && currency !== 'CREDIT' && (
-        <p
-          className='text-muted-foreground mt-1.5 text-sm tabular-nums'
-          data-wallet-credit-balance
-        >
-          {reference ? balance : t('Reference value unavailable')}
+      <div className='wallet-total'>
+        <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
+          <h2
+            className='flex min-w-0 items-center gap-2 text-sm font-medium'
+            id='wallet-balance-heading'
+          >
+            <Wallet
+              aria-hidden='true'
+              className='text-muted-foreground size-4 shrink-0'
+            />
+            {reference ? t('Reference value') : t('Current Balance')}
+          </h2>
+          {props.balanceAction}
+        </div>
+        <p className='wallet-total-value' aria-live='polite' aria-atomic='true'>
+          {reference ? `≈ ${reference}` : balance}
         </p>
-      )}
-      <NativeWalletDetails user={props.user} />
-      <dl className='mt-5 grid gap-3 text-sm sm:grid-cols-2 sm:gap-8'>
+        {financialAvailable && currency !== 'CREDIT' && (
+          <p
+            className='text-muted-foreground mt-1.5 text-sm tabular-nums'
+            data-wallet-credit-balance
+          >
+            {reference ? balance : t('Reference value unavailable')}
+          </p>
+        )}
+        <NativeWalletDetails user={props.user} />
+      </div>
+      <dl className='wallet-usage grid min-w-0 content-center text-sm'>
         {[
           [t('Total Usage'), usage],
           [t('API Requests'), requests],
         ].map(([label, value]) => (
           <div
             key={label}
-            className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 sm:flex-col'
+            className='flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3'
           >
             <dt className='text-muted-foreground'>{label}</dt>
-            <dd className='font-medium tabular-nums'>{value}</dd>
+            <dd className='ms-auto text-end text-base font-semibold tabular-nums'>
+              {value}
+            </dd>
           </div>
         ))}
       </dl>

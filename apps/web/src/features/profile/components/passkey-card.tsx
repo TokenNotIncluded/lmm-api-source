@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { AlertTriangle, KeyRound, Loader2, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Loader2, ShieldAlert } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -40,7 +40,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -251,11 +250,11 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
   if (pageLoading || loading) {
     return (
       <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='p-3 sm:p-5'>
+        <CardHeader className='p-4 sm:p-5'>
           <Skeleton className='h-6 w-48' />
           <Skeleton className='mt-2 h-4 w-64' />
         </CardHeader>
-        <CardContent className='p-3 sm:p-5'>
+        <CardContent className='px-4 pb-4 sm:px-5 sm:pb-5'>
           <Skeleton className='h-20 w-full' />
         </CardContent>
       </Card>
@@ -274,17 +273,23 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
   return (
     <>
       <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='p-3 sm:p-5'>
-          <CardTitle className='text-lg tracking-tight sm:text-xl'>
+        <CardHeader className='p-4 sm:p-5'>
+          <CardTitle className='flex flex-wrap items-center gap-2 text-lg tracking-tight'>
             {t('Passkey Login')}
+            <StatusBadge
+              label={enabled ? t('Enabled') : t('Disabled')}
+              variant={enabled ? 'success' : 'neutral'}
+              showDot
+              copyable={false}
+            />
           </CardTitle>
-          <CardDescription className='text-xs sm:text-sm'>
+          <CardDescription className='text-sm leading-relaxed'>
             {t('Use Passkey to sign in without entering your password.')}
           </CardDescription>
         </CardHeader>
 
-        <CardContent className='p-3 sm:p-5'>
-          <div className='space-y-6'>
+        <CardContent className='px-4 pb-4 sm:px-5 sm:pb-5'>
+          <div className='space-y-4'>
             {recentSessionManagement && (
               <p className='text-muted-foreground text-sm'>
                 {t(
@@ -292,33 +297,20 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                 )}
               </p>
             )}
-            <div className='flex items-start gap-4'>
-              <IconBadge tone='info' size='sm'>
-                <KeyRound />
-              </IconBadge>
-              <div className='space-y-1'>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <p className='font-medium'>{t('Passkey Authentication')}</p>
-                  <StatusBadge
-                    label={enabled ? t('Enabled') : t('Disabled')}
-                    variant={enabled ? 'success' : 'neutral'}
-                    showDot
-                    copyable={false}
-                  />
-                </div>
-                <p className='text-muted-foreground text-sm'>
-                  {t('Last used:')} {formattedLastUsed}
-                </p>
-              </div>
-            </div>
+            {enabled && (
+              <p className='text-muted-foreground text-sm'>
+                {t('Last used:')} {formattedLastUsed}
+              </p>
+            )}
 
             <div className='space-y-2'>
               <Label htmlFor='passkey-name'>
                 {t('Passkey name (optional)')}
               </Label>
-              <div className='flex flex-col gap-2 sm:flex-row'>
+              <div className='flex flex-wrap gap-2'>
                 <Input
                   id='passkey-name'
+                  className='min-h-11 min-w-0 flex-[1_1_13rem] text-base'
                   value={passkeyName}
                   onChange={(event) => setPasskeyName(event.target.value)}
                   placeholder={t('e.g. Laptop or security key')}
@@ -326,7 +318,7 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                   disabled={registering || removing}
                 />
                 <Button
-                  className='w-full shrink-0 sm:w-auto'
+                  className='h-auto min-h-11 max-w-full whitespace-normal max-sm:w-full'
                   onClick={handleRegister}
                   disabled={!status || !supported || registering || removing}
                 >
@@ -357,11 +349,11 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                 {credentials.map((credential) => (
                   <div
                     key={credential.id}
-                    className='flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between'
+                    className='flex flex-wrap items-center justify-between gap-3 py-2'
                   >
                     <div className='min-w-0 space-y-1'>
                       <div className='flex flex-wrap items-center gap-2'>
-                        <p className='truncate font-medium'>
+                        <p className='font-medium wrap-anywhere'>
                           {passkeyLabel(credential)}
                         </p>
                         {credential.backup_eligible !== undefined && (
@@ -401,7 +393,7 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
                     <Button
                       variant='outline'
                       size='sm'
-                      className='text-destructive shrink-0'
+                      className='text-destructive h-auto min-h-11 max-w-full whitespace-normal'
                       disabled={removing || registering}
                       aria-label={t('Remove {{name}}', {
                         name: passkeyLabel(credential),

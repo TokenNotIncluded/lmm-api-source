@@ -1,9 +1,8 @@
 /*
 Copyright (C) 2026 LIghtJUNction
 */
-import { ChevronDown, Copy } from 'lucide-react'
+import { Check, ChevronDown, Copy } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -12,7 +11,37 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { useApiBaseUrl } from '@/hooks/use-api-base-url'
-import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+
+function AddressCopyButton({
+  address,
+  label,
+}: {
+  address: string
+  label: string
+}) {
+  const { t } = useTranslation()
+  const { copiedText, copyToClipboard } = useCopyToClipboard({
+    errorMessage: t('Failed to copy'),
+  })
+  return (
+    <Button
+      type='button'
+      variant='ghost'
+      size='icon'
+      className='size-11'
+      title={label}
+      aria-label={label}
+      onClick={() => void copyToClipboard(address)}
+    >
+      {copiedText === address ? (
+        <Check className='text-success' aria-hidden='true' />
+      ) : (
+        <Copy aria-hidden='true' />
+      )}
+    </Button>
+  )
+}
 
 export function ApiBaseUrl() {
   const { t } = useTranslation()
@@ -57,38 +86,30 @@ export function ApiBaseUrl() {
   const usageCommand = baseUrl
     ? `curl '${baseUrl.replaceAll("'", "'\\''")}/usage' \\\n  -H 'Authorization: Bearer API_KEY'`
     : ''
-  const copy = async (text: string) => {
-    if (await copyToClipboard(text)) toast.success(t('Copied to clipboard'))
-    else toast.error(t('Failed to copy'))
-  }
+  const { copyToClipboard } = useCopyToClipboard({
+    errorMessage: t('Failed to copy'),
+  })
   return (
     <section
-      className='@container/key-api min-w-0'
+      className='bg-card text-card-foreground @container/key-api min-w-0 rounded-xl px-4 py-3 sm:px-5'
       aria-label={t('API Addresses')}
     >
       <Collapsible>
-        <div className='flex flex-wrap items-center justify-between gap-x-4'>
+        <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
           {baseUrl ? (
-            <div className='flex min-w-0 items-center gap-2'>
+            <div className='flex min-w-0 flex-[1_1_18rem] items-center justify-between gap-2 @min-[36rem]/key-api:justify-start'>
               <div className='flex min-w-0 flex-col gap-0.5 @min-[36rem]/key-api:flex-row @min-[36rem]/key-api:items-baseline @min-[36rem]/key-api:gap-3'>
                 <span className='text-muted-foreground shrink-0 text-xs'>
                   {t('OpenAI-compatible Base URL')}
                 </span>
-                <code dir='ltr' className='min-w-0 text-sm break-all'>
+                <code
+                  dir='ltr'
+                  className='min-w-0 text-sm leading-relaxed font-medium break-all select-all'
+                >
                   {baseUrl}
                 </code>
               </div>
-              <Button
-                type='button'
-                variant='ghost'
-                size='icon'
-                className='size-11'
-                title={t('Copy Base URL')}
-                aria-label={t('Copy Base URL')}
-                onClick={() => void copy(baseUrl)}
-              >
-                <Copy aria-hidden='true' />
-              </Button>
+              <AddressCopyButton address={baseUrl} label={t('Copy Base URL')} />
             </div>
           ) : (
             <p className='text-muted-foreground text-sm' role='status'>
@@ -100,14 +121,14 @@ export function ApiBaseUrl() {
               <Button
                 type='button'
                 variant='ghost'
-                className='group min-h-11 px-2'
+                className='group text-muted-foreground min-h-11 px-0 text-sm @min-[36rem]/key-api:px-3'
               />
             }
           >
             {t('API Addresses')}
             <ChevronDown
               aria-hidden='true'
-              className='size-4 group-aria-expanded:rotate-180'
+              className='size-4 group-aria-expanded:rotate-180 motion-safe:transition-transform'
             />
           </CollapsibleTrigger>
         </div>
@@ -136,21 +157,17 @@ export function ApiBaseUrl() {
                             <p className='text-muted-foreground text-xs'>
                               {kind}
                             </p>
-                            <code dir='ltr' className='text-xs break-all'>
+                            <code
+                              dir='ltr'
+                              className='text-xs leading-relaxed break-all select-all'
+                            >
                               {address}
                             </code>
                           </div>
-                          <Button
-                            type='button'
-                            variant='ghost'
-                            size='icon'
-                            className='min-h-11 min-w-11'
-                            aria-label={copyLabel}
-                            title={copyLabel}
-                            onClick={() => void copy(address)}
-                          >
-                            <Copy aria-hidden='true' />
-                          </Button>
+                          <AddressCopyButton
+                            address={address}
+                            label={copyLabel}
+                          />
                         </div>
                       )
                     })}
@@ -181,7 +198,8 @@ export function ApiBaseUrl() {
                 type='button'
                 variant='outline'
                 disabled={!baseUrl}
-                onClick={() => void copy(usageCommand)}
+                className='min-h-11'
+                onClick={() => void copyToClipboard(usageCommand)}
               >
                 {t('Copy quota query')}
               </Button>

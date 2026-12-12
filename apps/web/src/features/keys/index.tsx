@@ -40,7 +40,11 @@ export function ApiKeys() {
   const creationMode = route.useSearch().mode ?? 'manual'
   const navigate = route.useNavigate()
   const oauthLink = (
-    <Button variant='ghost' render={<a href='/oauth-sessions' />}>
+    <Button
+      variant='ghost'
+      className='text-muted-foreground min-h-11 px-2 max-[365px]:order-last'
+      render={<a href='/oauth-sessions' />}
+    >
       {t('OAuth client sessions')}
     </Button>
   )
@@ -72,7 +76,7 @@ export function ApiKeys() {
         <SectionPageLayout.Content>
           <ApiBaseUrl />
           <Tabs
-            className='mt-4'
+            className='mt-5 sm:mt-7'
             value={creationMode}
             onValueChange={(mode) => {
               if (mode !== 'manual' && mode !== 'automatic') return
@@ -81,6 +85,7 @@ export function ApiKeys() {
           >
             <TabsList
               variant='navigation'
+              className='max-w-full [&_button]:min-h-11'
               aria-label={t('API key creation mode')}
             >
               <TabsTrigger value='manual'>{t('Manual creation')}</TabsTrigger>
@@ -88,7 +93,7 @@ export function ApiKeys() {
                 {t('Automatic creation')}
               </TabsTrigger>
             </TabsList>
-            <TabsContent value={creationMode} className='pt-3'>
+            <TabsContent value={creationMode} className='min-w-0 pt-4'>
               <ApiKeysTable creationMode={creationMode} />
             </TabsContent>
           </Tabs>

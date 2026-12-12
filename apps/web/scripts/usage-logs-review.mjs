@@ -284,7 +284,7 @@ try {
       })
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'hidden' })
-      const model = page.getByPlaceholder(/^(Model Name|模型名称)$/)
+      const model = page.getByLabel(/^(Model Name|模型名称)$/)
       await model.fill('claude-sonnet-4-5')
       await model.press('Enter')
       await page

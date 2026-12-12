@@ -55,6 +55,7 @@ import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 
 import { defaultTopNavLinks } from '../config/top-nav.config'
 import {
+  findConsoleNavItem,
   getConsolePageTitle,
   getConsoleSiteLinks,
 } from '../lib/console-navigation'
@@ -68,12 +69,26 @@ export function ConsoleLocation() {
   const href = useLocation({ select: (location) => location.href })
   const navGroups = useRootSidebarNavigation()
   const { setOpen } = useSearch()
-  const title = getConsolePageTitle(navGroups, href) ?? t('Console')
+  const current = findConsoleNavItem(navGroups, href)
+  const title = current?.title ?? t('Console')
+  const overview = findConsoleNavItem(navGroups, '/dashboard/overview')
   return (
     <>
       {title !== t('Console') && (
         <span className='text-muted-foreground hidden items-center gap-2 pe-2 text-sm lg:flex'>
-          {t('Console')}
+          {overview?.url === '/dashboard/overview' &&
+          !overview.disabled &&
+          overview !== current ? (
+            <Link
+              to='/dashboard/$section'
+              params={{ section: 'overview' }}
+              className='hover:text-foreground flex min-h-11 items-center rounded-sm underline-offset-4 hover:underline'
+            >
+              {t('Console')}
+            </Link>
+          ) : (
+            t('Console')
+          )}
           <ChevronRight
             className='size-3.5 rtl:rotate-180'
             aria-hidden='true'
@@ -228,7 +243,7 @@ export function ConsoleBalanceEntry() {
 
 export function ConsoleSidebarFooter({ groups }: { groups: NavGroupProps[] }) {
   const { t } = useTranslation()
-  const { setOpenMobile } = useSidebar()
+  const { isMobile, state, setOpenMobile } = useSidebar()
   const dynamicLinks = useTopNavLinks()
   const onboarding = groups.some((group) => group.id === 'onboarding')
   const links = onboarding
@@ -240,7 +255,9 @@ export function ConsoleSidebarFooter({ groups }: { groups: NavGroupProps[] }) {
 
   return (
     <SidebarFooter className='gap-1.5 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]'>
-      {!onboarding && <ConsoleBalanceEntry />}
+      {!onboarding && (isMobile || state === 'collapsed') && (
+        <ConsoleBalanceEntry />
+      )}
       {links.length > 0 && (
         <SidebarGroup className='p-0'>
           <SidebarMenu>

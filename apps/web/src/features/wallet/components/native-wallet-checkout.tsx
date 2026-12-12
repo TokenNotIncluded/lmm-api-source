@@ -472,12 +472,14 @@ function NativeWalletCheckoutForm({
   ) {
     if (!pending?.submitted || !quote) return null
     return (
-      <section className='flex flex-wrap items-center justify-between gap-3 text-sm'>
-        <div className='min-w-0'>
-          <p className='text-muted-foreground'>
-            {t('Order ID')}: {quote.order_id}
+      <section className='bg-muted/50 flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-sm wrap-anywhere'>
+        <div className='min-w-0 flex-[1_1_15rem]'>
+          <p role='status' className='font-medium'>
+            {error ? t('Refresh failed') : statusMessage()}
           </p>
-          <p role='status'>{error ? t('Refresh failed') : statusMessage()}</p>
+          <p className='text-muted-foreground mt-1 text-xs'>
+            {t('Order ID')}: <code>{quote.order_id}</code>
+          </p>
         </div>
         <Button
           variant='outline'
@@ -509,7 +511,7 @@ function NativeWalletCheckoutForm({
   return (
     <section
       aria-labelledby='native-checkout-title'
-      className='wallet-checkout bg-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6'
+      className='wallet-checkout bg-card flex flex-col gap-5 rounded-2xl p-4 wrap-anywhere sm:p-6'
     >
       <div className='space-y-1.5'>
         <h2
@@ -730,7 +732,7 @@ function NativeWalletCheckoutForm({
               <Badge variant='outline'>{t('Test payment')}</Badge>
             ) : null}
           </div>
-          <dl className='wallet-checkout-fields wallet-checkout-summary bg-muted/50 grid gap-6 rounded-xl p-5 sm:p-6'>
+          <dl className='wallet-checkout-fields wallet-checkout-summary bg-muted/50 grid gap-4 rounded-xl p-4 sm:gap-6 sm:p-6'>
             {quote || pending.request.amount_minor !== '0' ? (
               <div>
                 <dt className='text-muted-foreground text-sm'>
@@ -794,7 +796,7 @@ function NativeWalletCheckoutForm({
               {statusMessage()}
             </p>
           ) : null}
-          <div className='flex flex-wrap gap-3'>
+          <div className='wallet-checkout-actions flex flex-wrap gap-3'>
             {!quote ? (
               <>
                 <Button

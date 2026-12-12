@@ -131,6 +131,24 @@ export function findConsoleNavItem(groups: NavGroup[], href: string) {
   return match
 }
 
+// The first path is the current page. Multiple detail paths may share a
+// single sidebar destination, so keep only its latest visit.
+export function recentConsoleDestinations(
+  groups: NavGroup[],
+  history: readonly string[]
+) {
+  const visited = new Set<NavLink['url']>()
+  const result: { pathname: string; item: NavLink }[] = []
+  for (const [index, pathname] of history.entries()) {
+    const item = findConsoleNavItem(groups, pathname)
+    if (!item || item.disabled || visited.has(item.url)) continue
+    visited.add(item.url)
+    if (index > 0) result.push({ pathname, item })
+    if (result.length === 4) break
+  }
+  return result
+}
+
 export function getConsolePageTitle(groups: NavGroup[], href: string) {
   return findConsoleNavItem(groups, href)?.title
 }

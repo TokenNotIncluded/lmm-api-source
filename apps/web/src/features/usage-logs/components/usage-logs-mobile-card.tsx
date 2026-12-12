@@ -21,13 +21,6 @@ import { Database } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { EntityQuickActions } from '@/components/entity-quick-actions'
-import {
-  dotColorMap,
-  textColorMap,
-  type StatusVariant,
-} from '@/components/status-badge'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   Empty,
@@ -38,30 +31,14 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
-import { formatTimestampToDate } from '@/lib/format'
 import { type RowData, flexRender, type Cell, type Table } from '@/lib/table'
 import { cn } from '@/lib/utils'
 
 import { LOG_TYPE_ENUM } from '../constants'
 import type { UsageLog } from '../data/schema'
 import { parseLogOther } from '../lib/format'
-import {
-  nativeRequestStates,
-  usageLogStatusCode,
-  usageReceiptState,
-} from '../lib/receipt-state'
-import { getLogTiming } from '../lib/timing'
-import {
-  getLogTypeConfig,
-  isDisplayableLogType,
-  isTimingLogType,
-} from '../lib/utils'
+import { nativeRequestStates } from '../lib/receipt-state'
 import type { LogCategory } from '../types'
-import { LogUsageDisplay } from './log-usage-display'
-import { NativeRequestBadges } from './native-request-badges'
-import { StreamTpsCell, TimingMetricsCell } from './timing-metrics-cell'
-import { useUsageLogsContext } from './usage-logs-provider'
 
 const logTypeRowTint: Record<number, string> = {
   [LOG_TYPE_ENUM.ERROR]: 'console-log-error-row',
@@ -152,7 +129,7 @@ function SummaryField<TData extends RowData>({
       className={cn('bg-muted/20 min-w-0 rounded-md px-2 py-1.5', className)}
     >
       {label != null && label !== '' && (
-        <div className='text-muted-foreground mb-1 text-[11px] leading-none font-medium select-none'>
+        <div className='text-muted-foreground mb-1 text-xs leading-snug select-none'>
           {label}
         </div>
       )}
@@ -165,166 +142,8 @@ function SummaryField<TData extends RowData>({
   )
 }
 
-function MobileLogTimeStatus({
-  createdAt,
-  type,
-  log,
-}: {
-  createdAt: unknown
-  type: unknown
-  log?: UsageLog
-}) {
-  const { t } = useTranslation()
-  const timestamp = typeof createdAt === 'number' ? createdAt : undefined
-  const logType = typeof type === 'number' ? type : undefined
-  const config = getLogTypeConfig(logType ?? LOG_TYPE_ENUM.UNKNOWN)
-  const other = log ? parseLogOther(log.other) : null
-  const receipt = log ? usageReceiptState(log, other) : undefined
-  const states = log ? nativeRequestStates(log, other) : undefined
-  const statusCode = log ? usageLogStatusCode(log, other) : undefined
-  const variant = receipt?.variant ?? (config.color as StatusVariant)
-
-  return (
-    <div className='space-y-1'>
-      <div className='font-mono text-xs leading-tight tabular-nums'>
-        {formatTimestampToDate(timestamp)}
-      </div>
-      <div
-        className={cn(
-          'inline-flex items-center gap-1 text-xs leading-none font-medium',
-          textColorMap[variant]
-        )}
-      >
-        {states ? (
-          <NativeRequestBadges
-            states={states}
-            routeAttempts={log?.route_attempts}
-          />
-        ) : (
-          <>
-            <span
-              className={cn(
-                'size-1.5 shrink-0 rounded-full',
-                dotColorMap[variant]
-              )}
-              aria-hidden='true'
-            />
-            <span>{t(receipt?.label ?? config.label)}</span>
-          </>
-        )}
-        {statusCode !== undefined && statusCode >= 400 && (
-          <span className='text-destructive font-mono' title={t('Status Code')}>
-            {statusCode}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** Mobile-only Tokens block: always show cache ↓/↑ when present (no label). */
-function MobileTokensField({ log }: { log: UsageLog }) {
-  const { t } = useTranslation()
-
-  if (!isDisplayableLogType(log.type)) return null
-
-  const other = parseLogOther(log.other)
-  const cacheReadTokens = other?.cache_tokens || 0
-  const cacheWrite5m = other?.cache_creation_tokens_5m || 0
-  const cacheWrite1h = other?.cache_creation_tokens_1h || 0
-  const hasSplitCache = cacheWrite5m > 0 || cacheWrite1h > 0
-  const cacheWriteTokens = hasSplitCache
-    ? cacheWrite5m + cacheWrite1h
-    : other?.cache_creation_tokens || 0
-  const showCache = cacheReadTokens > 0 || cacheWriteTokens > 0
-
-  return (
-    <div className='bg-muted/20 min-w-0 rounded-md px-2 py-1.5'>
-      <div className='flex flex-col gap-0.5'>
-        <span className='font-mono text-xs font-medium tabular-nums'>
-          <LogUsageDisplay log={log} other={other} />
-        </span>
-        {showCache ? (
-          <div className='text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-none'>
-            {cacheReadTokens > 0 && (
-              <span>
-                {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
-              </span>
-            )}
-            {cacheWriteTokens > 0 && (
-              <span>↑ {cacheWriteTokens.toLocaleString()}</span>
-            )}
-          </div>
-        ) : (
-          <span className='text-muted-foreground/50 text-[11px] leading-none'>
-            —
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** Mobile-only User block: own layout so avatar/name always line up on the same baseline. */
-function MobileUserField({ log }: { log: UsageLog }) {
-  const { sensitiveVisible, setSelectedUserId, setUserInfoDialogOpen } =
-    useUsageLogsContext()
-
-  if (!log.username) return null
-
-  return (
-    <div className='bg-muted/20 flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-left'>
-      <Avatar className='ring-border/60 size-6 shrink-0 ring-1'>
-        <AvatarFallback
-          className='text-[11px] font-semibold'
-          style={
-            sensitiveVisible ? getUserAvatarStyle(log.username) : undefined
-          }
-        >
-          {sensitiveVisible ? getUserAvatarFallback(log.username) : '•'}
-        </AvatarFallback>
-      </Avatar>
-      <EntityQuickActions
-        kind='username'
-        value={log.username}
-        label={sensitiveVisible ? log.username : '••••'}
-        hidden={!sensitiveVisible}
-        onDetails={() => {
-          setSelectedUserId(log.user_id)
-          setUserInfoDialogOpen(true)
-        }}
-      />
-    </div>
-  )
-}
-
-/** Merge stream badge + TPS with first-token / duration on one row. */
-function MobileStreamTimingField({ log }: { log: UsageLog }) {
-  if (!isTimingLogType(log.type)) return null
-
-  const other = parseLogOther(log.other)
-  const timing = getLogTiming(log, other)
-
-  return (
-    <div className='bg-muted/20 flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5'>
-      <TimingMetricsCell
-        durationMs={timing.durationMs}
-        completionTokens={log.completion_tokens}
-        frtMs={timing.firstTokenMs}
-        isStream={log.is_stream}
-        indicator='dot'
-        className='min-w-0 flex-1'
-      />
-      <StreamTpsCell
-        isStream={log.is_stream}
-        tokensPerSecond={timing.throughput}
-        streamStatus={other?.stream_status}
-        className='shrink-0'
-      />
-    </div>
-  )
-}
-
+// Keep the desktop cell renderers for status, usage and cost so column
+// visibility, receipt labels and cache details also match on small screens.
 function CommonLogsCard<TData extends RowData>({
   cells,
 }: {
@@ -332,57 +151,54 @@ function CommonLogsCard<TData extends RowData>({
 }) {
   const { t } = useTranslation()
 
-  const modelCell = cells.get('model_name')
-  const quotaCell = cells.get('quota')
-  const rowData = cells.get('created_at')?.row.original as UsageLog | undefined
-
   return (
-    <div className='space-y-2.5'>
-      <div className='flex min-w-0 items-center justify-between gap-3'>
-        <CompactCell cell={modelCell} className='flex-1' />
-        <CompactCell
-          cell={quotaCell}
-          className='shrink-0 text-right [&_.flex-col]:items-end'
-        />
-      </div>
-
-      <div className='grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-1.5'>
-        <div className='bg-muted/20 min-w-0 rounded-md px-2 py-1.5'>
-          <MobileLogTimeStatus
-            createdAt={rowData?.created_at}
-            type={rowData?.type}
-            log={rowData}
-          />
+    <div className='flex min-w-0 flex-col gap-3 text-[13px] wrap-anywhere tabular-nums'>
+      {(cells.has('model_name') || cells.has('quota')) && (
+        <div className='flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5'>
+          {cells.has('model_name') && (
+            <CompactCell
+              cell={cells.get('model_name')}
+              className='flex-[1_1_8rem] font-medium'
+            />
+          )}
+          {cells.has('quota') && (
+            <CompactCell
+              cell={cells.get('quota')}
+              className='ms-auto max-w-full text-end [&_.flex-col]:items-end'
+            />
+          )}
         </div>
-        <SummaryField
-          cell={cells.get('channel')}
-          valueClassName='[&_.flex-col]:max-w-none'
+      )}
+      {cells.has('created_at') && (
+        <CompactCell
+          cell={cells.get('created_at')}
+          className='[&>div]:flex-row [&>div]:flex-wrap [&>div]:items-center [&>div]:justify-between [&>div]:gap-x-2 [&>div]:gap-y-1'
         />
-        {rowData && cells.has('user') ? (
-          <MobileUserField log={rowData} />
-        ) : (
-          <SummaryField cell={cells.get('user')} />
-        )}
-        <SummaryField
-          cell={cells.get('token_name')}
-          valueClassName='[&_.flex-col]:max-w-none [&_.flex-col>*:not(:first-child)]:text-[11px] [&_.flex-col>*:not(:first-child)]:leading-none'
-        />
-        {rowData ? (
-          <MobileStreamTimingField log={rowData} />
-        ) : (
-          <SummaryField cell={cells.get('use_time')} />
-        )}
-        {rowData ? (
-          <MobileTokensField log={rowData} />
-        ) : (
-          <SummaryField cell={cells.get('prompt_tokens')} />
-        )}
-        <SummaryField
-          label={t('Details')}
-          cell={cells.get('content')}
-          className='col-span-2 bg-transparent px-0 py-0'
-        />
+      )}
+      <div className='grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] items-start gap-x-4 gap-y-3 empty:hidden'>
+        {[
+          ['user', t('User')],
+          ['channel', t('Channel')],
+          ['token_name', t('Token')],
+          ['prompt_tokens', t('Usage')],
+          ['use_time', t('Timing')],
+          ['is_stream', t('Stream')],
+        ].map(([id, label]) => (
+          <SummaryField
+            key={id}
+            label={label}
+            cell={cells.get(id)}
+            className='bg-transparent p-0 has-[>div:last-child:empty]:hidden'
+            valueClassName='text-xs leading-normal'
+          />
+        ))}
       </div>
+      {cells.has('content') && (
+        <CompactCell
+          cell={cells.get('content')}
+          className='border-border/50 border-t [&>button]:min-h-11 [&>button]:items-center [&>button]:py-2 [&>button]:focus-visible:-outline-offset-2'
+        />
+      )}
     </div>
   )
 }
@@ -538,7 +354,7 @@ export function UsageLogsMobileList<TData extends RowData>({
           <div
             key={row.id}
             className={cn(
-              'border-border/40 border-b border-l-2 border-l-transparent p-3.5 transition-colors last:border-b-0',
+              'border-border/40 border-b border-l-2 border-l-transparent px-3.5 py-4 transition-colors last:border-b-0',
               tintClass
             )}
           >

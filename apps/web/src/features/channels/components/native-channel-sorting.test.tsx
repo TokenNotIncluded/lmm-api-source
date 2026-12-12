@@ -298,6 +298,10 @@ test('native operations summary shows full-snapshot counts instead of the visibl
   await until(() => !!container.textContent?.includes('Average duration'))
   const summary = container.querySelector('section[aria-label=Summary]')
   assert.ok(summary)
+  const balance = [...container.querySelectorAll('article dt')].find(
+    (term) => term.textContent === 'Balance'
+  )
+  assert.equal(balance?.nextElementSibling?.textContent, 'Unknown')
   const metrics = Object.fromEntries(
     Array.from(summary.querySelectorAll('dl > div'), (metric) => [
       metric.querySelector('dt')?.textContent,
@@ -607,7 +611,15 @@ test('channel search includes active models and status and group filters work wi
   })
   assert.equal(container.querySelector('article'), null)
   assert.ok(container.textContent?.includes('No results found'))
+  const applied = 'dl[aria-label="Filter"]'
+  assert.deepEqual(
+    [...container.querySelectorAll(`${applied} dd`)].map(
+      (item) => item.textContent
+    ),
+    ['Enabled', 'team', 'Anthropic Messages']
+  )
   await act(async () => button(container, 'Clear').click())
+  assert.equal(container.querySelector(applied), null)
   assert.equal(status.value, 'all')
   assert.equal(group.value, '')
   assert.equal(protocol.value, '')

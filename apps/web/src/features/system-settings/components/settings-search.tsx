@@ -21,7 +21,7 @@ Copyright (C) 2026 LIghtJUNction
 */
 import { Link, useNavigate, useLocation } from '@tanstack/react-router'
 import { Check, ChevronDown, ChevronRight, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -40,19 +40,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useCapabilityFreshness } from '@/hooks/use-capability-freshness'
-import { ROLE } from '@/lib/roles'
 import {
   CORE_SETTINGS_HOME,
   getSettingsHomeForPath,
   getSettingsScope,
   getSettingsTitle,
 } from '@/lib/system-settings-access'
-import { useAuthStore } from '@/stores/auth-store'
 
-import { useSystemOptions } from '../hooks/use-system-options'
+import { useSettingsIndex } from '../hooks/use-settings-index'
 import {
-  buildSettingsSearchIndex,
   countSettingsEntries,
   searchSettings,
   settingsDestination,
@@ -60,19 +56,10 @@ import {
 } from '../utils/settings-search-index'
 
 function useSettingsNavigation() {
-  const { t } = useTranslation()
+  const index = useSettingsIndex()
   const pathname = useLocation({ select: (location) => location.pathname })
   const search = useLocation({ select: (location) => location.searchStr })
-  const role = useAuthStore((state) => state.auth.user?.role ?? ROLE.GUEST)
   const scope = getSettingsScope(pathname) ?? 'core'
-  const options = useSystemOptions(role === ROLE.SUPER_ADMIN, false, 'session')
-  const phase = useCapabilityFreshness(options)
-  const available =
-    role === ROLE.SUPER_ADMIN && phase === 'fresh' ? options.data : undefined
-  const index = useMemo(
-    () => buildSettingsSearchIndex(t, role, 'core', available),
-    [t, role, available]
-  )
   const current = index.find((group) =>
     group.entries.some((entry) => {
       const destination = settingsDestination(entry.url)
@@ -139,7 +126,7 @@ function SettingsPathMenu({
             key={entry.url}
             render={<Link {...settingsDestination(entry.url)} />}
             aria-current={currentUrl === entry.url ? currentKind : undefined}
-            className='aria-[current]:bg-muted'
+            className='aria-[current]:bg-muted min-h-11 wrap-anywhere sm:min-h-9'
           >
             {entry.section}
           </DropdownMenuItem>
@@ -155,7 +142,7 @@ export function SettingsSearch() {
   const { index, pathname, search } = useSettingsNavigation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const hasQuery = query.trim().length > 0
+  const input = useRef<HTMLInputElement>(null)
   const results = useMemo(() => searchSettings(index, query), [index, query])
   const activeUrl = `${pathname}${search}`
 
@@ -176,7 +163,8 @@ export function SettingsSearch() {
           setOpen(next)
           if (!next) setQuery('')
         }}
-        className='top-[12dvh] sm:top-[15dvh]'
+        showCloseButton
+        className='sm:max-w-lg [&_[data-slot=command-input-wrapper]]:pe-12'
         title={t('Search settings')}
         description={t('Go to a settings section')}
       >
@@ -187,6 +175,8 @@ export function SettingsSearch() {
         */}
         <Command shouldFilter={false}>
           <CommandInput
+            ref={input}
+            aria-label={t('Search settings')}
             value={query}
             onValueChange={setQuery}
             placeholder={t('Search settings')}
@@ -204,7 +194,7 @@ export function SettingsSearch() {
                       setQuery('')
                       void navigate(settingsDestination(entry.url))
                     }}
-                    className='gap-3 py-3'
+                    className='min-h-11 gap-3 py-3'
                     aria-current={activeUrl === entry.url ? 'page' : undefined}
                   >
                     <span className='min-w-0 flex-1 [overflow-wrap:anywhere]'>
@@ -221,13 +211,24 @@ export function SettingsSearch() {
               </CommandGroup>
             ))}
           </CommandList>
-          {hasQuery && (
-            <div className='text-muted-foreground border-border/70 border-t px-3 py-2 text-xs'>
-              {t('{{count}} sections', {
-                count: countSettingsEntries(results),
-              })}
-            </div>
-          )}
+          <div className='text-muted-foreground border-border/70 flex min-h-11 shrink-0 items-center justify-between gap-2 border-t ps-3 text-xs'>
+            <span role='status' className='tabular-nums'>
+              {t('Total')} · {countSettingsEntries(results)}
+            </span>
+            {query && (
+              <Button
+                type='button'
+                variant='ghost'
+                className='min-h-11 text-xs'
+                onClick={() => {
+                  setQuery('')
+                  input.current?.focus()
+                }}
+              >
+                {t('Clear search')}
+              </Button>
+            )}
+          </div>
         </Command>
       </CommandDialog>
     </>

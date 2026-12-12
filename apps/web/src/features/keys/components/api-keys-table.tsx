@@ -18,8 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { KeyRound, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { KeyRound, Plus, SearchX, X } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -43,6 +43,7 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatQuota } from '@/lib/format'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 import type { Table as TanstackTable } from '@/lib/table'
@@ -59,6 +60,7 @@ import { isAssistantRuntimeKey } from '../lib'
 import { getQuotaProgressColor, getQuotaUsage } from '../lib/quota-usage'
 import type { ApiKey, ApiKeyCreationMode } from '../types'
 import { ApiKeyCreationSourceBadge } from './api-key-creation-source'
+import { ApiKeyTimestampCell } from './api-key-timestamp-cell'
 import {
   ApiKeyCell,
   ApiKeyUsedQuota,
@@ -82,12 +84,9 @@ function isDisabledApiKeyRow(apiKey: ApiKey) {
 
 function ApiKeysMobileSkeleton() {
   return (
-    <div className='divide-border overflow-hidden rounded-lg border'>
+    <div className='space-y-3'>
       {API_KEYS_MOBILE_SKELETON_IDS.map((id) => (
-        <div
-          key={id}
-          className='space-y-2 border-b px-3 py-2.5 last:border-b-0'
-        >
+        <div key={id} className='bg-card space-y-4 rounded-xl p-4'>
           <div className='flex items-center justify-between'>
             <Skeleton className='h-4 w-32' />
             <Skeleton className='h-5 w-16 rounded-md' />
@@ -107,74 +106,43 @@ function ApiKeysMobileList({
   table,
   isLoading,
   creationMode,
-  hasFilters,
-  onClearFilters,
+  now,
+  empty,
 }: {
   table: TanstackTable<ApiKey>
   isLoading: boolean
   creationMode: ApiKeyCreationMode
-  hasFilters: boolean
-  onClearFilters: () => void
+  now: number
+  empty: {
+    title: string
+    description: string
+    icon: ReactNode
+    action: ReactNode
+  }
 }) {
-  const { t } = useTranslation()
-  const { setOpen } = useApiKeys()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const rows = table.getRowModel().rows
 
   if (isLoading) return <ApiKeysMobileSkeleton />
 
   if (!rows.length) {
-    const isAutomatic = creationMode === 'automatic'
     return (
-      <div className='rounded-lg border p-8'>
-        <Empty className='border-none p-0'>
-          <EmptyHeader>
-            <EmptyMedia variant='icon'>
-              <KeyRound className='size-6' />
-            </EmptyMedia>
-            <EmptyTitle>
-              {hasFilters
-                ? t('No results found')
-                : isAutomatic
-                  ? t('No automatically created API keys')
-                  : t('No API Keys Found')}
-            </EmptyTitle>
-            <EmptyDescription>
-              {hasFilters
-                ? t('No API keys match the current filters.')
-                : isAutomatic
-                  ? t(
-                      'Keys created for site features appear here. Keys created with the assistant appear after your confirmation.'
-                    )
-                  : t(
-                      'No API keys available. Create your first API key to get started.'
-                    )}
-            </EmptyDescription>
-          </EmptyHeader>
-          {hasFilters ? (
-            <Button
-              variant='outline'
-              className='min-h-11'
-              onClick={onClearFilters}
-            >
-              {t('Clear filters')}
-            </Button>
-          ) : isAutomatic ? null : (
-            <Button
-              size='sm'
-              className='min-h-11'
-              onClick={() => setOpen('create')}
-            >
-              <Plus className='h-4 w-4' />
-              {t('Create API Key')}
-            </Button>
-          )}
-        </Empty>
-      </div>
+      <Empty className='gap-4 px-3 py-9'>
+        <EmptyHeader className='gap-2'>
+          <EmptyMedia variant='icon' className='mb-1'>
+            {empty.icon}
+          </EmptyMedia>
+          <EmptyTitle>{empty.title}</EmptyTitle>
+          <EmptyDescription>{empty.description}</EmptyDescription>
+        </EmptyHeader>
+        {empty.action}
+      </Empty>
     )
   }
 
   return (
-    <div className='divide-border overflow-hidden rounded-lg border'>
+    <div className='space-y-3'>
       {rows.map((row) => {
         const apiKey = row.original
         const statusConfig = API_KEY_STATUSES[apiKey.status]
@@ -184,86 +152,106 @@ function ApiKeysMobileList({
           <div
             key={row.id}
             className={cn(
-              'bg-card space-y-2.5 border-b px-3 py-2.5 last:border-b-0',
+              'bg-card text-card-foreground min-w-0 space-y-3 rounded-xl p-4 wrap-anywhere',
               isDisabledApiKeyRow(apiKey) && DISABLED_ROW_MOBILE
             )}
           >
-            <div className='flex items-start justify-between gap-3'>
-              <div className='min-w-0'>
-                <div className='truncate text-sm font-semibold'>
+            <div className='flex min-w-0 items-center gap-2'>
+              <div className='flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1'>
+                <h3 className='min-w-0 text-base leading-snug font-semibold wrap-anywhere'>
                   {apiKey.name}
-                </div>
-                <div className='text-muted-foreground text-[11px]'>
-                  {t('API Key')}
-                </div>
-              </div>
-              {statusConfig && (
-                <StatusBadge
-                  label={t(statusConfig.label)}
-                  variant={statusConfig.variant}
-                  copyable={false}
-                />
-              )}
-            </div>
-
-            <div className='flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1'>
-              <div className='min-w-40 flex-1'>
-                <ApiKeyCell apiKey={apiKey} />
+                </h3>
+                {statusConfig && (
+                  <StatusBadge
+                    label={t(statusConfig.label)}
+                    variant={statusConfig.variant}
+                    copyable={false}
+                  />
+                )}
               </div>
               {isAssistantRuntimeKey(apiKey) ? null : (
-                <div className='ml-auto [&_button]:min-h-11 [&_button]:min-w-11'>
+                <div className='-me-2 shrink-0 [&_button]:min-h-11 [&_button]:min-w-11'>
                   <DataTableRowActions apiKey={apiKey} />
                 </div>
               )}
             </div>
 
-            <div className='flex items-center justify-between gap-2 text-xs'>
-              <span className='text-muted-foreground'>{t('Quota')}</span>
-              {isAssistantRuntimeKey(apiKey) ? (
-                <span className='text-muted-foreground text-right'>
-                  {t('Billed to super administrator wallet')}
-                </span>
-              ) : apiKey.unlimited_quota ? (
-                <UnlimitedQuotaBadge apiKey={apiKey} />
-              ) : (
-                <span className='font-medium tabular-nums'>
-                  {formatQuota(apiKey.remain_quota)}
-                  <span className='text-muted-foreground font-normal'>
-                    {' / '}
-                    {total === null ? t('Unavailable') : formatQuota(total)}
+            <ApiKeyCell apiKey={apiKey} />
+
+            <div className='space-y-1.5 pt-1 text-[13px]'>
+              <div className='flex items-center justify-between gap-2'>
+                <span className='text-muted-foreground'>{t('Quota')}</span>
+                {isAssistantRuntimeKey(apiKey) ? (
+                  <span className='text-muted-foreground text-right'>
+                    {t('Billed to super administrator wallet')}
                   </span>
-                </span>
-              )}
-            </div>
-            {isAssistantRuntimeKey(apiKey) ||
-            apiKey.unlimited_quota ||
-            total === null ||
-            remainingPercent === null ||
-            total <= 0 ? null : (
-              <Progress
-                value={remainingPercent}
-                aria-label={t('Remaining quota')}
-                className={cn('h-1.5', getQuotaProgressColor(remainingPercent))}
-              />
-            )}
-            <div className='flex items-center justify-between gap-2 text-xs'>
-              <span className='text-muted-foreground'>{t('Used quota')}</span>
-              {isAssistantRuntimeKey(apiKey) ? (
-                <span className='text-muted-foreground text-right'>
-                  {t('Tracked in assistant funding')}
-                </span>
-              ) : (
-                <ApiKeyUsedQuota apiKey={apiKey} />
-              )}
-            </div>
-            {creationMode === 'automatic' ? (
-              <div className='flex items-center justify-between gap-2 text-xs'>
-                <span className='text-muted-foreground'>
-                  {t('Creation source')}
-                </span>
-                <ApiKeyCreationSourceBadge apiKey={apiKey} />
+                ) : apiKey.unlimited_quota ? (
+                  <UnlimitedQuotaBadge apiKey={apiKey} />
+                ) : (
+                  <span className='text-end font-medium tabular-nums'>
+                    {formatQuota(apiKey.remain_quota)}
+                    <span className='text-muted-foreground font-normal'>
+                      {' / '}
+                      {total === null ? t('Unavailable') : formatQuota(total)}
+                    </span>
+                  </span>
+                )}
               </div>
-            ) : null}
+              {isAssistantRuntimeKey(apiKey) ||
+              apiKey.unlimited_quota ||
+              total === null ||
+              remainingPercent === null ||
+              total <= 0 ? null : (
+                <Progress
+                  value={remainingPercent}
+                  aria-label={t('Remaining quota')}
+                  className={cn(
+                    'h-1.5',
+                    getQuotaProgressColor(remainingPercent)
+                  )}
+                />
+              )}
+              <div className='flex items-center justify-between gap-2'>
+                <span className='text-muted-foreground'>{t('Used quota')}</span>
+                {isAssistantRuntimeKey(apiKey) ? (
+                  <span className='text-muted-foreground text-right'>
+                    {t('Tracked in assistant funding')}
+                  </span>
+                ) : (
+                  <ApiKeyUsedQuota apiKey={apiKey} />
+                )}
+              </div>
+              {apiKey.group && !isAssistantRuntimeKey(apiKey) && (
+                <div className='flex items-center justify-between gap-2'>
+                  <span className='text-muted-foreground'>{t('Group')}</span>
+                  <span className='min-w-0 text-end font-medium'>
+                    {apiKey.group}
+                  </span>
+                </div>
+              )}
+              {apiKey.accessed_time > 0 && (
+                <div className='flex items-center justify-between gap-2'>
+                  <span className='text-muted-foreground'>
+                    {t('Last Used')}
+                  </span>
+                  <ApiKeyTimestampCell
+                    timestamp={apiKey.accessed_time}
+                    now={now}
+                    locale={locale}
+                    justNowLabel={t('Just now')}
+                    className='min-w-0'
+                  />
+                </div>
+              )}
+              {creationMode === 'automatic' ? (
+                <div className='flex items-center justify-between gap-2 text-xs'>
+                  <span className='text-muted-foreground'>
+                    {t('Creation source')}
+                  </span>
+                  <ApiKeyCreationSourceBadge apiKey={apiKey} />
+                </div>
+              ) : null}
+            </div>
           </div>
         )
       })}
@@ -311,7 +299,10 @@ export function ApiKeysTable({
   const {
     value: tokenFilter,
     inputValue: tokenFilterInput,
-    setInputValue: setTokenFilterInput,
+    onChange: onTokenChange,
+    onCompositionStart,
+    onCompositionEnd,
+    resetInput: resetTokenInput,
   } = useDebouncedColumnFilter({
     columnFilters,
     columnId: '_tokenSearch',
@@ -398,7 +389,7 @@ export function ApiKeysTable({
   const clearFilters = () => {
     onGlobalFilterChange?.('')
     onColumnFiltersChange([])
-    setTokenFilterInput('')
+    resetTokenInput()
   }
 
   if (isError) {
@@ -413,56 +404,84 @@ export function ApiKeysTable({
     )
   }
 
+  const empty = {
+    title: hasFilters
+      ? t('No results found')
+      : creationMode === 'automatic'
+        ? t('No automatically created API keys')
+        : t('No API Keys Found'),
+    description: hasFilters
+      ? t('No API keys match the current filters.')
+      : creationMode === 'automatic'
+        ? t(
+            'Keys created for site features appear here. Keys created with the assistant appear after your confirmation.'
+          )
+        : t('No API keys available. Create your first API key to get started.'),
+    icon: hasFilters ? (
+      <SearchX aria-hidden='true' />
+    ) : (
+      <KeyRound aria-hidden='true' />
+    ),
+    action: hasFilters ? (
+      <Button className='min-h-11' variant='outline' onClick={clearFilters}>
+        {t('Clear filters')}
+      </Button>
+    ) : showCreateCta ? (
+      <Button className='min-h-11' onClick={() => setOpen('create')}>
+        <Plus className='h-4 w-4' />
+        {t('Create API Key')}
+      </Button>
+    ) : undefined,
+  }
+
   return (
     <DataTablePage
       table={table}
       columns={columns}
       isLoading={isLoading}
       isFetching={isFetching}
-      emptyTitle={
-        hasFilters
-          ? t('No results found')
-          : creationMode === 'automatic'
-            ? t('No automatically created API keys')
-            : t('No API Keys Found')
-      }
-      emptyDescription={
-        hasFilters
-          ? t('No API keys match the current filters.')
-          : creationMode === 'automatic'
-            ? t(
-                'Keys created for site features appear here. Keys created with the assistant appear after your confirmation.'
-              )
-            : t(
-                'No API keys available. Create your first API key to get started.'
-              )
-      }
-      emptyIcon={creationMode === 'manual' ? <KeyRound /> : undefined}
-      emptyAction={
-        hasFilters ? (
-          <Button variant='outline' onClick={clearFilters}>
-            {t('Clear filters')}
-          </Button>
-        ) : showCreateCta ? (
-          <Button size='sm' onClick={() => setOpen('create')}>
-            <Plus className='h-4 w-4' />
-            {t('Create API Key')}
-          </Button>
-        ) : undefined
-      }
+      emptyTitle={empty.title}
+      emptyDescription={empty.description}
+      emptyIcon={empty.icon}
+      emptyAction={empty.action}
       skeletonKeyPrefix='api-keys-skeleton'
       applyHeaderSize
       fixedHeight={false}
       paginationInFooter={false}
       toolbarProps={{
         searchPlaceholder: t('Filter by name...'),
+        searchDebounceMs: 220,
+        onReset: resetTokenInput,
+        additionalFilterSummary: tokenFilter ? (
+          <Button
+            type='button'
+            size='sm'
+            variant='secondary'
+            className='min-h-11 max-w-full sm:min-h-9'
+            onClick={() => {
+              resetTokenInput()
+              onColumnFiltersChange((previous) =>
+                previous.filter(({ id }) => id !== '_tokenSearch')
+              )
+            }}
+            aria-label={`${t('Clear search')} · ${t('API Key')}`}
+          >
+            {t('API Key')}
+            <X aria-hidden='true' />
+          </Button>
+        ) : null,
         additionalSearch: (
           <Input
             placeholder={t('Filter by API key...')}
             aria-label={t('Filter by API key...')}
             value={tokenFilterInput}
-            onChange={(e) => setTokenFilterInput(e.target.value)}
-            className='w-full sm:w-50 lg:w-60'
+            onChange={onTokenChange}
+            onCompositionStart={onCompositionStart}
+            onCompositionEnd={onCompositionEnd}
+            autoComplete='off'
+            autoCapitalize='none'
+            spellCheck={false}
+            className='h-11 w-full sm:h-9 sm:w-50 lg:w-60'
           />
         ),
         filters: [
@@ -479,8 +498,8 @@ export function ApiKeysTable({
           table={table}
           isLoading={isLoading}
           creationMode={creationMode}
-          hasFilters={hasFilters}
-          onClearFilters={clearFilters}
+          now={now}
+          empty={empty}
         />
       }
       getRowClassName={(row) =>

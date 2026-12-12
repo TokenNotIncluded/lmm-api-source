@@ -16,7 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { SlidersHorizontal, Loader2, X as Cross2Icon } from 'lucide-react'
+import {
+  Search,
+  SlidersHorizontal,
+  Loader2,
+  X as Cross2Icon,
+} from 'lucide-react'
 import * as React from 'react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -223,16 +228,54 @@ export function DataTableToolbar<TData extends RowData>(
     queueSearchValue(value)
   }
 
+  const searchRef = React.useRef<HTMLInputElement>(null)
+  const clearSearch = () => {
+    setIsSearchComposing(false)
+    setSearchDraft(null)
+    commitSearchValue('')
+    searchRef.current?.focus()
+  }
+
   const searchInput = (
-    <Input
-      aria-label={placeholder}
-      placeholder={placeholder}
-      value={searchValue}
-      onChange={handleSearchChange}
-      onCompositionStart={handleSearchCompositionStart}
-      onCompositionEnd={handleSearchCompositionEnd}
-      className='h-11 w-0 min-w-0 flex-[1_1_8rem] sm:h-9 sm:max-w-60'
-    />
+    <div className='relative min-w-0 flex-[1_1_12rem] sm:max-w-80'>
+      <Search
+        aria-hidden='true'
+        className='text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2'
+      />
+      <Input
+        ref={searchRef}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={searchValue}
+        onChange={handleSearchChange}
+        onCompositionStart={handleSearchCompositionStart}
+        onCompositionEnd={handleSearchCompositionEnd}
+        onKeyDown={(event) => {
+          if (
+            event.key === 'Escape' &&
+            searchValue &&
+            !isSearchComposing &&
+            !event.nativeEvent.isComposing &&
+            !event.defaultPrevented
+          ) {
+            event.preventDefault()
+            event.stopPropagation()
+            clearSearch()
+          }
+        }}
+        className='h-11 ps-9 pe-11'
+      />
+      {searchValue && !isSearchComposing && (
+        <button
+          type='button'
+          aria-label={t('Clear search')}
+          onClick={clearSearch}
+          className='text-muted-foreground hover:text-foreground absolute end-0 top-0 grid size-11 place-items-center rounded-lg'
+        >
+          <Cross2Icon aria-hidden='true' className='size-4' />
+        </button>
+      )}
+    </div>
   )
 
   // A stable table/column instance does not mean its filter state is unchanged.

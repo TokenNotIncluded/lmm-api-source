@@ -25,6 +25,7 @@ import {
   getConsolePageTitle,
   getConsoleSiteLinks,
   organizeConsoleNavigation,
+  recentConsoleDestinations,
 } from './console-navigation'
 import { checkIsActive } from './url-utils'
 
@@ -337,6 +338,26 @@ describe('single console navigation contract', () => {
     assert.match(source, /consoleActivated && <ConsoleMobileDock \/>/)
     assert.doesNotMatch(source, /focusedOnboarding/)
   })
+})
+
+test('recent destinations skip the current section, unavailable items and duplicate details', () => {
+  const nav = [
+    ...groups,
+    { title: 'Other', items: [{ ...drawing, url: '/hidden', disabled: true }] },
+  ]
+  const recent = recentConsoleDestinations(nav, [
+    '/keys',
+    '/keys/older',
+    '/wallet/history',
+    '/wallet',
+    '/hidden',
+    '/missing',
+    '/pricing',
+  ])
+  assert.deepEqual(recent, [
+    { pathname: '/wallet/history', item: wallet },
+    { pathname: '/pricing', item: models },
+  ])
 })
 
 describe('console search matches visible navigation', () => {

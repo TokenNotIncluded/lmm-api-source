@@ -41,7 +41,11 @@ export function ProfileSettingsCard({
     <div className='space-y-8'>
       <section aria-labelledby='profile-bindings-title' className='space-y-5'>
         <header className='space-y-1'>
-          <h2 id='profile-bindings-title' className='text-base font-semibold'>
+          <h2
+            id='profile-bindings-title'
+            tabIndex={-1}
+            className='scroll-mt-5 text-base font-semibold'
+          >
             {t('Account Bindings')}
           </h2>
           <p className='text-muted-foreground text-sm'>

@@ -1,6 +1,12 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { Link, useLocation, type LinkProps } from '@tanstack/react-router'
-import { ChartNoAxesCombined, KeyRound, Menu, Wallet } from 'lucide-react'
+import {
+  ChartNoAxesCombined,
+  KeyRound,
+  Menu,
+  ScrollText,
+  Wallet,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { useSidebar } from '@/components/ui/sidebar'
@@ -11,6 +17,7 @@ import { findConsoleNavItem } from '../lib/console-navigation'
 const destinations = [
   { url: '/dashboard/overview', icon: ChartNoAxesCombined },
   { url: '/keys', icon: KeyRound },
+  { url: '/usage-logs/common', icon: ScrollText },
   { url: '/wallet', icon: Wallet },
 ] as const
 
@@ -32,10 +39,11 @@ export function ConsoleMobileDock() {
           <Link
             key={url}
             to={url as LinkProps['to']}
+            aria-label={item.title}
             aria-current={current === item ? 'page' : undefined}
           >
             <Icon aria-hidden='true' className='size-5' />
-            <span>{item.title}</span>
+            <span>{url === '/usage-logs/common' ? t('Logs') : item.title}</span>
           </Link>
         )
       })}

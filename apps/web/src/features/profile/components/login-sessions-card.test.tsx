@@ -191,7 +191,8 @@ async function confirm(label: string) {
 }
 async function mount(
   handle: (config: InternalAxiosRequestConfig) => unknown = (config) =>
-    list(config.authScope?.sessionId)
+    list(config.authScope?.sessionId),
+  initialEntry = '/profile'
 ) {
   const requests: InternalAxiosRequestConfig[] = []
   api.defaults.adapter = async (config) => {
@@ -218,7 +219,7 @@ async function mount(
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([profile, signIn]),
-    history: createMemoryHistory({ initialEntries: ['/profile'] }),
+    history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
   const container = document.createElement('div')
   document.body.append(container)
@@ -273,6 +274,15 @@ after(() => {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor)
     else Reflect.deleteProperty(globalThis, name)
   }
+})
+
+test('the profile shortcut opens the device list without changing sessions', async () => {
+  const fixture = await mount(undefined, '/profile?tab=security#login-sessions')
+  assert.ok(button('Collapse', fixture.container))
+  await click('Collapse', fixture.container)
+  assert.ok(button('Expand', fixture.container))
+  assert.equal(reads(fixture).length, 1)
+  assert.equal(writes(fixture).length, 0)
 })
 
 test('lists scoped devices and refreshes after revoke, revoke-others and settings', async () => {

@@ -101,7 +101,7 @@ function QuotaBadge(props: {
 
   return (
     <span
-      className='border-border/80 bg-muted/60 inline-flex h-6 w-fit items-center rounded-md border px-2 [font-family:var(--font-body)] text-sm leading-none font-semibold tabular-nums'
+      className='inline-flex min-h-6 w-fit max-w-full items-baseline text-sm leading-snug font-semibold wrap-anywhere whitespace-normal tabular-nums'
       title={
         props.title ??
         (props.unavailable
@@ -130,7 +130,7 @@ function SubscriptionBadge(props: { display: string; unavailable: boolean }) {
             variant='success'
             size='sm'
             copyable={false}
-            className='cursor-help'
+            className='h-auto min-h-5 cursor-help px-0 [&>span]:wrap-anywhere [&>span]:whitespace-normal'
           />
         }
       />
@@ -178,7 +178,7 @@ export function LogCostDisplay(props: LogCostDisplayProps) {
 
   if (!isSubscription && !showToolSurcharge) {
     return (
-      <div className='flex flex-col gap-0.5'>
+      <div className='flex flex-col items-end gap-0.5'>
         <QuotaBadge display={display} unavailable={unavailable} />
       </div>
     )
@@ -186,7 +186,7 @@ export function LogCostDisplay(props: LogCostDisplayProps) {
 
   return (
     <TooltipProvider>
-      <div className='inline-flex items-center gap-1'>
+      <div className='inline-flex max-w-full flex-wrap items-center justify-end gap-1'>
         {isSubscription ? (
           <SubscriptionBadge display={display} unavailable={unavailable} />
         ) : (

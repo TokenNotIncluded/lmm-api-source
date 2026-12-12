@@ -140,6 +140,31 @@ export function withUsageLogsReviewFixtures(
     ) {
       return fallback(config)
     }
+    // The logs page also requests one archived record to determine whether
+    // to offer the imported history tab. This fixture contains native rows only.
+    if (
+      (url.pathname === '/api/log' ||
+        url.pathname === '/api/log/self/history') &&
+      url.searchParams.get('page_size') === '1'
+    ) {
+      return {
+        config,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data: {
+          success: true,
+          data: {
+            source: 'legacy_log_only',
+            imported_range: null,
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 1,
+          },
+        },
+      }
+    }
     const native =
       /^\/core\/v1\/usage\/(admin|self)\/(logs|stats|request|export\.csv)$/.exec(
         url.pathname

@@ -70,15 +70,18 @@ const columns = [{ accessorKey: 'name' }, { accessorKey: 'status' }]
 
 function Harness({
   active = false,
+  query = '',
   onReset,
 }: {
   active?: boolean
+  query?: string
   onReset?: () => void
 }) {
   const table = useTable({
     data,
     columns,
     features: dataTableFeatures,
+    initialState: { globalFilter: query },
   })
   return (
     <DataTableToolbar
@@ -114,11 +117,14 @@ test('secondary filters are discoverable and preserve input state when collapsed
     )
     const toggle = host.querySelector<HTMLButtonElement>(
       'button[aria-controls]'
-    )!
-    const panel = host.querySelector<HTMLElement>('[role=region]')!
+    )
+    assert.ok(toggle)
+    const panel = host.querySelector<HTMLElement>('[role=region]')
+    assert.ok(panel)
     const input = host.querySelector<HTMLInputElement>(
       '[aria-label="Advanced value"]'
-    )!
+    )
+    assert.ok(input)
     assert.equal(toggle.getAttribute('aria-expanded'), 'false')
     assert.equal(toggle.getAttribute('aria-controls'), panel.id)
     assert.equal(panel.hidden, true)
@@ -161,6 +167,49 @@ test('hidden active custom filters keep their reset action reachable', async () 
     assert.equal(reset.disabled, false)
     await act(async () => reset.click())
     assert.equal(resets, 1)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})
+
+test('clearing a query preserves advanced filters and returns focus to search', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  let resets = 0
+  try {
+    await act(async () =>
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <Harness
+            active
+            query='Example'
+            onReset={() => {
+              resets++
+            }}
+          />
+        </I18nextProvider>
+      )
+    )
+    const input = host.querySelector<HTMLInputElement>('input[placeholder]')
+    assert.ok(input)
+    assert.equal(input.value, 'Example')
+    const clear = host.querySelector<HTMLButtonElement>(
+      '[aria-label="Clear search"]'
+    )
+    assert.ok(clear)
+    await act(async () => clear.click())
+    assert.equal(input.value, '')
+    assert.equal(document.activeElement, input)
+    assert.equal(resets, 0)
+    assert.equal(host.querySelector('[aria-label="Clear search"]'), null)
+    assert.ok(host.textContent?.includes('Reset'))
+    assert.equal(
+      host.querySelector<HTMLInputElement>('[aria-label="Advanced value"]')
+        ?.value,
+      'unfinished draft'
+    )
   } finally {
     await act(async () => root.unmount())
     host.remove()

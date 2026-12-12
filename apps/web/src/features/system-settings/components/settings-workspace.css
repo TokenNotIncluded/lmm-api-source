@@ -57,18 +57,36 @@
   box-shadow: none;
   font-weight: 400;
 }
+.settings-directory-filter {
+  width: min(22rem, 100%);
+}
+.settings-directory > [role='status'] {
+  margin-bottom: 0.875rem;
+}
 .settings-directory-group {
   display: grid;
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
-  padding-block: 1.25rem;
+  gap: 0.25rem;
+  padding-block: 0.875rem;
   border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
 }
 .settings-directory-links {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin-inline: -0.75rem;
+}
+@container content (max-width: 40rem) {
+  .settings-directory-filter {
+    width: 100%;
+  }
+  .settings-workspace .settings-search-trigger {
+    justify-content: flex-start;
+    flex: 1 1 auto;
+  }
+  .settings-workspace .console-page-actions > div:empty {
+    display: none;
+  }
 }
 @container content (min-width: 38rem) {
   .settings-directory-links {
@@ -80,7 +98,7 @@
   .settings-directory-group {
     grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
     gap: 2rem;
-    padding-block: 1.75rem;
+    padding-block: 1.25rem;
   }
 }
 .settings-sheet {

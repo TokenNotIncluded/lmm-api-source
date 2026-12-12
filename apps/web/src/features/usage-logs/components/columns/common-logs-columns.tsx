@@ -344,10 +344,10 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
 
         return (
           <div className='flex min-w-0 flex-col gap-0.5'>
-            <span className='truncate font-mono text-xs tabular-nums'>
+            <span className='text-muted-foreground font-mono text-xs whitespace-normal tabular-nums'>
               {formatTimestampToDate(timestamp)}
             </span>
-            <div className='flex flex-wrap items-center gap-x-1'>
+            <div className='flex min-w-0 flex-wrap items-center gap-1 whitespace-normal'>
               {states ? (
                 <NativeRequestBadges
                   states={states}
@@ -741,7 +741,7 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
     },
     {
       accessorKey: 'prompt_tokens',
-      size: 104,
+      size: 124,
       header: t('Usage'),
       cell: ({ row }) => {
         const log = row.original
@@ -757,21 +757,19 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
             (other?.cache_creation_tokens_12h ?? 0)
 
         return (
-          <div className='flex flex-col gap-0.5'>
-            <span className='font-mono text-xs font-medium tabular-nums'>
+          <div className='flex min-w-0 flex-col gap-1 wrap-anywhere whitespace-normal'>
+            <span className='text-xs font-medium tabular-nums'>
               <LogUsageDisplay log={log} other={other} />
             </span>
             {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
-              <div className='flex items-center gap-1 text-[11px]'>
+              <div className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums in-[td]:justify-end'>
                 {cacheReadTokens > 0 && (
-                  <span className='text-muted-foreground/60'>
+                  <span>
                     {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
                   </span>
                 )}
                 {cacheWriteTokens > 0 && (
-                  <span className='text-muted-foreground/60'>
-                    ↑ {cacheWriteTokens.toLocaleString()}
-                  </span>
+                  <span>↑ {cacheWriteTokens.toLocaleString()}</span>
                 )}
               </div>
             )}
@@ -781,7 +779,7 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
     },
     {
       accessorKey: 'quota',
-      size: 100,
+      size: 120,
       header: t('Cost'),
       cell: ({ row }) => {
         const log = row.original
@@ -802,7 +800,7 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
 
     {
       accessorKey: 'use_time',
-      size: 104,
+      size: 132,
       header: t('Timing'),
       cell: ({ row }) => {
         const log = row.original
@@ -898,7 +896,7 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
           <>
             <button
               type='button'
-              className='group flex min-h-8 w-full items-start gap-1.5 text-left text-xs'
+              className='group flex min-h-8 w-full items-start gap-2 rounded-sm text-start text-xs leading-relaxed wrap-anywhere whitespace-normal focus-visible:-outline-offset-2'
               onClick={() => setDialogOpen(true)}
               title={t('Click to view full details')}
               aria-label={t('View request details')}
@@ -917,7 +915,7 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
           </>
         )
       },
-      size: 360,
+      size: 292,
       maxSize: 640,
     }
   )

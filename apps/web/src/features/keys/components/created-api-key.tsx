@@ -124,8 +124,8 @@ export function CreatedApiKey({
           if (!open) onClose()
         }}
       >
-        <SheetContent className='sm:max-w-xl'>
-          <SheetHeader>
+        <SheetContent className='h-dvh w-full gap-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] sm:max-w-xl'>
+          <SheetHeader className='gap-2 px-5 pt-5 pr-14 pb-3 sm:px-7 sm:pr-14'>
             <SheetTitle>{t('API key created')}</SheetTitle>
             <SheetDescription>
               {t(
@@ -133,8 +133,10 @@ export function CreatedApiKey({
               )}
             </SheetDescription>
           </SheetHeader>
-          <div className='space-y-4 p-4'>
-            <p className='text-sm font-medium'>{secret.name}</p>
+          <div className='min-w-0 space-y-4 px-5 pt-3 pb-6 sm:px-7 [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:py-2 [&_button]:whitespace-normal'>
+            <p className='text-base font-semibold wrap-anywhere'>
+              {secret.name}
+            </p>
             <div className='relative'>
               <Input
                 aria-label={t('API Key')}
@@ -142,7 +144,7 @@ export function CreatedApiKey({
                 value={key}
                 readOnly
                 autoComplete='off'
-                className='font-mono'
+                className='h-11 font-mono'
               />
               <KeyCreatedBurst burstKey={burst} onDone={() => setBurst(null)} />
             </div>
@@ -152,7 +154,7 @@ export function CreatedApiKey({
                 {t('Copy it now — this is the only time it is shown.')}
               </span>
             </div>
-            <div className='flex flex-wrap gap-2'>
+            <div className='grid grid-cols-[auto_minmax(0,1fr)] gap-2'>
               <Button
                 type='button'
                 variant='outline'
@@ -169,7 +171,7 @@ export function CreatedApiKey({
               <Button
                 type='button'
                 className={cn(
-                  'min-w-32 transition-colors',
+                  'min-w-0 transition-colors',
                   copyState === 'copied' && 'console-status-success'
                 )}
                 disabled={copyState === 'copying'}
@@ -193,6 +195,7 @@ export function CreatedApiKey({
               <Button
                 type='button'
                 variant='outline'
+                className='col-span-2'
                 onClick={() => setConfiguring(true)}
               >
                 {t('Configure with CC Switch')}
@@ -200,7 +203,7 @@ export function CreatedApiKey({
             </div>
             <a
               href='/developers'
-              className='text-primary text-sm underline underline-offset-4'
+              className='text-primary inline-flex min-h-11 items-center text-sm underline underline-offset-4'
               onClick={onClose}
             >
               {t('Other client setup guides')}
@@ -261,7 +264,7 @@ export function CreatedApiKey({
               type='button'
               variant={saved ? 'default' : 'outline'}
               className={cn(
-                'transition-colors',
+                'w-full transition-colors',
                 saved && 'console-status-success'
               )}
               onClick={() => {

@@ -39,18 +39,21 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
   const { t } = useTranslation()
 
   return (
-    <div className='space-y-1'>
-      <code className='text-xs'>
+    <div className='min-w-0 space-y-1.5 whitespace-normal'>
+      <code
+        dir='ltr'
+        className='text-foreground font-mono text-[13px] break-all'
+      >
         {apiKey.key.includes('*') ? apiKey.key : '********'}
       </code>
       {isAssistantRuntimeKey(apiKey) ? (
-        <p className='text-muted-foreground text-xs'>
+        <p className='text-muted-foreground text-xs leading-relaxed wrap-anywhere'>
           {t(
             'Internal assistant key; it cannot be copied or used for API calls.'
           )}
         </p>
       ) : apiKey.one_time_reveal ? (
-        <p className='text-muted-foreground text-xs'>
+        <p className='text-muted-foreground text-xs leading-relaxed wrap-anywhere'>
           {t(
             'Shown only at creation. Use your saved key or revoke and replace it.'
           )}
@@ -78,7 +81,7 @@ export function UnlimitedQuotaBadge(props: UnlimitedQuotaBadgeProps) {
         render={
           <button
             type='button'
-            className='focus-visible:ring-ring/50 -ml-1.5 cursor-help rounded-4xl focus-visible:ring-[3px] focus-visible:outline-none'
+            className='focus-visible:ring-ring/50 -ml-1.5 min-h-11 cursor-help rounded-4xl focus-visible:ring-[3px] focus-visible:outline-none sm:min-h-0'
             aria-label={`${t('Unlimited')}; ${t('Used:')} ${formattedUsed}`}
           />
         }

@@ -199,13 +199,16 @@ test('filtered empty lists provide clearing on both layouts and restore an unfil
     return { data: { success: true, data: {} } }
   }) as typeof api.get
   const { container, router } = await mount(
-    '?filter=missing&status=%5B%222%22%5D'
+    '?filter=missing&status=%5B%222%22%5D&token=synthetic-filter'
   )
   assert.match(
     container.textContent ?? '',
     /No API keys match the current filters/
   )
-  assert.doesNotMatch(container.textContent ?? '', /Create your first API key/)
+  assert.doesNotMatch(
+    container.textContent ?? '',
+    /Create your first API key|synthetic-filter/
+  )
   const clearButtons = [...container.querySelectorAll('button')].filter(
     (node) => node.textContent?.trim() === 'Clear filters'
   )
@@ -220,6 +223,7 @@ test('filtered empty lists provide clearing on both layouts and restore an unfil
   })
   assert.equal(router.state.location.search.filter, undefined)
   assert.equal(router.state.location.search.status, undefined)
+  assert.equal(router.state.location.search.token, undefined)
   assert.match(container.textContent ?? '', /Create your first API key/)
 })
 

@@ -510,6 +510,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
     <LogsFilterField label={t('Model Name')}>
       <LogsFilterInput
         aria-label={t('Model Name')}
+        type='search'
         value={filters.model || ''}
         onChange={(e) => handleChange('model', e.target.value)}
         onKeyDown={handleKeyDown}
@@ -605,6 +606,7 @@ export function CommonLogsFilterBar<TData extends RowData>(
     <LogsFilterField label={t('Request ID')}>
       <LogsFilterInput
         aria-label={t('Request ID')}
+        type='search'
         value={filters.requestId || ''}
         onChange={(event) => handleChange('requestId', event.target.value)}
         onKeyDown={handleKeyDown}
@@ -698,10 +700,11 @@ export function CommonLogsFilterBar<TData extends RowData>(
           </LogsFilterField>
         </>
       )}
-      {props.resultCount !== 0 && (!historical || isAdmin) && (
+      {(!historical || isAdmin) && (
         <LogsFilterField label={t('Upstream Request ID')}>
           <LogsFilterInput
             aria-label={t('Upstream Request ID')}
+            type='search'
             value={filters.upstreamRequestId || ''}
             onChange={(event) =>
               handleChange('upstreamRequestId', event.target.value)

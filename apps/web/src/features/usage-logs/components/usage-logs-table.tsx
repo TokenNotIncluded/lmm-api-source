@@ -420,7 +420,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     return (
       <div className='space-y-5'>
         {commonToolbar}
-        <div className='flex flex-col items-center gap-4 py-12'>
+        <div className='bg-card flex flex-col items-center gap-4 rounded-xl px-5 py-12'>
           <p
             role='status'
             className='text-muted-foreground text-center text-sm'
@@ -445,6 +445,11 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       emptyDescription={emptyDescription}
       emptyAction={emptyAction}
       skeletonKeyPrefix='usage-log-skeleton'
+      getColumnClassName={(columnId) =>
+        isCommon && (columnId === 'prompt_tokens' || columnId === 'quota')
+          ? 'text-end [&>div.flex.items-center]:justify-end'
+          : undefined
+      }
       applyHeaderSize
       tableClassName={cn(
         isCommon &&
@@ -482,7 +487,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
           />
         )
       }
-      renderRow={(row) => {
+      renderRow={(row, { getCellClassName }) => {
         let tintClass = ''
         if (isCommon) {
           const log = row.original as UsageLog
@@ -500,7 +505,9 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
             key={row.id}
             row={row}
             className={cn('transition-colors', tintClass)}
-            getColumnClassName={() => (isCommon ? 'py-2' : 'py-3.5')}
+            getColumnClassName={(columnId) =>
+              getCellClassName(columnId, isCommon ? 'py-3' : 'py-3.5')
+            }
           />
         )
       }}

@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { History, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, History, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -85,14 +85,13 @@ function NativeWallet({
   return (
     <>
       <SectionPageLayout>
-        <SectionPageLayout.Title>
-          <span className='whitespace-nowrap'>{t('Wallet')}</span>
-        </SectionPageLayout.Title>
+        <SectionPageLayout.Title>{t('Wallet')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <div className='flex flex-wrap items-center justify-end gap-1'>
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
             <Button
               variant='outline'
               className='min-h-11'
+              aria-haspopup='dialog'
               disabled={preview}
               onClick={() => setHistoryOpen(true)}
             >
@@ -105,6 +104,7 @@ function NativeWallet({
               className='size-11'
               aria-label={t('Refresh account status')}
               title={t('Refresh account status')}
+              aria-busy={refreshing}
               disabled={preview || refreshing}
               onClick={() => void refresh()}
             >
@@ -118,18 +118,24 @@ function NativeWallet({
           </div>
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <div className='wallet-page mx-auto flex w-full max-w-4xl flex-col gap-5 pb-8 sm:gap-6'>
-            {refreshFailed ? <p role='alert'>{t('Refresh failed')}</p> : null}
+          <div className='wallet-page flex w-full flex-col gap-5 sm:gap-7'>
+            {refreshFailed ? (
+              <p className='text-destructive text-sm' role='alert'>
+                {t('Refresh failed')}
+              </p>
+            ) : null}
             <WalletStatsCard
               user={user}
               balanceAction={
                 <Button
-                  variant='outline'
+                  variant='secondary'
+                  aria-haspopup='dialog'
                   disabled={
                     preview || !nativeCreditsAvailable || !commerceScope()
                   }
                   onClick={() => setTransferOpen(true)}
                 >
+                  <ArrowUpRight aria-hidden='true' className='size-4' />
                   {t('Transfer')}
                 </Button>
               }
@@ -146,7 +152,7 @@ function NativeWallet({
                 )}
               </p>
             )}
-            <div className='space-y-3'>
+            <div className='wallet-rewards space-y-2 empty:hidden'>
               {user ? (
                 <ConsoleDisclosure
                   id='wallet-rewards'

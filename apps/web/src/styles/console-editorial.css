@@ -973,7 +973,29 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--sidebar-foreground);
 }
 
-/* Keep the current leaf distinct from its expanded parent. */
+/* Make the current subpage legible in the drawer as well as the desktop rail. */
+:is(.console-editorial, [data-slot='sidebar'][data-mobile='true'])
+  [data-slot='sidebar-menu-sub-button'][data-active]:not([data-active='false']),
+[data-slot='sidebar'][data-mobile='true']
+  [data-slot='sidebar-menu-button'][data-active]:not([data-active='false']):not(
+    [aria-expanded='true']
+  ) {
+  background: var(--sidebar-primary);
+  color: var(--sidebar-primary-foreground);
+  font-weight: 600;
+}
+
+:is(.console-editorial, [data-slot='sidebar'][data-mobile='true'])
+  [data-slot='sidebar-content']
+  :is(a, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+[data-slot='sidebar'][data-mobile='true'] [data-slot='sidebar-menu'] {
+  gap: 0.25rem;
+}
+
 .console-editorial [data-slot='sidebar-content'],
 [data-slot='sidebar'][data-mobile='true'] [data-slot='sidebar-content'] {
   scrollbar-width: thin;
@@ -1063,6 +1085,24 @@ For commercial licensing, please contact support@quantumnous.com
 
 .console-editorial :where(table tbody tr) {
   border-bottom: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
+}
+
+.console-editorial [data-slot='data-table-viewport'] [data-slot='table-head'] {
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.console-editorial
+  [data-slot='data-table-viewport']
+  tbody
+  tr[data-state='selected'] {
+  background-color: color-mix(in oklch, var(--primary) 9%, var(--background));
+}
+.console-editorial
+  [data-slot='data-table-viewport']
+  tbody
+  tr:has(:focus-visible) {
+  outline: 2px solid color-mix(in oklch, var(--ring) 55%, transparent);
+  outline-offset: -2px;
 }
 
 .console-editorial :where(table tbody tr:last-child) {

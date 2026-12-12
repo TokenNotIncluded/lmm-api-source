@@ -6,14 +6,12 @@
   overflow-wrap: anywhere;
 }
 .wallet-checkout-fields,
-.wallet-affiliate-content,
-.wallet-affiliate-stats {
+.wallet-affiliate-content {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
 .wallet-checkout-fields > *,
-.wallet-affiliate-content > *,
-.wallet-affiliate-stats > * {
+.wallet-affiliate-content > * {
   min-width: 0;
 }
 .wallet-page [data-slot='button'],
@@ -58,9 +56,54 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@container wallet (min-width: 28rem) {
-  .wallet-affiliate-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+.wallet-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem clamp(1.5rem, 4cqi, 3.5rem);
+}
+
+.wallet-total {
+  min-width: 0;
+  padding: clamp(1rem, 2.5cqi, 2rem);
+  padding-block-end: 0.75rem;
+  border-radius: var(--radius-xl);
+  background: var(--card);
+}
+
+.wallet-total-value {
+  margin-top: 0.75rem;
+  font-size: clamp(1.75rem, 4.5cqi, 2.75rem);
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-total [data-native-wallet-details][open] {
+  padding-bottom: 0.75rem;
+}
+
+.wallet-usage > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.wallet-rewards .console-disclosure > summary {
+  padding: 1rem clamp(1rem, 2.5cqi, 2rem);
+}
+
+.wallet-rewards .console-disclosure-body {
+  padding: 0 clamp(1rem, 2.5cqi, 2rem) 1.25rem;
+}
+
+@container wallet (min-width: 40rem) {
+  .wallet-summary {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .wallet-usage {
+    min-height: 10rem;
   }
 }
 @container wallet (min-width: 48rem) {
@@ -91,7 +134,14 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-@container checkout (min-width: 22rem) {
+@container checkout (width < 30rem) {
+  .wallet-checkout-actions > *,
+  .wallet-checkout-actions form > button {
+    width: 100%;
+  }
+}
+
+@container checkout (min-width: 30rem) {
   .wallet-checkout-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

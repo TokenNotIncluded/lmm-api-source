@@ -187,6 +187,11 @@ export function HistoricalLogsTable(props: HistoricalLogsTableProps) {
       isFetching={props.isFetching}
       applyHeaderSize
       tableClassName='[&_[data-slot=table]]:table-fixed!'
+      getColumnClassName={(columnId) =>
+        ['quota', 'prompt_tokens', 'completion_tokens'].includes(columnId)
+          ? 'text-end tabular-nums'
+          : undefined
+      }
       tableHeaderClassName='text-muted-foreground'
       fixedHeight={!isMobile}
       showPagination={props.total > 0}

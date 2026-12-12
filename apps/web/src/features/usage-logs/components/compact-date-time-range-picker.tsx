@@ -132,7 +132,7 @@ export function CompactDateTimeRangePicker({
             type='button'
             variant='outline'
             className={cn(
-              'w-full justify-start gap-2 px-2.5 text-sm leading-5 font-normal tabular-nums',
+              'h-auto min-h-10 w-full justify-start gap-2 px-2.5 py-2 text-sm leading-5 font-normal tabular-nums',
               !start && !end && 'text-muted-foreground',
               className
             )}
@@ -140,7 +140,9 @@ export function CompactDateTimeRangePicker({
         }
       >
         <CalendarDays className='text-muted-foreground size-4 shrink-0' />
-        <span className='truncate'>{label}</span>
+        <span className='min-w-0 text-start wrap-anywhere whitespace-normal'>
+          {label}
+        </span>
       </PopoverTrigger>
       <PopoverContent
         align='start'

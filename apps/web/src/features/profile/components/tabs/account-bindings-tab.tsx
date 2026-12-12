@@ -33,7 +33,7 @@ function EmailAccountBinding({ profile, onUpdate }: Props) {
     [open, setOpen] = useState(false)
   return (
     <>
-      <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3'>
+      <div className='grid grid-cols-1 gap-3 @min-[44rem]/profile:grid-cols-2'>
         <BindingCard
           label={t('Email')}
           value={profile.email}
@@ -71,8 +71,13 @@ export function AccountBindingsTab({
       {capabilitiesReady && status?.native_account_bindings === true ? (
         <NativeAccountLinks status={status} onUpdate={onUpdate} />
       ) : (
-        <section aria-label={t('Linked sign-in accounts')} className='space-y-1'>
-          <h3 className='text-sm font-medium'>{t('Linked sign-in accounts')}</h3>
+        <section
+          aria-label={t('Linked sign-in accounts')}
+          className='space-y-1'
+        >
+          <h3 className='text-sm font-medium'>
+            {t('Linked sign-in accounts')}
+          </h3>
           <p className='text-muted-foreground text-sm'>
             {capabilitiesReady && status?.native_account_bindings === false
               ? t('Disabled')

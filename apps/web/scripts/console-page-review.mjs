@@ -73,6 +73,7 @@ const adminRoutes = [
   '/subscriptions',
   '/subscriptions/reset',
   '/system-info',
+  '/system-settings',
   '/operations/sources',
   '/dashboard/users',
 ]
@@ -151,6 +152,19 @@ async function snapshot(page, persona, destination, errors, suffix = '') {
       .filter((node) => node.getBoundingClientRect().width > 0)
       .map((node) => ({
         height: node.getBoundingClientRect().height,
+        profileGrid:
+          location.pathname === '/profile' &&
+          innerWidth === 390 &&
+          node.matches('.console-page-tabs > [role="tablist"]'),
+        columns: new Set(
+          [...node.querySelectorAll('[role="tab"]')].map((tab) =>
+            Math.round(tab.getBoundingClientRect().left)
+          )
+        ).size,
+        targets: [...node.querySelectorAll('[role="tab"]')].map((tab) => {
+          const rect = tab.getBoundingClientRect()
+          return Math.min(rect.width, rect.height)
+        }),
         rows: new Set(
           [...node.querySelectorAll('[role="tab"]')].map((tab) =>
             Math.round(tab.getBoundingClientRect().top)
@@ -455,8 +469,15 @@ const failures = report.filter(
     entry.crash ||
     entry.errors.length ||
     entry.dimensions.scroll > entry.dimensions.width + 1 ||
-    entry.dimensions.navigationTabs.some(
-      (tabs) => tabs.rows > 1 || tabs.height > 56
+    entry.dimensions.navigationTabs.some((tabs) =>
+      tabs.profileGrid
+        ? tabs.rows !== 2 ||
+          tabs.columns !== 3 ||
+          tabs.targets.length !== 6 ||
+          tabs.targets.some((size) => size < 44) ||
+          tabs.height > 112 ||
+          tabs.overflowing
+        : tabs.rows > 1 || tabs.height > 56
     )
 )
 console.log(

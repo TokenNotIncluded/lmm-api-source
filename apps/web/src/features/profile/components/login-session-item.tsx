@@ -46,11 +46,11 @@ export function LoginSessionItem({
       : 0
 
   return (
-    <div className='flex flex-col gap-3 py-4 sm:flex-row sm:items-center'>
+    <div className='flex flex-wrap items-center gap-3 py-4'>
       <div className='bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg'>
         <HugeiconsIcon icon={LaptopIcon} className='size-5' strokeWidth={2} />
       </div>
-      <div className='min-w-0 flex-1'>
+      <div className='min-w-0 flex-[1_1_14rem] wrap-anywhere'>
         <div className='flex flex-wrap items-center gap-2'>
           <p className='font-medium'>
             {sessionDevice(
@@ -62,13 +62,13 @@ export function LoginSessionItem({
           </p>
           {session.current && <Badge variant='secondary'>{t('Current')}</Badge>}
         </div>
-        <p className='text-muted-foreground mt-1 text-xs'>
+        <p className='text-muted-foreground mt-1 text-sm'>
           {t('IP: {{ip}} · Method: {{method}}', {
             ip: session.ip || t('Unknown'),
             method: loginMethodLabel(session.login_method, t),
           })}
         </p>
-        <p className='text-muted-foreground mt-1 text-xs'>
+        <p className='text-muted-foreground mt-1 text-sm'>
           {t('Last active {{time}} · Expires {{expires}}', {
             time: dayjs.unix(session.last_active_at).fromNow(),
             expires: dayjs
@@ -81,6 +81,7 @@ export function LoginSessionItem({
         type='button'
         variant={session.current ? 'outline' : 'ghost'}
         size='sm'
+        className='h-auto min-h-11 max-w-full whitespace-normal'
         onClick={() => onRevoke(session)}
       >
         {session.current ? t('Sign out') : t('Revoke')}

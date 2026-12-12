@@ -19,7 +19,13 @@ For commercial licensing, please contact support@quantumnous.com
 import { Share01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, ChevronDown } from 'lucide-react'
+import {
+  ArrowUpRight,
+  ChevronDown,
+  KeyRound,
+  Link2,
+  MonitorSmartphone,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -45,6 +51,7 @@ import { ProfileShareDialog } from './profile-share-dialog'
 interface ProfileHeaderProps {
   profile: UserProfile | null
   loading: boolean
+  passkeyAvailable?: boolean
 }
 interface ProfileStat {
   label: string
@@ -114,7 +121,11 @@ function ProfileOverviewSkeleton({ days }: { days: ProfileDailyUsage[] }) {
   )
 }
 
-export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
+export function ProfileHeader({
+  profile,
+  loading,
+  passkeyAvailable = false,
+}: ProfileHeaderProps) {
   const { t, i18n } = useTranslation()
   const canManageKeys = useAuthStore(
     (state) => state.auth.user?.permissions?.api_key_management === true
@@ -236,6 +247,30 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
         </div>
       </div>
 
+      <nav
+        aria-label={t('Security')}
+        className='[&_a]:hover:bg-muted [&_a]:focus-visible:outline-ring [&_svg]:text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-2 [&_a]:rounded-lg [&_a]:px-2 [&_a]:py-1.5 [&_a]:wrap-anywhere [&_a]:focus-visible:outline-2 [&_svg]:size-4 [&_svg]:shrink-0'
+      >
+        <Link
+          to='/profile'
+          search={{ tab: 'account' }}
+          hash='profile-bindings-title'
+        >
+          <Link2 aria-hidden='true' />
+          {t('Account Bindings')}
+        </Link>
+        {passkeyAvailable && (
+          <Link to='/profile' search={{ tab: 'security' }} hash='passkey'>
+            <KeyRound aria-hidden='true' />
+            {t('Passkey Login')}
+          </Link>
+        )}
+        <Link to='/profile' search={{ tab: 'security' }} hash='login-sessions'>
+          <MonitorSmartphone aria-hidden='true' />
+          {t('Login sessions')}
+        </Link>
+      </nav>
+
       <div className='bg-card flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-2xl px-5 py-4 sm:px-6 sm:py-5'>
         <div className='min-w-0 flex-1 basis-72 space-y-1.5'>
           <h2 className='text-sm font-medium'>{t('Personal wallet')}</h2>
@@ -286,9 +321,6 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
               </Link>
               <Link to='/profile' search={{ tab: 'teams' }}>
                 {t('Teams')}
-              </Link>
-              <Link to='/profile' search={{ tab: 'security' }}>
-                {t('Security')}
               </Link>
               {canManageKeys && <Link to='/keys'>{t('API Keys')}</Link>}
               <Link to='/profile/share'>{t('Create GitHub badge')}</Link>

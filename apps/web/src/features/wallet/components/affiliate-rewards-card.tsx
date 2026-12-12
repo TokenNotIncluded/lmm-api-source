@@ -41,9 +41,9 @@ export function AffiliateRewardsCard({
     return (
       <Card
         data-card-hover='false'
-        className='bg-muted/30 border-0 py-0 shadow-none'
+        className='border-0 bg-transparent py-0 shadow-none'
       >
-        <CardContent className='wallet-affiliate-content grid gap-8 p-6 sm:p-8'>
+        <CardContent className='wallet-affiliate-content grid gap-4 p-0'>
           <div>
             <Skeleton className='h-5 w-32' />
             <Skeleton className='mt-2 h-4 w-48' />
@@ -72,29 +72,20 @@ export function AffiliateRewardsCard({
   return (
     <Card
       data-card-hover='false'
-      className='bg-muted/30 border-0 py-0 shadow-none'
+      className='border-0 bg-transparent py-0 shadow-none'
     >
-      <CardContent className='wallet-affiliate-content grid gap-8 p-6 sm:p-8'>
-        <div className='wallet-affiliate-stats grid gap-5'>
-          {[
-            [
-              rewardDebt ? t('Reward debt') : t('Available Rewards'),
-              nativeRewardDisplay,
-            ],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <div className='text-muted-foreground text-xs font-medium'>
-                {label}
-              </div>
-              <div className='mt-3 text-base font-medium [overflow-wrap:anywhere] tabular-nums'>
-                {value}
-              </div>
-            </div>
-          ))}
-        </div>
+      <CardContent className='wallet-affiliate-content grid gap-4 p-0'>
+        <dl>
+          <dt className='text-muted-foreground text-sm'>
+            {rewardDebt ? t('Reward debt') : t('Available Rewards')}
+          </dt>
+          <dd className='mt-1 text-xl font-medium wrap-anywhere tabular-nums'>
+            {nativeRewardDisplay}
+          </dd>
+        </dl>
 
         {(nativeRewards ?? 0) > 0 && !rewardDebt && (
-          <div className='col-span-full flex flex-wrap items-center justify-end gap-3'>
+          <div className='flex flex-wrap items-center sm:justify-end'>
             {complianceConfirmed ? (
               <Button
                 render={<a href='/core/v1/affiliate/claim' />}

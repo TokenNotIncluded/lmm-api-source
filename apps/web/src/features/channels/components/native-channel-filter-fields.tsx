@@ -22,7 +22,7 @@ export function NativeChannelFilterFields({
   const { t } = useTranslation()
   const id = useId()
   const selectClass =
-    'border-input bg-background block min-h-11 w-full min-w-0 rounded-md border px-3 text-sm'
+    'border-input bg-background block min-h-11 w-full min-w-0 rounded-md border px-3 text-base @min-[40rem]/routing:text-sm'
   return (
     <div className='grid w-full min-w-0 grid-cols-2 gap-3 @min-[40rem]/routing:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(14rem,1.4fr)]'>
       <label htmlFor={`${id}-status`} className='min-w-0 space-y-2 text-sm'>

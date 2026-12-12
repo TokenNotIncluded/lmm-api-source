@@ -107,14 +107,15 @@ export function NativeAccountLinks({
           <h3 className='text-sm font-medium'>
             {t('Linked sign-in accounts')}
           </h3>
-          <p className='text-muted-foreground text-xs'>
+          <p className='text-muted-foreground mt-1 text-sm leading-relaxed'>
             {t(
               'Account security requires a sign-in within the last 10 minutes. Keep another sign-in method before unlinking.'
             )}
           </p>
         </div>
         <Button
-          size='sm'
+          size='icon'
+          className='size-11 shrink-0'
           variant='outline'
           disabled={busy}
           onClick={() => void flow.load()}
@@ -136,7 +137,7 @@ export function NativeAccountLinks({
           {t('No providers available')}
         </p>
       )}
-      <div className='grid gap-3 sm:grid-cols-2'>
+      <div className='grid grid-cols-1 gap-3 @min-[44rem]/profile:grid-cols-2'>
         {rows.map((row) => {
           const link = view?.links.find(
             (link) => link.active && link.issuer === row.issuer

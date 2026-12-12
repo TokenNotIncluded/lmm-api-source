@@ -71,7 +71,7 @@ export function LogsFilterField(props: LogsFilterFieldProps) {
     <div
       className={cn(
         'min-w-0 [&_[data-slot=select-trigger]]:w-full [&_[data-slot=select-trigger]]:text-sm [&_[data-slot=select-value]]:leading-5',
-        props.wide && 'sm:col-span-2',
+        props.wide && '@min-[22rem]/primary:col-span-2',
         props.className
       )}
     >
@@ -90,7 +90,10 @@ export function LogsFilterInput(props: ComponentProps<typeof Input>) {
     <Input
       {...props}
       aria-label={props['aria-label'] ?? props.placeholder}
-      className={cn('h-11 min-w-0 text-sm leading-5 sm:h-9', props.className)}
+      className={cn(
+        'h-11 min-w-0 text-base leading-5 sm:h-10 sm:text-sm',
+        props.className
+      )}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.nativeEvent.isComposing) return
         props.onKeyDown?.(event)
@@ -189,7 +192,7 @@ export function LogsFilterToolbar<TData extends RowData>(
             )}
           >
             {!mobilePanelCollapsed && props.stats}
-            <div className='flex flex-wrap items-center justify-end gap-1 [&_button]:min-w-11'>
+            <div className='flex flex-wrap items-center justify-end gap-1 [&_button]:min-h-11 [&_button]:min-w-11'>
               <Button
                 type='button'
                 variant='ghost'
@@ -331,8 +334,10 @@ export function LogsFilterToolbar<TData extends RowData>(
       className={cn('console-log-toolbar min-w-0 space-y-4', props.className)}
     >
       <div className='flex flex-wrap items-end gap-3'>
-        <div className='grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]'>
-          {props.primaryFilters}
+        <div className='@container/primary min-w-0 flex-[1_1_23rem]'>
+          <div className='grid grid-cols-1 items-end gap-3 @min-[22rem]/primary:grid-cols-2 @min-[44rem]/primary:grid-cols-4'>
+            {props.primaryFilters}
+          </div>
         </div>
         {advancedToggle && (
           <div className='flex shrink-0 items-center justify-end'>
@@ -346,14 +351,14 @@ export function LogsFilterToolbar<TData extends RowData>(
           id={advancedPanelId}
           hidden={!advancedOpen}
           style={{ display: advancedOpen ? undefined : 'none' }}
-          className='bg-muted/30 grid max-h-[35vh] grid-cols-1 gap-4 overflow-y-auto rounded-lg p-3 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]'
+          className='bg-card grid max-h-[min(26rem,42dvh)] grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] items-start gap-4 overflow-y-auto rounded-xl p-4'
         >
           {props.advancedFilters}
         </div>
       )}
 
       {props.validationMessage && (
-        <p role='alert' className='text-destructive text-xs'>
+        <p id={validationId} role='alert' className='text-destructive text-xs'>
           {props.validationMessage}
         </p>
       )}
@@ -372,6 +377,9 @@ export function LogsFilterToolbar<TData extends RowData>(
           <Button
             type='button'
             onClick={props.onSearch}
+            aria-describedby={
+              props.validationMessage ? validationId : undefined
+            }
             disabled={props.searchLoading || props.searchDisabled}
           >
             {props.searchLoading && <Loader2 className='animate-spin' />}

@@ -100,7 +100,7 @@ function Controls() {
   )
 }
 
-function Fixture() {
+function Fixture({ resultCount }: { resultCount?: number }) {
   const table = useTable({
     data: [],
     columns: [],
@@ -109,7 +109,7 @@ function Fixture() {
   return (
     <UsageLogsProvider>
       <Controls />
-      <CommonLogsFilterBar table={table} />
+      <CommonLogsFilterBar table={table} resultCount={resultCount} />
     </UsageLogsProvider>
   )
 }
@@ -117,7 +117,8 @@ function Fixture() {
 async function renderFilter(
   admin = false,
   failGroups = false,
-  paginated = false
+  paginated = false,
+  resultCount?: number
 ) {
   const originalAdapter = api.defaults.adapter
   const requests: string[] = []
@@ -212,7 +213,7 @@ async function renderFilter(
   const logsRoute = createRoute({
     getParentRoute: () => authRoute,
     path: '/usage-logs/$section',
-    component: Fixture,
+    component: () => <Fixture resultCount={resultCount} />,
     beforeLoad: ({ params, search }) =>
       UsageLogsRoute.options.beforeLoad?.({ params, search } as never),
     validateSearch: (search: Record<string, unknown>) => search,
@@ -925,6 +926,33 @@ test('applying and resetting log filters retain the selected source, scope and p
   }
 })
 
+test('an empty native result still allows an upstream request filter to be corrected', async () => {
+  const fixture = await renderFilter(false, false, false, 0)
+  try {
+    const selector = 'input[aria-label="Upstream Request ID"]'
+    const input = fixture.container.querySelector<HTMLInputElement>(selector)
+    assert.ok(input)
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value'
+      )?.set
+      assert.ok(setValue)
+      setValue.call(input, 'corrected-id')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await press(input, 'Enter')
+    assert.equal(
+      fixture.router.state.location.search.upstreamRequestId,
+      'corrected-id'
+    )
+    await clickButton('History test')
+    assert.equal(fixture.container.querySelector(selector), null)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
 test('copied log links retain applied diagnostics and exact strings without administrator-only filters in personal scope', async () => {
   const fixture = await renderFilter(true)
   const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
@@ -966,15 +994,19 @@ test('copied log links retain applied diagnostics and exact strings without admi
         ([key]) => key !== 'username' && key !== 'channel'
       )
     )
-    assert.deepEqual(search, {
-      ...expected,
-      model: '9007199254740993',
-      requestId: 'applied-request',
-      source: 'historical',
-      scope: 'self',
-      page: 3,
-      pageSize: 50,
-    })
+    // The router returns a null-prototype dictionary. Compare its own keys and values.
+    assert.deepEqual(
+      { ...search },
+      {
+        ...expected,
+        model: '9007199254740993',
+        requestId: 'applied-request',
+        source: 'historical',
+        scope: 'self',
+        page: 3,
+        pageSize: 50,
+      }
+    )
   } finally {
     if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
     else Reflect.deleteProperty(navigator, 'clipboard')

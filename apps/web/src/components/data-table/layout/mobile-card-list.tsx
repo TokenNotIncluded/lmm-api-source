@@ -63,9 +63,9 @@ interface MobileCardListProps<TData extends RowData> {
 
 function ListSkeleton() {
   return (
-    <div className='divide-y overflow-hidden rounded-lg border'>
+    <div className='divide-border/60 divide-y overflow-hidden rounded-xl'>
       {[1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className='px-3 py-2.5'>
+        <div key={i} className='px-4 py-3.5'>
           <div className='flex items-center justify-between'>
             <Skeleton className='h-4 w-32' />
             <Skeleton className='h-5 w-16 rounded-md' />
@@ -88,9 +88,9 @@ function ListSkeleton() {
 
 function FallbackListSkeleton() {
   return (
-    <div className='divide-y overflow-hidden rounded-lg border'>
+    <div className='divide-border/60 divide-y overflow-hidden rounded-xl'>
       {[1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className='space-y-1.5 px-3 py-2.5'>
+        <div key={i} className='space-y-1.5 px-4 py-3.5'>
           {[1, 2, 3].map((j) => (
             <div key={j} className='flex items-center justify-between'>
               <Skeleton className='h-2.5 w-16' />
@@ -106,8 +106,7 @@ function FallbackListSkeleton() {
 /**
  * Mobile-optimized list view for table data.
  *
- * Renders rows inside a single bordered container with dividers —
- * a Vercel/Stripe-style list rather than individual cards.
+ * Rows share a single surface with subtle separators.
  *
  * Per-row content is shared with the desktop card view via
  * {@link CardRowContent}; see `card-row-content.tsx` for the column-meta
@@ -144,7 +143,7 @@ export function MobileCardList<TData extends RowData>(
 
   if (!rows || rows.length === 0) {
     return (
-      <div className='rounded-lg border p-6'>
+      <div className='bg-muted/30 rounded-xl px-5 py-10'>
         <Empty className='border-none p-0'>
           <EmptyHeader>
             <EmptyMedia variant='icon'>
@@ -159,14 +158,14 @@ export function MobileCardList<TData extends RowData>(
   }
 
   return (
-    <div className='divide-y overflow-hidden rounded-lg border'>
+    <div className='divide-border/60 divide-y overflow-hidden rounded-xl'>
       {rows.map((row) => {
         const key = getRowKey ? getRowKey(row) : row.id
         return (
           <div
             key={key}
             className={cn(
-              '[background-color:var(--data-table-card-bg,var(--table-row))] px-3 py-2.5',
+              'space-y-2 tabular-nums [background-color:var(--data-table-card-bg,var(--table-row))] px-4 py-3.5',
               getRowClassName?.(row)
             )}
           >

@@ -2,6 +2,8 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { cn } from '@/lib/utils'
+
 import type {
   NativeChannelSort,
   NativeChannelSortInput,
@@ -112,7 +114,7 @@ export function NativeChannelOperationsSummary({
     { label: t('Total'), value: value.total },
     { label: t('Enabled'), value: value.enabled },
     { label: t('Success'), value: value.successful },
-    { label: t('Failed'), value: value.failed },
+    { label: t('Failed'), value: value.failed, alert: value.failed > 0 },
     { label: t('Untested'), value: value.untested },
     { label: t('Slow (> 5s)'), value: value.slow_over_5000ms },
     { label: t('Zero balances'), value: value.zero_balance },
@@ -128,26 +130,19 @@ export function NativeChannelOperationsSummary({
   return (
     <section className='bg-card rounded-lg px-4 py-3' aria-label={t('Summary')}>
       <h3 className='sr-only'>{t('Summary')}</h3>
-      <dl className='flex flex-wrap items-baseline gap-x-6 gap-y-2'>
+      <dl className='grid grid-cols-3 items-start gap-x-3 gap-y-4 [overflow-wrap:anywhere] @min-[60rem]/routing:grid-cols-9'>
         {metrics.map((metric, index) => (
-          <div
-            key={metric.label}
-            className={
-              index < 4
-                ? 'flex min-w-0 items-baseline gap-1.5'
-                : 'text-muted-foreground flex min-w-0 items-baseline gap-1.5'
-            }
-          >
+          <div key={metric.label} className='flex min-w-0 flex-col gap-1'>
+            <dt className='text-muted-foreground text-xs'>{metric.label}</dt>
             <dd
-              className={
-                index < 4
-                  ? 'order-1 text-xl font-semibold tabular-nums'
-                  : 'text-foreground order-1 text-sm font-medium tabular-nums'
-              }
+              className={cn(
+                'order-first leading-6 tabular-nums',
+                index < 4 ? 'text-xl font-semibold' : 'text-sm font-medium',
+                metric.alert && 'text-destructive'
+              )}
             >
               {metric.value}
             </dd>
-            <dt className='order-2 text-xs'>{metric.label}</dt>
           </div>
         ))}
       </dl>
@@ -163,7 +158,12 @@ export function NativeChannelStatisticsSummary({
   const { t } = useTranslation()
   if (!value) return null
   const balance = value.observation
-  const metrics = [
+  const metrics: {
+    label: string
+    value: string
+    title?: string
+    tone?: string
+  }[] = [
     {
       label: t('channelCounters.lifetime'),
       value: value.lifetime.complete
@@ -174,7 +174,7 @@ export function NativeChannelStatisticsSummary({
       label: t('Balance'),
       value:
         balance?.balance === null || balance?.balance === undefined
-          ? '0'
+          ? t('Unknown')
           : `${balance.balance} ${balance.unit_label ?? t('channelBalance.unitUnknown')}`,
       title: balance?.balance == null ? t('Unavailable') : undefined,
     },
@@ -203,7 +203,16 @@ export function NativeChannelStatisticsSummary({
     const time = (seconds: number | null) =>
       seconds === null ? '—' : new Date(seconds * 1000).toLocaleString()
     metrics.push(
-      { label: t('Health'), value: states[health.state] },
+      {
+        label: t('Health'),
+        value: states[health.state],
+        tone: {
+          healthy: 'text-success',
+          manually_disabled: 'text-muted-foreground',
+          auto_disabled: 'text-destructive',
+          degraded: 'text-warning',
+        }[health.state],
+      },
       {
         label: t('Scope'),
         value: health.disabled_scope
@@ -228,12 +237,12 @@ export function NativeChannelStatisticsSummary({
     )
   }
   return (
-    <dl className='grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3'>
+    <dl className='grid grid-cols-2 gap-x-4 gap-y-3 text-sm [overflow-wrap:anywhere] @min-[32rem]/channel:grid-cols-3 @min-[55rem]/channel:grid-cols-5'>
       {metrics.map((metric) => (
         <div key={metric.label} className='min-w-0 space-y-1'>
           <dt className='text-muted-foreground text-xs'>{metric.label}</dt>
           <dd
-            className='font-medium [overflow-wrap:anywhere] tabular-nums'
+            className={cn('font-medium tabular-nums', metric.tone)}
             title={metric.title}
           >
             {metric.value}

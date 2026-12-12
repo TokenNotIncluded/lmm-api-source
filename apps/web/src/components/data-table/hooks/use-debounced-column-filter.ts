@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import * as React from 'react'
 
-import { useDebounce } from '@/hooks/use-debounce'
 import type { ColumnFiltersState, OnChangeFn } from '@/lib/table'
 
 type UseDebouncedColumnFilterOptions = {
@@ -41,7 +40,6 @@ export function useDebouncedColumnFilter({
   const [inputValue, setInputValue] = React.useState(value)
   const [pendingValue, setPendingValue] = React.useState(value)
   const isComposingRef = React.useRef(false)
-  const debouncedValue = useDebounce(pendingValue, delay)
   const updateColumnFilters = React.useEffectEvent(onColumnFiltersChange)
 
   React.useEffect(() => {
@@ -55,15 +53,19 @@ export function useDebouncedColumnFilter({
   }, [value])
 
   React.useEffect(() => {
-    if (debouncedValue === value) return
-
-    updateColumnFilters((previous) => {
-      const filters = previous.filter((filter) => filter.id !== columnId)
-      return debouncedValue
-        ? [...filters, { id: columnId, value: debouncedValue }]
-        : filters
-    })
-  }, [columnId, debouncedValue, value])
+    // Schedule only user edits. A reset or route change cancels the stale timer.
+    if (pendingValue === value) return
+    const timer = window.setTimeout(() => {
+      if (isComposingRef.current) return
+      updateColumnFilters((previous) => {
+        const filters = previous.filter((filter) => filter.id !== columnId)
+        return pendingValue
+          ? [...filters, { id: columnId, value: pendingValue }]
+          : filters
+      })
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [columnId, delay, pendingValue, value])
 
   const updateInputValue = React.useCallback((nextValue: string) => {
     setInputValue(nextValue)

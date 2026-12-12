@@ -766,6 +766,20 @@ test('the sidebar exposes plugin management separately and core search lists onl
   }
 })
 
+async function filterSettingsDirectory(container: HTMLElement, query: string) {
+  const input = container.querySelector<HTMLInputElement>(
+    'input[role="searchbox"][aria-controls="settings-directory"]'
+  )
+  assert.ok(input)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      dom.HTMLInputElement.prototype,
+      'value'
+    )?.set?.call(input, query)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
 test('the real settings home keeps personal keys, seller settings and capability values out of the administrative catalog', async () => {
   const paths = (container: HTMLElement) =>
     [...container.querySelectorAll('a[href]')].map((a) =>
@@ -834,6 +848,20 @@ test('the real settings home keeps personal keys, seller settings and capability
       }),
       true
     )
+    await filterSettingsDirectory(page.container, 'ＢＩＬＬＩＮＧ  waffo')
+    assert.deepEqual(paths(page.container), [
+      '/system-settings/billing/payment',
+    ])
+    await filterSettingsDirectory(page.container, 'checkin')
+    assert.deepEqual(paths(page.container), [])
+    await act(async () => {
+      const clear = page.container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Clear search"]'
+      )
+      assert.ok(clear)
+      clear.click()
+    })
+    assert.deepEqual(paths(page.container), links)
     assert.equal(page.container.textContent?.includes('PRIVATE_NOTICE'), false)
     assert.ok(requests.every((r) => r.method === 'get'))
   } finally {
@@ -852,15 +880,13 @@ test('the real settings home keeps personal keys, seller settings and capability
     )
     assert.deepEqual(paths(admin.container), [])
     assert.ok(!requests.some((r) => r.url === '/api/option/'))
-    await click(admin.container, 'Search settings')
-    await until(
-      () =>
-        document
-          .querySelector('[cmdk-empty]')
-          ?.textContent?.includes('No settings found') === true,
-      'empty search does not expose unauthorized settings'
+    await filterSettingsDirectory(admin.container, 'quota')
+    assert.ok(
+      admin.container
+        .querySelector('#settings-directory [role="status"]')
+        ?.textContent?.includes('No settings found')
     )
-    assert.equal(document.querySelector('[cmdk-item]'), null)
+    assert.deepEqual(paths(admin.container), [])
     assert.ok(!requests.some((r) => r.url === '/api/option/'))
   } finally {
     await admin.cleanup()
@@ -878,7 +904,7 @@ test('the real settings home keeps personal keys, seller settings and capability
 })
 
 test('the core settings search browses permitted editors and restores them after clearing', async () => {
-  const page = await renderRoute('/system-settings')
+  const page = await renderRoute('/system-settings/content/announcements')
   try {
     await click(page.container, 'Search settings')
     const input = document.querySelector<HTMLInputElement>(

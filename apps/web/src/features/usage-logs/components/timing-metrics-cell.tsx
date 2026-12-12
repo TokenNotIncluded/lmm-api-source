@@ -83,9 +83,9 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
   const totalTimeLabel = formatDurationMs(props.durationMs)
 
   const labels = (
-    <div className='flex min-h-8 min-w-0 flex-col justify-center gap-0.5 text-xs leading-tight'>
+    <div className='flex min-h-8 min-w-0 flex-1 flex-col justify-center gap-1 text-xs leading-tight wrap-anywhere whitespace-normal tabular-nums'>
       {showFirstToken && (
-        <div className='flex items-baseline gap-1.5'>
+        <div className='flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5'>
           {indicator === 'dot' && (
             <span
               aria-hidden
@@ -95,15 +95,20 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
               )}
             />
           )}
-          <span className='text-muted-foreground shrink-0'>
+          <span className='text-muted-foreground min-w-0'>
             {t('First token')}
           </span>
-          <span className={cn('tabular-nums', textColorMap[firstTokenVariant])}>
+          <span
+            className={cn(
+              'ms-auto text-end tabular-nums',
+              textColorMap[firstTokenVariant]
+            )}
+          >
             {firstTokenLabel}
           </span>
         </div>
       )}
-      <div className='flex items-baseline gap-1.5'>
+      <div className='flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5'>
         {indicator === 'dot' && (
           <span
             aria-hidden
@@ -113,8 +118,13 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
             )}
           />
         )}
-        <span className='text-muted-foreground shrink-0'>{t('Duration')}</span>
-        <span className={cn('tabular-nums', textColorMap[totalTimeVariant])}>
+        <span className='text-muted-foreground min-w-0'>{t('Duration')}</span>
+        <span
+          className={cn(
+            'ms-auto text-end tabular-nums',
+            textColorMap[totalTimeVariant]
+          )}
+        >
           {totalTimeLabel}
         </span>
       </div>
@@ -173,7 +183,7 @@ export function StreamTpsCell(props: StreamTpsCellProps) {
   return (
     <div
       className={cn(
-        'flex shrink-0 flex-col items-start justify-center gap-0.5 text-xs leading-tight',
+        'flex min-w-0 flex-col items-start justify-center gap-1 text-xs leading-tight wrap-anywhere whitespace-normal',
         props.className
       )}
     >

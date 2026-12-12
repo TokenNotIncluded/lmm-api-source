@@ -30,12 +30,12 @@ export function BindingCard({
 }) {
   const { t } = useTranslation()
   return (
-    <div className='flex items-center justify-between gap-2.5 rounded-lg border p-2.5 sm:gap-3 sm:p-3'>
-      <div className='flex min-w-0 items-center gap-2.5 sm:gap-3'>
+    <div className='bg-card flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl p-4'>
+      <div className='flex min-w-0 flex-[1_1_12rem] items-center gap-3'>
         <div className='bg-muted shrink-0 rounded-md p-1.5 sm:p-2'>{icon}</div>
         <div className='min-w-0'>
-          <div className='flex items-center gap-1.5'>
-            <p className='text-sm font-medium'>{label}</p>
+          <div className='flex flex-wrap items-center gap-1.5'>
+            <p className='text-sm font-medium wrap-anywhere'>{label}</p>
             {bound && showBadge && (
               <StatusBadge
                 label={t('Bound')}
@@ -44,7 +44,10 @@ export function BindingCard({
               />
             )}
           </div>
-          <p className='text-muted-foreground truncate text-xs' title={value}>
+          <p
+            className='text-muted-foreground mt-1 text-sm wrap-anywhere'
+            title={value}
+          >
             {value || t('Not bound')}
           </p>
         </div>
@@ -56,7 +59,7 @@ export function BindingCard({
           }
           size='sm'
           className={cn(
-            'h-7 shrink-0 px-2.5 text-xs',
+            'h-auto min-h-11 max-w-full px-3 text-sm whitespace-normal',
             action.variant === 'ghost' && 'text-destructive'
           )}
           disabled={action.disabled}

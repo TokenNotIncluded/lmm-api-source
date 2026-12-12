@@ -61,7 +61,11 @@ export function ProfilePasskeyCapability({
   loading,
 }: ProfilePasskeyCapabilityProps) {
   if (!capabilitiesReady || !passkeyLogin) return null
-  return <PasskeyCard loading={loading} />
+  return (
+    <div id='passkey' tabIndex={-1} className='min-w-0 scroll-mt-5'>
+      <PasskeyCard loading={loading} />
+    </div>
+  )
 }
 
 export function Profile() {
@@ -102,10 +106,10 @@ export function Profile() {
                 search: profileSearchSchema.parse({ tab }),
               })
             }
-            className='console-page-tabs mx-auto max-w-6xl pb-8'
+            className='console-page-tabs @container/profile mx-auto w-full max-w-6xl pb-8'
           >
             <TabsList
-              className='max-sm:gap-1 max-sm:[&>button]:min-w-11'
+              className='@max-[44rem]/profile:grid @max-[44rem]/profile:h-auto! @max-[44rem]/profile:grid-cols-3 @max-[44rem]/profile:items-stretch @max-[44rem]/profile:gap-1 @max-[44rem]/profile:[&>button]:h-auto! @max-[44rem]/profile:[&>button]:min-h-11 @max-[44rem]/profile:[&>button]:leading-tight @max-[44rem]/profile:[&>button]:wrap-anywhere @max-[44rem]/profile:[&>button]:whitespace-normal'
               variant='navigation'
               aria-label={t('Profile')}
             >
@@ -117,7 +121,13 @@ export function Profile() {
               <TabsTrigger value='rewards'>{t('Rewards')}</TabsTrigger>
             </TabsList>
             <TabsContent value='overview'>
-              <ProfileHeader profile={profile} loading={loading} />
+              <ProfileHeader
+                profile={profile}
+                loading={loading}
+                passkeyAvailable={
+                  capabilitiesReady && status?.passkey_login === true
+                }
+              />
             </TabsContent>
             <TabsContent value='account' className='space-y-7'>
               <ProfileIdentityCard
@@ -134,24 +144,24 @@ export function Profile() {
               />
             </TabsContent>
             <TabsContent value='security' className='space-y-5'>
-              <div className='grid items-start gap-5 lg:grid-cols-2'>
-                <ProfileSecurityCard profile={profile} loading={loading} />
-                <div className='space-y-5'>
-                  <ProfileTwoFactorCapability
-                    ready={capabilitiesReady}
-                    enabled={status?.two_factor_enabled === true}
-                    loading={statusLoading}
-                    onRefresh={() => void refreshStatus()}
-                  />
-                  <ProfilePasskeyCapability
-                    capabilitiesReady={capabilitiesReady}
-                    passkeyLogin={status?.passkey_login === true}
-                    loading={loading}
-                  />
-                </div>
+              <div className='grid items-start gap-5 empty:hidden @min-[44rem]/profile:grid-cols-2 [&>*:only-child]:col-span-full'>
+                <ProfilePasskeyCapability
+                  capabilitiesReady={capabilitiesReady}
+                  passkeyLogin={status?.passkey_login === true}
+                  loading={loading}
+                />
+                <ProfileTwoFactorCapability
+                  ready={capabilitiesReady}
+                  enabled={status?.two_factor_enabled === true}
+                  loading={statusLoading}
+                  onRefresh={() => void refreshStatus()}
+                />
+              </div>
+              <ProfileSecurityCard profile={profile} loading={loading} />
+              <div id='login-sessions' tabIndex={-1} className='scroll-mt-5'>
+                <LoginSessionsCard />
               </div>
               <ProfileIPAllowlistCard />
-              <LoginSessionsCard />
               <OAuthGrantsCard />
               <OAuthClientsCard />
               {canManagePlatformClients && <OAuthClientsCard platform />}
@@ -180,7 +190,7 @@ export function Profile() {
             </TabsContent>
             <TabsContent
               value='rewards'
-              className='grid items-start gap-5 lg:grid-cols-2'
+              className='grid items-start gap-5 @min-[44rem]/profile:grid-cols-2'
             >
               <GiftCard
                 available={

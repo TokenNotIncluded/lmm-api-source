@@ -7,6 +7,7 @@ published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
 import type { TFunction } from 'i18next'
+import type { ElementType } from 'react'
 
 import { getSystemSettingsNavGroups } from '@/components/layout/config/system-settings.config'
 import { ROLE } from '@/lib/roles'
@@ -35,6 +36,7 @@ export type SettingsSearchEntry = {
 export type SettingsSearchableGroup = SettingsSearchEntry & {
   /** Entries of the same admin section, for grouped rendering. */
   entries: SettingsSearchEntry[]
+  icon?: ElementType
 }
 
 /**
@@ -152,7 +154,7 @@ function sectionIdFromUrl(url: string): string | null {
 }
 
 function normalize(value: string) {
-  return value.trim().toLowerCase()
+  return value.normalize('NFKC').trim().toLowerCase()
 }
 
 /** Flatten the localized settings navigation into a searchable index. */
@@ -189,6 +191,7 @@ export function buildSettingsSearchIndex(
         )
         return {
           group: section.title,
+          icon: section.icon,
           section: section.title,
           url: entries[0]?.url ?? '',
           keywords: [section.title].map(normalize),
@@ -199,9 +202,7 @@ export function buildSettingsSearchIndex(
     .filter((group) => group.entries.length > 0)
 }
 
-function scoreEntry(entry: SettingsSearchEntry, query: string): number {
-  const needle = normalize(query)
-  if (!needle) return 1
+function scoreEntry(entry: SettingsSearchEntry, needle: string): number {
   const section = normalize(entry.section)
   const group = normalize(entry.group)
   if (section.startsWith(needle)) return 100
@@ -222,11 +223,19 @@ export function searchSettings(
   index: SettingsSearchableGroup[],
   query: string
 ): SettingsSearchableGroup[] {
-  if (!query.trim()) return index
+  const phrase = normalize(query)
+  if (!phrase) return index
+  const words = phrase.split(/\s+/)
+  const rank = (entry: SettingsSearchEntry) => {
+    const exact = scoreEntry(entry, phrase)
+    if (exact || words.length === 1) return exact
+    // Mixed queries may combine a localized group name with a protocol or slug.
+    return words.every((word) => scoreEntry(entry, word) > 0) ? 10 : 0
+  }
   return index
     .map((group) => {
       const scored = group.entries
-        .map((entry) => ({ entry, score: scoreEntry(entry, query) }))
+        .map((entry) => ({ entry, score: rank(entry) }))
         .filter((item) => item.score > 0)
         .sort((a, b) => b.score - a.score)
       return { group, scored }

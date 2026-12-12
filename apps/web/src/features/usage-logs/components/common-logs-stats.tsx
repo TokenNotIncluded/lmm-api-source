@@ -55,10 +55,10 @@ function StatBadge(props: {
   return (
     <span
       title={props.title}
-      className='inline-flex min-w-0 items-baseline gap-2 py-1 text-xs'
+      className='inline-flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1 text-xs wrap-anywhere'
     >
       <span className='text-muted-foreground'>{props.label}</span>
-      <span className='text-foreground min-w-0 font-medium wrap-anywhere tabular-nums'>
+      <span className='text-foreground ms-auto min-w-0 text-end font-medium wrap-anywhere tabular-nums'>
         {props.value}
       </span>
     </span>
@@ -105,7 +105,7 @@ function UsageTrend(props: {
         <span>{t('Unable to load usage trend')}</span>
         <button
           type='button'
-          className='text-foreground underline underline-offset-2'
+          className='text-foreground min-h-11 underline underline-offset-2'
           onClick={props.onRetry}
         >
           {t('Retry')}
@@ -344,7 +344,7 @@ export function CommonLogsStats({
     >
       <div
         className={cn(
-          'grid grid-cols-2 gap-x-6 gap-y-4',
+          'bg-card grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl p-4 @min-[40rem]/metrics:gap-x-8 @min-[40rem]/metrics:px-6 @min-[40rem]/metrics:py-5',
           !historical && '@min-[40rem]/metrics:grid-cols-4'
         )}
       >
@@ -379,7 +379,7 @@ export function CommonLogsStats({
           .map((metric) => (
             <div
               key={metric.label}
-              className='min-w-0 space-y-1'
+              className='row-span-2 grid min-w-0 grid-rows-subgrid gap-y-1.5'
               title={metric.title}
             >
               <p className='text-muted-foreground text-xs'>{metric.label}</p>
@@ -388,7 +388,7 @@ export function CommonLogsStats({
               ) : (
                 <p
                   className={cn(
-                    'text-xl font-medium tracking-tight wrap-anywhere tabular-nums @min-[40rem]/metrics:text-2xl',
+                    'text-lg leading-tight font-semibold tracking-tight wrap-anywhere tabular-nums @min-[40rem]/metrics:text-2xl',
                     metric.danger && 'text-destructive'
                   )}
                 >
@@ -419,7 +419,7 @@ export function CommonLogsStats({
             {t('Failed to load')}
             <button
               type='button'
-              className='text-foreground underline underline-offset-2'
+              className='text-foreground min-h-11 underline underline-offset-2'
               disabled={!scope}
               onClick={() => {
                 void statsQuery.refetch()
@@ -471,7 +471,7 @@ export function CommonLogsStats({
       </div>
       {hasBreakdown && (
         <div id={breakdownId} hidden={!breakdownOpen} className='min-w-0'>
-          <div className='mt-3 grid max-h-[30vh] grid-cols-2 gap-x-6 gap-y-1 overflow-y-auto @min-[40rem]/metrics:grid-cols-3 @min-[60rem]/metrics:grid-cols-4'>
+          <div className='mt-2 grid max-h-[min(25rem,40dvh)] grid-cols-1 gap-x-8 gap-y-1 overflow-y-auto @min-[30rem]/metrics:grid-cols-2 @min-[50rem]/metrics:grid-cols-3 @min-[70rem]/metrics:grid-cols-4'>
             {secondaryMetrics.map((metric) => (
               <StatBadge
                 key={metric.label}

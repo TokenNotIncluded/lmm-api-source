@@ -24,7 +24,6 @@ import { StatusBadge } from '@/components/status-badge'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -106,14 +105,18 @@ export function BillingHistoryDialog({
         <div className='min-h-0 space-y-3'>
           {/* Search and sorting controls */}
           <div className='flex flex-wrap items-center gap-2'>
-            <div className='relative min-w-48 flex-1'>
-              <Search className='text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2' />
+            <div className='relative min-w-0 basis-full sm:min-w-44 sm:flex-1'>
+              <Search
+                aria-hidden='true'
+                className='text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2'
+              />
               <Input
                 aria-label={t('Search by order number...')}
                 placeholder={t('Search by order number...')}
                 value={keyword}
                 onChange={(e) => handleSearch(e.target.value)}
-                className='h-9 pl-10'
+                type='search'
+                className='h-11 pl-10 text-base sm:text-sm'
               />
             </div>
             <Select
@@ -126,7 +129,7 @@ export function BillingHistoryDialog({
             >
               <SelectTrigger
                 aria-label={t('Sort by')}
-                className='h-9 min-w-40 flex-1 sm:w-44 sm:flex-none'
+                className='min-h-11 min-w-0 basis-full sm:w-44 sm:flex-none'
               >
                 <SelectValue />
               </SelectTrigger>
@@ -154,7 +157,7 @@ export function BillingHistoryDialog({
             >
               <SelectTrigger
                 aria-label={t('Sort direction')}
-                className='h-9 min-w-32 flex-1 sm:w-36 sm:flex-none'
+                className='min-h-11 min-w-0 flex-1 sm:w-36 sm:flex-none'
               >
                 <SelectValue />
               </SelectTrigger>
@@ -179,7 +182,7 @@ export function BillingHistoryDialog({
             >
               <SelectTrigger
                 aria-label={t('Rows per page')}
-                className='h-9 w-[92px] sm:w-32'
+                className='min-h-11 w-[92px] sm:w-32'
               >
                 <SelectValue />
               </SelectTrigger>
@@ -195,15 +198,18 @@ export function BillingHistoryDialog({
           </div>
 
           {/* Records List */}
-          <div className='max-h-[min(54vh,520px)] overflow-y-auto pr-1'>
+          <div
+            aria-busy={loading}
+            className='max-h-[min(54vh,520px)] overflow-y-auto pr-1'
+          >
             {loading ? (
               <div className='space-y-3'>
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className='rounded-none border p-3 sm:p-4'>
+                  <div key={i} className='bg-muted/45 rounded-xl p-3 sm:p-4'>
                     <div className='flex items-start justify-between'>
-                      <div className='flex-1 space-y-2'>
-                        <Skeleton className='h-4 w-48' />
-                        <Skeleton className='h-3 w-32' />
+                      <div className='min-w-0 flex-1 space-y-2'>
+                        <Skeleton className='h-4 w-3/4' />
+                        <Skeleton className='h-3 w-1/2' />
                       </div>
                       <Skeleton className='h-5 w-16' />
                     </div>
@@ -244,19 +250,22 @@ export function BillingHistoryDialog({
                   return (
                     <div
                       key={record.id}
-                      className='rounded-none border p-3 sm:p-4'
+                      className='bg-muted/45 rounded-xl p-3 sm:p-4'
                     >
                       {/* Header Row */}
                       <div className='flex items-start justify-between gap-2'>
-                        <div className='flex-1 space-y-1'>
+                        <div className='min-w-0 flex-1 space-y-1'>
                           <div className='flex min-w-0 items-center gap-2'>
-                            <code className='text-foreground truncate font-mono text-sm'>
+                            <code className='text-foreground min-w-0 font-mono text-sm wrap-anywhere'>
                               {record.trade_no}
                             </code>
                             <Button
                               variant='ghost'
                               size='sm'
-                              className='h-5 w-5 p-0'
+                              aria-label={t('Copy {{label}}', {
+                                label: t('Order ID'),
+                              })}
+                              className='size-11 shrink-0 p-0'
                               onClick={() => copyToClipboard(record.trade_no)}
                             >
                               {copiedText === record.trade_no ? (
@@ -279,29 +288,29 @@ export function BillingHistoryDialog({
                       </div>
 
                       {/* Details Grid */}
-                      <div className='mt-3 grid grid-cols-2 gap-3 sm:mt-4 sm:grid-cols-3 sm:gap-4'>
-                        <div className='space-y-1'>
-                          <Label className='text-muted-foreground text-xs'>
+                      <dl className='mt-3 grid min-w-0 grid-cols-1 gap-2 wrap-anywhere tabular-nums sm:grid-cols-3 sm:gap-4'>
+                        <div className='flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 sm:flex-col'>
+                          <dt className='text-muted-foreground text-xs'>
                             {t('Payment Method')}
-                          </Label>
-                          <div className='text-sm font-medium'>
+                          </dt>
+                          <dd className='text-sm font-medium'>
                             {getPaymentMethodName(record.payment_method, t)}
-                          </div>
+                          </dd>
                         </div>
-                        <div className='space-y-1'>
-                          <Label className='text-muted-foreground text-xs'>
+                        <div className='flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 sm:flex-col'>
+                          <dt className='text-muted-foreground text-xs'>
                             {t('Credited balance')}
-                          </Label>
-                          <div className='text-sm font-semibold'>
+                          </dt>
+                          <dd className='text-sm font-semibold'>
                             {/* Missing historical credit evidence remains unavailable. */}
                             {formatQuota(getTopupRecordQuota(record))}
-                          </div>
+                          </dd>
                         </div>
-                        <div className='space-y-1'>
-                          <Label className='text-muted-foreground text-xs'>
+                        <div className='flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 sm:flex-col'>
+                          <dt className='text-muted-foreground text-xs'>
                             {t('Payment')}
-                          </Label>
-                          <div className='text-destructive text-sm font-semibold'>
+                          </dt>
+                          <dd className='text-foreground text-sm font-semibold'>
                             {record.settlement_currency || record.currency
                               ? formatFiatCurrencyAmount(
                                   record.money,
@@ -317,9 +326,9 @@ export function BillingHistoryDialog({
                                 }).format(
                                   record.money
                                 )} (${t('Currency unavailable')})`}
-                          </div>
+                          </dd>
                         </div>
-                      </div>
+                      </dl>
                     </div>
                   )
                 })}
@@ -341,7 +350,7 @@ export function BillingHistoryDialog({
                   aria-label={t('Previous page')}
                   onClick={() => handlePageChange(page - 1)}
                   disabled={page <= 1}
-                  className='h-8 w-8 p-0'
+                  className='size-11 p-0'
                 >
                   <ChevronLeft className='h-4 w-4' />
                 </Button>
@@ -356,7 +365,7 @@ export function BillingHistoryDialog({
                   aria-label={t('Next page')}
                   onClick={() => handlePageChange(page + 1)}
                   disabled={page >= totalPages}
-                  className='h-8 w-8 p-0'
+                  className='size-11 p-0'
                 >
                   <ChevronRight className='h-4 w-4' />
                 </Button>

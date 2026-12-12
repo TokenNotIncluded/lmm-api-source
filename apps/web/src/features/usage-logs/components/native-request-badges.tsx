@@ -31,7 +31,7 @@ export function NativeRequestBadges({
       .filter((direction) => direction != null)
   )
   return (
-    <div className='flex flex-wrap items-center gap-1 text-xs'>
+    <div className='flex min-w-0 flex-wrap items-center gap-1 text-xs wrap-anywhere [&_[data-slot=status-badge]]:h-auto [&_[data-slot=status-badge]]:min-h-5 [&_[data-slot=status-badge]]:px-0 [&_[data-slot=status-badge]>span]:whitespace-normal'>
       {inProgress ? (
         <StatusBadge
           label={t('In progress')}
@@ -41,7 +41,7 @@ export function NativeRequestBadges({
         />
       ) : (
         <>
-          <span title={t('Request result')}>
+          <span className='max-w-full min-w-0' title={t('Request result')}>
             <StatusBadge
               label={t(result ? requestResultLabels[result] : 'Not recorded')}
               variant={
@@ -55,7 +55,7 @@ export function NativeRequestBadges({
               copyable={false}
             />
           </span>
-          <span title={t('Settlement status')}>
+          <span className='max-w-full min-w-0' title={t('Settlement status')}>
             <StatusBadge
               label={t(settlementLabel)}
               variant={settlement === 'pending' ? 'warning' : 'neutral'}
@@ -68,7 +68,7 @@ export function NativeRequestBadges({
       {[...directions].map((direction) => (
         <span
           key={direction}
-          className='text-muted-foreground whitespace-nowrap'
+          className='text-muted-foreground min-w-0 whitespace-normal'
         >
           {direction}
         </span>

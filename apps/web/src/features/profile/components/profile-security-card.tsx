@@ -78,7 +78,7 @@ export function ProfileSecurityCard({
     <>
       <section
         aria-label={t('Security')}
-        className='bg-card space-y-1 rounded-2xl p-2 sm:p-3'
+        className='bg-card grid gap-1 rounded-2xl p-2 sm:p-3 @min-[44rem]/profile:grid-cols-2'
       >
         {securityActions.map((item) => (
           <button

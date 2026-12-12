@@ -56,11 +56,11 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
   if (pageLoading || loading) {
     return (
       <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='p-3 sm:p-5'>
+        <CardHeader className='p-4 sm:p-5'>
           <Skeleton className='h-6 w-48' />
           <Skeleton className='mt-2 h-4 w-64' />
         </CardHeader>
-        <CardContent className='p-3 sm:p-5'>
+        <CardContent className='px-4 pb-4 sm:px-5 sm:pb-5'>
           <Skeleton className='h-20 w-full' />
         </CardContent>
       </Card>
@@ -70,7 +70,7 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
   if (!status) {
     return (
       <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='p-3 sm:p-5'>
+        <CardHeader className='p-4 sm:p-5'>
           <CardTitle>{t('Two-Factor Authentication')}</CardTitle>
           <CardDescription>{t('Unknown status')}</CardDescription>
         </CardHeader>
@@ -93,25 +93,25 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
   return (
     <>
       <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='p-3 sm:p-5'>
-          <CardTitle className='text-lg tracking-tight sm:text-xl'>
+        <CardHeader className='p-4 sm:p-5'>
+          <CardTitle className='text-lg tracking-tight'>
             {t('Two-Factor Authentication')}
           </CardTitle>
-          <CardDescription className='text-xs sm:text-sm'>
+          <CardDescription className='text-sm leading-relaxed'>
             {t('Add an extra layer of security to your account')}
           </CardDescription>
         </CardHeader>
 
-        <CardContent className='p-3 sm:p-5'>
+        <CardContent className='px-4 pb-4 sm:px-5 sm:pb-5'>
           <div className='space-y-6'>
             {/* Status Section */}
-            <div className='flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between xl:flex-col 2xl:flex-row'>
-              <div className='flex items-start gap-4'>
+            <div className='flex flex-wrap items-center justify-between gap-4'>
+              <div className='flex min-w-0 items-start gap-3'>
                 <IconBadge tone='success' size='sm'>
                   <Shield />
                 </IconBadge>
                 <div className='space-y-1'>
-                  <div className='flex items-center gap-2'>
+                  <div className='flex flex-wrap items-center gap-2'>
                     <p className='font-medium'>{t('Two-Step Verification')}</p>
                     {status.enabled ? (
                       <StatusBadge
@@ -137,19 +137,19 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
                       />
                     )}
                   </div>
-                  <p className='text-muted-foreground text-sm'>
-                    {status.enabled
-                      ? t('Backup codes remaining: {{count}}', {
-                          count: status.backup_codes_remaining,
-                        })
-                      : t('Add an extra layer of security to your account')}
-                  </p>
+                  {status.enabled && (
+                    <p className='text-muted-foreground text-sm'>
+                      {t('Backup codes remaining: {{count}}', {
+                        count: status.backup_codes_remaining,
+                      })}
+                    </p>
+                  )}
                 </div>
               </div>
 
               {!status.enabled && (
                 <Button
-                  className='w-full sm:w-auto xl:w-full 2xl:w-auto'
+                  className='h-auto min-h-11 max-w-full whitespace-normal max-sm:w-full'
                   onClick={() => dialogs.open('setup')}
                 >
                   {t('Enable')}
@@ -159,10 +159,10 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
 
             {/* Actions Section - Only show when enabled */}
             {status.enabled && (
-              <div className='flex flex-col gap-3 border-t pt-6 sm:flex-row xl:flex-col 2xl:flex-row'>
+              <div className='flex flex-wrap gap-3 border-t pt-5'>
                 <Button
                   variant='outline'
-                  className='flex-1'
+                  className='h-auto min-h-11 max-w-full flex-auto whitespace-normal'
                   onClick={() => dialogs.open('backup')}
                 >
                   <RefreshCw className='mr-2 h-4 w-4' />
@@ -170,7 +170,7 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
                 </Button>
                 <Button
                   variant='destructive'
-                  className='flex-1'
+                  className='h-auto min-h-11 max-w-full flex-auto whitespace-normal'
                   onClick={() => dialogs.open('disable')}
                 >
                   <AlertTriangle className='mr-2 h-4 w-4' />

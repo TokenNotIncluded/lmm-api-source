@@ -255,7 +255,7 @@ test('profile header shows unavailable image tokens and keeps actual zero text t
     component: () => (
       <QueryClientProvider client={client}>
         <I18nextProvider i18n={i18n}>
-          <ProfileHeader profile={profile} loading={false} />
+          <ProfileHeader profile={profile} loading={false} passkeyAvailable />
         </I18nextProvider>
       </QueryClientProvider>
     ),
@@ -281,6 +281,15 @@ test('profile header shows unavailable image tokens and keeps actual zero text t
     assert.equal(
       host.querySelector('[data-testid=profile-wallet-balance]')?.textContent,
       'Unavailable'
+    )
+    assert.ok(host.querySelector('a[href="/profile?tab=security#passkey"]'))
+    assert.ok(
+      host.querySelector('a[href="/profile?tab=security#login-sessions"]')
+    )
+    assert.ok(
+      host.querySelector(
+        'a[href="/profile?tab=account#profile-bindings-title"]'
+      )
     )
     assert.ok(host.querySelector('a[href="/profile?tab=teams"]'))
     assert.ok(host.querySelector('a[href="/profile?tab=account"]'))
