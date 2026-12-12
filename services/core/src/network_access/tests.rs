@@ -53,6 +53,10 @@ async fn relay_edition_keeps_login_and_relay_but_blocks_other_features(pool: PgP
     .protect(
         Router::new()
             .route("/api/user/login", get(|| async { StatusCode::OK }))
+            .route(
+                "/v1/responses",
+                axum::routing::post(|| async { StatusCode::OK }),
+            )
             .route("/api/ssmcp/traffic", get(|| async { StatusCode::OK }))
             .route("/v1/models", get(|| async { StatusCode::OK }))
             .route(
@@ -92,6 +96,20 @@ async fn relay_edition_keeps_login_and_relay_but_blocks_other_features(pool: PgP
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(response.headers()["x-lmm-site-edition"], "ssmcp");
+    for (country, status) in [("CN", StatusCode::FORBIDDEN), ("TW", StatusCode::OK)] {
+        let mut request = from("/v1/responses?trace=private", Some(country));
+        *request.method_mut() = axum::http::Method::POST;
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), status);
+        if status == StatusCode::FORBIDDEN {
+            assert_eq!(response.headers()["x-lmm-access-policy"], "denied");
+            let body = axum::body::to_bytes(response.into_body(), 1024)
+                .await
+                .unwrap();
+            let error: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(error["error"]["code"], "WEB_EDITION_FEATURE_UNAVAILABLE");
+        }
+    }
     let mut close_account = from("/api/user/self", Some("CN"));
     *close_account.method_mut() = axum::http::Method::DELETE;
     assert_eq!(
@@ -319,5 +337,38 @@ fn configured_geoip_database_is_required_to_be_valid() {
             }
         )
         .is_err()
+    );
+}
+
+#[test]
+fn denial_diagnostics_bound_output_by_route_and_reason() {
+    use std::time::Instant;
+    let mut reports = diagnostics::Denials::default();
+    let start = Instant::now();
+    let code = "WEB_EDITION_FEATURE_UNAVAILABLE";
+    let path = "/v1/responses";
+    assert_eq!(reports.observe("/v1/responses/private", code, start), None);
+    assert_eq!(reports.observe(path, code, start), Some(("responses", 0)));
+    for _ in 0..20 {
+        assert_eq!(
+            reports.observe(path, code, start + Duration::from_secs(59)),
+            None
+        );
+    }
+    assert_eq!(
+        reports.observe("/v1/models", code, start),
+        Some(("models", 0))
+    );
+    assert_eq!(
+        reports.observe(path, "IP_ACCESS_ROUTE_REJECTED", start),
+        Some(("responses", 0))
+    );
+    assert_eq!(
+        reports.observe(path, code, start + Duration::from_secs(60)),
+        Some(("responses", 20))
+    );
+    assert_eq!(
+        reports.observe(path, code, start + Duration::from_secs(120)),
+        Some(("responses", 0))
     );
 }

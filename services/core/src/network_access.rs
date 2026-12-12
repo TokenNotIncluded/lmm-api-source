@@ -19,6 +19,8 @@ use std::{
     time::Duration,
 };
 
+mod diagnostics;
+
 #[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TypedConfig {
@@ -161,32 +163,33 @@ async fn enforce(State(state): State<NetworkAccess>, request: Request, next: Nex
                     )
                         .into_response();
                 }
-                return network_rejected();
+                return network_rejected(&request);
             }
             Ok(action) if full_edition_probe(&request) => {
                 return match action {
                     Action::Direct => StatusCode::NO_CONTENT.into_response(),
                     Action::SsmcpOnly => {
-                        let mut response = edition_feature_unavailable();
+                        let mut response = edition_feature_unavailable(&request);
                         response.headers_mut().insert(
                             "x-lmm-site-edition",
                             axum::http::HeaderValue::from_static("ssmcp"),
                         );
                         response
                     }
-                    Action::Reject => network_rejected(),
+                    Action::Reject => network_rejected(&request),
                 };
             }
             Ok(Action::Direct) => (),
             Ok(Action::SsmcpOnly) if relay_edition_path(&request) => (),
             Ok(Action::SsmcpOnly) => {
-                return edition_feature_unavailable();
+                return edition_feature_unavailable(&request);
             }
             Ok(Action::Reject) => {
-                return network_rejected();
+                return network_rejected(&request);
             }
             Err(_) => {
                 return rejected(
+                    &request,
                     StatusCode::SERVICE_UNAVAILABLE,
                     "POLICY_UNAVAILABLE",
                     "Network access policy could not be evaluated.",
@@ -197,8 +200,9 @@ async fn enforce(State(state): State<NetworkAccess>, request: Request, next: Nex
     crate::identity::scope_request_ip(peer, next.run(request)).await
 }
 
-fn network_rejected() -> Response {
+fn network_rejected(request: &Request) -> Response {
     rejected(
+        request,
         StatusCode::FORBIDDEN,
         "IP_ACCESS_ROUTE_REJECTED",
         "Access from this network or region is not allowed.",
@@ -220,8 +224,9 @@ fn public_read(request: &Request) -> bool {
     )
 }
 
-fn edition_feature_unavailable() -> Response {
+fn edition_feature_unavailable(request: &Request) -> Response {
     rejected(
+        request,
         StatusCode::FORBIDDEN,
         "WEB_EDITION_FEATURE_UNAVAILABLE",
         "This feature is unavailable in the SSMCP edition.",
@@ -272,7 +277,13 @@ fn relay_edition_path(request: &Request) -> bool {
                 .is_some_and(|sid| !sid.is_empty() && !sid.contains('/')))
 }
 
-fn rejected(status: StatusCode, code: &'static str, message: &'static str) -> Response {
+fn rejected(
+    request: &Request,
+    status: StatusCode,
+    code: &'static str,
+    message: &'static str,
+) -> Response {
+    diagnostics::report(request.uri().path(), status, code);
     (
         status,
         [

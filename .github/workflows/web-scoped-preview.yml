@@ -572,6 +572,15 @@ jobs:
             grep -Fx 'test relay::request::responses_tools::tests::responses_preserves_deferred_tool_declarations ... ok' "$RUNNER_TEMP/responses-tools-test.log"
             grep -Fx 'test relay::request::responses_tools::tests::unsupported_field_reports_only_a_bounded_field_name ... ok' "$RUNNER_TEMP/responses-tools-test.log"
           fi
+          if grep -Fq 'fn native_responses_require_unambiguous_items_and_tool_arguments' src/model_http/responses_native_tests.rs; then
+            cargo +1.100.0 test --locked --lib model_http::responses_native::tests:: -- --color=never |
+              tee "$RUNNER_TEMP/native-responses-test.log"
+            for case in native_responses_require_unambiguous_items_and_tool_arguments \
+                        compact_pg_unknown_receipts_keep_hold_across_restart_without_dispatch \
+                        compact_pg_roundtrip_restart_and_unique_real_charges; do
+              grep -Fx "test model_http::responses_native::tests::$case ... ok" "$RUNNER_TEMP/native-responses-test.log"
+            done
+          fi
           if grep -Fq 'fn metadata_only_accepts_direct_connections_and_authenticates_edge_assertions' src/edge_access/tests.rs; then
             cargo +1.100.0 test --locked --lib edge_access::tests::
             cargo +1.100.0 test --locked --lib network_access::tests::
