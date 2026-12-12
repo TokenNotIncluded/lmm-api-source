@@ -28,7 +28,7 @@
 }
 
 /* Keep each label paired with its full quote when three columns cannot fit. */
-@container model-rates (width < 18rem) {
+@container model-rates (width < 22rem) {
   .pricing-rate {
     display: flex;
     flex-basis: 100%;
