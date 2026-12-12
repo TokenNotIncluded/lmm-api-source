@@ -381,3 +381,69 @@ fn key_pool_affinity_honors_health_and_preserves_the_round_robin_cursor() {
     router.install_health(version, &HashMap::new()).unwrap();
     assert_eq!(select(scope), Some(pinned));
 }
+
+#[test]
+fn key_pool_previews_do_not_consume_round_robin_turns() {
+    let (mut config, prices) = fixture(1);
+    config.routes[0].targets.truncate(1);
+    config.upstreams[0].protocol = Protocol::OpenAiResponses;
+    let primary = config.upstreams[0].credential;
+    let secondary = CredentialRef {
+        id: 101,
+        revision: 1,
+    };
+    let router = build(config, prices);
+    router
+        .install_credential_pools(
+            router.version().unwrap(),
+            &BTreeMap::from([(1, vec![primary, secondary])]),
+        )
+        .unwrap();
+    let snapshot = router.snapshot().unwrap();
+    let groups = ["missing".into(), "default".into()];
+    for expected in [primary, secondary, primary, secondary] {
+        let preview = snapshot
+            .preview_responses_attempt("model-a", &groups, None, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(preview.credential_ref(), expected);
+        let catalog = router
+            .preview_adapted(RouteRequest {
+                protocol: Protocol::OpenAiResponses,
+                ..request()
+            })
+            .unwrap();
+        assert_eq!(
+            catalog.attempts_iter().next().unwrap().credential_ref(),
+            expected
+        );
+        let mut plans = snapshot
+            .http_model_groups("model-a", &groups, Protocol::OpenAiResponses, None, None)
+            .unwrap();
+        assert_eq!(plans[0].start().unwrap().credential_ref(), expected);
+    }
+}
+
+#[test]
+fn enabled_groups_preserve_authorized_order_and_skip_disabled_groups() {
+    let (mut config, prices) = fixture(1);
+    config.groups.extend([
+        ModelGroup {
+            name: "empty".into(),
+            enabled: true,
+        },
+        ModelGroup {
+            name: "disabled".into(),
+            enabled: false,
+        },
+    ]);
+    let router = build(config, prices);
+    let names = ["empty", "missing", "disabled", "default"].map(String::from);
+    let expected: Vec<_> = names
+        .iter()
+        .filter(|g| router.catalog(g).is_ok())
+        .cloned()
+        .collect();
+    assert_eq!(expected, ["empty", "default"]);
+    assert_eq!(router.enabled_groups(names.to_vec()).unwrap(), expected);
+}

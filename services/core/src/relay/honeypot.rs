@@ -646,11 +646,9 @@ impl Worker {
                 }
                 data.extend_from_slice(&chunk);
             }
-            let value = serde_json::from_slice(&data)
-                .map_err(|_| RelayError::Protocol("invalid upstream JSON"))?;
             // Buffer non-stream bytes until protocol validation is complete;
             // reserve/finalize do not exist on this uncharged path.
-            let events = decoder.json(&value)?;
+            let events = decoder.json_bytes(&data)?;
             let mut packets = Vec::new();
             for event in events {
                 if let Event::Usage(usage) = &event

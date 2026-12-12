@@ -50,20 +50,10 @@ pub(super) async fn uses_native(gateway: &ModelGateway, headers: &HeaderMap, raw
         None
     };
     snapshot
-        .http_model_groups(
-            model,
-            &groups,
-            Protocol::OpenAiResponses,
-            affinity,
-            body_speed,
-        )
+        .preview_responses_attempt(model, &groups, affinity, body_speed)
         .ok()
-        .and_then(|plans| plans.into_iter().next())
-        .is_some_and(|plan| {
-            plan.planned_attempts()
-                .first()
-                .is_some_and(|attempt| gateway.bridge.provider_policy.has_continuity(attempt))
-        })
+        .flatten()
+        .is_some_and(|attempt| gateway.bridge.provider_policy.has_continuity(&attempt))
 }
 
 pub(super) struct Policy {

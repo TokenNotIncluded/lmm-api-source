@@ -48,8 +48,7 @@ pub(super) async fn prepare(
             .map_err(|_| RelayError::RouteUnavailable)?;
         if let Some(mapped) = mapped {
             let admissible = plan
-                .candidate_attempts()
-                .into_iter()
+                .attempts_iter()
                 .find(|a| a.upstream_id() == mapped.channel)
                 .is_some_and(|attempt| {
                     let reference = attempt.credential_ref();

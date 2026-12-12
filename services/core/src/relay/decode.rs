@@ -361,7 +361,7 @@ fn plain_response_part(part: &Value) -> Result<(), RelayError> {
     }
     Ok(())
 }
-// The standard stream carries visible reasoning and usage. Opaque reasoning
+// Standard responses carry visible reasoning and usage. Opaque reasoning
 // replay belongs to the native Responses path and cannot be translated.
 fn remove_responses_reasoning_ciphertext(value: &mut Value) -> bool {
     fn remove(item: &mut Value) -> bool {
@@ -374,11 +374,12 @@ fn remove_responses_reasoning_ciphertext(value: &mut Value) -> bool {
     }
 
     let mut changed = value.get_mut("item").is_some_and(remove);
-    if let Some(items) = value
-        .get_mut("response")
-        .and_then(|response| response.get_mut("output"))
-        .and_then(Value::as_array_mut)
-    {
+    let response = if value.get("response").is_some() {
+        &mut value["response"]
+    } else {
+        value
+    };
+    if let Some(items) = response.get_mut("output").and_then(Value::as_array_mut) {
         for item in items {
             changed |= remove(item);
         }
@@ -516,10 +517,13 @@ impl Decoder {
             if id.is_empty() || id.len() > 256 || id.chars().any(char::is_control) {
                 return Err(RelayError::Protocol("invalid upstream ID"));
             }
-            if self.source_id.as_deref().is_some_and(|old| old != id) {
-                return Err(RelayError::Protocol("upstream response ID changed"));
+            match self.source_id.as_deref() {
+                Some(old) if old != id => {
+                    return Err(RelayError::Protocol("upstream response ID changed"));
+                }
+                None => self.source_id = Some(id.to_owned()),
+                _ => {}
             }
-            self.source_id = Some(id.to_owned());
         }
         if !self.started {
             self.started = true;
@@ -886,7 +890,7 @@ impl Decoder {
             }
             _ => {}
         }
-        self.validate_responses_audit_frame(&frame, &value)?;
+        self.validate_responses_projection(frame.data.as_bytes(), &value)?;
         if self.protocol == UpstreamProtocol::Responses
             && remove_responses_reasoning_ciphertext(&mut value)
         {
@@ -908,11 +912,25 @@ impl Decoder {
         }
         Ok(out)
     }
+    pub fn json_bytes(&mut self, data: &[u8]) -> Result<Vec<Event>, RelayError> {
+        let value: Value = serde_json::from_slice(data)
+            .map_err(|_| RelayError::Protocol("invalid upstream JSON"))?;
+        self.validate_responses_projection(data, &value)?;
+        self.json_owned(value)
+    }
+
     pub fn json(&mut self, value: &Value) -> Result<Vec<Event>, RelayError> {
+        self.json_owned(value.clone())
+    }
+
+    fn json_owned(&mut self, mut value: Value) -> Result<Vec<Event>, RelayError> {
         if !value.is_object() || value.get("error").is_some_and(|e| !e.is_null()) {
             return Err(RelayError::Protocol("invalid upstream JSON response"));
         }
-        self.admit(value, true)?;
+        if self.protocol == UpstreamProtocol::Responses {
+            remove_responses_reasoning_ciphertext(&mut value);
+        }
+        self.admit(&value, true)?;
         let mut out = Vec::new();
         self.decode_response(value, &mut out)?;
         Ok(out)

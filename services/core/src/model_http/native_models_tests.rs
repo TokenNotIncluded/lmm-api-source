@@ -264,3 +264,65 @@ async fn native_models_pg_anthropic_header_dispatch_preserves_openai_and_checks_
         0
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn native_models_pg_catalog_checks_canonical_limits_again_on_each_read(pool: PgPool) {
+    let f = native_http::test_support::fixture(pool, 10000, &["a"]).await;
+    let gateway = super::super::text_request_tests::gateway(
+        &f.pool,
+        "http://127.0.0.1:4999/v1",
+        Protocol::AnthropicMessages,
+        &["a", "b"],
+        1,
+        false,
+    );
+    let routing = &gateway.bridge.routing;
+    let mut doc = routing.catalog_document().unwrap();
+    doc.routing.version += 1;
+    doc.routing.aliases.push(crate::routing::ModelAlias {
+        group: "allowed".into(),
+        alias: "alias-a".into(),
+        model: "a".into(),
+    });
+    routing
+        .publish(
+            routing.version().unwrap(),
+            doc.routing,
+            Arc::new(crate::routing::PriceSnapshot::compile(doc.pricing).unwrap()),
+        )
+        .unwrap();
+    for (limit, expected) in [
+        ("a", vec!["a", "alias-a"]),
+        ("alias-a", vec![]),
+        ("b", vec!["b"]),
+    ] {
+        sqlx::query("UPDATE core_identity.api_key_settings SET model_limits=ARRAY[$2::text] WHERE credential_id=$1")
+            .bind(f.key_id).bind(limit).execute(&f.pool).await.unwrap();
+        let response = gateway
+            .router()
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/v1/models")
+                    .header(header::AUTHORIZATION, format!("Bearer {}", f.key))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let openai: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1 << 20).await.unwrap())
+                .unwrap();
+        let (status, anthropic) = get(&gateway, &f.key, "/v1/models", true).await;
+        assert_eq!(status, StatusCode::OK);
+        for body in [openai, anthropic] {
+            let names: Vec<_> = body["data"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["id"].as_str().unwrap())
+                .collect();
+            assert_eq!(names, expected);
+        }
+    }
+}

@@ -76,28 +76,27 @@ async fn view(
             .routing
             .catalog(group)
             .map_err(|_| RelayError::RouteUnavailable)?;
+        let limits = match gateway
+            .identity
+            .catalog_model_limits(&caller.secret, caller.peer, group)
+            .await
+        {
+            Ok(limits) => limits,
+            Err(IdentityError::Forbidden) => continue,
+            Err(error) => return Err(identity_error(error)),
+        };
         for row in catalog {
-            if models.contains_key(&row.name) {
-                continue;
-            }
-            match gateway
-                .authorize_request(
-                    &caller.principal,
-                    &caller.secret,
-                    &row.canonical_model,
-                    group,
-                    caller.peer,
-                )
-                .await
+            if models.contains_key(&row.name)
+                || limits
+                    .as_ref()
+                    .is_some_and(|names| !names.contains(&row.canonical_model))
             {
-                Ok(()) => (),
-                Err(IdentityError::Forbidden) => continue,
-                Err(error) => return Err(identity_error(error)),
+                continue;
             }
             let Ok(plan) = gateway
                 .bridge
                 .routing
-                .route_adapted(crate::routing::RouteRequest {
+                .preview_adapted(crate::routing::RouteRequest {
                     model: &row.name,
                     group,
                     speed: None,
@@ -107,7 +106,7 @@ async fn view(
             else {
                 continue;
             };
-            let Some(selected) = plan.candidate_attempts().into_iter().find_map(|attempt| {
+            let Some(selected) = plan.attempts_iter().find_map(|attempt| {
                 gateway
                     .bridge
                     .route_for_attempt(Arc::new(attempt), &request)

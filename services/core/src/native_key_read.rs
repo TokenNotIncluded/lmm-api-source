@@ -1,6 +1,8 @@
 //! Native API-key compatibility reads. No Session/OAuth authority or financial writes.
 //! Wire contracts: go-v0.2.118 controller/account_balance.go and
 //! controller/quota_query.go (AGPL-3.0-or-later).
+mod pricing;
+
 use axum::{
     Json, Router,
     extract::{ConnectInfo, State},
@@ -20,20 +22,29 @@ use std::{
 #[derive(Clone)]
 struct Reads {
     pool: PgPool,
+    prices: crate::pricing_http::PricingHttp,
     queries: Arc<Mutex<BTreeMap<i64, VecDeque<Instant>>>>,
 }
 /// Mount on Core's existing public server, inside its existing trusted-edge layer.
 /// This does not install any grant or initialize a wallet.
 pub fn router(pool: PgPool) -> Router {
+    let prices = crate::pricing_http::PricingHttp::unavailable(pool.clone());
+    router_with_prices(pool, prices)
+}
+
+pub(crate) fn router_with_prices(pool: PgPool, prices: crate::pricing_http::PricingHttp) -> Router {
     Router::new()
+        .route("/v1/pricing", get(pricing::read))
         .route("/v1/balance", get(balance))
         .route("/v1/usage", get(usage))
         .with_state(Reads {
             pool,
+            prices,
             queries: Arc::default(),
         })
 }
 
+#[derive(Debug)]
 enum Failure {
     Unauthorized,
     Ip,
@@ -60,7 +71,14 @@ impl IntoResponse for Failure {
             ),
             Self::QuotaUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "quota_query_unavailable"),
         };
-        no_store((status, Json(json!({"valid":false,"error":error}))).into_response())
+        let mut response =
+            no_store((status, Json(json!({"valid":false,"error":error}))).into_response());
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+        }
+        response
     }
 }
 fn no_store(mut response: Response) -> Response {

@@ -183,7 +183,7 @@ impl PricingHttp {
             .layer(middleware::map_response(no_store))
             .with_state(self)
     }
-    async fn read(&self, secret: Option<&str>) -> Result<PricingResponse, Error> {
+    pub(crate) fn current_surface(&self) -> Result<Arc<PricingSurface>, Error> {
         // Rebuild once per publication, and share the immutable result across
         // readers. Never keep a startup-only projection after routes change.
         let mut surface = self.surface.read().map_err(|_| Error::Unavailable)?.clone();
@@ -195,17 +195,26 @@ impl PricingHttp {
             *self.surface.write().map_err(|_| Error::Unavailable)? = Some(next.clone());
             surface = Some(next);
         }
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE READ ONLY")
-            .execute(&mut *tx)
-            .await?;
-        let raw:Option<Option<String>>=sqlx::query_scalar("SELECT CASE WHEN octet_length(value)<=65536 THEN value ELSE NULL END FROM core_console.options WHERE key='HeaderNavModules'").fetch_optional(&mut *tx).await?;
+        surface.ok_or(Error::Unavailable)
+    }
+    async fn policy(c: &mut sqlx::PgConnection) -> Result<Visibility, Error> {
+        let raw:Option<Option<String>>=sqlx::query_scalar("SELECT CASE WHEN octet_length(value)<=65536 THEN value ELSE NULL END FROM core_console.options WHERE key='HeaderNavModules'").fetch_optional(c).await?;
         let raw = match raw {
             None => None,
             Some(Some(v)) => Some(v),
             Some(None) => return Err(Error::Unavailable),
         };
-        let policy = visibility(raw.as_deref());
+        Ok(visibility(raw.as_deref()))
+    }
+    pub(crate) async fn enabled(c: &mut sqlx::PgConnection) -> Result<bool, Error> {
+        Ok(Self::policy(c).await?.enabled)
+    }
+    async fn read(&self, secret: Option<&str>) -> Result<PricingResponse, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE READ ONLY")
+            .execute(&mut *tx)
+            .await?;
+        let policy = Self::policy(&mut tx).await?;
         let public_view_available = policy.enabled && !policy.require_auth;
         // Closed square: no Authorization is forbidden before any credential lookup.
         // A presented secret is authenticated first, so an unknown token is 401.
@@ -238,9 +247,9 @@ impl PricingHttp {
                 .fetch_one(&mut *tx)
                 .await?;
         let observed_at = u64::try_from(timestamp).map_err(|_| Error::Unavailable)?;
-        let mut catalog = surface
-            .as_ref()
-            .ok_or(Error::Unavailable)?
+        tx.commit().await?;
+        let mut catalog = self
+            .current_surface()?
             .project(allowed.as_deref(), model_filter.as_deref())
             .map_err(|_| Error::Unavailable)?;
         let rate_basis = if secret.is_some() {
@@ -249,7 +258,6 @@ impl PricingHttp {
         } else {
             "base_group_rate"
         };
-        tx.commit().await?;
         Ok(PricingResponse {
             schema_version: 1,
             visibility: if secret.is_some() {

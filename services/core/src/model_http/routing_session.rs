@@ -189,11 +189,7 @@ impl Bridge {
         // incompatible candidates before consuming any actual dispatch attempts.
         let mut selected_route = None;
         'select: for plan in &plans {
-            for attempt in plan
-                .candidate_attempts()
-                .into_iter()
-                .filter(Attempt::is_available)
-            {
+            for attempt in plan.attempts_iter().filter(Attempt::is_available) {
                 match self.route_for_attempt(Arc::new(attempt), request) {
                     Ok(candidate) => {
                         selected_route = Some(candidate);
@@ -223,9 +219,12 @@ impl Bridge {
         ) && selected.price.upstream_cost_group_ppm.is_none()
         {
             for plan in &plans {
-                let mut remaining = plan.planned_attempts().len();
-                for attempt in plan.candidate_attempts() {
-                    if candidates.len() >= usize::from(attempt_limit) || remaining == 0 {
+                if candidates.len() >= usize::from(attempt_limit) {
+                    break;
+                }
+                let mut remaining = plan.planned_len();
+                for attempt in plan.attempts_iter().filter(Attempt::is_available) {
+                    if remaining == 0 || candidates.len() >= usize::from(attempt_limit) {
                         break;
                     }
                     let id = attempt.route_key();
@@ -275,7 +274,7 @@ impl Bridge {
             plan.retain_dispatches(&admitted)
                 .map_err(|_| RelayError::Conflict)?;
         }
-        plans.retain(|plan| !plan.planned_attempts().is_empty());
+        plans.retain(|plan| plan.planned_len() != 0);
         let first = plans
             .front_mut()
             .ok_or(RelayError::RouteUnavailable)?

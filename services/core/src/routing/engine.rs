@@ -55,6 +55,8 @@ struct CredentialPool {
 
 #[derive(Default)]
 struct RequestCredentials {
+    // Discovery and continuity checks must not consume a round-robin turn.
+    preview: bool,
     // Already scoped to the authenticated principal. No caller data is stored.
     affinity: Option<[u8; 32]>,
     selected: HashMap<u64, CredentialRef>,
@@ -77,7 +79,7 @@ impl Upstream {
     }
     fn select_key(
         &self,
-        affinity: Option<&[u8; 32]>,
+        request: &RequestCredentials,
         model_allows: impl Fn(CredentialRef) -> bool,
     ) -> Option<CredentialRef> {
         let keys = &self.credentials.references;
@@ -87,7 +89,7 @@ impl Upstream {
         }
         let first = if keys.len() == 1 {
             0
-        } else if let Some(scope) = affinity {
+        } else if let Some(scope) = &request.affinity {
             let mut hash = Sha256::new();
             hash.update(b"lmm-upstream-key-affinity-v1\0");
             hash.update(scope);
@@ -95,6 +97,8 @@ impl Upstream {
             let digest = hash.finalize();
             let bucket = u64::from_be_bytes(digest[..8].try_into().unwrap());
             (bucket % keys.len() as u64) as usize
+        } else if request.preview {
+            self.credentials.next.load(Ordering::Relaxed) % keys.len()
         } else {
             self.credentials.next.fetch_add(1, Ordering::Relaxed) % keys.len()
         };
@@ -559,6 +563,16 @@ impl Router {
             .map_err(|_| RoutingError::LockPoisoned)
     }
 
+    /// Preserve the caller's authorized order without building a model catalog.
+    pub(crate) fn enabled_groups(
+        &self,
+        mut groups: Vec<String>,
+    ) -> Result<Vec<String>, RoutingError> {
+        let snapshot = self.snapshot()?;
+        groups.retain(|name| snapshot.groups.get(name).is_some_and(|g| g.enabled));
+        Ok(groups)
+    }
+
     pub(crate) fn enabled_group_names(&self) -> Result<Vec<String>, RoutingError> {
         let snapshot = self.snapshot()?;
         let mut names: Vec<_> = snapshot
@@ -742,6 +756,25 @@ impl Router {
         self.route_with_payload_support(request, &mut rand::rng(), false)
     }
 
+    pub(crate) fn preview_adapted(
+        &self,
+        request: RouteRequest<'_>,
+    ) -> Result<RoutePlan, RoutingError> {
+        Self::route_in_snapshot(
+            self.snapshot()?,
+            request,
+            &mut rand::rng(),
+            RouteTransport::Http {
+                allow_passthrough: false,
+            },
+            false,
+            &mut RequestCredentials {
+                preview: true,
+                ..Default::default()
+            },
+        )
+    }
+
     /// Pin every already-authorized group to one immutable release. The caller
     /// decides whether cross-group retry is authorized; this method grants none.
     #[cfg(test)]
@@ -805,7 +838,10 @@ impl Snapshot {
             model,
             groups,
             protocol,
-            affinity,
+            RequestCredentials {
+                affinity,
+                ..Default::default()
+            },
             RouteTransport::Http {
                 allow_passthrough: false,
             },
@@ -825,10 +861,37 @@ impl Snapshot {
             model,
             groups,
             Protocol::OpenAiResponses,
-            affinity,
+            RequestCredentials {
+                affinity,
+                ..Default::default()
+            },
             RouteTransport::ResponsesWebSocket { pinned_target },
             body_speed,
         )
+    }
+
+    pub(crate) fn preview_responses_attempt(
+        self: &Arc<Self>,
+        model: &str,
+        groups: &[String],
+        affinity: Option<[u8; 32]>,
+        body_speed: Option<Speed>,
+    ) -> Result<Option<Attempt>, RoutingError> {
+        let plans = self.route_groups(
+            model,
+            groups,
+            Protocol::OpenAiResponses,
+            RequestCredentials {
+                affinity,
+                preview: true,
+                ..Default::default()
+            },
+            RouteTransport::Http {
+                allow_passthrough: false,
+            },
+            body_speed,
+        )?;
+        Ok(plans.first().and_then(|plan| plan.attempts_iter().next()))
     }
 
     fn route_groups(
@@ -836,7 +899,7 @@ impl Snapshot {
         model: &str,
         groups: &[String],
         protocol: Protocol,
-        affinity: Option<[u8; 32]>,
+        mut credentials: RequestCredentials,
         transport: RouteTransport,
         body_speed: Option<Speed>,
     ) -> Result<Vec<RoutePlan>, RoutingError> {
@@ -844,10 +907,7 @@ impl Snapshot {
         let mut plans = Vec::new();
         // All group alternatives belong to one request. Advance each channel's
         // pool once so unused group plans cannot starve a key from actual traffic.
-        let mut credentials = RequestCredentials {
-            affinity,
-            ..Default::default()
-        };
+        let affinity = credentials.affinity;
         for group in groups {
             let request = RouteRequest {
                 model,
@@ -883,7 +943,12 @@ impl Snapshot {
                 )
             };
             match plan {
-                Ok(plan) => plans.push(plan),
+                Ok(plan) => {
+                    plans.push(plan);
+                    if credentials.preview {
+                        break;
+                    }
+                }
                 Err(error @ (RoutingError::InvalidRequest | RoutingError::ConflictingSpeed)) => {
                     return Err(error);
                 }
@@ -1066,9 +1131,7 @@ impl Router {
                     None => {
                         let Some(key) = target
                             .upstream
-                            .select_key(credentials.affinity.as_ref(), |key| {
-                                target.model_allows(key)
-                            })
+                            .select_key(credentials, |key| target.model_allows(key))
                         else {
                             continue;
                         };
@@ -1439,6 +1502,15 @@ pub struct AttemptKey {
 pub fn route_key(route: u64, target: u64, upstream: u64) -> String {
     format!("r{route}-t{target}-u{upstream}")
 }
+fn dispatch_key(route: u64, target: &Target, alternate: u8) -> String {
+    let base = route_key(route, target.config.id, target.upstream.config.id);
+    // Preserve the original plan ordinal even when earlier candidates disappear.
+    if alternate == 0 {
+        base
+    } else {
+        format!("{base}-a{alternate}")
+    }
+}
 impl RoutePlan {
     pub(crate) fn affinity_policy(&self) -> &super::affinity::Runtime {
         &self.snapshot.affinity
@@ -1459,8 +1531,7 @@ impl RoutePlan {
         eligible: &HashSet<AttemptKey>,
     ) -> Result<Self, RoutingError> {
         let targets = self
-            .candidate_attempts()
-            .into_iter()
+            .attempts_iter()
             .filter(|a| eligible.contains(&a.key()))
             .map(|a| a.target_id())
             .collect();
@@ -1474,13 +1545,9 @@ impl RoutePlan {
         if self.current.is_some() || self.attempts != 0 {
             return Err(RoutingError::InvalidTransition);
         }
-        let keep: Vec<_> = self
-            .candidate_attempts()
-            .into_iter()
-            .map(|a| ids.contains(&a.route_key()))
-            .collect();
-        let mut keep = keep.into_iter();
-        self.candidates.retain(|_| keep.next() == Some(true));
+        let route = self.route.config.id;
+        self.candidates
+            .retain(|c| ids.contains(&dispatch_key(route, &c.target, c.alternate_key)));
         Ok(())
     }
 
@@ -1506,17 +1573,23 @@ impl RoutePlan {
             .unwrap_or(self.route.config.failover.max_attempts)
     }
 
+    pub(crate) fn planned_len(&self) -> usize {
+        self.candidates.len().min(usize::from(self.attempt_limit()))
+    }
+
+    #[cfg(test)]
     pub(crate) fn planned_attempts(&self) -> Vec<Attempt> {
         self.attempts_iter()
             .take(usize::from(self.attempt_limit()))
             .collect()
     }
     /// Full immutable ordered pool, used only for pre-dispatch capability filtering.
+    #[cfg(test)]
     pub(crate) fn candidate_attempts(&self) -> Vec<Attempt> {
         self.attempts_iter().collect()
     }
 
-    fn attempts_iter(&self) -> impl Iterator<Item = Attempt> + '_ {
+    pub(crate) fn attempts_iter(&self) -> impl Iterator<Item = Attempt> + '_ {
         self.candidates
             .iter()
             .enumerate()
@@ -1707,14 +1780,7 @@ impl Attempt {
         }
     }
     pub fn route_key(&self) -> String {
-        let base = route_key(self.route_id(), self.target_id(), self.upstream_id());
-        if self.alternate_key != 0 {
-            // Receipts distinguish alternatives by plan ordinal, without placing
-            // a credential ID or revision in an externally displayed route label.
-            format!("{base}-a{}", self.alternate_key)
-        } else {
-            base
-        }
+        dispatch_key(self.route_id(), &self.target, self.alternate_key)
     }
 
     pub(crate) fn calendar(&self) -> Option<&super::FrozenCalendar> {

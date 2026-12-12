@@ -1360,9 +1360,7 @@ impl Worker {
                 }
                 data.extend_from_slice(&chunk);
             }
-            let value = serde_json::from_slice(&data)
-                .map_err(|_| RelayError::Protocol("invalid upstream JSON"))?;
-            self.events(decoder.json(&value)?).await?;
+            self.events(decoder.json_bytes(&data)?).await?;
         }
         // Drop the upstream before any money write. Do not drain an unbounded
         // body after a terminal marker merely to reuse its connection.

@@ -238,7 +238,7 @@ impl ProviderPolicy {
         capability: ResponsesCapability,
     ) -> Result<std::collections::HashSet<crate::routing::AttemptKey>, RelayError> {
         let mut keys = std::collections::HashSet::new();
-        for attempt in plan.candidate_attempts() {
+        for attempt in plan.attempts_iter() {
             match self.responses_context(&attempt, capability) {
                 Ok(Some(_)) => {
                     keys.insert(attempt.key());

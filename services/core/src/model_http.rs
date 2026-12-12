@@ -59,7 +59,7 @@ pub mod trusted_delegation;
 
 use crate::{
     billing::{charging::Charging, transactional_ledger::TransactionalLedger},
-    identity::{CredentialKind, IdentityError, IdentityStore, Principal},
+    identity::{IdentityError, IdentityStore, Principal},
     relay::{self, ClientProtocol, Limits, Relay, RelayError, RequestContext},
 };
 use axum::{
@@ -530,7 +530,7 @@ impl ModelGateway {
         groups: &[String],
         plans: Vec<crate::routing::RoutePlan>,
     ) -> Result<Vec<crate::routing::RoutePlan>, RelayError> {
-        let cross_group = if principal.key_id().is_some() {
+        let cross_group = if plans.len() > 1 && principal.key_id().is_some() {
             match self.identity.api_key_cross_group_retry(secret).await {
                 Ok(allowed) => allowed,
                 Err(error) => return Err(identity_error(error)),
@@ -624,7 +624,8 @@ impl ModelGateway {
     /// Keep API-key compatibility reads under the same verified legacy wire
     /// aliases as model requests. Native keys work when no aliases are loaded.
     pub fn key_read_router(&self, pool: PgPool) -> Router {
-        let router = crate::native_key_read::router(pool);
+        let prices = crate::pricing_http::PricingHttp::from_gateway(pool.clone(), self);
+        let router = crate::native_key_read::router_with_prices(pool, prices);
         if self.legacy_keys.is_some() {
             router.layer(axum::middleware::from_fn_with_state(
                 self.clone(),
@@ -744,33 +745,11 @@ impl ModelGateway {
             self.bridge.refresh_route_health().await?;
             return Ok((ModelIdentity::OAuth(source), secret.to_owned(), groups));
         }
-        let principal = self.identity.authorize(secret).await.map_err(|e| match e {
-            IdentityError::Unauthorized | IdentityError::Invalid => RelayError::Unauthorized,
-            IdentityError::Forbidden => RelayError::Forbidden,
-            _ => RelayError::BillingUnavailable,
-        })?;
-        if principal.credential_kind != CredentialKind::ApiKey {
-            return Err(RelayError::Forbidden);
-        }
-        let configured = self
+        let (principal, groups) = self
             .identity
-            .api_key_has_routing_settings(secret)
+            .api_key_routes(secret, &self.access)
             .await
             .map_err(identity_error)?;
-        let groups = if !configured && let Some(group) = self.access.get(&principal.credential_id) {
-            vec![group.clone()]
-        } else {
-            self.identity
-                .api_key_routing_groups(secret)
-                .await
-                .map_err(|error| match error {
-                    IdentityError::Unauthorized | IdentityError::Invalid => {
-                        RelayError::Unauthorized
-                    }
-                    IdentityError::Forbidden => RelayError::Forbidden,
-                    _ => RelayError::BillingUnavailable,
-                })?
-        };
         if groups.is_empty() {
             return Err(RelayError::Forbidden);
         }
@@ -966,41 +945,42 @@ async fn models(
             Ok(models) => models,
             Err(_) => return public_error(RelayError::RouteUnavailable),
         };
+        if let ModelIdentity::Native(_) = &principal {
+            let limits = match gateway
+                .identity
+                .catalog_model_limits(&secret, peer, group)
+                .await
+            {
+                Ok(limits) => limits,
+                Err(IdentityError::Forbidden) => continue,
+                Err(error) => return public_error(identity_error(error)),
+            };
+            let permitted = |model: &str| limits.as_ref().is_none_or(|names| names.contains(model));
+            for model in models {
+                if permitted(&model.canonical_model) {
+                    available.insert(model.name, ());
+                }
+            }
+            if let Some(images) = &gateway.images {
+                for model in images.catalog(group) {
+                    if permitted(&model) {
+                        available.insert(model, ());
+                    }
+                }
+            }
+            continue;
+        }
+        // OAuth grants have their own per-model scope and identity checks.
         for model in models {
             match gateway
-                .authorize_request(&principal, &secret, &model.name, group, peer)
+                .authorize_request(&principal, &secret, &model.canonical_model, group, peer)
                 .await
             {
                 Ok(_) => {
                     available.insert(model.name, ());
                 }
                 Err(IdentityError::Forbidden) => (),
-                Err(IdentityError::Unauthorized | IdentityError::Invalid) => {
-                    return public_error(RelayError::Unauthorized);
-                }
-                Err(_) => return public_error(RelayError::BillingUnavailable),
-            }
-        }
-    }
-    if principal.key_id().is_some()
-        && let Some(images) = &gateway.images
-    {
-        // Catalog grants are the same current model/group/IP checks as a send.
-        for group in groups {
-            for model in images.catalog(&group) {
-                match gateway
-                    .authorize_request(&principal, &secret, &model, &group, peer)
-                    .await
-                {
-                    Ok(()) => {
-                        available.insert(model, ());
-                    }
-                    Err(IdentityError::Forbidden) => (),
-                    Err(IdentityError::Unauthorized | IdentityError::Invalid) => {
-                        return public_error(RelayError::Unauthorized);
-                    }
-                    Err(_) => return public_error(RelayError::BillingUnavailable),
-                }
+                Err(error) => return public_error(identity_error(error)),
             }
         }
     }

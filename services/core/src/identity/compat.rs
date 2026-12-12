@@ -76,10 +76,9 @@ async fn groups(
 ) -> Result<Vec<String>> {
     let candidates = routing_group_names_in_transaction(c, user).await?;
     if let Some(routing) = routing {
-        return Ok(candidates
-            .into_iter()
-            .filter(|g| routing.catalog(g).is_ok())
-            .collect());
+        return routing
+            .enabled_groups(candidates)
+            .map_err(|_| IdentityError::Storage);
     }
     Ok(sqlx::query_scalar(
         "SELECT g.name FROM public.routing_active_release a JOIN public.routing_groups g ON g.version=a.config_version WHERE a.singleton AND g.enabled AND g.name=ANY($1) ORDER BY g.name",
@@ -369,16 +368,34 @@ impl IdentityStore {
     /// granted, enabled routing groups. Empty may mean an inherited/custom
     /// dashboard key has no eligible groups; it must not gain a host fallback.
     pub async fn api_key_routing_groups(&self, secret: &str) -> Result<Vec<String>> {
+        self.api_key_routes(secret, &std::collections::BTreeMap::new())
+            .await
+            .map(|(_, groups)| groups)
+    }
+
+    /// Resolve the principal, settings and group grants in one transaction.
+    /// Only a key with no dashboard settings may use its static host mapping.
+    pub(crate) async fn api_key_routes(
+        &self,
+        secret: &str,
+        host_groups: &std::collections::BTreeMap<i64, String>,
+    ) -> Result<(Principal, Vec<String>)> {
         let mut tx = self.pool.begin().await?;
         let actor = authorize_in_transaction(&mut tx, secret).await?;
         if actor.credential_kind != CredentialKind::ApiKey {
             return Err(IdentityError::Forbidden);
         }
+        let row=sqlx::query("SELECT group_name,auto_groups FROM core_identity.api_key_settings WHERE credential_id=$1 FOR SHARE")
+            .bind(actor.credential_id).fetch_optional(&mut *tx).await?;
+        if row.is_none()
+            && let Some(group) = host_groups.get(&actor.credential_id)
+        {
+            tx.commit().await?;
+            return Ok((actor, vec![group.clone()]));
+        }
         if marked_key_management(&mut tx, actor.user_id).await? {
             return Err(IdentityError::Forbidden);
         }
-        let row=sqlx::query("SELECT group_name,auto_groups FROM core_identity.api_key_settings WHERE credential_id=$1 FOR SHARE")
-            .bind(actor.credential_id).fetch_optional(&mut *tx).await?;
         let result = if let Some(row) = row {
             let selected: String = row.try_get("group_name")?;
             if selected != AUTOMATIC_ROUTING_SELECTION
@@ -411,7 +428,7 @@ impl IdentityStore {
             Vec::new()
         };
         tx.commit().await?;
-        Ok(result)
+        Ok((actor, result))
     }
     pub async fn api_key_has_routing_settings(&self, secret: &str) -> Result<bool> {
         let mut tx = self.pool.begin().await?;
@@ -1083,6 +1100,19 @@ impl IdentityStore {
         tx.commit().await?;
         Ok(())
     }
+    /// Only for one discovery request. Dispatch rechecks current authority.
+    pub(crate) async fn catalog_model_limits(
+        &self,
+        secret: &str,
+        peer: Option<IpAddr>,
+        group: &str,
+    ) -> Result<Option<HashSet<String>>> {
+        let mut tx = self.pool.begin().await?;
+        let (_, limits) = model_group_authority(&mut tx, secret, peer, group).await?;
+        tx.commit().await?;
+        Ok(limits.map(|models| models.into_iter().collect()))
+    }
+
     pub async fn authorize_model_request(
         &self,
         secret: &str,
@@ -1104,13 +1134,27 @@ pub async fn authorize_model_request_in_transaction(
     peer: Option<IpAddr>,
     group: &str,
 ) -> Result<Principal> {
+    let (actor, limits) = model_group_authority(c, secret, peer, group).await?;
+    if limits.is_some_and(|models| !models.iter().any(|m| m == model)) {
+        return Err(IdentityError::Forbidden);
+    }
+    Ok(actor)
+}
+
+async fn model_group_authority(
+    c: &mut PgConnection,
+    secret: &str,
+    peer: Option<IpAddr>,
+    group: &str,
+) -> Result<(Principal, Option<Vec<String>>)> {
     let actor = authorize_in_transaction(c, secret).await?;
     if actor.credential_kind != CredentialKind::ApiKey {
         return Err(IdentityError::Forbidden);
     }
     let peer = peer.map(network_policy::canonical_ip);
     network_policy::authorize_user_ip(c, actor.user_id, peer).await?;
-    if let Some(row)=sqlx::query("SELECT *, cardinality(allow_ips)=0 OR ($2::text IS NOT NULL AND $2::inet <<= ANY(allow_ips)) AS ip_allowed FROM core_identity.api_key_settings WHERE credential_id=$1 FOR SHARE").bind(actor.credential_id).bind(peer.map(|p|p.to_string())).fetch_optional(&mut *c).await? {
+    let mut limits = None;
+    if let Some(row)=sqlx::query("SELECT enabled,group_name,auto_groups,model_limits_enabled,model_limits, cardinality(allow_ips)=0 OR ($2::text IS NOT NULL AND $2::inet <<= ANY(allow_ips)) AS ip_allowed FROM core_identity.api_key_settings WHERE credential_id=$1 FOR SHARE").bind(actor.credential_id).bind(peer.map(|p|p.to_string())).fetch_optional(&mut *c).await? {
         let models:Vec<String>=row.try_get("model_limits")?;
         let selected:String=row.try_get("group_name")?;
         let auto:Vec<String>=row.try_get("auto_groups")?;
@@ -1122,14 +1166,14 @@ pub async fn authorize_model_request_in_transaction(
             auto.iter().any(|g| g == group)
         };
         if !row.try_get::<bool,_>("enabled")? || !row.try_get::<bool,_>("ip_allowed")?
-            || (row.try_get::<bool,_>("model_limits_enabled")? && !models.iter().any(|m|m==model))
             || (!automatic && selected != group) || (automatic && !auto_allowed) {return Err(IdentityError::Forbidden);}
 
         if !routing_group_allowed_in_transaction(c, actor.user_id, group).await? {
             return Err(IdentityError::Forbidden);
         }
+        limits = row.try_get::<bool,_>("model_limits_enabled")?.then_some(models);
     }
-    Ok(actor)
+    Ok((actor, limits))
 }
 
 #[cfg(test)]

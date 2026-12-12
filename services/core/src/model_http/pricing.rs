@@ -22,6 +22,10 @@ pub enum PricingError {
 pub struct PricingModel {
     pub id: String,
     pub model: String,
+    // Only the public spelling is serialized. The relay authorizes text aliases
+    // against their canonical route, but image variants by their exact name.
+    #[serde(skip)]
+    alias_for: Option<String>,
     pub upstream_model: String,
     pub metadata: super::catalog::ModelMetadata,
     pub group: String,
@@ -141,6 +145,13 @@ impl PricingSurface {
             .filter(|g| g.enabled)
             .map(|g| g.name.as_str())
             .collect();
+        let mut aliases: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+        for alias in &doc.routing.aliases {
+            aliases
+                .entry((&alias.group, &alias.model))
+                .or_default()
+                .push(&alias.alias);
+        }
         let mut models = Vec::new();
         let as_of = chrono::Utc::now().timestamp();
         for route in doc.routing.routes.iter().filter(|r| {
@@ -284,13 +295,17 @@ impl PricingSurface {
                 };
                 apis.insert((api, raw_model));
             }
-            for name in std::iter::once(route.model.as_str()).chain(
-                doc.routing
-                    .aliases
-                    .iter()
-                    .filter(|a| a.group == route.group && a.model == route.model)
-                    .map(|a| a.alias.as_str()),
-            ) {
+            let metadata = super::catalog::model_metadata(
+                route,
+                &upstreams,
+                Some(&gateway.bridge.provider_policy),
+                routing_version,
+            )
+            .map_err(|_| PricingError::Unavailable)?;
+            let names = aliases.get(&(route.group.as_str(), route.model.as_str()));
+            for name in
+                std::iter::once(route.model.as_str()).chain(names.into_iter().flatten().copied())
+            {
                 let apis = apis_for_name(&apis, name);
                 let tool = apis
                     .iter()
@@ -327,14 +342,9 @@ impl PricingSurface {
                 models.push(PricingModel {
                     id: model_id(&route.group, name),
                     model: name.into(),
+                    alias_for: (name != route.model).then(|| route.model.clone()),
                     upstream_model: name.into(),
-                    metadata: super::catalog::model_metadata(
-                        route,
-                        &upstreams,
-                        Some(&gateway.bridge.provider_policy),
-                        routing_version,
-                    )
-                    .map_err(|_| PricingError::Unavailable)?,
+                    metadata: metadata.clone(),
                     group: route.group.clone(),
                     apis,
                     billing_status: status,
@@ -360,6 +370,7 @@ impl PricingSurface {
                     let mut entry = PricingModel {
                         id: model_id(&group, &model),
                         upstream_model: model.clone(),
+                        alias_for: None,
                         metadata: super::catalog::ModelMetadata::unknown(),
                         model,
                         group,
@@ -419,6 +430,58 @@ impl PricingSurface {
             })
             .cloned()
             .collect();
+        self.finish_projection(selected)
+    }
+    /// None means that no authorized group is currently enabled. A model
+    /// selector matches the visible name, never an alternate source of access.
+    pub(crate) fn project_key(
+        &self,
+        groups: &[String],
+        limits: Option<&[String]>,
+        requested: Option<&str>,
+    ) -> Result<Option<PricingProjection>, PricingError> {
+        self.check_version()?;
+        let allowed: BTreeSet<_> = self
+            .router
+            .enabled_groups(groups.to_vec())
+            .map_err(|_| PricingError::Unavailable)?
+            .into_iter()
+            .collect();
+        if allowed.is_empty() {
+            return Ok(None);
+        }
+        let limits = limits.map(|names| names.iter().collect::<BTreeSet<_>>());
+        let permitted = |name: &String| limits.as_ref().is_none_or(|set| set.contains(name));
+        let selected = self
+            .models
+            .iter()
+            .filter(|m| allowed.contains(&m.group) && requested.is_none_or(|name| name == m.model))
+            .filter_map(|m| {
+                let text = m.unavailable_reason.is_none()
+                    && (m.token_price.is_some() || m.upstream_cost_price.is_some())
+                    && permitted(m.alias_for.as_ref().unwrap_or(&m.model));
+                let image = !m.image_variants.is_empty() && permitted(&m.model);
+                if !text && !image {
+                    return None;
+                }
+                let mut row = m.clone();
+                if !text {
+                    row.token_price = None;
+                    row.upstream_cost_price = None;
+                    row.billing_status = "configured";
+                }
+                if !image {
+                    row.image_variants.clear();
+                }
+                Some(row)
+            })
+            .collect();
+        self.finish_projection(selected).map(Some)
+    }
+    fn finish_projection(
+        &self,
+        selected: Vec<PricingModel>,
+    ) -> Result<PricingProjection, PricingError> {
         let result = PricingProjection {
             routing_version: self.routing_version,
             pricing_version: self.pricing_version,
@@ -994,10 +1057,37 @@ pub(crate) mod tests {
                     Arc::new(PriceSnapshot::compile(document.pricing).unwrap()),
                 )
                 .unwrap();
-            let view = PricingSurface::from_gateway(&gateway)
+            let surface = PricingSurface::from_gateway(&gateway).unwrap();
+            let view = surface.project(None, None).unwrap();
+            let groups = ["allowed".to_owned()];
+            let canonical = ["model".to_owned()];
+            let alias = ["friendly".to_owned()];
+            let prices = surface
+                .project_key(&groups, Some(&canonical), None)
                 .unwrap()
-                .project(None, None)
                 .unwrap();
+            assert_eq!(
+                prices.models.iter().any(|m| m.model == "model"),
+                canonical_ok
+            );
+            assert_eq!(
+                prices.models.iter().any(|m| m.model == "friendly"),
+                alias_ok
+            );
+            assert!(
+                surface
+                    .project_key(&groups, Some(&alias), Some("friendly"))
+                    .unwrap()
+                    .unwrap()
+                    .models
+                    .is_empty()
+            );
+            assert!(
+                surface
+                    .project_key(&["missing".into()], None, None)
+                    .unwrap()
+                    .is_none()
+            );
             for (name, label, expected) in [
                 ("model", "openai-completions", canonical_ok),
                 ("friendly", "openai-completions", alias_ok),

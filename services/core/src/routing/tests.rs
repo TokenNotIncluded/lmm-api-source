@@ -2016,6 +2016,19 @@ fn reliability_global_budget_status_and_pinned_key_candidates() {
             &std::collections::BTreeMap::from([(1, keys)]),
         )
         .unwrap();
+    let mut filtered = router.route(request()).unwrap();
+    assert_eq!(filtered.planned_len(), 11);
+    let last = filtered.attempts_iter().last().unwrap();
+    let last_key = last.route_key();
+    assert!(last_key.ends_with("-a10"));
+    filtered
+        .retain_dispatches(&[last_key.clone()].into())
+        .unwrap();
+    assert_eq!(filtered.planned_len(), 1);
+    let selected = filtered.start().unwrap();
+    assert_eq!(selected.route_key(), last_key);
+    assert_eq!(selected.credential_ref(), last.credential_ref());
+    assert!(filtered.retain_dispatches(&Default::default()).is_err());
     let mut plan = router.route(request()).unwrap();
     let mut attempts = vec![plan.start().unwrap()];
     assert!(!plan.allows_failure(error, Some(403)));

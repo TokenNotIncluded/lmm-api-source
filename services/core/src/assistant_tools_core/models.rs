@@ -92,10 +92,10 @@ impl ModelsProjection {
         let candidates = crate::identity::routing_group_names_in_transaction(c, actor.user)
             .await
             .map_err(|_| Error::Unavailable)?;
-        let groups: Vec<String> = candidates
-            .into_iter()
-            .filter(|g| self.routing.catalog(g).is_ok())
-            .collect();
+        let groups = self
+            .routing
+            .enabled_groups(candidates)
+            .map_err(|_| Error::Unavailable)?;
         let public = crate::abuse::public_models_in_transaction(c, actor.user)
             .await
             .map_err(|_| Error::Unavailable)?;

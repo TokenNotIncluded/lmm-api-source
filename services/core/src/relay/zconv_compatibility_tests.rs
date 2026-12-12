@@ -594,3 +594,61 @@ fn responses_native_tool_snapshot_must_match_streamed_input() {
         ))
     ));
 }
+
+#[test]
+fn responses_json_keeps_text_and_receipt_without_relaying_reasoning_ciphertext() {
+    let mut body = json!({
+        "id":"resp_up","object":"response","model":"m","status":"completed",
+        "output":[{"id":"rs_up","type":"reasoning","summary":[],"encrypted_content":"opaque-private"},
+            {"id":"msg_up","type":"message","role":"assistant","status":"completed",
+             "content":[{"type":"output_text","text":"answer","annotations":[]}]}],
+        "usage":{"input_tokens":12,"output_tokens":4,"total_tokens":16,
+                 "output_tokens_details":{"reasoning_tokens":2}}
+    });
+    let decode = |body: &Value| {
+        Decoder::new(UpstreamProtocol::Responses, &Limits::default())
+            .json_bytes(&serde_json::to_vec(body).unwrap())
+    };
+    let events = decode(&body).unwrap();
+    assert_eq!(text_blocks(&events), [("text", "answer".into())]);
+    assert!(events.iter().any(|event| matches!(event, Event::Usage(u)
+        if u.input_tokens == Some(12) && u.output_tokens == Some(4) && u.reasoning_output_tokens == Some(2))));
+    assert!(matches!(events.last(), Some(Event::Done)));
+    for client in [ClientProtocol::Responses, ClientProtocol::Chat] {
+        let wire = String::from_utf8(encode(client, false, events.clone())).unwrap();
+        assert!(wire.contains("answer"));
+        assert!(!wire.contains("opaque-private"));
+    }
+    body["output"][0]["encrypted_content"] = json!(false);
+    assert!(decode(&body).is_err());
+    body["output"][0]["encrypted_content"] = json!("opaque");
+    body["output"][1]["encrypted_content"] = json!("opaque");
+    assert!(decode(&body).is_err());
+    body["output"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("encrypted_content");
+    body["usage"]["total_tokens"] = json!(12);
+    assert!(decode(&body).is_err());
+}
+
+#[test]
+fn responses_ciphertext_projection_rejects_ambiguous_receipts() {
+    let raw = r#"{"id":"resp_up","status":"completed","output":[{"type":"reasoning","summary":[],"encrypted_content":"opaque"}],"usage":{"input_tokens":900,"input_tokens":12,"output_tokens":4}}"#;
+    let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+    assert!(decoder.json_bytes(raw.as_bytes()).is_err());
+    frame(
+        &mut decoder,
+        json!({"type":"response.created","response":{"id":"resp_up"}}),
+    )
+    .unwrap();
+    assert!(
+        decoder
+            .frame(Frame {
+                event: Some("response.completed".into()),
+                data: format!(r#"{{"type":"response.completed","response":{raw}}}"#),
+            })
+            .is_err()
+    );
+    assert!(!decoder.is_done());
+}

@@ -362,7 +362,11 @@ impl Aliases {
                         != digest(&self.manifest.keys[*index].source_secret_sha256)?
                     || headers.contains_key("x-lmm-group")
                     || query.is_some_and(|query| {
-                        !(path.starts_with("/v1beta/models/") && query == "alt=sse")
+                        let stream = path.starts_with("/v1beta/models/") && query == "alt=sse";
+                        let price = path == "/v1/pricing"
+                            && query.starts_with("model=")
+                            && !query.contains('&');
+                        !stream && !price
                     })
                 {
                     return Err(RelayError::Invalid(
@@ -546,6 +550,7 @@ mod tests {
                 Some("alt=sse"),
             ),
             ("/v1/models", "x-api-key", None),
+            ("/v1/pricing", "authorization", Some("model=vendor%2Fchat")),
             (
                 "/v1beta/models/model%3AstreamGenerateContent",
                 "x-goog-api-key",
@@ -605,6 +610,8 @@ mod tests {
                 Some("alt=sse&key=secret"),
             ),
             ("/v1/models", "authorization", Some("access_token=secret")),
+            ("/v1/pricing", "authorization", Some("model=m&key=secret")),
+            ("/v1/pricing", "authorization", Some("group=private")),
             ("/v1/models", "authorization", Some("%6bey=secret")),
         ] {
             let mut headers = HeaderMap::new();

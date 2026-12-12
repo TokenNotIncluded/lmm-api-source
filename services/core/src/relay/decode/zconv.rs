@@ -370,23 +370,29 @@ impl Decoder {
         Ok(())
     }
 
-    pub(super) fn validate_responses_audit_frame(
+    pub(super) fn validate_responses_projection(
         &mut self,
-        frame: &Frame,
+        raw: &[u8],
         value: &Value,
     ) -> Result<(), RelayError> {
-        if self.protocol != UpstreamProtocol::Responses
-            || !value
-                .get("response")
-                .unwrap_or(value)
-                .get("usage")
-                .is_some_and(|usage| {
-                    ["attribution", "linapi_cache_billing"].iter().any(|key| {
-                        usage
-                            .get(key)
-                            .is_some_and(|value| value.is_object() || value.is_null())
-                    })
+        if self.protocol != UpstreamProtocol::Responses {
+            return Ok(());
+        }
+        let response = value.get("response").unwrap_or(value);
+        let encrypted =
+            |item: &Value| item["type"] == "reasoning" && item["encrypted_content"].is_string();
+        if !value.get("item").is_some_and(encrypted)
+            && !response
+                .get("output")
+                .and_then(Value::as_array)
+                .is_some_and(|items| items.iter().any(encrypted))
+            && !response.get("usage").is_some_and(|usage| {
+                ["attribution", "linapi_cache_billing"].iter().any(|key| {
+                    usage
+                        .get(key)
+                        .is_some_and(|value| value.is_object() || value.is_null())
                 })
+            })
         {
             return Ok(());
         }
@@ -395,10 +401,10 @@ impl Decoder {
         let capacity = count(value).saturating_add(1);
         let mut tokens = vec![zconv::json::Token::EMPTY; capacity];
         zconv::json::parse(
-            frame.data.as_bytes(),
+            raw,
             &mut tokens,
             zconv::json::Limits {
-                max_input: frame.data.len(),
+                max_input: raw.len(),
                 max_tokens: capacity,
                 ..Default::default()
             },
@@ -818,20 +824,17 @@ impl Decoder {
 
     pub(super) fn decode_response(
         &mut self,
-        value: &Value,
+        mut content: Value,
         out: &mut Vec<Event>,
     ) -> Result<(), RelayError> {
-        // Billing has a richer authoritative representation and is deliberately
-        // consumed from the original receipt. Content has one decoder.
-        let mut content = value.clone();
-        content
-            .as_object_mut()
-            .unwrap()
-            .remove(if self.protocol == UpstreamProtocol::Gemini {
+        // Keep the exact receipt outside the converter without copying the body.
+        let receipt = content.as_object_mut().unwrap().remove_entry(
+            if self.protocol == UpstreamProtocol::Gemini {
                 "usageMetadata"
             } else {
                 "usage"
-            });
+            },
+        );
         let payload = serde_json::to_vec(&content)
             .map_err(|_| RelayError::Protocol("invalid upstream response"))?;
         let capacity = count(&content).saturating_add(1);
@@ -1074,7 +1077,10 @@ impl Decoder {
         if let Some(sequence) = response.stop_sequence.value() {
             out.push(Event::StopSequence(owned(sequence)?));
         }
-        self.receipt(value, out)?;
+        if let Some((key, usage)) = receipt {
+            content.as_object_mut().unwrap().insert(key, usage);
+        }
+        self.receipt(&content, out)?;
         use zconv::ir::Finish as F;
         let reason = if self.protocol != UpstreamProtocol::Responses {
             finish_reason(
