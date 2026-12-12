@@ -106,6 +106,7 @@ export function Pricing() {
     setTokenUnit,
     setViewMode,
     filteredModels,
+    vendorModels,
     hasActiveFilters,
     activeFilterCount,
     availableTags,
@@ -245,7 +246,7 @@ export function Pricing() {
             compareModels.length > 0 ? 'pb-32' : 'pb-20'
           )}
         >
-          <div className='pt-7 pb-3 sm:pt-12 sm:pb-4'>
+          <div className='pt-6 pb-2 sm:pt-10 sm:pb-3'>
             <div className='flex flex-wrap items-center justify-between gap-3 sm:gap-6'>
               <div className='min-w-0'>
                 <h1 className='text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl'>
@@ -275,8 +276,8 @@ export function Pricing() {
           </div>
 
           {(catalogVisibility === 'public' || isPublicView) && (
-            <div className='mb-3 flex flex-wrap items-center justify-between gap-3'>
-              <p className='text-muted-foreground max-w-2xl text-sm leading-relaxed'>
+            <div className='mb-1 flex flex-wrap items-center justify-between gap-3'>
+              <p className='text-muted-foreground max-w-2xl text-[13px] leading-relaxed sm:text-sm'>
                 {t(
                   'Public catalog prices do not grant permission to use a model.'
                 )}
@@ -331,6 +332,7 @@ export function Pricing() {
                 onGroupChange={setGroupFilter}
                 onTagChange={setTagFilter}
                 vendors={vendors || []}
+                vendorModels={vendorModels}
                 groups={availableGroups}
                 groupRatios={groupRatio}
                 tags={availableTags}
@@ -350,7 +352,7 @@ export function Pricing() {
 
               <VendorIconWall
                 vendors={vendors || []}
-                models={models || []}
+                models={vendorModels}
                 activeVendor={vendorFilter}
                 onVendorChange={(next) => {
                   setVendorFilter(next)

@@ -27,16 +27,16 @@ export function ModelCompareTray(props: ModelCompareTrayProps) {
       aria-label={t('Model comparison tray')}
       className='pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-3 pb-[env(safe-area-inset-bottom)]'
     >
-      <div className='bg-popover/95 text-popover-foreground ring-foreground/10 animate-in fade-in-0 slide-in-from-bottom-4 pointer-events-auto flex max-w-full items-center gap-2 rounded-2xl p-2 shadow-2xl ring-1 backdrop-blur-md duration-200 motion-reduce:animate-none sm:gap-3 sm:p-2.5'>
+      <div className='bg-popover/95 text-popover-foreground ring-foreground/10 animate-in fade-in-0 slide-in-from-bottom-4 pointer-events-auto flex max-w-full items-center gap-2 rounded-2xl p-2 shadow-lg ring-1 backdrop-blur-md duration-200 motion-reduce:animate-none sm:gap-3 sm:p-2.5'>
         <ul className='flex min-w-0 items-center gap-1.5 overflow-x-auto'>
           {props.models.map((model) => {
             const iconKey = model.icon || model.vendor_icon
             return (
               <li
                 key={model.model_name}
-                className='bg-muted/60 animate-in zoom-in-95 fade-in-0 flex h-9 max-w-48 shrink-0 items-center gap-1.5 rounded-xl ps-2 pe-1 duration-150 motion-reduce:animate-none'
+                className='bg-muted/60 animate-in zoom-in-95 fade-in-0 flex h-11 max-w-full shrink-0 items-center gap-1.5 rounded-xl ps-2 duration-150 motion-reduce:animate-none sm:h-9 sm:max-w-48 sm:pe-1'
               >
-                <span className='flex size-5 shrink-0 items-center justify-center'>
+                <span className='hidden size-5 shrink-0 items-center justify-center sm:flex'>
                   {iconKey ? (
                     getLobeIcon(iconKey, 18)
                   ) : (
@@ -51,7 +51,7 @@ export function ModelCompareTray(props: ModelCompareTrayProps) {
                 <button
                   type='button'
                   onClick={() => props.onRemove(model.model_name)}
-                  className='text-muted-foreground hover:text-foreground hover:bg-background focus-visible:ring-ring/50 inline-flex size-7 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2'
+                  className='text-muted-foreground hover:text-foreground hover:bg-background focus-visible:ring-ring/50 inline-flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset sm:size-7'
                   aria-label={`${t('Remove')} ${model.model_name}`}
                 >
                   <X className='size-3.5' aria-hidden='true' />
@@ -81,7 +81,7 @@ export function ModelCompareTray(props: ModelCompareTrayProps) {
             disabled={!canCompare}
             title={canCompare ? undefined : t('Pick at least two models')}
             className={cn(
-              'bg-primary text-primary-foreground focus-visible:ring-ring/50 inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold outline-none focus-visible:ring-2 transition-opacity motion-reduce:transition-none',
+              'bg-primary text-primary-foreground focus-visible:ring-ring/50 inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold outline-none focus-visible:ring-2 sm:h-9 sm:px-3.5 transition-opacity motion-reduce:transition-none',
               !canCompare && 'cursor-not-allowed opacity-50'
             )}
           >

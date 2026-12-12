@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { ReactNode, Ref } from 'react'
 
+import { LmmBrandMark } from '@/components/lmm-brand-mark'
+
 import './homepage-canvas.css'
 
 const homeOrbitUrl = new URL('./assets/motion-orbit.svg', import.meta.url).href
@@ -25,6 +27,7 @@ const homeOrbitUrl = new URL('./assets/motion-orbit.svg', import.meta.url).href
 type HomeLandingProps = {
   rootRef: Ref<HTMLElement>
   brandName: string
+  showBrandMark: boolean
   t: (key: string) => string
   primaryAction: ReactNode
 }
@@ -32,6 +35,7 @@ type HomeLandingProps = {
 export function HomeLanding({
   rootRef,
   brandName,
+  showBrandMark,
   t,
   primaryAction,
 }: HomeLandingProps) {
@@ -54,6 +58,7 @@ export function HomeLanding({
             decoding='async'
           />
           <canvas data-film />
+          {showBrandMark && <LmmBrandMark className='lmm-orbit-mark' />}
         </div>
         {primaryAction}
         <button

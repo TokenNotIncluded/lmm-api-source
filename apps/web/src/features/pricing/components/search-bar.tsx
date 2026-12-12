@@ -59,9 +59,19 @@ export function SearchBar(props: SearchBarProps) {
       <input
         ref={inputRef}
         type='text'
+        inputMode='search'
+        enterKeyHint='search'
+        autoComplete='off'
+        autoCapitalize='none'
+        spellCheck={false}
         aria-keyshortcuts='Control+k Meta+k'
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter') {
+            event.currentTarget.blur()
+            return
+          }
+          if (event.key !== 'Escape') return
           if (props.value) props.onClear()
           else event.currentTarget.blur()
         }}
@@ -70,13 +80,14 @@ export function SearchBar(props: SearchBarProps) {
         onChange={(e) => props.onChange(e.target.value)}
         className={cn(
           'border-transparent bg-card placeholder:text-muted-foreground',
-          'hover:bg-muted/65',
+          'hover:bg-muted/65 focus:bg-background',
           'focus:border-primary/50 focus:ring-primary/20 focus:ring-2',
-          'h-11 w-full rounded-lg border pr-16 pl-10 text-base transition-colors outline-none sm:h-10 sm:text-sm motion-reduce:transition-none'
+          'h-11 w-full rounded-lg border pl-10 text-base transition-colors outline-none sm:h-10 sm:text-sm motion-reduce:transition-none',
+          props.value ? 'pr-12 sm:pr-10' : 'pr-3 sm:pr-16'
         )}
         aria-label={t('Search models')}
       />
-      <div className='absolute top-1/2 right-2.5 flex -translate-y-1/2 items-center gap-1'>
+      <div className='absolute top-1/2 right-0 flex -translate-y-1/2 items-center gap-1 sm:right-2'>
         {props.value ? (
           <Button
             variant='ghost'

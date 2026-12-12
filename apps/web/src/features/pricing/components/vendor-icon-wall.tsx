@@ -47,9 +47,9 @@ export function VendorIconWall(props: VendorIconWallProps) {
   const isAll = props.activeVendor === FILTER_ALL || !props.activeVendor
 
   return (
-    <section aria-label={t('Browse by vendor')} className='mb-4 sm:mb-6'>
-      <ul className='-mx-5 flex flex-nowrap gap-2 overflow-x-auto px-5 pt-1 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pt-0 sm:pb-0'>
-        <li className='shrink-0'>
+    <section aria-label={t('Browse by vendor')} className='mb-2 sm:mb-4'>
+      <ul className='-mx-5 flex snap-x scroll-px-5 flex-nowrap gap-1 overflow-x-auto overscroll-x-contain px-5 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0'>
+        <li className='shrink-0 snap-start'>
           <button
             type='button'
             onClick={() => props.onVendorChange(FILTER_ALL)}
@@ -67,7 +67,7 @@ export function VendorIconWall(props: VendorIconWallProps) {
         {counted.map((vendor) => {
           const active = props.activeVendor === vendor.name
           return (
-            <li key={vendor.id ?? vendor.name} className='shrink-0'>
+            <li key={vendor.id ?? vendor.name} className='shrink-0 snap-start'>
               <button
                 type='button'
                 onClick={() =>
@@ -82,11 +82,13 @@ export function VendorIconWall(props: VendorIconWallProps) {
                     : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                 )}
               >
-                <span className='shrink-0' aria-hidden='true'>
-                  {vendor.icon ? getLobeIcon(vendor.icon, 18) : null}
-                </span>
+                {vendor.icon && (
+                  <span className='shrink-0' aria-hidden='true'>
+                    {getLobeIcon(vendor.icon, 18)}
+                  </span>
+                )}
                 <span className='max-w-[9rem] truncate'>{vendor.name}</span>
-                <span className='text-xs tabular-nums opacity-70'>
+                <span className='text-xs tabular-nums'>
                   {vendor.modelCount}
                 </span>
               </button>

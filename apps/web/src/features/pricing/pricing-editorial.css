@@ -4,12 +4,6 @@
   border-radius: var(--radius);
 }
 
-.pricing-filter-option[aria-pressed='true'] {
-  background: var(--secondary);
-  color: var(--secondary-foreground);
-  box-shadow: none;
-}
-
 .pricing-segment {
   gap: 2px;
   border-radius: var(--radius);
@@ -26,6 +20,27 @@
 @media (max-height: 36rem) {
   .pricing-toolbar {
     position: static;
+  }
+}
+
+[data-slot='model-price-summary'] {
+  container: model-rates / inline-size;
+}
+
+/* Keep each label paired with its full quote when three columns cannot fit. */
+@container model-rates (width < 18rem) {
+  .pricing-rate {
+    display: flex;
+    flex-basis: 100%;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .pricing-rate > span {
+    margin-top: 0;
+    text-align: end;
+    font-size: 0.875rem;
   }
 }
 

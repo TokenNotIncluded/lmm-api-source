@@ -56,7 +56,12 @@
   gap: 0.75rem;
 }
 
-.auth-sign-in h2 {
+.auth-sign-in-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
   margin-bottom: clamp(0.25rem, 1.5svh, 0.875rem);
 }
 
@@ -125,6 +130,30 @@
   padding-block: 0.5rem;
 }
 
+.auth-login-form {
+  gap: 0.875rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth-login-form .auth-passkey {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.auth-login-form .auth-passkey:enabled:hover {
+  background: color-mix(in oklch, var(--secondary) 86%, var(--primary));
+}
+
+.auth-login-form .auth-provider:disabled {
+  opacity: 0.82;
+}
+
+.auth-login-form
+  :is(.auth-provider, .auth-passkey, .auth-submit):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .auth-sign-in {
     animation: auth-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -146,6 +175,11 @@
 
 .auth-form-stage .auth-submit:hover:not(:disabled) {
   background: color-mix(in oklch, var(--primary) 88%, var(--foreground));
+}
+
+.auth-sign-in-register {
+  min-width: 0;
+  margin-inline-start: auto;
 }
 
 .auth-sign-in-register a {

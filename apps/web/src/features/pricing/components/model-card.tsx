@@ -62,7 +62,7 @@ export interface ModelCardProps {
 
 export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const { t } = useTranslation()
-  const { copyToClipboard } = useCopyToClipboard()
+  const { copiedText, copyToClipboard } = useCopyToClipboard()
   const tokenUnit = props.tokenUnit ?? DEFAULT_TOKEN_UNIT
   const displayCurrency = props.displayCurrency ?? 'USD'
   const isTokenBased = isTokenBasedModel(props.model)
@@ -148,7 +148,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           {dynamicCardEntries.map((entry) => (
             <span
               key={entry.key}
-              className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'
+              className='pricing-rate text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'
             >
               {t(entry.shortLabel)}{' '}
               <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
@@ -181,7 +181,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       return (
         <span
           key={field}
-          className='text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'
+          className='pricing-rate text-muted-foreground min-w-0 flex-[1_1_5.25rem] wrap-anywhere'
         >
           {label}{' '}
           <span className='text-foreground mt-1 block text-base font-semibold tracking-tight wrap-anywhere'>
@@ -218,8 +218,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   return (
     <div
       className={cn(
-        'bg-card text-card-foreground flex min-w-0 flex-col rounded-2xl p-5 sm:p-6',
-        props.compareSelected && 'ring-primary/50 ring-2'
+        'bg-card text-card-foreground flex min-w-0 flex-col rounded-2xl p-4 sm:p-5 lg:p-6',
+        props.compareSelected && 'ring-primary/60 ring-2'
       )}
     >
       <div className='flex min-w-0 items-center gap-2.5'>
@@ -256,13 +256,17 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           title={t('Copy')}
           aria-label={`${t('Copy')} ${props.model.model_name}`}
         >
-          <Copy className='size-4' aria-hidden='true' />
+          {copiedText === props.model.model_name ? (
+            <Check className='text-success size-4' aria-hidden='true' />
+          ) : (
+            <Copy className='size-4' aria-hidden='true' />
+          )}
         </button>
       </div>
 
       <div
         data-slot='model-price-summary'
-        className='my-5 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-3 text-xs tabular-nums'
+        className='my-4 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 text-xs tabular-nums sm:my-5 sm:gap-y-3'
       >
         <div className='text-muted-foreground flex w-full flex-wrap items-center justify-between gap-2 empty:hidden'>
           <PricingContextLabel model={props.model} />
@@ -309,10 +313,10 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             </span>
           )}
         </div>
-        <ModelPerfBadge perf={props.perf} className='pt-1' />
+        {props.perf && <ModelPerfBadge perf={props.perf} className='pt-1' />}
       </div>
 
-      <div className='-mx-2 mt-4 flex flex-wrap items-center justify-end gap-1'>
+      <div className='-mx-2 mt-3 flex flex-wrap items-center justify-end gap-1 sm:mt-4'>
         {props.onToggleCompare && (
           <button
             type='button'

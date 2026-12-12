@@ -48,15 +48,15 @@ export function LoadingSkeleton(props: LoadingSkeletonProps) {
 
 function CardContentSkeleton() {
   return (
-    <div className='grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3'>
+    <div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
       {Array.from({ length: 9 }).map((_, i) => (
-        <div key={i} className='rounded-xl border p-5'>
+        <div key={i} className='bg-card min-w-0 rounded-2xl p-4 sm:p-5 lg:p-6'>
           <div className='flex items-start justify-between gap-3'>
             <div className='flex min-w-0 items-start gap-3'>
               <Skeleton className='size-10 shrink-0 rounded-xl' />
               <div className='min-w-0 flex-1 space-y-2'>
-                <Skeleton className='h-5 w-36' />
-                <Skeleton className='h-3.5 w-48' />
+                <Skeleton className='h-5 w-36 max-w-full' />
+                <Skeleton className='h-3.5 w-48 max-w-full' />
               </div>
             </div>
             <Skeleton className='h-8 w-16 rounded-md' />
@@ -65,7 +65,7 @@ function CardContentSkeleton() {
             <Skeleton className='h-3.5 w-full' />
             <Skeleton className='h-3.5 w-4/5' />
           </div>
-          <div className='mt-4 flex items-center gap-2'>
+          <div className='mt-4 flex flex-wrap items-center gap-2'>
             <Skeleton className='h-4 w-24' />
             <Skeleton className='h-4 w-16' />
           </div>
@@ -84,7 +84,7 @@ function FilterBarSkeleton() {
   return (
     <div className='space-y-3'>
       <div className='flex items-center gap-3'>
-        <div className='flex flex-1 flex-wrap items-center gap-2'>
+        <div className='hidden flex-1 flex-wrap items-center gap-2 xl:flex'>
           {[80, 90, 75, 85, 70].map((width, i) => (
             <Skeleton
               key={i}
@@ -93,9 +93,9 @@ function FilterBarSkeleton() {
             />
           ))}
         </div>
-        <div className='flex items-center gap-2'>
-          <Skeleton className='h-8 w-24 rounded-lg' />
-          <Skeleton className='h-8 w-20 rounded-lg' />
+        <div className='flex w-full items-center justify-between gap-2 xl:w-auto'>
+          <Skeleton className='hidden h-8 w-24 rounded-lg sm:block' />
+          <Skeleton className='hidden h-8 w-20 rounded-lg sm:block' />
           <Skeleton className='h-8 w-24' />
           <Skeleton className='h-8 w-20 rounded-lg' />
         </div>

@@ -68,6 +68,7 @@ export interface PricingSidebarProps {
   onGroupChange: (value: string) => void
   onTagChange: (value: string) => void
   vendors: PricingVendor[]
+  vendorModels?: PricingModel[]
   groups: string[]
   groupRatios?: Record<string, number>
   tags: string[]
@@ -77,7 +78,7 @@ export interface PricingSidebarProps {
   className?: string
 }
 
-function countOptions(models: PricingModel[]) {
+function countOptions(models: PricingModel[], vendorModels: PricingModel[]) {
   const vendors = new Map<string, number>()
   const quotas = new Map<string, number>()
   const tags = new Map<string, number>()
@@ -87,8 +88,8 @@ function countOptions(models: PricingModel[]) {
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
   }
 
+  for (const model of vendorModels) count(vendors, model.vendor_name)
   for (const model of models) {
-    count(vendors, model.vendor_name)
     count(quotas, getModelQuotaType(model))
     // A model contributes at most once to each option.
     for (const tag of new Set(parseTags(model.tags?.toLowerCase()))) {
@@ -115,8 +116,8 @@ function FilterChip(props: {
       className={cn(
         'pricing-filter-option group focus-visible:ring-ring/50 inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 sm:min-h-9 motion-reduce:transition-none',
         props.active
-          ? 'border-foreground/20 bg-foreground/5 text-foreground'
-          : 'border-transparent bg-muted/50 text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground'
+          ? 'border-transparent bg-primary/10 text-primary'
+          : 'border-transparent bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
       )}
       title={props.option.label}
     >
@@ -128,14 +129,7 @@ function FilterChip(props: {
       )}
       <span className='text-start wrap-anywhere'>{props.option.label}</span>
       {(props.option.suffix || props.option.count != null) && (
-        <span
-          className={cn(
-            'shrink-0 rounded-md px-1.5 py-0.5 text-xs tabular-nums',
-            props.active
-              ? 'bg-background text-foreground'
-              : 'bg-muted text-muted-foreground'
-          )}
-        >
+        <span className='shrink-0 text-xs tabular-nums'>
           {props.option.suffix ?? props.option.count}
         </span>
       )}
@@ -170,7 +164,11 @@ function FilterSection(props: FilterSectionProps) {
 
 export function PricingSidebar(props: PricingSidebarProps) {
   const { t } = useTranslation()
-  const counts = useMemo(() => countOptions(props.models), [props.models])
+  const vendorModels = props.vendorModels ?? props.models
+  const counts = useMemo(
+    () => countOptions(props.models, vendorModels),
+    [props.models, vendorModels]
+  )
   const quotaTypeLabels = getQuotaTypeLabels(t)
   const endpointTypeLabels = getEndpointTypeLabels(t)
 
@@ -178,7 +176,7 @@ export function PricingSidebar(props: PricingSidebarProps) {
     {
       value: FILTER_ALL,
       label: t('All Vendors'),
-      count: props.models.length,
+      count: vendorModels.length,
     },
     ...props.vendors
       .map((vendor) => ({
@@ -187,7 +185,9 @@ export function PricingSidebar(props: PricingSidebarProps) {
         count: counts.vendors.get(vendor.name) ?? 0,
         icon: vendor.icon ? getLobeIcon(vendor.icon, 14) : undefined,
       }))
-      .filter((vendor) => vendor.count > 0),
+      .filter(
+        (vendor) => vendor.count > 0 || vendor.value === props.vendorFilter
+      ),
   ]
 
   const groupOptions: FilterOption[] = [

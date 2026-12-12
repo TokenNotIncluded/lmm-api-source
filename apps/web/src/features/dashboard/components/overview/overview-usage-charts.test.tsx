@@ -277,6 +277,22 @@ test('model selection narrows recorded usage and resets on scope changes', async
   await choose('Model', '')
   assert.match(container.textContent ?? '', /Images \(billing quantity\): 5/)
   await choose('Model', 'shared')
+  const clear = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Clear selection"]'
+  )
+  assert.ok(clear)
+  await act(async () => {
+    clear.focus()
+    clear.click()
+  })
+  const model = container.querySelector<HTMLSelectElement>(
+    'select[aria-label="Model"]'
+  )
+  assert.equal(model?.value, '')
+  assert.equal(document.activeElement, model)
+  assert.equal(container.contains(clear), false)
+  assert.match(container.textContent ?? '', /Images \(billing quantity\): 5/)
+  await choose('Model', 'shared')
   await choose('Usage scope', 'personal')
   assert.doesNotMatch(container.textContent ?? '', /admin-only/)
   assert.match(container.textContent ?? '', /Images \(billing quantity\): 5/)

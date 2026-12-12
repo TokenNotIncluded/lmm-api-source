@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery } from '@tanstack/react-query'
-import { ChartNoAxesCombined } from 'lucide-react'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { ChartNoAxesCombined, X } from 'lucide-react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ export function OverviewUsageCharts() {
   const [days, setDays] = useState(7)
   const [scope, setScope] = useState<'all' | 'personal'>('all')
   const allAccounts = isAdmin && scope === 'all'
+  const modelSelect = useRef<HTMLSelectElement>(null)
   const [modelFilter, setModelFilter] = useState<{
     owner: number
     allAccounts: boolean
@@ -169,26 +170,44 @@ export function OverviewUsageCharts() {
             <option value={30}>{t('Last 30 days')}</option>
           </select>
           {models.length > 0 && user && (
-            <select
-              className='overview-chart-select overview-model-select'
-              aria-label={t('Model')}
-              value={model}
-              title={model || t('All models')}
-              onChange={(event) =>
-                setModelFilter({
-                  owner: user.id,
-                  allAccounts,
-                  model: event.target.value,
-                })
-              }
-            >
-              <option value=''>{t('All models')}</option>
-              {models.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <div className='overview-model-control'>
+              <select
+                ref={modelSelect}
+                className='overview-chart-select overview-model-select'
+                aria-label={t('Model')}
+                value={model}
+                title={model || t('All models')}
+                onChange={(event) =>
+                  setModelFilter({
+                    owner: user.id,
+                    allAccounts,
+                    model: event.target.value,
+                  })
+                }
+              >
+                <option value=''>{t('All models')}</option>
+                {models.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              {model && (
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='icon-lg'
+                  aria-label={t('Clear selection')}
+                  title={t('All models')}
+                  onClick={() => {
+                    setModelFilter(null)
+                    modelSelect.current?.focus()
+                  }}
+                >
+                  <X aria-hidden='true' />
+                </Button>
+              )}
+            </div>
           )}
           <div
             className='overview-chart-metrics'

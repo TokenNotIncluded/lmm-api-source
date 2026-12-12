@@ -69,6 +69,14 @@ export function createHomePoster(
   let offsets = new Float32Array()
   let scatter = new Float32Array()
   const orbit = signalOrbit()
+  // Cache wave phase on the mesh. Only the two shared time factors change per frame.
+  const phaseX = new Float32Array(orbit.points.length)
+  const phaseY = new Float32Array(orbit.points.length)
+  for (const [i, point] of orbit.points.entries()) {
+    const phase = 2 * Math.atan2(point.y, point.x) + point.part * 0.045
+    phaseX[i] = Math.cos(phase)
+    phaseY[i] = Math.sin(phase)
+  }
   const [yaw, pitch] = orbit.view ?? [0, 0]
   const cy = Math.cos(yaw),
     sy = Math.sin(yaw),
@@ -163,15 +171,17 @@ export function createHomePoster(
         : Math.min(0.08, Math.max(0, Number.isFinite(delta) ? delta : 0))
       age += seconds
       const pose = orbit.animate(age)
+      const waveX = Math.cos(age * 1.05)
+      const waveY = Math.sin(age * 1.05)
       const paint = paintFor(orbit.points)
-      const size = Math.max(1, Math.round((w < 480 ? 1.25 : 1.5) * ratio))
+      const dotSize = Math.max(1, Math.round((w < 640 ? 1.25 : 1.5) * ratio))
       const n = offsets.length / 4
       if (!n || !bitmap || !pixels || !depths) return
       pixels.fill(palette.background)
       depths.fill(-Infinity)
       const scale = Math.min(w * 0.34, h * 0.35),
         centerX = w / 2,
-        centerY = h * 0.48
+        centerY = h / 2
       const stride = canvas.width,
         rows = canvas.height
       const brushX = pointer.x - pointer.previousX,
@@ -192,7 +202,11 @@ export function createHomePoster(
         const y = position[1] * cp + rz * sp
         const z = rz * cp - position[1] * sp
         // Upper-left light grazes the front folds as the orbit rotates.
-        const light = 0.57 + z * 0.52 + (y - x) * 0.14
+        const wave = phaseX[sample] * waveX + phaseY[sample] * waveY
+        const highlight = Math.max(0, (wave - 0.76) / 0.24)
+        const light =
+          0.59 + z * 0.56 + (y - x) * 0.115 + highlight * highlight * 0.35
+        const size = dotSize === 1 && light > 0.91 ? 2 : dotSize
         const depth = Math.min(
           TONES - 1,
           Math.max(0, Math.round(light * (TONES - 1)))

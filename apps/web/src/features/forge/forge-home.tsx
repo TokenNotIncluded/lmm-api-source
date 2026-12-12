@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { HomeLanding } from '@/features/home/home-landing'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { getAuthenticatedLandingRoute } from '@/lib/console-activation'
+import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { ForgePublicShell } from './forge-public-shell'
@@ -32,7 +33,7 @@ import { ForgePublicShell } from './forge-public-shell'
 export function ForgeHome() {
   const { t, i18n } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const { systemName } = useSystemConfig()
+  const { systemName, logo } = useSystemConfig()
   const rootRef = useRef<HTMLElement>(null)
   const presetLanguage = i18n.resolvedLanguage || i18n.language || 'en'
   useEffect(() => {
@@ -59,6 +60,9 @@ export function ForgeHome() {
       <HomeLanding
         rootRef={rootRef}
         brandName={systemName}
+        showBrandMark={
+          logo === DEFAULT_LOGO && systemName === DEFAULT_SYSTEM_NAME
+        }
         t={t}
         primaryAction={
           <Button

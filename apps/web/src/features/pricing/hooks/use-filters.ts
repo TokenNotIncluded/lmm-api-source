@@ -28,7 +28,11 @@ import {
   VIEW_MODES,
   type ViewMode,
 } from '../constants'
-import { filterAndSortModels, extractAllTags } from '../lib/filters'
+import {
+  filterAndSortModels,
+  filterByVendor,
+  extractAllTags,
+} from '../lib/filters'
 import type { PricingModel, TokenUnit } from '../types'
 
 type FilterState = {
@@ -197,12 +201,13 @@ export function useFilters(models: PricingModel[]) {
     return extractAllTags(models)
   }, [models])
 
-  const filteredModels = useMemo(() => {
+  // Count all matching vendors before restricting the results to the selected one.
+  const vendorModels = useMemo(() => {
     if (!models || models.length === 0) return []
 
     return filterAndSortModels(models, {
       search: searchInput,
-      vendor: vendorFilter,
+      vendor: FILTER_ALL,
       group: groupFilter,
       quotaType: quotaTypeFilter,
       endpointType: endpointTypeFilter,
@@ -212,13 +217,17 @@ export function useFilters(models: PricingModel[]) {
   }, [
     models,
     searchInput,
-    vendorFilter,
     groupFilter,
     quotaTypeFilter,
     endpointTypeFilter,
     tagFilter,
     sortBy,
   ])
+
+  const filteredModels = useMemo(
+    () => filterByVendor(vendorModels, vendorFilter),
+    [vendorModels, vendorFilter]
+  )
 
   const activeFilterCount = [
     vendorFilter,
@@ -266,6 +275,7 @@ export function useFilters(models: PricingModel[]) {
     setTokenUnit,
     setViewMode,
     filteredModels,
+    vendorModels,
     hasActiveFilters: activeFilterCount > 0,
     activeFilterCount,
     availableTags,

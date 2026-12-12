@@ -107,6 +107,7 @@ export interface PricingToolbarProps {
   onGroupChange: (value: string) => void
   onTagChange: (value: string) => void
   vendors: PricingVendor[]
+  vendorModels?: PricingModel[]
   groups: string[]
   groupRatios?: Record<string, number>
   tags: string[]
@@ -207,7 +208,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
   ].filter((filter) => filter.value !== FILTER_ALL)
   const resultCount = (
     <span
-      className='text-muted-foreground inline-flex shrink-0 items-baseline gap-1.5 text-sm tabular-nums'
+      className='text-muted-foreground inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 text-xs tabular-nums sm:text-sm'
       role='status'
     >
       <span className='text-foreground font-semibold'>
@@ -247,10 +248,10 @@ export function PricingToolbar(props: PricingToolbarProps) {
 
   return (
     <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-      <div className='pricing-toolbar bg-background sticky z-40 py-3'>
+      <div className='pricing-toolbar bg-background sticky z-40 py-2.5 sm:py-3'>
         <div className='flex min-w-0 flex-col gap-2 xl:flex-row xl:items-center xl:gap-3'>
-          {props.search}
-          <div className='flex min-w-0 items-center justify-between gap-2 sm:flex-wrap xl:flex-nowrap'>
+          <div className='flex min-w-0 flex-1 items-center gap-2'>
+            {props.search}
             <SheetTrigger
               render={
                 <Button
@@ -269,86 +270,88 @@ export function PricingToolbar(props: PricingToolbarProps) {
                 </Badge>
               )}
             </SheetTrigger>
-
-            <div className='flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-wrap xl:flex-initial'>
-              <div className='hidden items-center gap-2 sm:flex'>
-                <SegmentedControl
-                  options={[
-                    { value: 'USD', label: 'USD' },
-                    { value: 'CNY', label: 'CNY' },
-                    { value: 'CREDIT', label: 'CREDIT' },
-                  ]}
-                  value={props.displayCurrency}
-                  onChange={handleDisplayCurrencyChange}
-                  ariaLabel={t('Display currency')}
-                />
-                <SegmentedControl
-                  options={[
-                    { value: 'M', label: '/1M' },
-                    { value: 'K', label: '/1K' },
-                  ]}
-                  value={props.tokenUnit}
-                  onChange={handleTokenUnitChange}
-                  ariaLabel={t('Token unit')}
-                />
-              </div>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      className='h-11 min-w-0 shrink gap-1.5 px-2 text-xs sm:h-8 sm:shrink-0 sm:px-3'
-                    />
-                  }
-                >
-                  <ArrowUpDown className='size-3.5 shrink-0' />
-                  <span className='truncate'>
-                    {typeof sortLabel === 'string' ? sortLabel : t('Sort')}
-                  </span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align='end'
-                  className='w-64 max-w-[calc(100vw-2rem)]'
-                >
-                  {Object.entries(sortLabels).map(([value, label]) => (
-                    <DropdownMenuItem
-                      key={value}
-                      onClick={() => props.onSortChange(value)}
-                      className='min-h-11 gap-2 whitespace-normal sm:min-h-8'
-                    >
-                      <Check
-                        className={cn(
-                          'size-4 shrink-0',
-                          props.sortBy === value ? 'opacity-100' : 'opacity-0'
-                        )}
-                      />
-                      {label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-
+          </div>
+          <div className='flex min-w-0 items-center justify-end gap-2 sm:flex-wrap xl:flex-nowrap'>
+            <div className='me-auto min-w-0 text-xs sm:hidden'>
+              {resultCount}
+            </div>
+            <div className='me-auto hidden items-center gap-2 sm:flex xl:me-0'>
               <SegmentedControl
                 options={[
-                  {
-                    value: VIEW_MODES.CARD,
-                    icon: Grid2X2,
-                    tooltip: t('Card view'),
-                  },
-                  {
-                    value: VIEW_MODES.TABLE,
-                    icon: Table2,
-                    tooltip: t('Table view'),
-                  },
+                  { value: 'USD', label: 'USD' },
+                  { value: 'CNY', label: 'CNY' },
+                  { value: 'CREDIT', label: 'CREDIT' },
                 ]}
-                value={props.viewMode}
-                onChange={handleViewModeChange}
-                ariaLabel={t('View mode')}
+                value={props.displayCurrency}
+                onChange={handleDisplayCurrencyChange}
+                ariaLabel={t('Display currency')}
+              />
+              <SegmentedControl
+                options={[
+                  { value: 'M', label: '/1M' },
+                  { value: 'K', label: '/1K' },
+                ]}
+                value={props.tokenUnit}
+                onChange={handleTokenUnitChange}
+                ariaLabel={t('Token unit')}
               />
             </div>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    className='h-11 min-w-0 shrink gap-1.5 px-2 text-xs sm:h-8 sm:shrink-0 sm:px-3'
+                  />
+                }
+              >
+                <ArrowUpDown className='size-3.5 shrink-0' />
+                <span className='truncate'>
+                  {typeof sortLabel === 'string' ? sortLabel : t('Sort')}
+                </span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align='end'
+                className='w-64 max-w-[calc(100vw-2rem)]'
+              >
+                {Object.entries(sortLabels).map(([value, label]) => (
+                  <DropdownMenuItem
+                    key={value}
+                    onClick={() => props.onSortChange(value)}
+                    className='min-h-11 gap-2 whitespace-normal sm:min-h-8'
+                  >
+                    <Check
+                      className={cn(
+                        'size-4 shrink-0',
+                        props.sortBy === value ? 'opacity-100' : 'opacity-0'
+                      )}
+                    />
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <SegmentedControl
+              options={[
+                {
+                  value: VIEW_MODES.CARD,
+                  icon: Grid2X2,
+                  tooltip: t('Card view'),
+                },
+                {
+                  value: VIEW_MODES.TABLE,
+                  icon: Table2,
+                  tooltip: t('Table view'),
+                },
+              ]}
+              value={props.viewMode}
+              onChange={handleViewModeChange}
+              ariaLabel={t('View mode')}
+            />
           </div>
         </div>
         {filters.length > 0 && (
@@ -389,8 +392,8 @@ export function PricingToolbar(props: PricingToolbarProps) {
         )}
       </div>
 
-      <div className='border-border/60 mb-4 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 border-t pt-4'>
-        {resultCount}
+      <div className='mb-3 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 pt-1 sm:mb-4'>
+        <div className='hidden sm:block'>{resultCount}</div>
         <div
           role='note'
           className='text-muted-foreground min-w-0 text-xs leading-5'
@@ -415,34 +418,14 @@ export function PricingToolbar(props: PricingToolbarProps) {
         side='right'
         className={sideDrawerContentClassName('sm:max-w-md')}
       >
-        <SheetHeader className={sideDrawerHeaderClassName()}>
+        <SheetHeader className={sideDrawerHeaderClassName('max-sm:border-b-0')}>
           <SheetTitle>{t('Filter')}</SheetTitle>
           <SheetDescription className='sr-only'>
             {t('Filter models by provider, group, type, endpoint, and tags.')}
           </SheetDescription>
         </SheetHeader>
-        <div className={sideDrawerFormClassName('gap-0')}>
-          <PricingSidebar
-            quotaTypeFilter={props.quotaTypeFilter}
-            endpointTypeFilter={props.endpointTypeFilter}
-            vendorFilter={props.vendorFilter}
-            groupFilter={props.groupFilter}
-            tagFilter={props.tagFilter}
-            onQuotaTypeChange={props.onQuotaTypeChange}
-            onEndpointTypeChange={props.onEndpointTypeChange}
-            onVendorChange={props.onVendorChange}
-            onGroupChange={props.onGroupChange}
-            onTagChange={props.onTagChange}
-            vendors={props.vendors}
-            groups={props.groups}
-            groupRatios={props.groupRatios}
-            tags={props.tags}
-            models={props.models}
-            hasActiveFilters={props.hasActiveFilters}
-            onClearFilters={props.onClearFilters}
-            className='border-0 bg-transparent p-0 shadow-none'
-          />
-          <div className='border-border space-y-4 border-t pt-4 sm:hidden'>
+        <div className={sideDrawerFormClassName('gap-0 max-sm:pt-0')}>
+          <div className='border-border/60 mb-4 flex flex-wrap gap-3 border-t pt-4 sm:hidden'>
             <div className='space-y-2'>
               <p className='text-muted-foreground text-xs font-medium'>
                 {t('Display currency')}
@@ -473,6 +456,27 @@ export function PricingToolbar(props: PricingToolbarProps) {
               />
             </div>
           </div>
+          <PricingSidebar
+            quotaTypeFilter={props.quotaTypeFilter}
+            endpointTypeFilter={props.endpointTypeFilter}
+            vendorFilter={props.vendorFilter}
+            groupFilter={props.groupFilter}
+            tagFilter={props.tagFilter}
+            onQuotaTypeChange={props.onQuotaTypeChange}
+            onEndpointTypeChange={props.onEndpointTypeChange}
+            onVendorChange={props.onVendorChange}
+            onGroupChange={props.onGroupChange}
+            onTagChange={props.onTagChange}
+            vendors={props.vendors}
+            vendorModels={props.vendorModels}
+            groups={props.groups}
+            groupRatios={props.groupRatios}
+            tags={props.tags}
+            models={props.models}
+            hasActiveFilters={props.hasActiveFilters}
+            onClearFilters={props.onClearFilters}
+            className='border-0 bg-transparent p-0 shadow-none'
+          />
         </div>
         <SheetFooter
           className={sideDrawerFooterClassName(

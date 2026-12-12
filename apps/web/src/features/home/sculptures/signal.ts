@@ -59,16 +59,17 @@ export function signalOrbit() {
   return field((u, v) => {
     // The same band fans into separate paths and then folds back together.
     const a = u * TAU
-    const offset = (v - 0.5) * 3.8
-    const fold = 2 * a + offset
+    const offset = (v - 0.5) * 4.7
+    const fold = 3 * a + offset
+    // A shallow second harmonic breaks the symmetry of the three folds.
     const radius =
-      0.83 + 0.33 * Math.cos(fold) + 0.11 * Math.sin(3 * a - offset * 0.45)
+      0.89 + 0.265 * Math.cos(fold) + 0.095 * Math.sin(2 * a - offset * 0.55)
     return [
       radius * Math.cos(a),
       radius * Math.sin(a),
-      0.54 * Math.sin(fold) + 0.12 * Math.cos(3 * a),
+      0.48 * Math.sin(fold) + 0.105 * Math.cos(2 * a),
     ]
-  }, 0.19)
+  }, 0.12)
 }
 
 export function signalSphere() {

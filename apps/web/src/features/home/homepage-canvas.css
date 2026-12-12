@@ -8,9 +8,9 @@ html:has(.lmm-home) {
 }
 body:has(.lmm-home-canvas) {
   --home-gutter: max(clamp(1.25rem, 6vw, 6rem), calc((100vw - 88rem) / 2));
-  --poster-ground: #07080b;
+  --poster-ground: #06070a;
   --poster-ink: #f5f8ff;
-  --poster-muted: #a6adbc;
+  --poster-muted: #b3bccc;
 }
 .lmm-home {
   --home-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -41,7 +41,8 @@ body:has(.lmm-home-canvas) {
   justify-content: center;
   gap: clamp(0.75rem, 2.5svh, 2rem);
   min-height: calc(
-    100svh - var(--public-header-height, 4rem) - env(safe-area-inset-top)
+    100svh - var(--public-header-height, 4rem) - var(--home-links-height, 0px) -
+      env(safe-area-inset-top)
   );
   padding-block: 1rem
     calc(clamp(3rem, 8svh, 6rem) + env(safe-area-inset-bottom));
@@ -49,9 +50,25 @@ body:has(.lmm-home-canvas) {
 }
 .lmm-poster-art {
   position: relative;
-  width: min(100%, 67svh, 46rem);
+  width: min(100%, 68svh, 46rem);
   aspect-ratio: 1;
   pointer-events: none;
+}
+.lmm-poster-art::after {
+  content: '';
+  position: absolute;
+  inset: -10%;
+  background:
+    radial-gradient(ellipse at 40% 42%, rgb(66 164 255 / 8%), transparent 53%),
+    radial-gradient(ellipse at 65% 63%, rgb(136 101 255 / 9%), transparent 46%);
+}
+.lmm-orbit-mark {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14%;
+  color: var(--poster-ink);
+  z-index: 1;
 }
 .lmm-poster-fallback,
 .lmm-poster-art canvas {
@@ -143,7 +160,7 @@ body:has(.lmm-home-canvas) {
     padding-block: 0 calc(1rem + env(safe-area-inset-bottom));
   }
   .lmm-poster-art {
-    width: min(100%, max(8rem, 100svh - 9rem));
+    width: min(100%, max(8rem, 100svh - 9rem - var(--home-links-height, 0px)));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -189,4 +206,43 @@ body:has(.lmm-home-canvas) .forge-public-nav {
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
+}
+
+/* The account action stays centered. Small screens get a second header row
+   for direct access to enabled tools, outside the animated surface. */
+@media (width < 960px) and (min-height: 601px) {
+  body:has(.lmm-home-canvas):has(.forge-primary-links:not(:empty)) {
+    --home-links-height: 2.75rem;
+  }
+  .forge-public-header .forge-public-nav:has(.forge-primary-links:not(:empty)) {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .forge-public-nav > .public-header-mobile-actions {
+    min-height: var(--public-header-height);
+  }
+  .forge-public-nav .forge-primary-links:not(:empty) {
+    display: flex;
+    order: 1;
+    flex-basis: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+    column-gap: clamp(0.5rem, 3vw, 2rem);
+    row-gap: 0;
+  }
+  .forge-public-nav .forge-primary-links > a {
+    padding-inline: 0.5rem;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .forge-public-nav:has(
+      [aria-expanded='true'][aria-controls='public-mobile-navigation']
+    )
+    .forge-primary-links {
+    visibility: hidden;
+    position: absolute;
+  }
 }

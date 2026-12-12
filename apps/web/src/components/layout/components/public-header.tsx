@@ -87,8 +87,8 @@ function getDesktopNavLinkClassName(
       : 'forge-public-nav-link'
   } else {
     stateClassName = isActive
-      ? 'text-foreground'
-      : 'text-foreground/68 hover:text-foreground'
+      ? 'bg-secondary text-secondary-foreground'
+      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
   }
 
   return cn(
@@ -110,11 +110,13 @@ function getMobileNavLinkClassName(
       ? 'forge-public-mobile-link-active'
       : 'forge-public-mobile-link'
   } else {
-    stateClassName = isActive ? 'text-foreground' : 'text-muted-foreground'
+    stateClassName = isActive
+      ? 'bg-secondary text-secondary-foreground'
+      : 'text-foreground hover:bg-muted'
   }
 
   return cn(
-    'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none touch-manipulation flex min-h-11 items-center gap-3 py-3 text-base font-medium tracking-tight transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
+    'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none touch-manipulation flex min-h-11 items-center gap-3 rounded-xl px-3 py-3 text-base font-medium tracking-tight transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
     mobileOpen ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0',
     stateClassName,
     disabled && 'pointer-events-none opacity-50'
@@ -191,7 +193,10 @@ export function PublicHeader(props: PublicHeaderProps) {
   const links = useDynamicNavLinks ? dynamicLinks : navLinks
   const primaryLinks = links.filter((link) => !link.secondary)
   const secondaryLinks = links.filter((link) => link.secondary)
-  const mobileNavigationLinks = props.mobileLinks ?? links
+  const mobileNavigationLinks = props.mobileLinks ?? [
+    ...primaryLinks,
+    ...secondaryLinks,
+  ]
 
   const mobileOpen = mobileMenuPath === pathname
   const closeMobileMenu = useCallback(() => setMobileMenuPath(null), [])
@@ -362,16 +367,11 @@ export function PublicHeader(props: PublicHeaderProps) {
           props.className
         )}
       >
-        <div
-          className={cn(
-            'pointer-events-auto mx-auto max-w-7xl px-5 pt-0 md:px-10',
-            props.leftContent && 'max-sm:px-3'
-          )}
-        >
+        <div className='pointer-events-auto mx-auto max-w-7xl px-3 pt-0 sm:px-5 md:px-10'>
           <nav
             className={cn(
               getPublicNavClassName(editorialHeader),
-              props.leftContent && 'max-sm:gap-1'
+              'max-sm:gap-1'
             )}
             aria-label={t('Header navigation')}
           >
@@ -408,8 +408,13 @@ export function PublicHeader(props: PublicHeaderProps) {
               className='ms-auto flex shrink-0 empty:hidden'
             />
 
-            {/* Desktop nav */}
-            <div className='hidden items-center gap-0.5 min-[1360px]:flex'>
+            {/* Keep the primary destinations visible on laptop screens. */}
+            <div
+              className={cn(
+                'hidden min-w-0 items-center gap-0.5 empty:hidden min-[960px]:flex',
+                editorialHeader && 'forge-primary-links'
+              )}
+            >
               {primaryLinks.map((link) => {
                 const isActive = pathname === link.href
                 if (link.external) {
@@ -452,7 +457,8 @@ export function PublicHeader(props: PublicHeaderProps) {
                   </Link>
                 )
               })}
-
+            </div>
+            <div className='hidden shrink-0 items-center gap-0.5 min-[1360px]:flex'>
               {secondaryLinks.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
@@ -541,16 +547,21 @@ export function PublicHeader(props: PublicHeaderProps) {
             </div>
 
             {/* Mobile: compact actions + hamburger */}
-            <div
-              className={cn(
-                'public-header-mobile-actions flex shrink-0 items-center gap-2 min-[1360px]:hidden',
-                props.leftContent && 'max-sm:gap-1'
-              )}
-            >
+            <div className='public-header-mobile-actions flex shrink-0 items-center gap-1 min-[1360px]:hidden'>
               {showLanguageSwitcher && <LanguageSwitcher />}
               {showAuthButtons && !loading && isAuthenticated && (
                 <ProfileDropdown />
               )}
+              {showAuthButtons &&
+                !authenticationPending &&
+                !isAuthenticated && (
+                  <Link
+                    to='/sign-in'
+                    className='text-primary inline-flex min-h-11 max-w-24 min-w-11 items-center justify-center rounded-lg px-1 text-center text-sm leading-tight font-medium wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-offset-2'
+                  >
+                    {t('Sign in')}
+                  </Link>
+                )}
               <Button
                 type='button'
                 variant='ghost'
@@ -613,15 +624,21 @@ export function PublicHeader(props: PublicHeaderProps) {
         >
           <nav
             aria-label={t('Header navigation')}
-            className='flex shrink-0 flex-col gap-1'
+            className='mx-auto flex w-full max-w-xl shrink-0 flex-col gap-1'
           >
             {mobileNavigationLinks.map((link, i) => {
               const isActive = pathname === link.href
-              const linkClassName = getMobileNavLinkClassName(
-                editorialHeader,
-                isActive,
-                mobileOpen,
-                link.disabled
+              const linkClassName = cn(
+                getMobileNavLinkClassName(
+                  editorialHeader,
+                  isActive,
+                  mobileOpen,
+                  link.disabled
+                ),
+                link.secondary &&
+                  !mobileNavigationLinks[i - 1]?.secondary &&
+                  i > 0 &&
+                  'mt-3'
               )
               const transitionStyle = {
                 transitionDelay: mobileOpen
@@ -666,7 +683,7 @@ export function PublicHeader(props: PublicHeaderProps) {
 
           <div
             className={cn(
-              'flex shrink-0 flex-col gap-3 transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
+              'mx-auto flex w-full max-w-xl shrink-0 flex-col gap-3 transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
               mobileOpen
                 ? 'translate-y-0 opacity-100'
                 : 'translate-y-1.5 opacity-0'

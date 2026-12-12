@@ -38,7 +38,21 @@ export function SignIn() {
   return (
     <AuthLayout allowConsoleReturn>
       <div className='auth-sign-in'>
-        <h2>{t('Sign in')}</h2>
+        <div className='auth-sign-in-heading'>
+          <h2>{t('Sign in')}</h2>
+          {!status?.self_use_mode_enabled && canRegister && (
+            <p className='auth-sign-in-register text-muted-foreground text-end text-sm leading-6'>
+              {t("Don't have an account?")}{' '}
+              <Link
+                to='/sign-up'
+                search={requestedPath ? { redirect: requestedPath } : {}}
+                className='text-primary rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4'
+              >
+                {t('Sign up')}
+              </Link>
+            </p>
+          )}
+        </div>
 
         {getServerErrorMessageKey(error) === 'Region restricted' && (
           <Alert variant='destructive'>
@@ -46,19 +60,6 @@ export function SignIn() {
           </Alert>
         )}
         <UserAuthForm redirectTo={redirect} />
-
-        {!status?.self_use_mode_enabled && canRegister && (
-          <p className='auth-sign-in-register text-muted-foreground text-center text-sm leading-6'>
-            {t("Don't have an account?")}{' '}
-            <Link
-              to='/sign-up'
-              search={requestedPath ? { redirect: requestedPath } : {}}
-              className='text-primary rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4'
-            >
-              {t('Sign up')}
-            </Link>
-          </p>
-        )}
       </div>
     </AuthLayout>
   )

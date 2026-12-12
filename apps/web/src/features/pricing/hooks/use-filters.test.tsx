@@ -130,8 +130,35 @@ let root: Root | undefined
 let container: HTMLDivElement | undefined
 let filterResult: ReturnType<typeof useFilters> | undefined
 
+const catalog = [
+  {
+    id: 1,
+    model_name: 'alpha-1',
+    vendor_name: 'Alpha',
+    tags: 'vision',
+    quota_type: 0,
+    enable_groups: ['demo'],
+  },
+  {
+    id: 2,
+    model_name: 'beta-1',
+    vendor_name: 'Beta',
+    tags: 'vision',
+    quota_type: 0,
+    enable_groups: ['demo'],
+  },
+  {
+    id: 3,
+    model_name: 'beta-2',
+    vendor_name: 'Beta',
+    tags: 'vision',
+    quota_type: 0,
+    enable_groups: ['other'],
+  },
+]
+
 function Harness() {
-  const value = useFilters([])
+  const value = useFilters(catalog)
   useEffect(() => {
     filterResult = value
   })
@@ -208,6 +235,22 @@ describe('pricing filter URL synchronization', () => {
     assert.equal(filterResult?.searchInput, '')
     assert.equal(filterResult?.viewMode, 'table')
     assert.equal(filterResult?.tokenUnit, 'K')
+  })
+
+  test('vendor options respect search and group while retaining alternatives', async () => {
+    routeSearch = { vendor: 'Alpha', group: 'demo', search: 'vision' }
+    await act(async () => root?.render(<Harness />))
+    assert.deepEqual(filterResult?.vendorModels, catalog.slice(0, 2))
+    assert.deepEqual(filterResult?.filteredModels, [catalog[0]])
+
+    await act(async () => {
+      filterResult?.setSearchInput('beta')
+      filterResult?.setVendorFilter('Alpha')
+    })
+    assert.deepEqual(filterResult?.vendorModels, [catalog[1]])
+    assert.deepEqual(filterResult?.filteredModels, [])
+    await act(async () => filterResult?.setVendorFilter('Beta'))
+    assert.deepEqual(filterResult?.filteredModels, [catalog[1]])
   })
 
   test('flushes a pending search when another filter changes', async () => {

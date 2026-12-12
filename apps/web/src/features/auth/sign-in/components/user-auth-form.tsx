@@ -413,23 +413,6 @@ export function UserAuthForm({
           onCheckedChange={setAgreedToLegal}
           className='scroll-my-20 border-0 bg-transparent p-0'
         />
-        <OAuthProviders
-          onVerifiedAccountAppeal={refreshVerifiedAccountAppeal}
-          status={status}
-          registrationCapabilitiesReady={capabilitiesReady}
-          redirectTo={redirectTo}
-          acceptedLegal={agreedToLegal}
-          disabled={
-            cookieBlocked ||
-            isLoading ||
-            isPasskeyLoading ||
-            (requiresLegalConsent && !agreedToLegal)
-          }
-          onWeChatLogin={hasWeChatLogin ? handleOpenWeChatDialog : undefined}
-          isWeChatLoading={isWeChatSubmitting}
-          divider={showIdentifier ? 'after' : undefined}
-          featureGoogle
-        />
         {showIdentifier && (
           <FormField
             control={form.control}
@@ -507,6 +490,23 @@ export function UserAuthForm({
         {!passwordLoginEnabled && (
           <div className='flex justify-end'>{recoveryLink}</div>
         )}
+        <OAuthProviders
+          onVerifiedAccountAppeal={refreshVerifiedAccountAppeal}
+          status={status}
+          registrationCapabilitiesReady={capabilitiesReady}
+          redirectTo={redirectTo}
+          acceptedLegal={agreedToLegal}
+          disabled={
+            cookieBlocked ||
+            isLoading ||
+            isPasskeyLoading ||
+            (requiresLegalConsent && !agreedToLegal)
+          }
+          onWeChatLogin={hasWeChatLogin ? handleOpenWeChatDialog : undefined}
+          isWeChatLoading={isWeChatSubmitting}
+          divider={showIdentifier ? 'before' : undefined}
+          featureGoogle
+        />
       </form>
 
       {hasWeChatLogin && (
