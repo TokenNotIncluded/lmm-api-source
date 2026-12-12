@@ -138,6 +138,9 @@ async fn read_request(socket: &mut TcpStream) -> io::Result<(String, Value)> {
 }
 impl Upstream {
     async fn start(script: Script) -> Self {
+        Self::with_headers(script, "").await
+    }
+    async fn with_headers(script: Script, extra: &'static str) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let observed = Arc::new(Observed::default());
@@ -154,7 +157,7 @@ impl Upstream {
                     continue;
                 }
                 let headers = format!(
-                    "HTTP/1.1 {} Test\r\nContent-Type: {}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {} Test\r\nContent-Type: {}\r\n{extra}Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
                     script.status, script.content_type
                 );
                 if socket.write_all(headers.as_bytes()).await.is_err() {
@@ -1780,6 +1783,64 @@ async fn http_statuses_and_redirects_are_never_retried_or_leaked() {
         assert_eq!(done.report.attempts, 1);
         assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1);
         assert_eq!(money.finals.lock().unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn service_unavailable_preserves_bounded_advice_without_replay() {
+    for (headers, advised, mixed) in [
+        ("Retry-After: 120\r\n", true, false),
+        ("", false, false),
+        ("X-RateLimit-Reset: 1\r\n", false, false),
+        ("Retry-After: 86401\r\n", false, false),
+        ("Retry-After: 1\r\nRetry-After: 2\r\n", false, false),
+        ("Retry-After: 120\r\n", false, true),
+    ] {
+        let mut payload = json!({"error":{"message":"private", "type":"server_error"}});
+        if mixed {
+            payload["usage"] = json!({"prompt_tokens": 3});
+        }
+        let upstream = Upstream::with_headers(
+            Script {
+                status: 503,
+                ..Script::json(payload)
+            },
+            headers,
+        )
+        .await;
+        let limits = Limits::default();
+        let money = Arc::new(Money::default());
+        let relay = relay(
+            &upstream,
+            UpstreamProtocol::Chat,
+            limits.clone(),
+            money.clone(),
+        );
+        let (head, body, done) = collect(
+            relay
+                .start(request(ClientProtocol::Chat, false, &limits), context())
+                .unwrap(),
+        )
+        .await;
+        let error = head.unwrap_err();
+        assert_eq!(error.status(), if mixed { 502 } else { 503 });
+        assert_eq!(error.code(), "upstream_error");
+        if advised {
+            assert!(matches!(error.retry_after_seconds(), Some(1..=120)));
+        } else {
+            assert_eq!(error.retry_after_seconds(), None);
+        }
+        assert!(!error.to_string().contains("private"));
+        assert_eq!(done.report.upstream_status, Some(503));
+        assert_eq!(
+            done.report.delivery,
+            lmm_core::routing::DeliveryState::PossiblyAccepted
+        );
+        assert_eq!(done.report.rejection_receipt_sha256, None);
+        assert!(!done.report.provider_complete);
+        assert_eq!(upstream.observed.hits.load(Ordering::SeqCst), 1);
+        assert_eq!(money.finals.lock().unwrap().len(), 1);
+        assert!(body.is_empty());
     }
 }
 

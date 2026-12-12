@@ -202,6 +202,7 @@ impl Observation {
                 Some(
                     RelayError::UpstreamStatus(_)
                     | RelayError::UpstreamRateLimited(_)
+                    | RelayError::UpstreamUnavailable(_)
                     | RelayError::MappedUpstreamStatus(_),
                 ) => Some("upstream_response"),
                 Some(RelayError::UpstreamConnection) => Some("upstream_transport"),

@@ -101,6 +101,7 @@ pub enum RelayError {
     Conflict,
     UpstreamStatus(u16),
     UpstreamRateLimited(Option<std::time::SystemTime>),
+    UpstreamUnavailable(Option<std::time::SystemTime>),
     MappedUpstreamStatus(u16),
     UpstreamStreamFailed,
     UpstreamConnection,
@@ -131,6 +132,7 @@ impl RelayError {
             Self::Conflict => "request_conflict",
             Self::UpstreamStatus(_)
             | Self::UpstreamRateLimited(_)
+            | Self::UpstreamUnavailable(_)
             | Self::MappedUpstreamStatus(_) => "upstream_error",
             Self::UpstreamStreamFailed => "upstream_stream_failed",
             Self::UpstreamConnection => "upstream_connection_error",
@@ -156,6 +158,7 @@ impl RelayError {
             Self::Draining
             | Self::RouteUnavailable
             | Self::BillingUnavailable
+            | Self::UpstreamUnavailable(_)
             | Self::SettlementPending => 503,
             _ => 502,
         }
@@ -163,7 +166,7 @@ impl RelayError {
     pub fn retry_after_seconds(&self) -> Option<u64> {
         match self {
             Self::RateLimited(seconds) => Some(*seconds),
-            Self::UpstreamRateLimited(Some(until)) => {
+            Self::UpstreamRateLimited(Some(until)) | Self::UpstreamUnavailable(Some(until)) => {
                 let delay = until.duration_since(std::time::SystemTime::now()).ok()?;
                 let seconds = delay.as_secs() + u64::from(delay.subsec_nanos() != 0);
                 (1..=86_400).contains(&seconds).then_some(seconds)
@@ -184,6 +187,7 @@ impl fmt::Display for RelayError {
             Self::UnsupportedField(path) => write!(f, "{}: unsupported field {path}", self.code()),
             Self::Timeout(p) => write!(f, "relay_timeout: {p:?}"),
             Self::UpstreamRateLimited(_) => write!(f, "upstream_error: HTTP 429"),
+            Self::UpstreamUnavailable(_) => write!(f, "upstream_error: HTTP 503"),
             Self::UpstreamStatus(s) | Self::MappedUpstreamStatus(s) => {
                 write!(f, "upstream_error: HTTP {s}")
             }

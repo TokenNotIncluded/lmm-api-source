@@ -246,6 +246,37 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn upstream_unavailable_preserves_protocol_and_bounded_deadline() {
+        for client in [
+            ClientProtocol::Chat,
+            ClientProtocol::Responses,
+            ClientProtocol::Anthropic,
+            ClientProtocol::Gemini,
+        ] {
+            let until = std::time::SystemTime::now() + std::time::Duration::from_secs(120);
+            let response = error_response(client, RelayError::UpstreamUnavailable(Some(until)));
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            let seconds: u64 = response.headers()[header::RETRY_AFTER]
+                .to_str()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert!((1..=120).contains(&seconds));
+            let bytes = axum::body::to_bytes(response.into_body(), 16384)
+                .await
+                .unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            match client {
+                ClientProtocol::Anthropic => assert_eq!(body["error"]["type"], "overloaded_error"),
+                ClientProtocol::Gemini => assert_eq!(body["error"]["status"], "UNAVAILABLE"),
+                _ => assert_eq!(body["error"]["code"], "upstream_error"),
+            }
+            let plain = error_response(client, RelayError::UpstreamUnavailable(None));
+            assert!(!plain.headers().contains_key(header::RETRY_AFTER));
+        }
+    }
+
     #[test]
     fn upstream_rate_limit_does_not_invent_retry_after_or_change_other_statuses() {
         for deadline in [

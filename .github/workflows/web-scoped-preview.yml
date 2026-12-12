@@ -519,6 +519,19 @@ jobs:
               tee "$RUNNER_TEMP/anthropic-stream-ledger.log"
             grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-stream-ledger.log"
           fi
+          if grep -Fq 'fn service_unavailable_preserves_bounded_advice_without_replay' tests/relay_http.rs; then
+            test=service_unavailable_preserves_bounded_advice_without_replay
+            cargo +1.100.0 test --locked --test relay_http "$test" -- --exact --color=never | tee "$RUNNER_TEMP/service-unavailable.log"
+            grep -Fx "test $test ... ok" "$RUNNER_TEMP/service-unavailable.log"
+            for test in model_http::native::tests::upstream_unavailable_preserves_protocol_and_bounded_deadline \
+              relay::zconv_compatibility_tests::responses_json_keeps_text_and_receipt_without_relaying_reasoning_ciphertext \
+              relay::zconv_compatibility_tests::responses_ciphertext_projection_rejects_ambiguous_receipts \
+              native_key_read::pricing::tests::token_pricing_requires_bearer_before_database_and_preserves_usage_pricing \
+              native_key_read::pricing::tests::token_pricing_pg_respects_live_key_group_model_ip_and_site_limits; do
+              cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never | tee "$RUNNER_TEMP/relay-production-fix.log"
+              grep -Fx "test $test ... ok" "$RUNNER_TEMP/relay-production-fix.log"
+            done
+          fi
           if grep -Fq 'fn anthropic_error_details_are_bounded_metadata' src/relay/rejection.rs; then
             cargo +1.100.0 test --locked --lib relay::rejection::tests:: -- --color=never
             for test in unreviewed_rate_limit_is_observed_without_replay_or_zero_usage \

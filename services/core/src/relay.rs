@@ -170,6 +170,13 @@ impl Inner {
     }
 }
 
+#[derive(Default)]
+struct RejectionObservation {
+    keyword_match: bool,
+    // A pure error is safe to classify, but only a reviewed route can authorize a replay.
+    pure_error: bool,
+}
+
 struct Active {
     inner: Arc<Inner>,
     id: u64,
@@ -895,7 +902,7 @@ impl Worker {
         &mut self,
         route: &Route,
         response: &mut reqwest::Response,
-    ) -> Result<bool, RelayError> {
+    ) -> Result<RejectionObservation, RelayError> {
         let status = response.status().as_u16();
         let rejection_status = route.pre_acceptance_rejection_statuses.contains(&status);
         let keywords = route
@@ -906,7 +913,7 @@ impl Worker {
             .map(|p| p.disable_keywords.as_slice())
             .unwrap_or_default();
         if !(400..600).contains(&status) && !rejection_status && keywords.is_empty() {
-            return Ok(false);
+            return Ok(RejectionObservation::default());
         }
         let limit = self.inner.limits.event_bytes.min(65_536);
         let skipped = if response
@@ -921,7 +928,7 @@ impl Worker {
         };
         if let Some(kind) = skipped {
             self.record_rejection_observation(route, status, kind, rejection_status, false);
-            return Ok(false);
+            return Ok(RejectionObservation::default());
         }
         // A known HTTP error needs only a short, whole-body diagnostic budget.
         // Reuse the original cancellation/deadline so diagnostics cannot hide a
@@ -970,7 +977,7 @@ impl Worker {
                     rejection_status,
                     false,
                 );
-                return Ok(false);
+                return Ok(RejectionObservation::default());
             }
             Err(error) => {
                 let kind = match &error {
@@ -983,7 +990,7 @@ impl Worker {
                 // An incomplete diagnostic body cannot replace the HTTP status
                 // or prove non-acceptance. Cancellation and the total deadline
                 // have already propagated through the unmatched-error branch.
-                return Ok(false);
+                return Ok(RejectionObservation::default());
             }
         };
         let kind = rejection_kind(route.protocol, &data);
@@ -999,9 +1006,10 @@ impl Worker {
             rejection_status,
             verified,
         );
-        Ok(crate::routing::RoutingReliability::matches_error(
-            keywords, &data,
-        ))
+        Ok(RejectionObservation {
+            keyword_match: crate::routing::RoutingReliability::matches_error(keywords, &data),
+            pure_error: kind.is_some(),
+        })
     }
 
     async fn execute(&mut self) -> Result<(), RelayError> {
@@ -1130,13 +1138,23 @@ impl Worker {
                     }
                     // A reviewed status plus a complete pure error envelope is
                     // positive rejection evidence. Status alone proves nothing.
+                    // Keep overload advice separate from a 429 channel hold. The
+                    // provider's reset time for a rate limit is not a 503 deadline.
+                    let unavailable_until =
+                        if status == 503 && response.headers().contains_key(header::RETRY_AFTER) {
+                            cooldown::deadline(response.headers(), std::time::SystemTime::now())
+                        } else {
+                            None
+                        };
                     match self.observe_rejection(&route, &mut response).await {
-                        Ok(matched) => {
-                            keyword_match = matched;
-                            if status == 429 {
-                                RelayError::UpstreamRateLimited(retry_at)
-                            } else {
-                                RelayError::UpstreamStatus(status)
+                        Ok(observed) => {
+                            keyword_match = observed.keyword_match;
+                            match status {
+                                429 => RelayError::UpstreamRateLimited(retry_at),
+                                503 if observed.pure_error => {
+                                    RelayError::UpstreamUnavailable(unavailable_until)
+                                }
+                                _ => RelayError::UpstreamStatus(status),
                             }
                         }
                         Err(error) => error,
@@ -1193,7 +1211,8 @@ impl Worker {
                         RelayError::UpstreamStatus(429) | RelayError::UpstreamRateLimited(_) => {
                             crate::routing::FailureKind::RateLimited
                         }
-                        RelayError::UpstreamStatus(500..=599) => {
+                        RelayError::UpstreamStatus(500..=599)
+                        | RelayError::UpstreamUnavailable(_) => {
                             crate::routing::FailureKind::ServerError
                         }
                         RelayError::UpstreamStatus(401 | 403) => {
@@ -1222,6 +1241,7 @@ impl Worker {
                 let raw_status = match &error {
                     RelayError::UpstreamStatus(status) => Some(*status),
                     RelayError::UpstreamRateLimited(_) => Some(429),
+                    RelayError::UpstreamUnavailable(_) => Some(503),
                     _ => None,
                 };
                 if let Some(mapped) = raw_status.and_then(|status| {
@@ -1229,8 +1249,11 @@ impl Worker {
                         .overrides
                         .as_ref()
                         .and_then(|overrides| overrides.status_codes.get(&status))
-                }) && (*mapped != 429 || !matches!(&error, RelayError::UpstreamRateLimited(_)))
-                {
+                }) && !matches!(
+                    (*mapped, &error),
+                    (429, RelayError::UpstreamRateLimited(_))
+                        | (503, RelayError::UpstreamUnavailable(_))
+                ) {
                     return Err(RelayError::MappedUpstreamStatus(*mapped));
                 }
                 return Err(error);
