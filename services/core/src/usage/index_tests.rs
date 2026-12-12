@@ -625,3 +625,65 @@ async fn native_admin_and_self_exports_share_filters_and_authorization(pool: PgP
         0
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn personal_archive_hint_preserves_native_logs_and_strict_history(pool: PgPool) {
+    let f = fixture(&pool).await;
+    let path = "/api/log/self";
+    let (_, native) = endpoint(&f, path, "page_size=1").await;
+    assert!(native["data"].get("history_unmapped").is_none());
+    sqlx::query(
+        "INSERT INTO core_history.sources(contract_version,source_archive_sha256,mapping_sha256,
+         source_namespace,observed_at,complete)
+         VALUES('core.history-source.v1',repeat('a',64),repeat('b',64),'prior',1700000000,true)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, native) = endpoint(&f, path, "page_size=1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(native["data"]["history_unmapped"], true);
+    assert_eq!(native["data"]["total"], 0);
+    let store = crate::history_read::HistoryStore::new(pool.clone());
+    let query = crate::history_read::HistoryQuery::default();
+    let read = || {
+        store.read(
+            &f.secret,
+            crate::history_read::ReadRoute::SelfSession,
+            &query,
+        )
+    };
+    assert_eq!(
+        read().await.unwrap_err(),
+        crate::history_read::HistoryError::Unavailable
+    );
+    sqlx::query(
+        "INSERT INTO core_history.scope_receipts
+         SELECT source_id,7,$1,NULL,source_archive_sha256,mapping_sha256,repeat('c',64),false
+         FROM core_history.sources",
+    )
+    .bind(f.owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, partial) = endpoint(&f, path, "page_size=1").await;
+    assert!(partial["data"].get("history_unmapped").is_none());
+    assert_eq!(
+        read().await.unwrap_err(),
+        crate::history_read::HistoryError::Unavailable
+    );
+    sqlx::query("UPDATE core_history.scope_receipts SET complete=true")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, covered) = endpoint(&f, path, "page_size=1").await;
+    assert!(covered["data"].get("history_unmapped").is_none());
+    assert_eq!(read().await.unwrap().total, 0);
+    sqlx::query("ALTER TABLE core_history.scope_receipts RENAME TO archived_receipts")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, native) = endpoint(&f, path, "page_size=1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(native["data"].get("history_unmapped").is_none());
+}

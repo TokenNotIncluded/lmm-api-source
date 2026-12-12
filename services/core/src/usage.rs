@@ -889,7 +889,7 @@ impl UsageStore {
         if administrator {
             log_details::attach_channel_names(&mut tx, &mut items).await?;
         }
-        let result = match projection {
+        let mut result = match projection {
             Projection::Logs | Projection::AdministratorLogs => {
                 json!({"items":items,"total":total,"page":f.page,"page_size":f.size})
             }
@@ -971,6 +971,17 @@ impl UsageStore {
             }
         };
         tx.commit().await?;
+        // Release the native transaction before consulting the optional archive.
+        if matches!(projection, Projection::Logs)
+            && crate::history_read::HistoryStore::personal_archive_unmapped(
+                &self.pool,
+                actor.user_id,
+                owner,
+            )
+            .await
+        {
+            result["history_unmapped"] = json!(true);
+        }
         Ok(ReadOutput::Json(result))
     }
 }

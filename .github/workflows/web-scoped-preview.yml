@@ -215,6 +215,14 @@ jobs:
               ./src/features/system-settings/hooks/option-writability.test.ts)
             bun run --filter @lmm/web i18n:sync
           fi
+          if grep -Fq history_unmapped apps/web/src/features/usage-logs/lib/history-response.ts; then
+            (
+              cd apps/web
+              for test in components/__tests__/initial-usage-source.test.tsx lib/history-response.test.ts; do
+                bun test --preload ./scripts/test-preload.mjs --timeout 15000 "./src/features/usage-logs/$test"
+              done
+            )
+          fi
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
@@ -571,6 +579,13 @@ jobs:
             cargo +1.100.0 test --locked --lib relay::request::responses_tools::tests:: -- --color=never 2>&1 | tee "$RUNNER_TEMP/responses-tools-test.log"
             grep -Fx 'test relay::request::responses_tools::tests::responses_preserves_deferred_tool_declarations ... ok' "$RUNNER_TEMP/responses-tools-test.log"
             grep -Fx 'test relay::request::responses_tools::tests::unsupported_field_reports_only_a_bounded_field_name ... ok' "$RUNNER_TEMP/responses-tools-test.log"
+          fi
+          if grep -Fq 'fn personal_archive_hint_preserves_native_logs_and_strict_history' src/usage/index_tests.rs; then
+            test=usage::index_tests::personal_archive_hint_preserves_native_logs_and_strict_history
+            cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never | tee "$RUNNER_TEMP/history-hint.log"
+            grep -Fx "test $test ... ok" "$RUNNER_TEMP/history-hint.log"
+            cargo +1.100.0 test --locked --test history_scope_receipts -- --color=never
+            cargo +1.100.0 test --locked --test history_http missing_or_incomplete_source_returns_503_never_faked_empty -- --exact --color=never
           fi
           if grep -Fq 'fn native_responses_require_unambiguous_items_and_tool_arguments' src/model_http/responses_native_tests.rs; then
             cargo +1.100.0 test --locked --lib model_http::responses_native::tests:: -- --color=never |

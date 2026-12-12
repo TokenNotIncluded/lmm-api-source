@@ -230,6 +230,28 @@ pub struct HistoryStore {
     pool: PgPool,
 }
 impl HistoryStore {
+    /// A discovery hint only. A missing mapping never authorizes a history
+    /// read or proves a zero balance. Partial evidence must stay visible.
+    pub(crate) async fn personal_archive_unmapped(pool: &PgPool, user: i64, owner: i64) -> bool {
+        let lookup = sqlx::query_scalar::<_, bool>(
+            r#"SELECT EXISTS (SELECT FROM core_history.sources)
+               AND NOT EXISTS (SELECT FROM core_history.sources
+                   WHERE NOT complete OR contract_version <> 'core.history-source.v1')
+               AND NOT EXISTS (SELECT FROM core_history.scope_receipts
+                   WHERE user_id=$1 AND owner_account_id=$2)
+               AND NOT EXISTS (SELECT FROM core_history.log_records
+                   WHERE user_id=$1 AND owner_account_id=$2)"#,
+        )
+        .bind(user)
+        .bind(owner)
+        .fetch_one(pool);
+        // The optional archive cannot block or fail a native usage read.
+        matches!(
+            tokio::time::timeout(std::time::Duration::from_millis(250), lookup).await,
+            Ok(Ok(true))
+        )
+    }
+
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
