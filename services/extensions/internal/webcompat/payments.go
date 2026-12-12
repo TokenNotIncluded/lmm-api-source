@@ -3,7 +3,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -130,7 +129,7 @@ func RegisterPayments(mux RouteRegistrar, auth *Authenticator, reader PaymentSta
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		writePaymentData(w, status)
+		writePaymentJSON(w, http.StatusOK, map[string]any{"success": true, "message": "", "data": status})
 	})
 }
 
@@ -178,25 +177,10 @@ func writePaymentError(w http.ResponseWriter, err error) {
 }
 
 func writePayment(w http.ResponseWriter, code int, label, message string) {
-	body, err := json.Marshal(map[string]any{"success": false, "code": label, "message": message})
-	if err != nil {
-		code = http.StatusServiceUnavailable
-		body = []byte(`{"success":false,"code":"PAYMENT_UNAVAILABLE","message":"Payment status could not be read."}`)
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	_, _ = w.Write(append(body, '\n'))
+	writePaymentJSON(w, code, map[string]any{"success": false, "code": label, "message": message})
 }
 
-func writePaymentData(w http.ResponseWriter, status PaymentPublicStatus) {
-	body, err := json.Marshal(map[string]any{"success": true, "message": "", "data": status})
-	if err != nil {
-		writePayment(w, http.StatusServiceUnavailable, "PAYMENT_UNAVAILABLE", "Payment status could not be read.")
-		return
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(append(body, '\n'))
+func writePaymentJSON(w http.ResponseWriter, code int, body any) {
+	writeWebJSON(w, code, body, http.StatusServiceUnavailable,
+		`{"success":false,"code":"PAYMENT_UNAVAILABLE","message":"Payment status could not be read."}`)
 }

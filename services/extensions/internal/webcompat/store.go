@@ -482,10 +482,8 @@ func storeLegacyQuery(r *http.Request, route storeWebRoute) (store.LegacyRequest
 	return request, nil
 }
 
-// Preserve exact JSON bytes for domain DTO validation and integer credits. The
-// transport bounds reads and rejects duplicate fields at every nesting level;
-// the domain owns unknown-field and action-specific validation.
-func storeBody(w http.ResponseWriter, r *http.Request, max int64, required bool) (json.RawMessage, error) {
+// Store and support have different field rules, but the same transport limits.
+func readJSONBody(w http.ResponseWriter, r *http.Request, max int64) ([]byte, error) {
 	if types := r.Header.Values("Content-Type"); len(types) > 1 {
 		return nil, store.ErrInvalid
 	} else if len(types) == 1 {
@@ -495,15 +493,23 @@ func storeBody(w http.ResponseWriter, r *http.Request, max int64, required bool)
 		}
 	}
 	if r.Body == nil {
-		if required {
-			return nil, store.ErrInvalid
-		}
 		return nil, nil
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, max)
 	body, err := io.ReadAll(r.Body)
 	if err != nil || !utf8.Valid(body) {
 		return nil, store.ErrInvalid
+	}
+	return body, nil
+}
+
+// Preserve exact JSON bytes for domain DTO validation and integer credits. The
+// transport bounds reads and rejects duplicate fields at every nesting level;
+// the domain owns unknown-field and action-specific validation.
+func storeBody(w http.ResponseWriter, r *http.Request, max int64, required bool) (json.RawMessage, error) {
+	body, err := readJSONBody(w, r, max)
+	if err != nil {
+		return nil, err
 	}
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) == 0 && !required {

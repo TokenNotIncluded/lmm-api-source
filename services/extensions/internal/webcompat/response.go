@@ -11,6 +11,27 @@ import (
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/store"
 )
 
+// Encode before committing the status. Each module keeps its public error contract.
+func writeWebJSON(w http.ResponseWriter, status int, body any, failureStatus int, failureBody string) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		status, data = failureStatus, []byte(failureBody)
+	}
+	writeJSONBytes(w, status, data)
+}
+
+func writeJSONBytes(w http.ResponseWriter, status int, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", "application/json; charset=utf-8")
+	h.Set("X-Content-Type-Options", "nosniff")
+	// Payment configuration and portal links carry an explicit private policy.
+	if policy := h.Get("Cache-Control"); policy != "no-store, private" && policy != "private, no-store" {
+		h.Set("Cache-Control", "no-store")
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(append(data, '\n'))
+}
+
 // Respond preserves the legacy success/message/data envelope. Errors are
 // allowlisted domain mappings; database and provider error strings stay private.
 func Respond(w http.ResponseWriter, value any, err error) {
@@ -32,16 +53,8 @@ func Respond(w http.ResponseWriter, value any, err error) {
 			body["data"] = value
 		}
 	}
-	encoded, encodeErr := json.Marshal(body)
-	if encodeErr != nil {
-		code = http.StatusInternalServerError
-		encoded = []byte(`{"success":false,"code":"STORE_UNAVAILABLE","message":"The shop could not complete this request."}`)
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(code)
-	_, _ = w.Write(append(encoded, '\n'))
+	writeWebJSON(w, code, body, http.StatusInternalServerError,
+		`{"success":false,"code":"STORE_UNAVAILABLE","message":"The shop could not complete this request."}`)
 }
 
 func responseError(err error) (int, string, string) {

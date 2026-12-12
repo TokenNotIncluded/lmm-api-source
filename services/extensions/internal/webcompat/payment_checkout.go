@@ -3,7 +3,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -76,10 +75,7 @@ func checkoutView(o payments.Order) paymentCheckoutView {
 }
 
 func checkoutData(w http.ResponseWriter, code int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": value})
+	writePaymentJSON(w, code, map[string]any{"success": true, "data": value})
 }
 
 func RegisterPaymentCheckout(mux RouteRegistrar, auth *Authenticator, service PaymentCheckoutService, portal PaymentPortal, presets payments.WalletPresets) {

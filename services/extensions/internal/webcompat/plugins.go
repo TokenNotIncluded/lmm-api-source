@@ -182,14 +182,6 @@ func pluginRespond(w http.ResponseWriter, value any, err error) {
 		}
 		body = map[string]any{"success": false, "code": label, "message": message}
 	}
-	encoded, encodeErr := json.Marshal(body)
-	if encodeErr != nil {
-		code = http.StatusServiceUnavailable
-		encoded = []byte(`{"success":false,"code":"PLUGIN_UNAVAILABLE","message":"The extension plugin operation is unavailable."}`)
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(code)
-	_, _ = w.Write(append(encoded, '\n'))
+	writeWebJSON(w, code, body, http.StatusServiceUnavailable,
+		`{"success":false,"code":"PLUGIN_UNAVAILABLE","message":"The extension plugin operation is unavailable."}`)
 }

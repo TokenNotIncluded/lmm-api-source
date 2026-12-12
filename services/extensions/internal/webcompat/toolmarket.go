@@ -398,14 +398,6 @@ func toolMarketRespond(w http.ResponseWriter, value any, err error) {
 			body["data"] = value
 		}
 	}
-	encoded, marshalErr := json.Marshal(body)
-	if marshalErr != nil {
-		code = http.StatusServiceUnavailable
-		encoded = []byte(`{"success":false,"code":"TOOL_MARKET_UNAVAILABLE","message":"Tool market operation could not be completed."}`)
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(code)
-	_, _ = w.Write(append(encoded, '\n'))
+	writeWebJSON(w, code, body, http.StatusServiceUnavailable,
+		`{"success":false,"code":"TOOL_MARKET_UNAVAILABLE","message":"Tool market operation could not be completed."}`)
 }

@@ -349,9 +349,5 @@ func operationsRespond(w http.ResponseWriter, value any, err error) {
 		code = 503
 		encoded = []byte(`{"success":false,"code":"OPERATIONS_UNAVAILABLE","message":"Operational content is unavailable."}`)
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(code)
-	_, _ = w.Write(append(encoded, '\n'))
+	writeJSONBytes(w, code, encoded)
 }

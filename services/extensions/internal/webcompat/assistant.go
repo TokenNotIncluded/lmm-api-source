@@ -3,7 +3,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -496,14 +495,6 @@ func assistantRespond(w http.ResponseWriter, value any, err error) {
 }
 
 func writeAssistantJSON(w http.ResponseWriter, code int, body any) {
-	data, marshalErr := json.Marshal(body)
-	if marshalErr != nil {
-		code = http.StatusServiceUnavailable
-		data = []byte(`{"success":false,"code":"ASSISTANT_UNAVAILABLE","message":"Assistant request could not be completed."}`)
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(code)
-	_, _ = w.Write(append(data, '\n'))
+	writeWebJSON(w, code, body, http.StatusServiceUnavailable,
+		`{"success":false,"code":"ASSISTANT_UNAVAILABLE","message":"Assistant request could not be completed."}`)
 }

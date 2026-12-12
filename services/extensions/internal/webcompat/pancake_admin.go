@@ -83,16 +83,11 @@ func respondPancakeAdmin(w http.ResponseWriter, value any, err error) {
 	}
 	if err != nil {
 		if partial, ok := value.(*payments.PancakePairResult); ok && partial != nil && partial.OrphanStore {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(http.StatusBadGateway)
-			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "message": "error", "code": "PAYMENT_PAIR_INCOMPLETE", "data": partial})
+			writePaymentJSON(w, http.StatusBadGateway, map[string]any{"success": false, "message": "error", "code": "PAYMENT_PAIR_INCOMPLETE", "data": partial})
 			return
 		}
 		writePaymentError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "success", "data": value})
+	writePaymentJSON(w, http.StatusOK, map[string]any{"success": true, "message": "success", "data": value})
 }

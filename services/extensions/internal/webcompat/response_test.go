@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -75,11 +76,30 @@ func TestRespondPendingRemainsAnUnsuccessfulRecoverableResult(t *testing.T) {
 }
 
 func TestRespondEncodingFailureDoesNotStartAPartialSuccess(t *testing.T) {
-	w := httptest.NewRecorder()
-	Respond(w, make(chan int), nil)
-	body := responseBody(t, w)
-	if w.Code != 500 || string(body["success"]) != "false" || string(body["code"]) != `"STORE_UNAVAILABLE"` {
-		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	for _, tc := range []struct {
+		respond func(http.ResponseWriter, any, error)
+		status  int
+		code    string
+	}{
+		{Respond, 500, "STORE_UNAVAILABLE"},
+		{assistantRespond, 503, "ASSISTANT_UNAVAILABLE"},
+		{pluginRespond, 503, "PLUGIN_UNAVAILABLE"},
+		{operationsRespond, 503, "OPERATIONS_UNAVAILABLE"},
+		{toolMarketRespond, 503, "TOOL_MARKET_UNAVAILABLE"},
+		{respondPancakeAdmin, 503, "PAYMENT_UNAVAILABLE"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			w.Header().Set("Cache-Control", "public")
+			tc.respond(w, make(chan int), nil)
+			body := responseBody(t, w)
+			if w.Code != tc.status || string(body["success"]) != "false" || string(body["code"]) != strconv.Quote(tc.code) || body["data"] != nil {
+				t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+			}
+			if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Fatal(w.Header())
+			}
+		})
 	}
 }
 

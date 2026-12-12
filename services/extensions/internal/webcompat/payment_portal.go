@@ -2,7 +2,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 
@@ -39,7 +38,6 @@ func RegisterPaymentPortal(mux RouteRegistrar, auth *Authenticator, portal Payme
 			writePaymentError(w, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "", "data": link})
+		writePaymentJSON(w, http.StatusOK, map[string]any{"success": true, "message": "", "data": link})
 	})
 }

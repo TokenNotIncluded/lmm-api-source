@@ -3,7 +3,6 @@ package webcompat
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
 	"github.com/TokenNotIncluded/lmm-api/extensions/internal/modules/store"
@@ -34,9 +33,8 @@ func RegisterEPayAdmin(mux RouteRegistrar, auth *Authenticator, admin EPayAdmin)
 			writePaymentError(w, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Vary", "Authorization")
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "message": "success", "data": value})
+		writePaymentJSON(w, http.StatusOK, map[string]any{"success": true, "message": "success", "data": value})
 	})
 }

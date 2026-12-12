@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -45,13 +44,7 @@ func RegisterSupport(mux RouteRegistrar, auth *Authenticator, service SupportSer
 				Respond(w, nil, store.ErrUnavailable)
 				return
 			}
-			var token string
-			for name, values := range r.Header {
-				if strings.EqualFold(name, "Authorization") {
-					token = strings.TrimPrefix(values[0], "Bearer ")
-					break
-				}
-			}
+			token := bearer(r)
 			scope := ""
 			switch pattern {
 			case "POST /api/store/support/conversations":
@@ -273,21 +266,9 @@ func supportQuery(r *http.Request, allowed ...string) (url.Values, error) {
 // Decode an object once, reject duplicate/case-alias fields before ordinary
 // decoding, and bound bytes before allocation. No raw decoder error is returned.
 func supportDecode(w http.ResponseWriter, r *http.Request, max int64, out any, allowed ...string) error {
-	if r.Body == nil {
-		return store.ErrInvalid
-	}
-	if types := r.Header.Values("Content-Type"); len(types) > 1 {
-		return store.ErrInvalid
-	} else if len(types) == 1 {
-		typ, params, err := mime.ParseMediaType(types[0])
-		if err != nil || typ != "application/json" || (params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8")) {
-			return store.ErrInvalid
-		}
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, max)
-	body, err := io.ReadAll(r.Body)
-	if err != nil || !utf8.Valid(body) {
-		return store.ErrInvalid
+	body, err := readJSONBody(w, r, max)
+	if err != nil {
+		return err
 	}
 	d := json.NewDecoder(bytes.NewReader(body))
 	first, err := d.Token()
