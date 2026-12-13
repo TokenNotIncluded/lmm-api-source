@@ -1157,7 +1157,8 @@ impl Worker {
                                 && self.report.attempts == 1
                                 && self.report.delivery
                                     == crate::routing::DeliveryState::PossiblyAccepted
-                                && self.report.emitted_bytes == 0
+                                // A local SSE ping increments emitted_bytes but never
+                                // advances the provider output checkpoint sequence.
                                 && self.checkpoint_sequence == 0
                                 && !self.report.provider_complete
                                 && self.encoder.usage() == Usage::default()
@@ -1242,16 +1243,21 @@ impl Worker {
                 http_status: self.report.upstream_status,
                 response_sha256: self.report.rejection_receipt_sha256.or(error_digest),
             };
-            let next = self
-                .gate
-                .run(
-                    self.inner.limits.hook_timeout,
-                    Phase::Route,
-                    self.inner
-                        .router
-                        .failed(&self.context, &self.request, &route, failure),
-                )
-                .await?;
+            let record = self
+                .inner
+                .router
+                .failed(&self.context, &self.request, &route, failure);
+            let next = if error_digest.is_some() {
+                // A complete, non-replayable HTTP failure can close a wallet hold.
+                // Give its transaction the same cancellation boundary as finalize.
+                timeout(self.inner.limits.hook_timeout, record)
+                    .await
+                    .map_err(|_| RelayError::Timeout(Phase::Route))??
+            } else {
+                self.gate
+                    .run(self.inner.limits.hook_timeout, Phase::Route, record)
+                    .await?
+            };
             let Some(next) = next else {
                 let raw_status = match &error {
                     RelayError::UpstreamStatus(status) => Some(*status),

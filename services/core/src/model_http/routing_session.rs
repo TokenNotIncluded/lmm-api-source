@@ -457,6 +457,9 @@ impl Bridge {
                 number,
                 &route.id,
                 &failure,
+                failure.http_status.is_some_and(|status| {
+                    route.pre_acceptance_rejection_statuses.contains(&status)
+                }),
             )
         })
         .await

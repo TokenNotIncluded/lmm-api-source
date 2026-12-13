@@ -5,8 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 
-async fn dispatch_retry_pg_case(pool: PgPool, failures: u8) {
-    let f = fixture(pool, 10_000_000).await;
+async fn runtime_gateway_fixture(f: &Fixture) -> (crate::test_runtime::RuntimeRole, Fixture) {
     let runtime = crate::test_runtime::RuntimeRole::create(&f.pool).await;
     runtime.optional("core_charging").await;
     runtime.optional("core_model").await;
@@ -18,6 +17,12 @@ async fn dispatch_retry_pg_case(pool: PgPool, failures: u8) {
         key_id: f.key_id,
         account: f.account,
     };
+    (runtime, runtime_fixture)
+}
+
+async fn dispatch_retry_pg_case(pool: PgPool, failures: u8) {
+    let f = fixture(pool, 10_000_000).await;
+    let (runtime, runtime_fixture) = runtime_gateway_fixture(&f).await;
     let supplier = CompatibilityProvider::start().await;
     let g = gateway(&runtime_fixture, &supplier.endpoint, vec![]);
     let id = crate::hex_codec::encode(Sha256::digest(format!("dispatch-retry-{failures}")));
@@ -696,6 +701,7 @@ async fn route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay(pool
 #[sqlx::test(migrations = false)]
 async fn route_failover_pg_wallet_error_waiver_is_atomic_without_replay(pool: PgPool) {
     let f = fixture(pool, 10_000_000).await;
+    let (runtime, runtime_fixture) = runtime_gateway_fixture(&f).await;
     let good = CompatibilityProvider::start().await;
     for (index, (mode, status)) in [
         (FailureReply::RetryAfter, 429),
@@ -705,11 +711,18 @@ async fn route_failover_pg_wallet_error_waiver_is_atomic_without_replay(pool: Pg
     .enumerate()
     {
         let bad = FailedSupplier::start(mode).await;
-        let g = failover_gateway(&f, &bad.base, &good.endpoint, false, false, false)
-            .with_wallet_initial_hold(500)
-            .unwrap()
-            .with_wallet_error_waivers(vec![429, 503])
-            .unwrap();
+        let g = failover_gateway(
+            &runtime_fixture,
+            &bad.base,
+            &good.endpoint,
+            false,
+            false,
+            false,
+        )
+        .with_wallet_initial_hold(500)
+        .unwrap()
+        .with_wallet_error_waivers(vec![429, 503])
+        .unwrap();
         let key = format!("waived-error-{index}");
         let (actual, body, id) = call(&g, &f, &key, index == 0, None).await;
         assert_eq!(actual, status, "{body}");
@@ -718,6 +731,7 @@ async fn route_failover_pg_wallet_error_waiver_is_atomic_without_replay(pool: Pg
         assert_eq!(charge.state, "settled");
         assert_eq!(charge.outcome.as_deref(), Some("failed"));
         assert_eq!((charge.settled, charge.refunded), (0, 0));
+        assert_eq!(checkpoint_rows(&f.pool, &id).await, 0);
         let hold: (i64, i64, bool) = sqlx::query_as(
             "SELECT reserved,captured,closed FROM core_charging.ledger_holds WHERE request_id=$1",
         )
@@ -757,6 +771,8 @@ async fn route_failover_pg_wallet_error_waiver_is_atomic_without_replay(pool: Pg
     }
     assert_eq!(requests(&f.pool).await, 2);
     assert_balance(&f, 10_000_000, 0).await;
+    drop(runtime_fixture);
+    runtime.cleanup().await;
 }
 
 #[sqlx::test(migrations = false)]
@@ -970,6 +986,15 @@ async fn cross_group_case(pool: PgPool, flag: bool, granted: bool) {
 
 #[sqlx::test(migrations = false)]
 async fn route_failover_pg_ping_keeps_confirmed_rejection_free_without_replay(pool: PgPool) {
+    ping_before_rejection(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn route_failover_pg_wallet_error_waiver_ignores_local_ping(pool: PgPool) {
+    ping_before_rejection(pool, false).await;
+}
+
+async fn ping_before_rejection(pool: PgPool, reviewed: bool) {
     let f = fixture(pool, 10_000_000).await;
     let good = CompatibilityProvider::start().await;
     let release = Arc::new(tokio::sync::Notify::new());
@@ -990,7 +1015,9 @@ async fn route_failover_pg_ping_keeps_confirmed_rejection_free_without_replay(po
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/v1", listener.local_addr().unwrap());
     let supplier = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let g = failover_gateway(&f, &base, &good.endpoint, true, false, false);
+    let g = failover_gateway(&f, &base, &good.endpoint, reviewed, false, false)
+        .with_wallet_error_waivers(vec![503])
+        .unwrap();
     let id = crate::hex_codec::encode(Sha256::digest("ping-before-rejection"));
     let (context, mut request) = admit(&g, &f, &id, "small-model", 16).await;
     request.stream = true;
@@ -1009,17 +1036,32 @@ async fn route_failover_pg_ping_keeps_confirmed_rejection_free_without_replay(po
         .unwrap();
     assert!(std::str::from_utf8(&output).unwrap().contains(": PING"));
     let done = completion.await.unwrap();
-    assert_eq!(done.report.delivery, routing::DeliveryState::Rejected);
+    assert_eq!(
+        done.report.delivery,
+        if reviewed {
+            routing::DeliveryState::Rejected
+        } else {
+            routing::DeliveryState::PossiblyAccepted
+        }
+    );
     assert_eq!(done.settlement, relay::Settlement::Confirmed);
     assert_eq!(done.report.attempts, 1);
     assert!(good.bodies.lock().unwrap().is_empty());
     let charge = receipt(&g, &id).await;
     assert!(charge.reserved > 0);
     assert_eq!((charge.state.as_str(), charge.settled), ("settled", 0));
-    assert!(
-        evidence(&f, &id).await.iter().any(|e| {
+    let events = evidence(&f, &id).await;
+    assert_eq!(
+        events.iter().any(|e| {
             e["kind"] == "model_no_acceptance" && e["receipt"]["outcome"] == "rejected"
-        })
+        }),
+        reviewed
+    );
+    assert_eq!(
+        events
+            .iter()
+            .any(|e| e["evidence"] == "wallet-error-waiver:v1"),
+        !reviewed
     );
     assert_balance(&f, 10_000_000, 0).await;
     supplier.abort();

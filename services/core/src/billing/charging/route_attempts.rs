@@ -28,7 +28,10 @@ impl Charging {
                 (status, failure.failure.kind),
                 (429, FailureKind::RateLimited) | (503, FailureKind::ServerError)
             )
-            && failure.failure.delivery == DeliveryState::PossiblyAccepted
+            && matches!(
+                failure.failure.delivery,
+                DeliveryState::PossiblyAccepted | DeliveryState::ResponseStarted
+            )
             && failure.response_sha256.is_some()
             && charge.source == Source::Wallet
             && charge.key_id.is_some()
@@ -191,6 +194,7 @@ impl Charging {
         number: u8,
         route_id: &str,
         failure: &crate::relay::AttemptFailure,
+        reviewed: bool,
     ) -> Result<()> {
         if !(1..=11).contains(&number)
             || (failure.failure.delivery == crate::routing::DeliveryState::Rejected
@@ -234,7 +238,7 @@ impl Charging {
         event(&mut tx, id, &event_id, detail).await?;
         // Record the site waiver and close the actual hold in the same transaction
         // as the failure. A crash after this commit cannot strand the reservation.
-        if number == 1 && self.waive_single_error(&stored.charge, failure) {
+        if !reviewed && number == 1 && self.waive_single_error(&stored.charge, failure) {
             let charge = stored.charge;
             live(&charge, now(&mut tx).await?)?;
             let proof = contract::load(&mut tx, &charge)
@@ -244,9 +248,10 @@ impl Charging {
             if !proof.permits_dispatch(route_id, wire) {
                 return Err(Error::Conflict);
             }
+            // The dispatch worker only supplies an unreviewed digest before its
+            // first output checkpoint. Reject any other charging evidence here.
             let clean: bool = sqlx::query_scalar(
-                "SELECT NOT EXISTS (SELECT FROM core_model.output_checkpoints WHERE request_id=$1)
-                 AND NOT EXISTS (SELECT FROM core_charging.usage_events WHERE request_id=$1
+                "SELECT NOT EXISTS (SELECT FROM core_charging.usage_events WHERE request_id=$1
                    AND event_id NOT IN ('start', 'reservation-contract:v1', 'reservation-admission:v1',
                       'wallet-initial-hold:v1', 'route-dispatch:1', 'route-failure:1'))"
             ).bind(id).fetch_one(&mut *tx).await?;

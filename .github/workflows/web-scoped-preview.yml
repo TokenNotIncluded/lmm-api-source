@@ -536,7 +536,7 @@ jobs:
           if grep -Fq 'fn configure_wallet_error_waivers' src/billing/charging/route_attempts.rs; then
             gate=model_http::selected_bound_tests::route_failover_tests::route_failover_pg_wallet_error_waiver_
             cargo +1.100.0 test --locked --lib "$gate" -- --color=never 2>&1 | tee "$RUNNER_TEMP/wallet-error.log"
-            for name in is_atomic_without_replay requires_complete_evidence; do
+            for name in is_atomic_without_replay requires_complete_evidence ignores_local_ping; do
               grep -Fx "test ${gate}${name} ... ok" "$RUNNER_TEMP/wallet-error.log"
             done
           fi
