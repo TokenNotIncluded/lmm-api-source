@@ -326,6 +326,11 @@ jobs:
           CARGO_TARGET_DIR: ${{ runner.temp }}/scoped-core-test-target
           STREAM_REGRESSION_COMMIT: ${{ inputs.stream_regression_commit }}
           FOLLOWUP_REGRESSION_COMMIT: ${{ inputs.followup_regression_commit }}
+          VERIFY_TOOL_MARKET: ${{ inputs.verify_tool_market }}
+          VERIFY_SSMCP_RELAY: ${{ inputs.verify_ssmcp_relay }}
+          VERIFY_SITE_STATISTICS: ${{ inputs.verify_site_statistics }}
+          VERIFY_EMAIL_REGISTRATION: ${{ inputs.verify_email_registration }}
+          CAPTURE_CORE_SCHEMA: ${{ inputs.capture_core_schema }}
         run: |
           set -euo pipefail
           rustup toolchain install 1.100.0 --profile minimal
@@ -343,25 +348,25 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
-          if [[ "${{ inputs.verify_tool_market }}" == true ]]; then
+          if [[ "$VERIFY_TOOL_MARKET" == true ]]; then
             cargo +1.100.0 test --locked --lib tool_market::credit_reports:: -- --color=never
             cargo +1.100.0 test --locked --test market_oauth -- --color=never
             cargo +1.100.0 test --locked --test market_oauth_independent -- --color=never
             exit 0
           fi
-          if [[ "${{ inputs.verify_ssmcp_relay }}" == true ]]; then
+          if [[ "$VERIFY_SSMCP_RELAY" == true ]]; then
             cargo +1.100.0 test --locked --lib ssmcp_relay::tests:: -- --color=never |
               tee "$RUNNER_TEMP/ssmcp-relay-test.log"
             grep -Fx 'test ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event ... ok' "$RUNNER_TEMP/ssmcp-relay-test.log"
             exit 0
           fi
-          if [[ "${{ inputs.verify_site_statistics }}" == true ]]; then
+          if [[ "$VERIFY_SITE_STATISTICS" == true ]]; then
             cargo +1.100.0 test --locked --lib history_http::statistics_tests:: -- --color=never |
               tee "$RUNNER_TEMP/site-statistics.log"
             grep -E '^test .*posted_opening_exposes_verified_balance_without_historical_usage \.\.\. ok$' "$RUNNER_TEMP/site-statistics.log"
             exit 0
           fi
-          if [[ "${{ inputs.verify_email_registration }}" == true ]]; then
+          if [[ "$VERIFY_EMAIL_REGISTRATION" == true ]]; then
             email_fixture=$(mktemp -d /tmp/lmm-email-business-XXXXXXXX)
             smtp_fixture=$(mktemp -d /tmp/lmm-email-pg-XXXXXXXX)
             install -d -m 0777 "$email_fixture/s"
@@ -398,7 +403,7 @@ jobs:
               "$RUNNER_TEMP/email-smtp.log"
             exit 0
           fi
-          if [[ "${{ inputs.capture_core_schema }}" == true ]]; then
+          if [[ "$CAPTURE_CORE_SCHEMA" == true ]]; then
             mkdir -p "$HOME/.local/state/lmm-api"
             export LMM_FRESH_CATALOG_CAPTURE="$HOME/.local/state/lmm-api/scoped-catalog.json"
             cargo +1.100.0 test --locked --lib capture_fresh_install_catalog -- --ignored --color=never
