@@ -37,6 +37,7 @@ pub struct Charging {
     pool: PgPool,
     ledger: Arc<dyn Ledger>,
     wallet_initial_hold_bps: Arc<AtomicU16>,
+    wallet_error_waivers: Arc<std::sync::OnceLock<Vec<u16>>>,
 }
 pub(crate) const WALLET_INITIAL_HOLD_EVENT: &str = "wallet-initial-hold:v1";
 const FULL_WALLET_HOLD_BPS: u16 = 10_000;
@@ -522,6 +523,7 @@ impl Charging {
             pool,
             ledger,
             wallet_initial_hold_bps: Arc::new(AtomicU16::new(FULL_WALLET_HOLD_BPS)),
+            wallet_error_waivers: Arc::default(),
         }
     }
 
@@ -1592,7 +1594,9 @@ impl Charging {
         Ok(charge)
     }
     fn evidence(evidence: &str) -> Result<()> {
-        if evidence.trim().is_empty() || evidence.len() > 500 || evidence == operator_writeoff::KIND
+        if evidence.trim().is_empty()
+            || evidence.len() > 500
+            || matches!(evidence, operator_writeoff::KIND | route_attempts::WALLET_ERROR_WAIVER)
         {
             Err(Error::Invalid)
         } else {

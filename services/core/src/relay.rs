@@ -174,7 +174,7 @@ impl Inner {
 struct RejectionObservation {
     keyword_match: bool,
     // A pure error is safe to classify, but only a reviewed route can authorize a replay.
-    pure_error: bool,
+    pure_error_sha256: Option<[u8; 32]>,
 }
 
 struct Active {
@@ -994,10 +994,11 @@ impl Worker {
             }
         };
         let kind = rejection_kind(route.protocol, &data);
-        let verified = rejection_status && kind.is_some();
+        let pure_error_sha256 = kind.map(|_| Sha256::digest(&data).into());
+        let verified = rejection_status && pure_error_sha256.is_some();
         if verified {
             self.report.delivery = crate::routing::DeliveryState::Rejected;
-            self.report.rejection_receipt_sha256 = Some(Sha256::digest(&data).into());
+            self.report.rejection_receipt_sha256 = pure_error_sha256;
         }
         self.record_rejection_observation(
             route,
@@ -1008,7 +1009,7 @@ impl Worker {
         );
         Ok(RejectionObservation {
             keyword_match: crate::routing::RoutingReliability::matches_error(keywords, &data),
-            pure_error: kind.is_some(),
+            pure_error_sha256,
         })
     }
 
@@ -1089,6 +1090,7 @@ impl Worker {
             let started = std::time::Instant::now();
             let mut retry_at = None;
             let mut keyword_match = false;
+            let mut error_digest = None;
             let error = match self.open(&route, body.clone()).await {
                 Ok(mut response) => {
                     let status = response.status().as_u16();
@@ -1149,9 +1151,22 @@ impl Worker {
                     match self.observe_rejection(&route, &mut response).await {
                         Ok(observed) => {
                             keyword_match = observed.keyword_match;
+                            // This digest is only for the wallet audit. The delivery
+                            // state and replay permission still require a reviewed rule.
+                            if matches!(status, 429 | 503)
+                                && self.report.attempts == 1
+                                && self.report.delivery
+                                    == crate::routing::DeliveryState::PossiblyAccepted
+                                && self.report.emitted_bytes == 0
+                                && self.checkpoint_sequence == 0
+                                && !self.report.provider_complete
+                                && self.encoder.usage() == Usage::default()
+                            {
+                                error_digest = observed.pure_error_sha256;
+                            }
                             match status {
                                 429 => RelayError::UpstreamRateLimited(retry_at),
-                                503 if observed.pure_error => {
+                                503 if observed.pure_error_sha256.is_some() => {
                                     RelayError::UpstreamUnavailable(unavailable_until)
                                 }
                                 _ => RelayError::UpstreamStatus(status),
@@ -1225,7 +1240,7 @@ impl Worker {
                     delivery: retry_delivery,
                 },
                 http_status: self.report.upstream_status,
-                response_sha256: self.report.rejection_receipt_sha256,
+                response_sha256: self.report.rejection_receipt_sha256.or(error_digest),
             };
             let next = self
                 .gate

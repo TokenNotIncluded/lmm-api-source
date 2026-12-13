@@ -746,6 +746,18 @@ impl Billing for Bridge {
                 if frozen.price != selected.price {
                     return Err(RelayError::SettlementPending);
                 }
+                // A site waiver atomically settled the single route failure before
+                // the relay reached finalization, including a lost COMMIT reply.
+                if report.delivery == crate::routing::DeliveryState::PossiblyAccepted
+                    && report.attempts == 1
+                    && matches!(report.upstream_status, Some(429 | 503))
+                    && !report.provider_complete
+                    && report.usage == crate::relay::Usage::default()
+                    && confirmed_settlement_amount(&frozen, &reservation.id, &selected.price,
+                        Usage::default(), Outcome::Failed, 0)
+                {
+                    return Ok(());
+                }
                 let semantics = contract.semantics();
                 frozen_usage_contract = Some((contract.bounds(), semantics.missing_cached_tokens_is_zero, semantics.missing_cache_creation_tokens_is_zero));
                 let price = frozen.price.clone();

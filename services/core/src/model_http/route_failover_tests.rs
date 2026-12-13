@@ -694,6 +694,111 @@ async fn route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay(pool
 }
 
 #[sqlx::test(migrations = false)]
+async fn route_failover_pg_wallet_error_waiver_is_atomic_without_replay(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let good = CompatibilityProvider::start().await;
+    for (index, (mode, status)) in [
+        (FailureReply::RetryAfter, 429),
+        (FailureReply::UnreviewedStatus(503), 503),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let bad = FailedSupplier::start(mode).await;
+        let g = failover_gateway(&f, &bad.base, &good.endpoint, false, false, false)
+            .with_wallet_initial_hold(500)
+            .unwrap()
+            .with_wallet_error_waivers(vec![429, 503])
+            .unwrap();
+        let key = format!("waived-error-{index}");
+        let (actual, body, id) = call(&g, &f, &key, index == 0, None).await;
+        assert_eq!(actual, status, "{body}");
+        assert!(!body.contains("synthetic"));
+        let charge = receipt(&g, &id).await;
+        assert_eq!(charge.state, "settled");
+        assert_eq!(charge.outcome.as_deref(), Some("failed"));
+        assert_eq!((charge.settled, charge.refunded), (0, 0));
+        let hold: (i64, i64, bool) = sqlx::query_as(
+            "SELECT reserved,captured,closed FROM core_charging.ledger_holds WHERE request_id=$1",
+        )
+        .bind(&id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(hold, ((charge.reserved + 19) / 20, 0, true));
+        assert_balance(&f, 10_000_000, 0).await;
+        let events = evidence(&f, &id).await;
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| e["kind"] == "final" && e["evidence"] == "wallet-error-waiver:v1")
+                .count(),
+            1
+        );
+        assert!(events.iter().any(|e| {
+            e["kind"] == "model_route_failure"
+                && e["failure"]["http_status"] == status
+                && e["failure"]["failure"]["delivery"] == "possibly_accepted"
+                && e["failure"]["response_sha256"]
+                    .as_array()
+                    .is_some_and(|digest| digest.len() == 32)
+        }));
+        assert!(!events.iter().any(|e| matches!(
+            e["kind"].as_str(),
+            Some(
+                "model_no_acceptance" | "unknown_provider_usage" | "provider_observation" | "usage"
+            )
+        )));
+        assert_eq!(call(&g, &f, &key, index == 0, None).await.0, 409);
+        assert_eq!(bad.hits.load(Ordering::SeqCst), 1);
+        assert!(good.bodies.lock().unwrap().is_empty());
+        assert_eq!(g.reconcile_completed_streams(10).await.unwrap(), 0);
+        assert_eq!(receipt(&g, &id).await, charge);
+    }
+    assert_eq!(requests(&f.pool).await, 2);
+    assert_balance(&f, 10_000_000, 0).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn route_failover_pg_wallet_error_waiver_requires_complete_evidence(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let good = CompatibilityProvider::start().await;
+    let mut held = 0;
+    for (index, (mode, allowed)) in [
+        (FailureReply::RateLimited, vec![503]),
+        (FailureReply::Rejected, vec![429]),
+        (FailureReply::ToolEvidence, vec![429, 503]),
+        (FailureReply::NestedToolEvidence, vec![429, 503]),
+        (FailureReply::OversizedRejection, vec![429, 503]),
+        (FailureReply::StalledRejection, vec![429, 503]),
+        (FailureReply::UnreviewedStatus(502), vec![429, 503]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let bad = FailedSupplier::start(mode).await;
+        let g = failover_gateway(&f, &bad.base, &good.endpoint, false, false, false)
+            .with_wallet_error_waivers(allowed)
+            .unwrap();
+        let (_, _, id) = call(&g, &f, &format!("uncertain-{index}"), false, None).await;
+        let charge = receipt(&g, &id).await;
+        assert_eq!(charge.state, "reconcile", "{index}");
+        assert!(charge.reserved > 0);
+        held += charge.reserved;
+        assert_balance(&f, 10_000_000 - held, held).await;
+        assert_eq!(bad.hits.load(Ordering::SeqCst), 1);
+        assert!(good.bodies.lock().unwrap().is_empty());
+    }
+    for invalid in [vec![500], vec![429, 429], vec![503, 200]] {
+        assert!(
+            gateway(&f, &good.endpoint, vec![])
+                .with_wallet_error_waivers(invalid)
+                .is_err()
+        );
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn route_failover_pg_duplicate_503_backs_off_before_reservation(pool: PgPool) {
     let f = fixture(pool, 100_000_000).await;
     let bad = FailedSupplier::start(FailureReply::UnreviewedStatus(503)).await;

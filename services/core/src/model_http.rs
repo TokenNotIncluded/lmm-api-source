@@ -163,6 +163,16 @@ impl ModelGateway {
         Ok(self)
     }
 
+    /// The site may absorb the cost of a single failed text attempt. This
+    /// policy never grants permission to dispatch another request.
+    pub(crate) fn with_wallet_error_waivers(self, statuses: Vec<u16>) -> Result<Self, RelayError> {
+        self.bridge
+            .charging
+            .configure_wallet_error_waivers(statuses)
+            .map_err(|_| RelayError::Invalid("invalid wallet_error_waiver_statuses"))?;
+        Ok(self)
+    }
+
     pub(crate) fn model_charging(&self) -> Charging {
         self.bridge.charging.clone()
     }

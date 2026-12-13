@@ -1,7 +1,50 @@
 //! Append-only transport evidence for one reservation and one frozen sale.
 use super::*;
 
+pub(super) const WALLET_ERROR_WAIVER: &str = "wallet-error-waiver:v1";
+
 impl Charging {
+    pub(crate) fn configure_wallet_error_waivers(&self, mut statuses: Vec<u16>) -> Result<()> {
+        statuses.sort_unstable();
+        if statuses.iter().any(|status| !matches!(*status, 429 | 503))
+            || statuses.windows(2).any(|pair| pair[0] == pair[1])
+        {
+            return Err(Error::Invalid);
+        }
+        self.wallet_error_waivers
+            .set(statuses)
+            .map_err(|_| Error::Conflict)
+    }
+
+    fn waive_single_error(&self, charge: &Charge, failure: &crate::relay::AttemptFailure) -> bool {
+        use crate::routing::{DeliveryState, FailureKind};
+        let Some(status) = failure.http_status else {
+            return false;
+        };
+        self.wallet_error_waivers
+            .get()
+            .is_some_and(|allowed| allowed.contains(&status))
+            && matches!(
+                (status, failure.failure.kind),
+                (429, FailureKind::RateLimited) | (503, FailureKind::ServerError)
+            )
+            && failure.failure.delivery == DeliveryState::PossiblyAccepted
+            && failure.response_sha256.is_some()
+            && charge.source == Source::Wallet
+            && charge.key_id.is_some()
+            && charge.oauth_source.is_none()
+            && charge.price.image.is_none()
+            && charge.price.audio.is_none()
+            && charge.price.tool.is_none()
+            && charge.price.grounding.is_none()
+            && charge.price.text_request.is_none()
+            && charge.price.upstream_cost_group_ppm.is_none()
+            && charge.usage == Usage::default()
+            && charge.settled == 0
+            && charge.refunded == 0
+            && charge.reserved > 0
+    }
+
     /// The final worker classifies delivery before recording zero consumption.
     /// A zero token count or bare HTTP status can never create this evidence.
     pub(crate) async fn record_no_acceptance(
@@ -189,6 +232,43 @@ impl Charging {
             return Err(Error::WrongState);
         }
         event(&mut tx, id, &event_id, detail).await?;
+        // Record the site waiver and close the actual hold in the same transaction
+        // as the failure. A crash after this commit cannot strand the reservation.
+        if number == 1 && self.waive_single_error(&stored.charge, failure) {
+            let charge = stored.charge;
+            live(&charge, now(&mut tx).await?)?;
+            let proof = contract::load(&mut tx, &charge)
+                .await?
+                .ok_or(Error::Invalid)?;
+            let wire = dispatch["wire_sha256"].as_str().ok_or(Error::Conflict)?;
+            if !proof.permits_dispatch(route_id, wire) {
+                return Err(Error::Conflict);
+            }
+            let clean: bool = sqlx::query_scalar(
+                "SELECT NOT EXISTS (SELECT FROM core_model.output_checkpoints WHERE request_id=$1)
+                 AND NOT EXISTS (SELECT FROM core_charging.usage_events WHERE request_id=$1
+                   AND event_id NOT IN ('start', 'reservation-contract:v1', 'reservation-admission:v1',
+                      'wallet-initial-hold:v1', 'route-dispatch:1', 'route-failure:1'))"
+            ).bind(id).fetch_one(&mut *tx).await?;
+            if clean {
+                let usage = Usage::default();
+                proof.check_usage(&charge, usage)?;
+                if charge.price.cost(usage)? != 0 {
+                    return Err(Error::Conflict);
+                }
+                // This is a customer waiver. No provider usage or rejection receipt
+                // is inferred and the original possibly_accepted evidence survives.
+                self.post_settlement(
+                    &mut tx,
+                    charge,
+                    usage,
+                    Outcome::Failed,
+                    Some(WALLET_ERROR_WAIVER),
+                    0,
+                )
+                .await?;
+            }
+        }
         commit(tx).await
     }
 }

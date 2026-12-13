@@ -3516,6 +3516,8 @@ struct ModelConfig {
     generation_target_default_timeout_seconds: Option<u64>,
     max_output_tokens: u32,
     wallet_initial_hold_bps: Option<u16>,
+    #[serde(default)]
+    wallet_error_waiver_statuses: Vec<u16>,
     // Callable Chat/Responses declarations, independent of stream blocks.
     max_tools: Option<usize>,
     #[serde(default)]
@@ -3797,6 +3799,8 @@ fn model_gateway_with_origins(
     let gateway = gateway
         .with_wallet_initial_hold(config.wallet_initial_hold_bps.unwrap_or(10_000))
         .map_err(|_| invalid_config("invalid wallet_initial_hold_bps"))?
+        .with_wallet_error_waivers(config.wallet_error_waiver_statuses)
+        .map_err(|_| invalid_config("invalid wallet_error_waiver_statuses"))?
         .with_legacy_precharge(config.legacy_precharge)
         .map_err(|_| invalid_config("invalid legacy precharge source contracts"))?
         .with_audio_rules(config.audio_rules)

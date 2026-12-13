@@ -450,10 +450,17 @@ impl Bridge {
                 },
             )
         };
-        self.charging
-            .record_route_failure(&context.request_id, &worker, number, &route.id, &failure)
-            .await
-            .map_err(super::super::billing::error)?;
+        super::super::billing::retry(|| {
+            self.charging.record_route_failure(
+                &context.request_id,
+                &worker,
+                number,
+                &route.id,
+                &failure,
+            )
+        })
+        .await
+        .map_err(super::super::billing::error)?;
         if !matches!(
             failure.failure.delivery,
             DeliveryState::NotSent | DeliveryState::Rejected
