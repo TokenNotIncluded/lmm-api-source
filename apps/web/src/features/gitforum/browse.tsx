@@ -91,11 +91,15 @@ function ForumList({ page }: { page: number }) {
     select: (list) => ({
       ...list,
       posts: list.posts.flatMap((item) => {
-        const viewer = client.getQueryData<ForumContext | null>(
+        const cached = client.getQueryState<ForumContext | null>(
           viewerKey(userId, sessionId, item.id),
         )
-        if (viewer === null) return []
-        const live = viewer?.post
+        if (cached?.data === null) return []
+        // Older reads must not mask a newer publish. Only a locally confirmed
+        // moderation can outlive the normal one-minute read window.
+        if (!cached?.data || (!cached.data.locallyModerated &&
+          Date.now() - cached.dataUpdatedAt >= 60_000)) return [item]
+        const live = cached.data.post
         return [live?.status ? { ...item, status: live.status } : item]
       }),
     }),

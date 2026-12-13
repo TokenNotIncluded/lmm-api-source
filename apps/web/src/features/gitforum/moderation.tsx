@@ -123,6 +123,7 @@ export function ManagePost({
         client.setQueryData<ForumContext | null>(key, (value) =>
           value?.post ? {
             ...value,
+            locallyModerated: true,
             post: { ...value.post, status, duplicate_of, version: receipt.blob_sha },
           } : value,
         )

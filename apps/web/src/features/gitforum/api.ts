@@ -49,7 +49,7 @@ const receiptSchema = z.object({
   published: z.literal(false),
 })
 
-export type ForumContext = z.infer<typeof contextSchema>
+export type ForumContext = z.infer<typeof contextSchema> & { locallyModerated?: true }
 export type ForumReceipt = z.infer<typeof receiptSchema>
 
 export function currentForumScope(): ForumScope | undefined {
