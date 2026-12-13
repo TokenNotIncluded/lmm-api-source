@@ -17,7 +17,11 @@ import {
   type ForumScope,
   type ForumAttempt,
 } from './model.js'
-import { forumCommitUrl, forumShareUrl, parseForumBrowseSearch } from './read.js'
+import {
+  forumCommitUrl,
+  forumShareUrl,
+  parseForumBrowseSearch,
+} from './read.js'
 
 const post = '4ac2904a-2cfa-4a23-a453-69712865293e'
 const operation = '91da3543-31d9-4c83-a9f3-8f218d1fca45'
@@ -55,7 +59,7 @@ describe('GitForum write intent', () => {
       operation,
       '',
       draft,
-      false,
+      false
     )
     const firstWireBody = JSON.stringify(submission.body)
     draft = 'Changed after a network timeout'
@@ -74,7 +78,7 @@ describe('GitForum write intent', () => {
       operation,
       '',
       '',
-      true,
+      true
     )
     assert.deepEqual(like, {
       method: 'put',
@@ -87,7 +91,7 @@ describe('GitForum write intent', () => {
       operation,
       '',
       '',
-      false,
+      false
     )
     assert.deepEqual(unlike.body, { liked: false })
   })
@@ -98,7 +102,7 @@ describe('GitForum write intent', () => {
       operation,
       '',
       'Original comment',
-      false,
+      false
     )
     let attempt: ForumAttempt = { submission, uncertain: false }
     attempt = failedForumAttempt(attempt, true)
@@ -112,7 +116,7 @@ describe('GitForum write intent', () => {
     })
     assert.equal(
       failedForumAttempt({ submission, uncertain: false }, false),
-      null,
+      null
     )
   })
 
@@ -125,8 +129,8 @@ describe('GitForum write intent', () => {
         operation,
         title,
         'x'.repeat(MAX_BODY_BYTES),
-        false,
-      ),
+        false
+      )
     )
     assert.throws(() =>
       createSubmission(
@@ -134,8 +138,8 @@ describe('GitForum write intent', () => {
         operation,
         `${title}😀`,
         'body',
-        false,
-      ),
+        false
+      )
     )
     assert.throws(() =>
       createSubmission(
@@ -143,14 +147,14 @@ describe('GitForum write intent', () => {
         operation,
         '',
         '中'.repeat(Math.ceil(MAX_BODY_BYTES / 3)),
-        false,
-      ),
+        false
+      )
     )
     assert.throws(() =>
-      createSubmission({ action: 'post' }, operation, ' ', 'body', false),
+      createSubmission({ action: 'post' }, operation, ' ', 'body', false)
     )
     assert.throws(() =>
-      createSubmission({ action: 'post' }, operation, 'title', '\n\t ', false),
+      createSubmission({ action: 'post' }, operation, 'title', '\n\t ', false)
     )
   })
 
@@ -177,9 +181,9 @@ describe('GitForum session boundary', () => {
         () => ({ userId: 8, sessionId: 'other-login' }),
         async () => {
           sent = true
-        },
+        }
       ),
-      ForumSessionChanged,
+      ForumSessionChanged
     )
     assert.equal(sent, false)
   })
@@ -198,7 +202,7 @@ describe('GitForum session boundary', () => {
       const request = inForumScope(
         scope,
         () => current,
-        () => response,
+        () => response
       )
       current = changed
       finish('commit receipt')
@@ -210,7 +214,7 @@ describe('GitForum session boundary', () => {
     const result = await inForumScope(
       scope,
       () => ({ ...scope }),
-      async () => 'receipt',
+      async () => 'receipt'
     )
     assert.equal(result, 'receipt')
   })
@@ -221,49 +225,83 @@ describe('GitForum permalinks', () => {
     const origin = 'https://example.com'
     const base = `${origin}/forum?post=${post}`
     assert.equal(forumShareUrl(origin, post), base)
-    assert.equal(forumShareUrl(origin, post, operation, 1), `${base}&comment=${operation}`)
-    assert.equal(forumShareUrl(origin, post, operation, 2), `${base}&comment=${operation}&commentPage=2`)
-    const valid = parseForumBrowseSearch({ post, comment: operation, commentPage: 2 })
+    assert.equal(
+      forumShareUrl(origin, post, operation, 1),
+      `${base}&comment=${operation}`
+    )
+    assert.equal(
+      forumShareUrl(origin, post, operation, 2),
+      `${base}&comment=${operation}&commentPage=2`
+    )
+    const valid = parseForumBrowseSearch({
+      post,
+      comment: operation,
+      commentPage: 2,
+    })
     assert.equal(valid.comment, operation)
     assert.equal(valid.commentPage, 2)
-    assert.equal(parseForumBrowseSearch({ comment: operation }).comment, undefined)
-    assert.equal(parseForumBrowseSearch({ post, comment: 'invalid' }).comment, undefined)
+    assert.equal(
+      parseForumBrowseSearch({ comment: operation }).comment,
+      undefined
+    )
+    assert.equal(
+      parseForumBrowseSearch({ post, comment: 'invalid' }).comment,
+      undefined
+    )
     assert.throws(() => forumShareUrl(origin, post, '../settings'))
   })
 
   test('only full commit hashes produce a direct link to the forum repository', () => {
     const sha = 'b'.repeat(40)
-    assert.equal(forumCommitUrl(sha), `https://github.com/LIghtJUNction/gitforum/commit/${sha}`)
-    for (const bad of [undefined, 'abc', 'https://example.org/', `${sha}/other`]) {
+    assert.equal(
+      forumCommitUrl(sha),
+      `https://github.com/LIghtJUNction/gitforum/commit/${sha}`
+    )
+    for (const bad of [
+      undefined,
+      'abc',
+      'https://example.org/',
+      `${sha}/other`,
+    ]) {
       assert.equal(forumCommitUrl(bad), undefined)
     }
   })
 })
 
 test('repairs only a standalone middle-dot closer in an unfinished typed fence', () => {
-  const body = ['```python', 'print(1)', '···', '', '### 表格', '| A |'].join('\r\n')
+  const body = ['```python', 'print(1)', '···', '', '### 表格', '| A |'].join(
+    '\r\n'
+  )
   assert.equal(repairForumCodeFence(body), body.replace('···', '```'))
-  for (const valid of [body + '\r\n```', body.replace('```python', '~~~python'),
-    body.replace('### 表格', 'plain text'), body.replace('···', '...'),
-    body.replace('```python', '```'), body + '\r\n···\r\n\r\n### Another heading']) {
+  for (const valid of [
+    `${body}\r\n\`\`\``,
+    body.replace('```python', '~~~python'),
+    body.replace('### 表格', 'plain text'),
+    body.replace('···', '...'),
+    body.replace('```python', '```'),
+    `${body}\r\n···\r\n\r\n### Another heading`,
+  ]) {
     assert.equal(repairForumCodeFence(valid), valid)
   }
 })
 
-
 describe('GitForum moderation', () => {
   const version = 'b'.repeat(40)
-  const path = '/api/gitforum/posts/' + post
+  const path = `/api/gitforum/posts/${post}`
   const origin = 'https://example.com'
 
   test('accepts a different post ID or its unambiguous forum share link', () => {
     const link = forumShareUrl(origin, operation, post, 2)
-    for (const input of [operation, ' ' + link + ' ', link.slice(origin.length)]) {
+    for (const input of [operation, ` ${link} `, link.slice(origin.length)]) {
       assert.equal(originalPostId(input, post, origin), operation)
     }
     for (const input of [
-      post, forumShareUrl(origin, post), 'bad-id', '',
-      link + '&post=' + post, link.replace('/forum', '/elsewhere'),
+      post,
+      forumShareUrl(origin, post),
+      'bad-id',
+      '',
+      `${link}&post=${post}`,
+      link.replace('/forum', '/elsewhere'),
       link.replace(origin, 'https://other.example.com'),
     ]) {
       assert.equal(originalPostId(input, post, origin), undefined)
@@ -271,19 +309,34 @@ describe('GitForum moderation', () => {
   })
 
   test('binds each intent to the observed post version and clears duplicate links on reopen', () => {
-    for (const status of ['open', 'completed', 'duplicate', 'closed'] as const) {
+    for (const status of [
+      'open',
+      'completed',
+      'duplicate',
+      'closed',
+    ] as const) {
       assert.deepEqual(moderationRequest(post, version, status), {
-        method: 'put', path: path + '/status', body: { status, version },
+        method: 'put',
+        path: `${path}/status`,
+        body: { status, version },
       })
     }
-    assert.deepEqual(moderationRequest(post, version, 'duplicate', operation).body, {
-      status: 'duplicate', version, duplicate_of: operation,
-    })
+    assert.deepEqual(
+      moderationRequest(post, version, 'duplicate', operation).body,
+      {
+        status: 'duplicate',
+        version,
+        duplicate_of: operation,
+      }
+    )
     assert.deepEqual(moderationRequest(post, version, 'open', operation).body, {
-      status: 'open', version,
+      status: 'open',
+      version,
     })
     assert.deepEqual(moderationRequest(post, version, 'delete'), {
-      method: 'delete', path, body: { version },
+      method: 'delete',
+      path,
+      body: { version },
     })
     assert.throws(() => moderationRequest(post, version, 'duplicate', post))
     assert.throws(() => moderationRequest(post, '', 'delete'))

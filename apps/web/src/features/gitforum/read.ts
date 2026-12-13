@@ -60,13 +60,14 @@ export function forumShareUrl(
   origin: string,
   post: string,
   comment?: string,
-  commentPage?: number,
+  commentPage?: number
 ) {
   const url = new URL('/forum', origin)
   url.searchParams.set('post', id.parse(post))
   if (comment) {
     url.searchParams.set('comment', id.parse(comment))
-    if (pageNumber(commentPage)) url.searchParams.set('commentPage', String(commentPage))
+    if (pageNumber(commentPage))
+      url.searchParams.set('commentPage', String(commentPage))
   }
   return url.href
 }
@@ -77,7 +78,9 @@ function pageNumber(value: unknown) {
     : undefined
 }
 
-export function parseForumBrowseSearch(value: Record<string, unknown>): ForumBrowseSearch {
+export function parseForumBrowseSearch(
+  value: Record<string, unknown>
+): ForumBrowseSearch {
   const post = id.safeParse(value.post)
   return {
     page: pageNumber(value.page),
@@ -90,7 +93,7 @@ export function parseForumBrowseSearch(value: Record<string, unknown>): ForumBro
 async function getJSON<T>(
   path: string,
   schema: z.ZodType<T>,
-  signal: AbortSignal,
+  signal: AbortSignal
 ): Promise<T> {
   const response = await fetch(new URL(path, BASE_URL), {
     credentials: 'omit',
@@ -98,24 +101,42 @@ async function getJSON<T>(
     referrerPolicy: 'no-referrer',
     signal,
   })
-  if (!response.ok) throw new Error(`Forum feed returned HTTP ${response.status}`)
+  if (!response.ok)
+    throw new Error(`Forum feed returned HTTP ${response.status}`)
   return schema.parse(await response.json())
 }
 
 export async function readForumList(page: number, signal: AbortSignal) {
-  const result = await getJSON(page === 1 ? 'index.json' : `page/${page}/index.json`, list, signal)
+  const result = await getJSON(
+    page === 1 ? 'index.json' : `page/${page}/index.json`,
+    list,
+    signal
+  )
   if (result.page !== page) throw new Error('Unexpected forum page')
   return result
 }
 
 export async function readForumPost(post: string, signal: AbortSignal) {
-  const result = await getJSON(`posts/${id.parse(post)}/index.json`, detail, signal)
+  const result = await getJSON(
+    `posts/${id.parse(post)}/index.json`,
+    detail,
+    signal
+  )
   if (result.id !== post) throw new Error('Unexpected forum post')
   return result
 }
 
-export async function readForumComments(post: string, page: number, signal: AbortSignal) {
-  const result = await getJSON(`posts/${id.parse(post)}/comments/${page}.json`, comments, signal)
-  if (result.page !== page || result.post !== post) throw new Error('Unexpected comment page')
+export async function readForumComments(
+  post: string,
+  page: number,
+  signal: AbortSignal
+) {
+  const result = await getJSON(
+    `posts/${id.parse(post)}/comments/${page}.json`,
+    comments,
+    signal
+  )
+  if (result.page !== page || result.post !== post)
+    throw new Error('Unexpected comment page')
   return result
 }

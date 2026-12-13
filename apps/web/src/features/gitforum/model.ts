@@ -4,7 +4,12 @@ export const MAX_TITLE_CHARACTERS = 200
 export const POST_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-export const POST_STATUSES = ['open', 'completed', 'duplicate', 'closed'] as const
+export const POST_STATUSES = [
+  'open',
+  'completed',
+  'duplicate',
+  'closed',
+] as const
 export type PostStatus = (typeof POST_STATUSES)[number]
 export type ModerationAction = PostStatus | 'delete'
 export type ModerationRequest =
@@ -22,9 +27,13 @@ export function originalPostId(input: string, post: string, origin: string) {
       const url = new URL(id, origin)
       const values = url.searchParams.getAll('post')
       if (
-        url.origin !== origin || url.username || url.password ||
-        url.pathname !== '/forum' || values.length !== 1
-      ) return undefined
+        url.origin !== origin ||
+        url.username ||
+        url.password ||
+        url.pathname !== '/forum' ||
+        values.length !== 1
+      )
+        return undefined
       id = values[0]
     } catch {
       return undefined
@@ -37,19 +46,25 @@ export function moderationRequest(
   post: string,
   version: string,
   action: ModerationAction,
-  original?: string,
+  original?: string
 ): ModerationRequest {
-  if (!POST_ID.test(post) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(version))
+  if (!POST_ID.test(post) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(version)) {
     throw new Error('Invalid post revision')
-  const path = '/api/gitforum/posts/' + post
+  }
+  const path = `/api/gitforum/posts/${post}`
   if (action === 'delete') return { method: 'delete', path, body: { version } }
   const body = { status: action, version }
   if (action === 'duplicate' && original) {
-    if (original === post || !POST_ID.test(original))
+    if (original === post || !POST_ID.test(original)) {
       throw new Error('Invalid original post')
-    return { method: 'put', path: path + '/status', body: { ...body, duplicate_of: original } }
+    }
+    return {
+      method: 'put',
+      path: `${path}/status`,
+      body: { ...body, duplicate_of: original },
+    }
   }
-  return { method: 'put', path: path + '/status', body }
+  return { method: 'put', path: `${path}/status`, body }
 }
 
 export type ForumSearch = {
@@ -76,7 +91,7 @@ export type ForumAttempt = {
 
 export function failedForumAttempt(
   attempt: ForumAttempt,
-  uncertain: boolean,
+  uncertain: boolean
 ): ForumAttempt {
   if (!attempt || (!attempt.uncertain && !uncertain)) return null
   return { submission: attempt.submission, uncertain: true }
@@ -103,8 +118,9 @@ export function httpsLink(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 4096) return undefined
   try {
     const url = new URL(value)
-    if (url.protocol !== 'https:' || url.username || url.password)
+    if (url.protocol !== 'https:' || url.username || url.password) {
       return undefined
+    }
     return url.href
   } catch {
     return undefined
@@ -120,32 +136,37 @@ export function createSubmission(
   id: string,
   title: string,
   body: string,
-  liked: boolean,
+  liked: boolean
 ): ForumSubmission {
-  if (search.invalid || !POST_ID.test(id))
+  if (search.invalid || !POST_ID.test(id)) {
     throw new Error('Invalid forum submission')
+  }
   if (search.action === 'like') {
-    if (!search.post || !POST_ID.test(search.post))
+    if (!search.post || !POST_ID.test(search.post)) {
       throw new Error('Invalid forum post')
+    }
     return {
       method: 'put',
       path: `/api/gitforum/posts/${search.post}/like`,
       body: { liked },
     }
   }
-  if (!body.trim() || bodyBytes(body) > MAX_BODY_BYTES)
+  if (!body.trim() || bodyBytes(body) > MAX_BODY_BYTES) {
     throw new Error('Invalid forum body')
+  }
   if (search.action === 'comment') {
-    if (!search.post || !POST_ID.test(search.post))
+    if (!search.post || !POST_ID.test(search.post)) {
       throw new Error('Invalid forum post')
+    }
     return {
       method: 'post',
       path: `/api/gitforum/posts/${search.post}/comments`,
       body: { id, body },
     }
   }
-  if (!title.trim() || [...title].length > MAX_TITLE_CHARACTERS)
+  if (!title.trim() || [...title].length > MAX_TITLE_CHARACTERS) {
     throw new Error('Invalid forum title')
+  }
   return {
     method: 'post',
     path: '/api/gitforum/posts',
@@ -155,7 +176,7 @@ export function createSubmission(
 
 export function sameForumScope(
   a: ForumScope,
-  b: ForumScope | undefined,
+  b: ForumScope | undefined
 ): boolean {
   return a.userId === b?.userId && a.sessionId === b.sessionId
 }
@@ -169,7 +190,7 @@ export class ForumSessionChanged extends Error {
 export async function inForumScope<T>(
   scope: ForumScope,
   current: () => ForumScope | undefined,
-  action: () => Promise<T>,
+  action: () => Promise<T>
 ): Promise<T> {
   if (!sameForumScope(scope, current())) throw new ForumSessionChanged()
   const result = await action()
@@ -196,12 +217,21 @@ export function repairForumCodeFence(body: string): string {
       ambiguous = false
       continue
     }
-    if (fence && fence[1][0] === open[0] && fence[1].length >= open.length && !fence[2].trim()) {
+    if (
+      fence &&
+      fence[1][0] === open[0] &&
+      fence[1].length >= open.length &&
+      !fence[2].trim()
+    ) {
       open = undefined
       continue
     }
-    if (repairable && /^ {0,3}···[ \t]*$/.test(line) &&
-        lines[i + 2]?.trim() === '' && /^ {0,3}#{1,6}[ \t]+\S/.test(lines[i + 4] ?? '')) {
+    if (
+      repairable &&
+      /^ {0,3}···[ \t]*$/.test(line) &&
+      lines[i + 2]?.trim() === '' &&
+      /^ {0,3}#{1,6}[ \t]+\S/.test(lines[i + 4] ?? '')
+    ) {
       ambiguous ||= candidate >= 0
       candidate = i
     }

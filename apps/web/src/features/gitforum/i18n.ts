@@ -78,7 +78,8 @@ export const gitForumTranslations = {
       'The result is uncertain. Retry the same submission to check it.',
   },
   'zh-CN': {
-    'Choose a post that is not marked as a duplicate.': '请换一个未标记为重复的原帖。',
+    'Choose a post that is not marked as a duplicate.':
+      '请换一个未标记为重复的原帖。',
     'You do not have permission to manage this post.': '你没有管理此帖的权限。',
     'Open discussion': '进行中',
     'Completed discussion': '已完成',
@@ -92,11 +93,13 @@ export const gitForumTranslations = {
     'Delete post': '删除帖子',
     'View original post': '查看原帖',
     'Original post link or ID (optional)': '原帖链接或 ID（可选）',
-    'Enter a link or ID for another post in this forum.': '请输入本论坛其他帖子的链接或 ID。',
+    'Enter a link or ID for another post in this forum.':
+      '请输入本论坛其他帖子的链接或 ID。',
     'This removes the post and its comments from the forum. They remain in public Git history.':
       '帖子和评论将从论坛移除，公开的 Git 历史记录中仍会保留这些内容。',
     'This post is no longer available.': '该帖子已被移除。',
-    'This post changed. Check its status and try again.': '帖子已更新，请确认最新状态后重试。',
+    'This post changed. Check its status and try again.':
+      '帖子已更新，请确认最新状态后重试。',
     'Original post not found.': '找不到原帖。',
     'Could not confirm the change. Refresh this post before trying again.':
       '无法确认操作结果，请刷新帖子后再试。',
@@ -148,8 +151,10 @@ export const gitForumTranslations = {
       '提交结果待核对。请重试同一次提交以确认结果。',
   },
   'zh-TW': {
-    'Choose a post that is not marked as a duplicate.': '請選擇未標記為重複的原文。',
-    'You do not have permission to manage this post.': '你沒有管理此貼文的權限。',
+    'Choose a post that is not marked as a duplicate.':
+      '請選擇未標記為重複的原文。',
+    'You do not have permission to manage this post.':
+      '你沒有管理此貼文的權限。',
     'Open discussion': '進行中',
     'Completed discussion': '已完成',
     'Duplicate discussion': '重複',
@@ -162,11 +167,13 @@ export const gitForumTranslations = {
     'Delete post': '刪除貼文',
     'View original post': '查看原文',
     'Original post link or ID (optional)': '原文連結或 ID（選填）',
-    'Enter a link or ID for another post in this forum.': '請輸入本論壇其他貼文的連結或 ID。',
+    'Enter a link or ID for another post in this forum.':
+      '請輸入本論壇其他貼文的連結或 ID。',
     'This removes the post and its comments from the forum. They remain in public Git history.':
       '貼文及留言將從論壇移除，公開的 Git 歷史紀錄仍會保留這些內容。',
     'This post is no longer available.': '此貼文已移除。',
-    'This post changed. Check its status and try again.': '貼文已更新，請確認最新狀態後重試。',
+    'This post changed. Check its status and try again.':
+      '貼文已更新，請確認最新狀態後重試。',
     'Original post not found.': '找不到原文。',
     'Could not confirm the change. Refresh this post before trying again.':
       '無法確認操作結果，請重新整理貼文後再試。',
@@ -376,7 +383,8 @@ export const gitForumTranslations = {
   ja: {
     'Choose a post that is not marked as a duplicate.':
       '重複としてマークされていない投稿を選択してください。',
-    'You do not have permission to manage this post.': 'この投稿を管理する権限がありません。',
+    'You do not have permission to manage this post.':
+      'この投稿を管理する権限がありません。',
     'Open discussion': '対応中',
     'Completed discussion': '完了',
     'Duplicate discussion': '重複',
@@ -537,7 +545,7 @@ export function registerGitForumTranslations(instance: I18nInstance = i18next) {
       'translation',
       translations,
       true,
-      true,
+      true
     )
   }
   registered.add(instance)

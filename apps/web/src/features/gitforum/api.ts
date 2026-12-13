@@ -49,7 +49,9 @@ const receiptSchema = z.object({
   published: z.literal(false),
 })
 
-export type ForumContext = z.infer<typeof contextSchema> & { locallyModerated?: true }
+export type ForumContext = z.infer<typeof contextSchema> & {
+  locallyModerated?: true
+}
 export type ForumReceipt = z.infer<typeof receiptSchema>
 
 export function currentForumScope(): ForumScope | undefined {
@@ -72,7 +74,7 @@ function options(scope: ForumScope, signal: AbortSignal): ApiRequestConfig {
 export async function loadForumContext(
   scope: ForumScope,
   signal: AbortSignal,
-  post?: string,
+  post?: string
 ): Promise<ForumContext> {
   return inForumScope(scope, currentForumScope, async () => {
     const response = await api.get<unknown>('/api/gitforum/context', {
@@ -82,8 +84,9 @@ export async function loadForumContext(
     const { data } = z
       .object({ success: z.literal(true), data: contextSchema })
       .parse(response.data)
-    if (post && data.post?.id !== post)
+    if (post && data.post?.id !== post) {
       throw new Error('Invalid forum post context')
+    }
     return data
   })
 }
@@ -91,7 +94,7 @@ export async function loadForumContext(
 export async function submitForum(
   scope: ForumScope,
   signal: AbortSignal,
-  submission: ForumSubmission | ModerationRequest,
+  submission: ForumSubmission | ModerationRequest
 ): Promise<ForumReceipt> {
   return inForumScope(scope, currentForumScope, async () => {
     const response = await api.request<unknown>({
@@ -114,42 +117,47 @@ export function forumFailure(error: unknown): {
   const response = isAxiosError(error) ? error.response : undefined
   const status = response?.status
   const retry = Number(
-    response?.data?.error?.retry_after ?? response?.headers?.['retry-after'],
+    response?.data?.error?.retry_after ?? response?.headers?.['retry-after']
   )
   const retryAfter =
     Number.isFinite(retry) && retry > 0 ? Math.min(Math.ceil(retry), 86400) : 0
-  if (status === 401 || status === 403)
+  if (status === 401 || status === 403) {
     return {
       message: 'Sign in again to continue.',
       uncertain: false,
       retryAfter: 0,
     }
-  if (status === 404)
+  }
+  if (status === 404) {
     return {
       message: 'Unable to load the forum.',
       uncertain: false,
       retryAfter: 0,
     }
-  if (status === 409)
+  }
+  if (status === 409) {
     return {
       message:
         'This submission conflicts with an existing record. Your draft has been kept.',
       uncertain: false,
       retryAfter: 0,
     }
-  if (status === 429)
+  }
+  if (status === 429) {
     return {
       message: 'Please wait before submitting again.',
       uncertain: false,
       retryAfter,
     }
-  if (status === 400 || status === 422)
+  }
+  if (status === 400 || status === 422) {
     return {
       message:
         'The submission was rejected. Check the title and text before retrying.',
       uncertain: false,
       retryAfter: 0,
     }
+  }
   return {
     message: 'The result is uncertain. Retry the same submission to check it.',
     uncertain: true,
