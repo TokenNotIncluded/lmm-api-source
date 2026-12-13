@@ -1596,7 +1596,10 @@ impl Charging {
     fn evidence(evidence: &str) -> Result<()> {
         if evidence.trim().is_empty()
             || evidence.len() > 500
-            || matches!(evidence, operator_writeoff::KIND | route_attempts::WALLET_ERROR_WAIVER)
+            || matches!(
+                evidence,
+                operator_writeoff::KIND | route_attempts::WALLET_ERROR_WAIVER
+            )
         {
             Err(Error::Invalid)
         } else {
