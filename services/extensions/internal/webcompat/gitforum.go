@@ -41,7 +41,10 @@ func NewGitForumHandler(auth *Authenticator, repository *gitforum.Repository, or
 		if err != nil {
 			return gitforum.Actor{}, err
 		}
-		return gitforum.Actor{ID: "lmm:" + strconv.FormatInt(self.GetUserId(), 10), Name: name}, nil
+		return gitforum.Actor{
+			ID: "lmm:" + strconv.FormatInt(self.GetUserId(), 10), Name: name,
+			CanModerate: self.GetPlatformLevel() == 5 || self.GetPlatformLevel() == 6,
+		}, nil
 	}, origin)
 }
 

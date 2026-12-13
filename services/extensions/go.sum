@@ -8,6 +8,8 @@ github.com/LIghtJUNction/gitforum v0.1.0 h1:fpFQzEgE+m++Au8sTFW6X4svCke4JflymnzD
 github.com/LIghtJUNction/gitforum v0.1.0/go.mod h1:ORpLrhJeirzIMQrBMXlWRQF/WecWrjQtAeN4nA0JNd8=
 github.com/LIghtJUNction/gitforum v0.1.1-0.20261207205518-46455a76335d h1:ILzblUs+ZMqnDeosoTEC2AqCFi/o1mN4Y04ftcPcPoo=
 github.com/LIghtJUNction/gitforum v0.1.1-0.20261207205518-46455a76335d/go.mod h1:ORpLrhJeirzIMQrBMXlWRQF/WecWrjQtAeN4nA0JNd8=
+github.com/LIghtJUNction/gitforum v0.1.1-0.20261213204558-57b6d9ea064b h1:EbQZUvINe3oQHUKg89rbqRvEj0MctvwC42Zum+NNJXg=
+github.com/LIghtJUNction/gitforum v0.1.1-0.20261213204558-57b6d9ea064b/go.mod h1:ORpLrhJeirzIMQrBMXlWRQF/WecWrjQtAeN4nA0JNd8=
 github.com/LIghtJUNction/gitstore v0.1.0 h1:0IE/xWMoVYvYMU0jPqGsHdQhdjGEzxHQoi5ZfGKpRJM=
 github.com/LIghtJUNction/gitstore v0.1.0/go.mod h1:yzt9xrD9MU788s2k2B9Ig0YVOrEIrpl+PhH1KJsqEYk=
 github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=

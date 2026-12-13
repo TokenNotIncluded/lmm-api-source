@@ -58,6 +58,12 @@ func (c *gitForumCore) Authorize(ctx context.Context, _ *pb.AuthorizeRequest) (*
 	}
 	self := &pb.AuthorizeResponse{UserId: 17, CredentialKind: pb.CredentialKind_CREDENTIAL_KIND_SESSION, Owner: &pb.Account{Kind: pb.AccountKind_ACCOUNT_KIND_PERSONAL, Id: 17}}
 	switch mode {
+	case "admin":
+		self.PlatformLevel = 5
+	case "owner":
+		self.PlatformLevel = 6
+	case "member":
+		self.PlatformLevel = 4
 	case "revoked":
 		return nil, status.Error(codes.Unauthenticated, "private-Core-error-must-not-leak")
 	case "unavailable":
@@ -303,5 +309,28 @@ func TestGitForumUsernameRejectsProfileForAnotherAccount(t *testing.T) {
 	name, err := gitForumUsername(context.Background(), profile.Client(), profile.URL, "Bearer "+gitForumTestSession, 17)
 	if name != "" || !errors.Is(err, gitforum.ErrUnavailable) {
 		t.Fatalf("mismatched profile returned %q, %v", name, err)
+	}
+}
+
+func TestGitForumModerationFollowsLiveCoreLevel(t *testing.T) {
+	h, host, _, core, _ := gitForumIntegration(t)
+	if err := host.MarkReady(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		mode    string
+		allowed bool
+	}{{"member", false}, {"admin", true}, {"owner", true}, {"member", false}} {
+		core.set(tc.mode)
+		got := gitForumCall(h, "/api/gitforum/context?can_moderate=true", gitForumTestSession, "")
+		var response struct {
+			Data struct {
+				CanModerate *bool `json:"can_moderate"`
+			}
+		}
+		if got.Code != http.StatusOK || json.Unmarshal(got.Body.Bytes(), &response) != nil ||
+			response.Data.CanModerate == nil || *response.Data.CanModerate != tc.allowed {
+			t.Fatalf("%s: %d %s", tc.mode, got.Code, got.Body)
+		}
 	}
 }

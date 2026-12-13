@@ -427,12 +427,15 @@ class NativeGitForumRoutes(NativeRouteFixture):
 
     def test_gitforum_preserves_identity_and_restricts_write_routes(self):
         post = '12345678-1234-4234-8234-123456789abc'
+        version = 'a' * 40
         for method, path, body in (
             ('GET', '/api/gitforum/context?post=' + post, None),
             ('POST', '/api/gitforum/posts', '{"id":"' + post + '","title":"hello","body":"text"}'),
             ('POST', '/api/gitforum/posts/' + post + '/comments', '{"body":"reply"}'),
             ('PUT', '/api/gitforum/posts/' + post + '/like', '{"liked":true}'),
             ('PUT', '/api/gitforum/posts/' + post + '/like', '{"liked":false}'),
+            ('PUT', '/api/gitforum/posts/' + post + '/status', json.dumps({'status': 'completed', 'version': version})),
+            ('DELETE', '/api/gitforum/posts/' + post, json.dumps({'version': version})),
         ):
             with self.subTest(method=method, path=path):
                 status, raw = self.request(method, path, body)
@@ -448,12 +451,23 @@ class NativeGitForumRoutes(NativeRouteFixture):
             ('GET', '/api/gitforum/posts', 405),
             ('GET', '/api/gitforum/posts/' + post + '/comments', 405),
             ('POST', '/api/gitforum/posts/' + post + '/like', 405),
+            ('DELETE', '/api/gitforum/posts', 405),
+            ('DELETE', '/api/gitforum/posts/' + post + '/status', 405),
+            ('POST', '/api/gitforum/posts/' + post + '/status', 405),
+            ('PUT', '/api/gitforum/posts/' + post, 405),
+            ('GET', '/api/gitforum/posts/' + post, 405),
+            ('OPTIONS', '/api/gitforum/posts/' + post, 418),
+            ('OPTIONS', '/api/gitforum/posts/' + post + '/status', 418),
             ('OPTIONS', '/api/gitforum/posts', 418),
             ('OPTIONS', '/api/gitforum/posts/' + post + '/like', 418),
             ('OPTIONS', '/api/gitforum/posts/' + post + '/comments', 418),
             ('POST', '/api/gitforum/posts/' + post.upper() + '/comments', 404),
             ('POST', '/api/gitforum/posts/' + post + '/comments/unowned', 404),
             ('PUT', '/api/gitforum/posts/invalid/like', 404),
+            ('DELETE', '/api/gitforum/posts/' + post.upper(), 404),
+            ('DELETE', '/api/gitforum/posts/' + post + '/', 404),
+            ('PUT', '/api/gitforum/posts/invalid/status', 404),
+            ('PUT', '/api/gitforum/posts/' + post + '/status/unowned', 404),
             ('GET', '/api/gitforum/context/unowned', 404),
         ):
             with self.subTest(method=method, path=path):

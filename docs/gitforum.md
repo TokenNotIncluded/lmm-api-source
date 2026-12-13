@@ -32,11 +32,21 @@ author_key_file = "/etc/lmm.conf.d/secrets/extensions/gitforum-author-key"
 | `POST /api/gitforum/posts` | 发帖 |
 | `POST /api/gitforum/posts/<UUID>/comments` | 评论 |
 | `PUT /api/gitforum/posts/<UUID>/like` | 明确点赞或取消点赞 |
+| `PUT /api/gitforum/posts/<UUID>/status` | 关闭、标记已完成或重复、重新打开 |
+| `DELETE /api/gitforum/posts/<UUID>` | 删除帖子并从论坛移除关联讨论 |
 | `/extensions/v1/gitforum/...` | 原生模块入口；Host 与用户凭据分别传递 |
 
 浏览器使用现有个人 `lmms_` 会话，每个请求都向 Core 重新验证。论坛用 Core 账户资料中的用户名公开署名，通过同源 `GET /api/user/self` 读取并与 RPC 验证的账号绑定。原生个人会话保留化名，所有会话继续使用稳定的 HMAC 作者 ID。API key 或 Host 服务 token 不能充当个人身份。原生模块调用时，Host 凭据由模块宿主验证，个人会话只从 `X-LMM-User-Credential` 传入。写入还要求 `Origin` 与 `host.public_origin` 完全一致。
 
-部署时使用更新后的 `deployment/native/templates/native-plugin-settings-locations.conf`，让上述四类 API 按允许的方法进入现有 `@lmm_extensions_backend`。仍沿用部署自身的访问策略、TLS、认证头转发和准入限制。先用 `nginx -t` 验证完整配置，再正常 reload；不要用新的泛 `/api/` 代理覆盖既有路由。
+部署时使用更新后的 `deployment/native/templates/native-plugin-settings-locations.conf`，让上述 API 按允许的方法进入现有 `@lmm_extensions_backend`。仍沿用部署自身的访问策略、TLS、认证头转发和准入限制。先用 `nginx -t` 验证完整配置，再正常 reload；不要用新的泛 `/api/` 代理覆盖既有路由。
+
+## 管理帖子
+
+平台管理员和站长可在帖子详情中打开「管理帖子」。关闭后仍可阅读、评论和点赞。处理重复反馈时，可以填写原帖链接或 UUID。若需继续跟进，选择「重新打开」会清除关闭原因和原帖引用。
+
+每次请求都用 Core 返回的个人会话权限（平台等级 5 或 6）判断管理权。`GET /api/gitforum/context?post=<UUID>` 返回 `can_moderate`、`post.status` 和 `post.version`。更新状态和删除均需在 JSON 请求体中提供当前 `version`（Git blob SHA）。更新状态还需要 `status`（`open`、`completed`、`duplicate` 或 `closed`）。只有 `duplicate` 可附带 `duplicate_of`，值为另一篇有效原帖的 UUID。版本冲突时刷新详情再决定是否继续。
+
+确认删除后，当前帖子文件中的标题和正文替换为 `[deleted]`，该 ID 永久保留，论坛停止接受评论、点赞和重新打开。下次 Pages 发布会移除帖子、回复、点赞和指向该帖的重复引用。公开 Git 历史、仓库里的回复和点赞文件仍保留，已缓存的页面可能暂时可见。
 
 ## 内容与发布
 
