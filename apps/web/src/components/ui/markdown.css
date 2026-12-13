@@ -1,0 +1,20 @@
+/* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
+.markdown-math-display {
+  margin-block: 1rem;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  padding-block: 0.25rem;
+}
+
+.markdown-math-inner {
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+.markdown-content :is(th, td)[align="center"] {
+  text-align: center;
+}
+
+.markdown-content :is(th, td)[align="right"] {
+  text-align: right;
+}
