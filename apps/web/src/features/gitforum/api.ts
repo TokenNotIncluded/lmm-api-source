@@ -9,12 +9,16 @@ import {
   httpsLink,
   inForumScope,
   POST_ID,
+  POST_STATUSES,
+  type ModerationRequest,
   type ForumScope,
   type ForumSubmission,
 } from './model'
 
 const https = z.string().refine((value) => !!httpsLink(value))
+const blobSha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 const contextSchema = z.object({
+  can_moderate: z.boolean().default(false),
   site_url: https,
   repository_url: https,
   author: z.object({
@@ -22,7 +26,13 @@ const contextSchema = z.object({
     name: z.string().min(1).max(320),
   }),
   post: z
-    .object({ id: z.string().regex(POST_ID), title: z.string() })
+    .object({
+      id: z.string().regex(POST_ID),
+      title: z.string(),
+      status: z.enum(POST_STATUSES).optional(),
+      duplicate_of: z.string().regex(POST_ID).optional(),
+      version: blobSha.optional(),
+    })
     .optional(),
   liked: z.boolean().optional(),
 })
@@ -34,7 +44,7 @@ const receiptSchema = z.object({
     .string()
     .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
     .optional(),
-  blob_sha: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+  blob_sha: blobSha,
   replayed: z.boolean(),
   published: z.literal(false),
 })
@@ -81,7 +91,7 @@ export async function loadForumContext(
 export async function submitForum(
   scope: ForumScope,
   signal: AbortSignal,
-  submission: ForumSubmission,
+  submission: ForumSubmission | ModerationRequest,
 ): Promise<ForumReceipt> {
   return inForumScope(scope, currentForumScope, async () => {
     const response = await api.request<unknown>({

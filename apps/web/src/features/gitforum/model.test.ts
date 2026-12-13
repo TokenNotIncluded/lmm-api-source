@@ -10,6 +10,8 @@ import {
   httpsLink,
   inForumScope,
   MAX_BODY_BYTES,
+  moderationRequest,
+  originalPostId,
   parseForumSearch,
   repairForumCodeFence,
   type ForumScope,
@@ -246,4 +248,45 @@ test('repairs only a standalone middle-dot closer in an unfinished typed fence',
     body.replace('```python', '```'), body + '\r\n···\r\n\r\n### Another heading']) {
     assert.equal(repairForumCodeFence(valid), valid)
   }
+})
+
+
+describe('GitForum moderation', () => {
+  const version = 'b'.repeat(40)
+  const path = '/api/gitforum/posts/' + post
+  const origin = 'https://example.com'
+
+  test('accepts a different post ID or its unambiguous forum share link', () => {
+    const link = forumShareUrl(origin, operation, post, 2)
+    for (const input of [operation, ' ' + link + ' ', link.slice(origin.length)]) {
+      assert.equal(originalPostId(input, post, origin), operation)
+    }
+    for (const input of [
+      post, forumShareUrl(origin, post), 'bad-id', '',
+      link + '&post=' + post, link.replace('/forum', '/elsewhere'),
+      link.replace(origin, 'https://other.example.com'),
+    ]) {
+      assert.equal(originalPostId(input, post, origin), undefined)
+    }
+  })
+
+  test('binds each intent to the observed post version and clears duplicate links on reopen', () => {
+    for (const status of ['open', 'completed', 'duplicate', 'closed'] as const) {
+      assert.deepEqual(moderationRequest(post, version, status), {
+        method: 'put', path: path + '/status', body: { status, version },
+      })
+    }
+    assert.deepEqual(moderationRequest(post, version, 'duplicate', operation).body, {
+      status: 'duplicate', version, duplicate_of: operation,
+    })
+    assert.deepEqual(moderationRequest(post, version, 'open', operation).body, {
+      status: 'open', version,
+    })
+    assert.deepEqual(moderationRequest(post, version, 'delete'), {
+      method: 'delete', path, body: { version },
+    })
+    assert.throws(() => moderationRequest(post, version, 'duplicate', post))
+    assert.throws(() => moderationRequest(post, '', 'delete'))
+    assert.throws(() => moderationRequest('../post', version, 'delete'))
+  })
 })

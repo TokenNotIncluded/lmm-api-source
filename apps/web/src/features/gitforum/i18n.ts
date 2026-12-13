@@ -3,6 +3,33 @@ import i18next, { type i18n as I18nInstance } from 'i18next'
 
 export const gitForumTranslations = {
   en: {
+    'Choose a post that is not marked as a duplicate.':
+      'Choose a post that is not marked as a duplicate.',
+    'You do not have permission to manage this post.':
+      'You do not have permission to manage this post.',
+    'Open discussion': 'Open',
+    'Completed discussion': 'Completed',
+    'Duplicate discussion': 'Duplicate',
+    'Closed discussion': 'Closed',
+    'Manage post': 'Manage post',
+    'Close as completed': 'Close as completed',
+    'Close as duplicate': 'Close as duplicate',
+    'Close post': 'Close post',
+    'Reopen post': 'Reopen post',
+    'Delete post': 'Delete post',
+    'View original post': 'View original post',
+    'Original post link or ID (optional)':
+      'Original post link or ID (optional)',
+    'Enter a link or ID for another post in this forum.':
+      'Enter a link or ID for another post in this forum.',
+    'This removes the post and its comments from the forum. They remain in public Git history.':
+      'This removes the post and its comments from the forum. They remain in public Git history.',
+    'This post is no longer available.': 'This post is no longer available.',
+    'This post changed. Check its status and try again.':
+      'This post changed. Check its status and try again.',
+    'Original post not found.': 'Original post not found.',
+    'Could not confirm the change. Refresh this post before trying again.':
+      'Could not confirm the change. Refresh this post before trying again.',
     'No discussions yet': 'No discussions yet',
     'Read forum': 'Read forum',
     'New post': 'New post',
@@ -51,6 +78,28 @@ export const gitForumTranslations = {
       'The result is uncertain. Retry the same submission to check it.',
   },
   'zh-CN': {
+    'Choose a post that is not marked as a duplicate.': '请换一个未标记为重复的原帖。',
+    'You do not have permission to manage this post.': '你没有管理此帖的权限。',
+    'Open discussion': '进行中',
+    'Completed discussion': '已完成',
+    'Duplicate discussion': '重复',
+    'Closed discussion': '已关闭',
+    'Manage post': '管理帖子',
+    'Close as completed': '标记为已完成并关闭',
+    'Close as duplicate': '标记为重复并关闭',
+    'Close post': '关闭帖子',
+    'Reopen post': '重新打开',
+    'Delete post': '删除帖子',
+    'View original post': '查看原帖',
+    'Original post link or ID (optional)': '原帖链接或 ID（可选）',
+    'Enter a link or ID for another post in this forum.': '请输入本论坛其他帖子的链接或 ID。',
+    'This removes the post and its comments from the forum. They remain in public Git history.':
+      '帖子和评论将从论坛移除，公开的 Git 历史记录中仍会保留这些内容。',
+    'This post is no longer available.': '该帖子已被移除。',
+    'This post changed. Check its status and try again.': '帖子已更新，请确认最新状态后重试。',
+    'Original post not found.': '找不到原帖。',
+    'Could not confirm the change. Refresh this post before trying again.':
+      '无法确认操作结果，请刷新帖子后再试。',
     'No discussions yet': '还没有帖子',
     'Read forum': '浏览论坛',
     'New post': '发帖',
@@ -99,6 +148,28 @@ export const gitForumTranslations = {
       '提交结果待核对。请重试同一次提交以确认结果。',
   },
   'zh-TW': {
+    'Choose a post that is not marked as a duplicate.': '請選擇未標記為重複的原文。',
+    'You do not have permission to manage this post.': '你沒有管理此貼文的權限。',
+    'Open discussion': '進行中',
+    'Completed discussion': '已完成',
+    'Duplicate discussion': '重複',
+    'Closed discussion': '已關閉',
+    'Manage post': '管理貼文',
+    'Close as completed': '標記為已完成並關閉',
+    'Close as duplicate': '標記為重複並關閉',
+    'Close post': '關閉貼文',
+    'Reopen post': '重新開啟',
+    'Delete post': '刪除貼文',
+    'View original post': '查看原文',
+    'Original post link or ID (optional)': '原文連結或 ID（選填）',
+    'Enter a link or ID for another post in this forum.': '請輸入本論壇其他貼文的連結或 ID。',
+    'This removes the post and its comments from the forum. They remain in public Git history.':
+      '貼文及留言將從論壇移除，公開的 Git 歷史紀錄仍會保留這些內容。',
+    'This post is no longer available.': '此貼文已移除。',
+    'This post changed. Check its status and try again.': '貼文已更新，請確認最新狀態後重試。',
+    'Original post not found.': '找不到原文。',
+    'Could not confirm the change. Refresh this post before trying again.':
+      '無法確認操作結果，請重新整理貼文後再試。',
     'No discussions yet': '還沒有貼文',
     'Read forum': '瀏覽論壇',
     'New post': '發文',
@@ -147,6 +218,34 @@ export const gitForumTranslations = {
       '提交結果待確認。請重試同一次提交以確認結果。',
   },
   fr: {
+    'Choose a post that is not marked as a duplicate.':
+      'Choisissez une publication qui n’est pas marquée comme doublon.',
+    'You do not have permission to manage this post.':
+      'Vous n’avez pas l’autorisation de gérer cette publication.',
+    'Open discussion': 'Ouverte',
+    'Completed discussion': 'Terminée',
+    'Duplicate discussion': 'Doublon',
+    'Closed discussion': 'Fermée',
+    'Manage post': 'Gérer la publication',
+    'Close as completed': 'Clore comme terminée',
+    'Close as duplicate': 'Clore comme doublon',
+    'Close post': 'Clore la publication',
+    'Reopen post': 'Rouvrir la publication',
+    'Delete post': 'Supprimer la publication',
+    'View original post': 'Voir la publication d’origine',
+    'Original post link or ID (optional)':
+      'Lien ou ID de la publication d’origine (facultatif)',
+    'Enter a link or ID for another post in this forum.':
+      'Saisissez le lien ou l’ID d’une autre publication de ce forum.',
+    'This removes the post and its comments from the forum. They remain in public Git history.':
+      'La publication et ses commentaires disparaîtront du forum. Ils resteront dans l’historique Git public.',
+    'This post is no longer available.':
+      'Cette publication n’est plus disponible.',
+    'This post changed. Check its status and try again.':
+      'La publication a changé. Vérifiez son statut et réessayez.',
+    'Original post not found.': 'Publication d’origine introuvable.',
+    'Could not confirm the change. Refresh this post before trying again.':
+      'Modification non confirmée. Actualisez la publication avant de réessayer.',
     'No discussions yet': 'Aucune discussion pour le moment',
     'Read forum': 'Lire le forum',
     'New post': 'Nouvelle publication',
@@ -198,6 +297,33 @@ export const gitForumTranslations = {
       'Le résultat reste à confirmer. Réessayez le même envoi pour le vérifier.',
   },
   ru: {
+    'Choose a post that is not marked as a duplicate.':
+      'Выберите публикацию, которая не отмечена как дубликат.',
+    'You do not have permission to manage this post.':
+      'У вас нет прав на управление этой публикацией.',
+    'Open discussion': 'Открыто',
+    'Completed discussion': 'Завершено',
+    'Duplicate discussion': 'Дубликат',
+    'Closed discussion': 'Закрыто',
+    'Manage post': 'Управление публикацией',
+    'Close as completed': 'Закрыть как выполненное',
+    'Close as duplicate': 'Закрыть как дубликат',
+    'Close post': 'Закрыть публикацию',
+    'Reopen post': 'Открыть снова',
+    'Delete post': 'Удалить публикацию',
+    'View original post': 'Открыть исходную публикацию',
+    'Original post link or ID (optional)':
+      'Ссылка или ID исходной публикации (необязательно)',
+    'Enter a link or ID for another post in this forum.':
+      'Укажите ссылку или ID другой публикации на этом форуме.',
+    'This removes the post and its comments from the forum. They remain in public Git history.':
+      'Публикация и комментарии исчезнут с форума, но сохранятся в открытой истории Git.',
+    'This post is no longer available.': 'Эта публикация больше недоступна.',
+    'This post changed. Check its status and try again.':
+      'Публикация изменилась. Проверьте её статус и повторите попытку.',
+    'Original post not found.': 'Исходная публикация не найдена.',
+    'Could not confirm the change. Refresh this post before trying again.':
+      'Не удалось подтвердить изменение. Обновите публикацию и повторите попытку.',
     'No discussions yet': 'Обсуждений пока нет',
     'Read forum': 'Открыть форум',
     'New post': 'Новая публикация',
@@ -248,6 +374,31 @@ export const gitForumTranslations = {
       'Результат требует проверки. Повторите ту же отправку, чтобы уточнить его.',
   },
   ja: {
+    'Choose a post that is not marked as a duplicate.':
+      '重複としてマークされていない投稿を選択してください。',
+    'You do not have permission to manage this post.': 'この投稿を管理する権限がありません。',
+    'Open discussion': '対応中',
+    'Completed discussion': '完了',
+    'Duplicate discussion': '重複',
+    'Closed discussion': 'クローズ済み',
+    'Manage post': '投稿を管理',
+    'Close as completed': '完了として閉じる',
+    'Close as duplicate': '重複として閉じる',
+    'Close post': '投稿を閉じる',
+    'Reopen post': '投稿を再開',
+    'Delete post': '投稿を削除',
+    'View original post': '元の投稿を表示',
+    'Original post link or ID (optional)': '元の投稿のリンクまたは ID（任意）',
+    'Enter a link or ID for another post in this forum.':
+      'このフォーラムにある別の投稿のリンクまたは ID を入力してください。',
+    'This removes the post and its comments from the forum. They remain in public Git history.':
+      '投稿とコメントはフォーラムから削除されます。公開の Git 履歴には残ります。',
+    'This post is no longer available.': 'この投稿は表示できません。',
+    'This post changed. Check its status and try again.':
+      '投稿が更新されました。状態を確認してからやり直してください。',
+    'Original post not found.': '元の投稿が見つかりません。',
+    'Could not confirm the change. Refresh this post before trying again.':
+      '変更を確認できませんでした。投稿を再読み込みしてからやり直してください。',
     'No discussions yet': 'まだ投稿がありません',
     'Read forum': 'フォーラムを読む',
     'New post': '新しい投稿',
@@ -299,6 +450,33 @@ export const gitForumTranslations = {
       '送信結果は確認待ちです。同じ内容を再送信して結果を確認してください。',
   },
   vi: {
+    'Choose a post that is not marked as a duplicate.':
+      'Chọn bài viết chưa được đánh dấu là trùng lặp.',
+    'You do not have permission to manage this post.':
+      'Bạn không có quyền quản lý bài viết này.',
+    'Open discussion': 'Đang mở',
+    'Completed discussion': 'Đã hoàn thành',
+    'Duplicate discussion': 'Trùng lặp',
+    'Closed discussion': 'Đã đóng',
+    'Manage post': 'Quản lý bài viết',
+    'Close as completed': 'Đóng vì đã hoàn thành',
+    'Close as duplicate': 'Đóng vì trùng lặp',
+    'Close post': 'Đóng bài viết',
+    'Reopen post': 'Mở lại bài viết',
+    'Delete post': 'Xóa bài viết',
+    'View original post': 'Xem bài viết gốc',
+    'Original post link or ID (optional)':
+      'Liên kết hoặc ID bài viết gốc (không bắt buộc)',
+    'Enter a link or ID for another post in this forum.':
+      'Nhập liên kết hoặc ID của bài viết khác trong diễn đàn này.',
+    'This removes the post and its comments from the forum. They remain in public Git history.':
+      'Bài viết và bình luận sẽ bị gỡ khỏi diễn đàn. Nội dung vẫn còn trong lịch sử Git công khai.',
+    'This post is no longer available.': 'Bài viết này không còn khả dụng.',
+    'This post changed. Check its status and try again.':
+      'Bài viết đã thay đổi. Kiểm tra trạng thái rồi thử lại.',
+    'Original post not found.': 'Không tìm thấy bài viết gốc.',
+    'Could not confirm the change. Refresh this post before trying again.':
+      'Chưa thể xác nhận thay đổi. Hãy tải lại bài viết trước khi thử lại.',
     'No discussions yet': 'Chưa có thảo luận',
     'Read forum': 'Đọc diễn đàn',
     'New post': 'Bài viết mới',

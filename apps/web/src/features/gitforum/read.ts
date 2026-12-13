@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { z } from 'zod'
 
-import { POST_ID } from './model'
+import { POST_ID, POST_STATUSES } from './model'
 
 const BASE_URL = 'https://lightjunction.github.io/gitforum/'
 const id = z.string().regex(POST_ID)
@@ -16,6 +16,8 @@ const publicEntry = z.object({
 })
 const comment = publicEntry.extend({ body: z.string().max(65536) })
 const summary = publicEntry.extend({
+  status: z.enum(POST_STATUSES).default('open'),
+  duplicate_of: id.optional(),
   title: z.string().min(1).max(400),
   likes: count,
   comment_count: count,

@@ -11,10 +11,11 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Markdown } from '@/components/ui/markdown'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { currentForumScope, forumFailure, loadForumContext, submitForum } from './api'
+import { currentForumScope, forumFailure, loadForumContext, submitForum, type ForumContext } from './api'
 import { EntryActions } from './entry-actions'
 import { registerGitForumTranslations } from './i18n'
 import { GitForumWriter } from './index'
+import { ManagePost, PostState, usePostViewer, viewerKey } from './moderation'
 import { repairForumCodeFence, sameForumScope, type ForumScope, type ForumSearch } from './model'
 import {
   readForumComments,
@@ -79,9 +80,25 @@ export function ForumBrowser({ search }: { search: ForumBrowseSearch }) {
 
 function ForumList({ page }: { page: number }) {
   const { t } = useTranslation()
+  const client = useQueryClient()
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  const sessionId = useAuthStore((state) => state.auth.session?.sid)
   const query = useQuery({
     queryKey: ['gitforum', 'list', page],
     queryFn: ({ signal }) => readForumList(page, signal),
+    // A shared link may be the first page visited. Prefer the session's live
+    // post context while Pages is still publishing the new list.
+    select: (list) => ({
+      ...list,
+      posts: list.posts.flatMap((item) => {
+        const viewer = client.getQueryData<ForumContext | null>(
+          viewerKey(userId, sessionId, item.id),
+        )
+        if (viewer === null) return []
+        const live = viewer?.post
+        return [live?.status ? { ...item, status: live.status } : item]
+      }),
+    }),
     staleTime: 60_000,
   })
   if (!query.data) return <ForumStatus failed={query.isError} retry={() => void query.refetch()} />
@@ -136,6 +153,7 @@ function ForumThread({
     enabled: commentPage > 1,
     staleTime: 60_000,
   })
+  const viewer = usePostViewer(post)
   const detail = thread.data
   const comments = commentPage === 1 ? detail?.comments : moreComments.data?.comments
   const target = useRef<HTMLElement>(null)
@@ -149,15 +167,46 @@ function ForumThread({
     })
     return () => cancelAnimationFrame(frame)
   }, [selectedComment, commentPage, found])
+  if (viewer.data === null) {
+    return <p role='status'>{t('This post is no longer available.')}</p>
+  }
   if (!detail) return <ForumStatus failed={thread.isError} retry={() => void thread.refetch()} />
+  const live = viewer.data?.post
+  const status = live?.status ?? detail.status
+  const original = live?.status ? live.duplicate_of : detail.duplicate_of
   return (
     <>
       <article className='space-y-4 break-words rounded-xl border p-4 sm:p-6'>
-        <h1 className='text-2xl font-semibold'>{detail.title}</h1>
-        <PostMeta post={detail} />
+        <div className='flex items-start justify-between gap-2'>
+          <h1 className='min-w-0 text-2xl font-semibold'>{detail.title}</h1>
+          {viewer.data?.can_moderate && live?.version && !viewer.isError && (
+            <ManagePost
+              key={JSON.stringify([currentForumScope(), live.version])}
+              post={post}
+              title={detail.title}
+              status={status}
+              version={live.version}
+              page={page}
+              busy={viewer.isFetching}
+            />
+          )}
+        </div>
+        <div className='flex flex-wrap items-center gap-x-3 gap-y-2'>
+          <PostState status={status} />
+          {status === 'duplicate' && original && original !== post && (
+            <Link
+              to='/forum'
+              search={{ post: original }}
+              className='text-primary text-sm underline-offset-4 hover:underline'
+            >
+              {t('View original post')}
+            </Link>
+          )}
+          <PostMeta post={detail} />
+        </div>
         <Markdown publicContent>{repairForumCodeFence(detail.body)}</Markdown>
         <div className='flex flex-wrap items-center gap-2 border-t pt-4'>
-          <LikeButton post={detail} />
+          <LikeButton post={detail} viewer={viewer} />
           <Button variant='outline' onClick={onComment}>
             <MessageSquare aria-hidden='true' />
             {t('Comment')}
@@ -206,26 +255,17 @@ function ForumThread({
 
 type LikeIntent = { scope: ForumScope; liked: boolean }
 
-function LikeButton({ post }: { post: ForumDetail }) {
+function LikeButton({
+  post,
+  viewer: status,
+}: {
+  post: ForumDetail
+  viewer: ReturnType<typeof usePostViewer>
+}) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const userId = useAuthStore((state) => state.auth.user?.id)
   const sessionId = useAuthStore((state) => state.auth.session?.sid)
-  const status = useQuery({
-    queryKey: ['gitforum', 'viewer-like', userId, sessionId, post.id],
-    queryFn: async ({ signal }) => {
-      const scope = currentForumScope()
-      if (!scope || scope.userId !== userId || scope.sessionId !== sessionId) {
-        throw new Error('Missing forum session')
-      }
-      const context = await loadForumContext(scope, signal, post.id)
-      if (typeof context.liked !== 'boolean') throw new Error('Missing like state')
-      return context.liked
-    },
-    enabled: !!userId && !!sessionId,
-    retry: false,
-    staleTime: 60_000,
-  })
   const mutation = useMutation({
     mutationFn: async ({ scope, liked }: LikeIntent) => {
       const signal = new AbortController().signal
@@ -245,12 +285,12 @@ function LikeButton({ post }: { post: ForumDetail }) {
       }
     },
     onSuccess: async (_, { scope, liked }) => {
-      const key = ['gitforum', 'viewer-like', scope.userId, scope.sessionId, post.id]
+      const key = viewerKey(scope.userId, scope.sessionId, post.id)
       await client.cancelQueries({ queryKey: key, exact: true })
       if (!sameForumScope(scope, currentForumScope())) return
-      const previous = client.getQueryData<boolean>(key)
-      client.setQueryData(key, liked)
-      if (previous === liked) return
+      const previous = client.getQueryData<ForumContext | null>(key)
+      if (!previous || previous.liked === liked) return
+      client.setQueryData(key, { ...previous, liked })
       const adjust = (count: number) => Math.max(0, count + (liked ? 1 : -1))
       client.setQueryData<ForumDetail>(['gitforum', 'post', post.id], (detail) =>
         detail && { ...detail, likes: adjust(detail.likes) },
@@ -277,7 +317,7 @@ function LikeButton({ post }: { post: ForumDetail }) {
       </Button>
     )
   }
-  const liked = status.data
+  const liked = status.data?.liked
   const retry =
     mutation.isError && forumFailure(mutation.error).uncertain &&
     mutation.variables.scope.userId === userId && mutation.variables.scope.sessionId === sessionId
@@ -309,6 +349,7 @@ function PostMeta({
   const { t, i18n } = useTranslation()
   return (
     <div className='text-muted-foreground flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs [overflow-wrap:anywhere]'>
+      {counts && post.status && <PostState status={post.status} />}
       <span>{post.author}</span>
       <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(i18n.language)}</time>
       {counts && (

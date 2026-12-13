@@ -4,6 +4,54 @@ export const MAX_TITLE_CHARACTERS = 200
 export const POST_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
+export const POST_STATUSES = ['open', 'completed', 'duplicate', 'closed'] as const
+export type PostStatus = (typeof POST_STATUSES)[number]
+export type ModerationAction = PostStatus | 'delete'
+export type ModerationRequest =
+  | {
+      method: 'put'
+      path: string
+      body: { status: PostStatus; version: string; duplicate_of?: string }
+    }
+  | { method: 'delete'; path: string; body: { version: string } }
+
+export function originalPostId(input: string, post: string, origin: string) {
+  let id = input.trim()
+  if (!POST_ID.test(id)) {
+    try {
+      const url = new URL(id, origin)
+      const values = url.searchParams.getAll('post')
+      if (
+        url.origin !== origin || url.username || url.password ||
+        url.pathname !== '/forum' || values.length !== 1
+      ) return undefined
+      id = values[0]
+    } catch {
+      return undefined
+    }
+  }
+  return POST_ID.test(id) && id !== post ? id : undefined
+}
+
+export function moderationRequest(
+  post: string,
+  version: string,
+  action: ModerationAction,
+  original?: string,
+): ModerationRequest {
+  if (!POST_ID.test(post) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(version))
+    throw new Error('Invalid post revision')
+  const path = '/api/gitforum/posts/' + post
+  if (action === 'delete') return { method: 'delete', path, body: { version } }
+  const body = { status: action, version }
+  if (action === 'duplicate' && original) {
+    if (original === post || !POST_ID.test(original))
+      throw new Error('Invalid original post')
+    return { method: 'put', path: path + '/status', body: { ...body, duplicate_of: original } }
+  }
+  return { method: 'put', path: path + '/status', body }
+}
+
 export type ForumSearch = {
   action: 'post' | 'comment' | 'like'
   post?: string
