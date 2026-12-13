@@ -307,7 +307,7 @@ jobs:
           name: commerce-acceptance-driver-${{ github.sha }}-${{ github.run_id }}
           path: ${{ runner.temp }}/commerce-acceptance-driver
           if-no-files-found: error
-          compression-level: 0
+          compression-level: 6
           retention-days: 7
       - name: Rust checks and real database tests
         if: ${{ !cancelled() && steps.rust_test_compile.outcome == 'success' }}
