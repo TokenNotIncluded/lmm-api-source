@@ -32,8 +32,9 @@ export function originalPostId(input: string, post: string, origin: string) {
         url.password ||
         url.pathname !== '/forum' ||
         values.length !== 1
-      )
+      ) {
         return undefined
+      }
       id = values[0]
     } catch {
       return undefined

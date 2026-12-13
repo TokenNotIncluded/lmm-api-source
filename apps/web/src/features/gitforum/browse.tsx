@@ -120,18 +120,20 @@ function ForumList({ page }: { page: number }) {
           !cached?.data ||
           (!cached.data.locallyModerated &&
             Date.now() - cached.dataUpdatedAt >= 60_000)
-        )
+        ) {
           return [item]
+        }
         const live = cached.data.post
         return [live?.status ? { ...item, status: live.status } : item]
       }),
     }),
     staleTime: 60_000,
   })
-  if (!query.data)
+  if (!query.data) {
     return (
       <ForumStatus failed={query.isError} retry={() => void query.refetch()} />
     )
+  }
   return (
     <>
       {query.data.posts.length ? (
@@ -207,13 +209,14 @@ function ForumThread({
   if (viewer.data === null) {
     return <p role='status'>{t('This post is no longer available.')}</p>
   }
-  if (!detail)
+  if (!detail) {
     return (
       <ForumStatus
         failed={thread.isError}
         retry={() => void thread.refetch()}
       />
     )
+  }
   const live = viewer.data?.post
   const status = live?.status ?? detail.status
   const original = live?.status ? live.duplicate_of : detail.duplicate_of
@@ -371,8 +374,9 @@ function LikeButton({
       )
     },
     onError: (error, { scope }) => {
-      if (sameForumScope(scope, currentForumScope()))
+      if (sameForumScope(scope, currentForumScope())) {
         toast.error(t(forumFailure(error).message))
+      }
     },
   })
   if (status.isError) {

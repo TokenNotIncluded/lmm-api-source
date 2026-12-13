@@ -29,16 +29,18 @@ export function usePostViewer(post: string) {
           signal,
           post
         )
-        if (typeof context.liked !== 'boolean')
+        if (typeof context.liked !== 'boolean') {
           throw new Error('Missing like state')
+        }
         return context
       } catch (error) {
         if (
           isAxiosError(error) &&
           error.response?.status === 404 &&
           error.response.data?.error?.code === 'POST_NOT_FOUND'
-        )
+        ) {
           return null
+        }
         throw error
       }
     },

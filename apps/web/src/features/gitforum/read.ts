@@ -66,8 +66,9 @@ export function forumShareUrl(
   url.searchParams.set('post', id.parse(post))
   if (comment) {
     url.searchParams.set('comment', id.parse(comment))
-    if (pageNumber(commentPage))
+    if (pageNumber(commentPage)) {
       url.searchParams.set('commentPage', String(commentPage))
+    }
   }
   return url.href
 }
@@ -101,8 +102,9 @@ async function getJSON<T>(
     referrerPolicy: 'no-referrer',
     signal,
   })
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(`Forum feed returned HTTP ${response.status}`)
+  }
   return schema.parse(await response.json())
 }
 
@@ -136,7 +138,8 @@ export async function readForumComments(
     comments,
     signal
   )
-  if (result.page !== page || result.post !== post)
+  if (result.page !== page || result.post !== post) {
     throw new Error('Unexpected comment page')
+  }
   return result
 }
