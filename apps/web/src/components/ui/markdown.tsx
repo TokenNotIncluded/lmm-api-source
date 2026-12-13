@@ -20,6 +20,7 @@ import DOMPurify, { type Config } from 'dompurify'
 import * as katex from 'katex'
 
 import 'katex/dist/katex.min.css'
+import './markdown.css'
 import { Marked, Renderer, type MarkedExtension, type Tokens } from 'marked'
 import { useMemo } from 'react'
 
@@ -195,12 +196,18 @@ function normalizeMathSource(source: string): string {
     .replace(/\\\]$/, '')
 }
 
-function renderMath(source: string, displayMode: boolean): string {
-  return katex.renderToString(normalizeMathSource(source), {
+function renderMath(source: string, displayMode: boolean, publicContent = false): string {
+  // Public posts strip inline styles. Use native MathML instead of KaTeX's
+  // HTML layout, which needs generated positioning and sizing styles.
+  const math = katex.renderToString(normalizeMathSource(source), {
     displayMode,
-    output: 'htmlAndMathml',
+    output: publicContent ? 'mathml' : 'htmlAndMathml',
     throwOnError: false,
+    trust: false,
   })
+  return publicContent && displayMode
+    ? `<div class="markdown-math-display"><div class="markdown-math-inner">${math}</div></div>`
+    : math
 }
 
 function replaceEmojiShortcodes(value: string): string {
@@ -617,28 +624,31 @@ function renderSequenceDiagram(source: string): string {
   `
 }
 
-const markdownRenderer = new Renderer()
-const renderDefaultCode = markdownRenderer.code.bind(markdownRenderer)
+function createMarkdownRenderer(publicContent = false) {
+  const markdownRenderer = new Renderer()
+  const renderDefaultCode = markdownRenderer.code.bind(markdownRenderer)
 
-markdownRenderer.code = (token: Tokens.Code): string => {
-  const language = token.lang?.toLowerCase()
+  markdownRenderer.code = (token: Tokens.Code): string => {
+    const language = token.lang?.toLowerCase()
 
-  if (language === 'math' || language === 'katex' || language === 'latex') {
-    return renderMath(token.text, true)
+    if (language === 'math' || language === 'katex' || language === 'latex') {
+      return renderMath(token.text, true, publicContent)
+    }
+
+    if (language === 'flow') {
+      return renderFlowDiagram(token.text)
+    }
+
+    if (language === 'seq') {
+      return renderSequenceDiagram(token.text)
+    }
+
+    return renderDefaultCode(token)
   }
-
-  if (language === 'flow') {
-    return renderFlowDiagram(token.text)
-  }
-
-  if (language === 'seq') {
-    return renderSequenceDiagram(token.text)
-  }
-
-  return renderDefaultCode(token)
+  return markdownRenderer
 }
 
-const markdownExtensions: MarkedExtension[] = [
+const markdownExtensions = (publicContent = false): MarkedExtension[] => [
   {
     walkTokens(token) {
       if (token.type !== 'text') {
@@ -674,7 +684,7 @@ const markdownExtensions: MarkedExtension[] = [
         level: 'block',
         name: 'blockMath',
         renderer(token) {
-          return renderMath(String(token.text), true)
+          return renderMath(String(token.text), true, publicContent)
         },
         start(source: string) {
           return source.match(/^\$\$/m)?.index
@@ -697,7 +707,7 @@ const markdownExtensions: MarkedExtension[] = [
         level: 'inline',
         name: 'inlineMath',
         renderer(token) {
-          return renderMath(String(token.text), false)
+          return renderMath(String(token.text), false, publicContent)
         },
         start(source: string) {
           const index = source.indexOf('$$')
@@ -728,18 +738,18 @@ const markdownExtensions: MarkedExtension[] = [
 
 const markdownParser = new Marked({
   ...markdownOptions,
-  renderer: markdownRenderer,
+  renderer: createMarkdownRenderer(),
 })
 
-markdownParser.use(...markdownExtensions)
+markdownParser.use(...markdownExtensions())
 
 // Forum authors commonly use single-dollar inline math. Keep legacy
 // double-dollar syntax, and do not pair the dollar signs of ordinary prices.
 const forumMarkdownParser = new Marked<string, string>({
   ...markdownOptions,
-  renderer: new Renderer(),
+  renderer: createMarkdownRenderer(true),
 })
-forumMarkdownParser.use({ renderer: { code: markdownRenderer.code } }, ...markdownExtensions, {
+forumMarkdownParser.use(...markdownExtensions(true), {
   extensions: [{
     level: 'inline',
     name: 'forumInlineMath',
@@ -752,7 +762,7 @@ forumMarkdownParser.use({ renderer: { code: markdownRenderer.code } }, ...markdo
       return { raw: match[0], text: match[1], type: 'forumInlineMath' }
     },
     renderer(token) {
-      return renderMath(String(token.text), false)
+      return renderMath(String(token.text), false, true)
     },
   }],
 })
@@ -840,7 +850,7 @@ export function Markdown(props: MarkdownProps) {
   return (
     <SanitizedHtmlContent
       className={cn(
-        'prose prose-sm dark:prose-invert max-w-none',
+        'markdown-content prose prose-sm dark:prose-invert max-w-none',
         '[&_h1]:mt-6 [&_h1]:mb-3 [&_h1]:text-2xl [&_h1]:font-semibold',
         '[&_h2]:mt-5 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold',
         '[&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold',

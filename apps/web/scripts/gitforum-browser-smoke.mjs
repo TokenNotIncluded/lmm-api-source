@@ -21,7 +21,12 @@ const bundle = {
     ip: '127.0.0.1', user_agent: 'chromium', created_at: now, last_active_at: now,
     expires_at: now + 3600 },
 }
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.CHROMIUM_EXECUTABLE_PATH
+    ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }
+    : {}),
+})
 try {
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   await context.addInitScript(() => {
@@ -47,7 +52,14 @@ try {
           ? { schema: 1, post: id, page: 2, pages: 2, comments: [
               { id: commentId, author: 'Reader', created_at: entry.created_at, body: 'Second page reply', commit_sha: 'c'.repeat(40) },
             ] }
-          : { schema: 1, ...entry, body: ['**Rendered Markdown**', '', '```python', 'print(1)', '···', '', '### Table after code', '', '| A | B |', '| --- | --- |', '| one | two |', '', 'Inline $E = mc^2$', '', 'Prices: $5 and $10', '', '$$', '\\frac{n(n+1)}{2}', '$$'].join('\n'), comment_pages: 2, comments: [
+          : { schema: 1, ...entry, body: [
+              '**Rendered Markdown**', '', '```python', 'print(1)', '```', '',
+              '### Table after code', '', '| A | B | C |', '| :--- | :---: | ---: |',
+              '| one | two | three |', '', 'Inline $E = mc^2$', '',
+              'Prices: $5 and $10', '', '$$', '\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}', '$$', '',
+              '```math', Array.from({ length: 24 }, () => '\\frac{n+1}{n}').join(' + '), '```', '',
+              '<span style="color:red">Unstyled public text</span>',
+            ].join('\n'), comment_pages: 2, comments: [
               { id: '00000000-0000-4000-8000-000000000003', author: 'Reader', created_at: entry.created_at, body: 'Older reply' },
             ] }
       return route.fulfill({ json: data, headers: { 'access-control-allow-origin': '*' } })
@@ -128,8 +140,31 @@ try {
   await page.getByRole('heading', { name: 'Table after code' }).waitFor()
   await page.getByRole('table').getByRole('cell', { name: 'two' }).waitFor()
   await page.getByText('Prices: $5 and $10', { exact: true }).waitFor()
-  assert.equal(await page.locator('article math').count(), 2)
-  assert.equal(await page.locator('article .katex-display').count(), 1)
+  assert.equal(await page.locator('article math').count(), 3)
+  assert.equal(await page.locator('article .katex-html').count(), 0)
+  assert.equal(await page.locator('article math[display=block]').count(), 2)
+  const mathLayout = await page.locator('article').filter({ has: page.getByText('Rendered Markdown', { exact: true }) }).evaluate((article) => {
+    const inline = article.querySelector('math msup')
+    const [base, exponent] = [...inline.children].map((node) => node.getBoundingClientRect())
+    const displays = [...article.querySelectorAll('.markdown-math-display')].map((box) => {
+      const rect = box.getBoundingClientRect()
+      const math = box.querySelector('math').getBoundingClientRect()
+      return { visible: math.height > 0 && math.top >= rect.top && math.bottom <= rect.bottom + 1,
+        scrollsHorizontally: box.scrollWidth > box.clientWidth }
+    })
+    return { exponentRaised: exponent.bottom < base.bottom,
+      displays,
+      tableAlign: [...article.querySelectorAll('th')].map((cell) => getComputedStyle(cell).textAlign),
+      publicStyle: [...article.querySelectorAll('span')].find((node) => node.textContent === 'Unstyled public text')?.getAttribute('style'),
+    }
+  })
+  assert.equal(mathLayout.exponentRaised, true)
+  assert.deepEqual(mathLayout.displays, [
+    { visible: true, scrollsHorizontally: false },
+    { visible: true, scrollsHorizontally: true },
+  ])
+  assert.deepEqual(mathLayout.tableAlign, ['left', 'center', 'right'])
+  assert.equal(mathLayout.publicStyle, null)
   const thread = page.url()
   assert.match(thread, /\bpost=/)
   assert.equal(await page.locator('iframe').count(), 0)
