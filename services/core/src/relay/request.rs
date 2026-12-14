@@ -144,6 +144,8 @@ pub struct Request {
     pub(super) anthropic_ordered_messages: Option<Value>,
     pub(super) anthropic_native_tools: Option<Value>,
     pub(super) gemini_thinking_config: Option<Value>,
+    /// Native Gemini cache-write opt-out; cached-read lookups remain allowed.
+    pub(super) gemini_cache_write_disabled: bool,
     pub(super) anthropic_control_betas: Option<String>,
     /// Validated native prompt sections with cache breakpoints. Keep original
     /// block/message boundaries: normalization can change the cached prefix.
@@ -857,6 +859,7 @@ impl Request {
             || self.anthropic_ordered_messages.is_some()
             || self.anthropic_native_tools.is_some()
             || self.gemini_thinking_config.is_some()
+            || self.gemini_cache_write_disabled
             || self.reasoning_effort.is_some()
             || self.responses_summary.is_some()
             || self.requests_encrypted_output
@@ -1643,6 +1646,7 @@ impl Request {
             anthropic_ordered_messages: None,
             anthropic_native_tools: None,
             gemini_thinking_config: None,
+            gemini_cache_write_disabled: false,
             anthropic_control_betas: None,
             anthropic_cached_prompt: None,
             image_config,
@@ -2094,6 +2098,11 @@ impl Request {
                 "Gemini thinkingConfig requires a Gemini route",
             ));
         }
+        if self.gemini_cache_write_disabled && protocol != UpstreamProtocol::Gemini {
+            return Err(RelayError::Unsupported(
+                "Gemini cacheControl requires a Gemini route",
+            ));
+        }
         if self.anthropic_cached_prompt.is_some() && protocol != UpstreamProtocol::Anthropic {
             return Err(RelayError::Unsupported(
                 "Anthropic cache_control requires an Anthropic route",
@@ -2338,6 +2347,9 @@ impl Request {
             }
         }
         if protocol == UpstreamProtocol::Gemini {
+            if self.gemini_cache_write_disabled {
+                converted["cacheControl"] = json!({"mode":"OFF"});
+            }
             if let Some(thinking) = &self.gemini_thinking_config {
                 converted["generationConfig"]["thinkingConfig"] = thinking.clone();
             }

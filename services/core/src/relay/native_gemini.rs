@@ -100,8 +100,20 @@ pub(crate) fn parse(
             "toolConfig",
             "generationConfig",
             "continuationToken",
+            "cacheControl",
         ],
     )?;
+    // Gemini v1beta RequestCacheControl: OFF disables writes, not reads.
+    // Absence preserves the platform default; do not infer a cache-write count.
+    let cache_write_disabled = if let Some(control) = v.get("cacheControl") {
+        keys(control, &["mode"])?;
+        if control.get("mode").and_then(Value::as_str) != Some("OFF") {
+            return Err(RelayError::Invalid("invalid Gemini cacheControl mode"));
+        }
+        true
+    } else {
+        false
+    };
     let mut messages = Vec::new();
     if let Some(s) = v.get("systemInstruction") {
         keys(s, &["parts", "role"])?;
@@ -367,6 +379,7 @@ pub(crate) fn parse(
     }
     request.client = ClientProtocol::Gemini;
     request.gemini_thinking_config = thinking;
+    request.gemini_cache_write_disabled = cache_write_disabled;
     request.set_body_tier(tier);
     request.google_search = google_search;
     request.continuation_token = continuation_token(v.get("continuationToken"), limits)?;
@@ -859,6 +872,80 @@ mod tests {
         ] {
             assert!(parse("selected", false, &fixture(invalid), &Limits::default()).is_err());
         }
+    }
+
+    #[test]
+    fn native_gemini_cache_write_opt_out_survives_both_wire_modes() {
+        let body = json!({
+            "contents":[{"parts":[{"text":"synthetic"}]}],
+            "cacheControl":{"mode":"OFF"}
+        });
+        for stream in [false, true] {
+            let request = parse(
+                "model",
+                stream,
+                &serde_json::to_vec(&body).unwrap(),
+                &Limits::default(),
+            )
+            .unwrap();
+            let wire = request
+                .upstream_body_to(UpstreamProtocol::Gemini, "selected")
+                .unwrap();
+            let wire: Value = serde_json::from_slice(&wire).unwrap();
+            assert_eq!(wire["cacheControl"], body["cacheControl"]);
+            for protocol in [
+                UpstreamProtocol::Chat,
+                UpstreamProtocol::Responses,
+                UpstreamProtocol::Anthropic,
+            ] {
+                assert!(request.upstream_to(protocol, "selected").is_err());
+            }
+            assert!(request.validate_exact_input_count().is_err());
+        }
+
+        let mut omitted = body.clone();
+        omitted.as_object_mut().unwrap().remove("cacheControl");
+        let request = parse(
+            "model",
+            false,
+            &serde_json::to_vec(&omitted).unwrap(),
+            &Limits::default(),
+        )
+        .unwrap();
+        let wire = request
+            .upstream_to(UpstreamProtocol::Gemini, "selected")
+            .unwrap();
+        assert!(wire.get("cacheControl").is_none());
+    }
+
+    #[test]
+    fn native_gemini_rejects_unrecognized_or_ambiguous_cache_control() {
+        for control in [
+            Value::Null,
+            json!({}),
+            json!("OFF"),
+            json!({"mode":null}),
+            json!({"mode":"MODE_UNSPECIFIED"}),
+            json!({"mode":"ON"}),
+            json!({"mode":"OFF","ttl":"300s"}),
+        ] {
+            let body = json!({
+                "contents":[{"parts":[{"text":"synthetic"}]}],
+                "cacheControl":control
+            });
+            assert!(
+                parse(
+                    "model",
+                    false,
+                    &serde_json::to_vec(&body).unwrap(),
+                    &Limits::default(),
+                )
+                .is_err(),
+                "{control}"
+            );
+        }
+        let duplicate = br#"{"contents":[{"parts":[{"text":"synthetic"}]}],"cacheControl":{"mode":"OFF","mode":"ON"}}"#;
+        assert!(parse("model", false, duplicate, &Limits::default()).is_err());
     }
 
     #[test]
