@@ -533,6 +533,20 @@ jobs:
               tee "$RUNNER_TEMP/anthropic-stream-ledger.log"
             grep -Fx "test $gate ... ok" "$RUNNER_TEMP/anthropic-stream-ledger.log"
           fi
+          if grep -Fq 'fn route_failover_pg_nonstream_disconnect_preserves_inflight_receipt' src/model_http/route_failover_tests.rs; then
+            gate=model_http::selected_bound_tests::route_failover_tests::route_failover_pg_nonstream_disconnect_preserves_inflight_receipt
+            cargo +1.100.0 test --locked --lib "$gate" -- --exact --color=never 2>&1 |
+              tee "$RUNNER_TEMP/disconnected-receipt.log"
+            grep -Fx "test $gate ... ok" "$RUNNER_TEMP/disconnected-receipt.log"
+            for test in actual_downstream_disconnect_cancels_upstream_and_finalizes_once \
+              cancel_during_reservation_waits_for_handle_then_finalizes_without_sending \
+              http_error_diagnostics_preserve_cancellation_and_total_deadline \
+              admission_and_drain_are_bounded_and_do_not_abort_settlement; do
+              cargo +1.100.0 test --locked --test relay_http "$test" -- --exact --color=never |
+                tee "$RUNNER_TEMP/$test.log"
+              grep -Fx "test $test ... ok" "$RUNNER_TEMP/$test.log"
+            done
+          fi
           if grep -Fq 'fn configure_wallet_error_waivers' src/billing/charging/route_attempts.rs; then
             gate=model_http::selected_bound_tests::route_failover_tests::route_failover_pg_wallet_error_waiver_
             cargo +1.100.0 test --locked --lib "$gate" -- --color=never 2>&1 | tee "$RUNNER_TEMP/wallet-error.log"

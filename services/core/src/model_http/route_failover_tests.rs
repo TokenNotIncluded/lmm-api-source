@@ -699,6 +699,127 @@ async fn route_failover_pg_unreviewed_retry_after_keeps_hold_without_replay(pool
 }
 
 #[sqlx::test(migrations = false)]
+async fn route_failover_pg_nonstream_disconnect_preserves_inflight_receipt(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let (runtime, restricted) = runtime_gateway_fixture(&f).await;
+    for case in ["completed", "unavailable", "incomplete"] {
+        // Drop the real gateway handler after the provider receives its POST,
+        // but before it is allowed to return even the HTTP status.
+        let seen = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let app = Router::new().route("/v1/responses", post({
+            let seen = seen.clone();
+            let release = release.clone();
+            let hits = hits.clone();
+            move |Json(body): Json<serde_json::Value>| async move {
+                assert_ne!(body["stream"], true);
+                hits.fetch_add(1, Ordering::SeqCst);
+                seen.notify_one();
+                release.notified().await;
+                match case {
+                    "completed" => Json(json!({
+                        "id":"synthetic-resp","object":"response","status":"completed",
+                        "output":[{"id":"item1","type":"message","role":"assistant","status":"completed",
+                            "content":[{"type":"output_text","text":"answer","annotations":[]}]}],
+                        "usage":{"input_tokens":2,"output_tokens":3,"input_tokens_details":{"cached_tokens":0}}
+                    })).into_response(),
+                    "unavailable" => (axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        Json(json!({"error":{"message":"busy"}}))).into_response(),
+                    _ => ([("content-type","application/json")], "{").into_response(),
+                }
+            }
+        }));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let supplier = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let g = compatibility_gateway(&restricted, &base, Protocol::OpenAiResponses)
+            .with_wallet_initial_hold(500)
+            .unwrap()
+            .with_wallet_error_waivers(vec![429, 503])
+            .unwrap();
+        let body =
+            json!({"model":"compat-1","input":"hello","max_output_tokens":16,"stream":false});
+        tokio::select! {
+            result = compatibility_call(&g, &f, false, case, body.to_string()) =>
+                panic!("gateway returned before disconnect: {}", result.0),
+            () = seen.notified() => (),
+            () = tokio::time::sleep(Duration::from_secs(10)) => panic!("no provider request"),
+        }
+        let id = g
+            .bridge
+            .active
+            .lock()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        release.notify_one();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while g.bridge.active.lock().unwrap().contains_key(&id) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let charge = receipt(&g, &id).await;
+        let events = evidence(&f, &id).await;
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| e["kind"] == "model_route_dispatch")
+                .count(),
+            1
+        );
+        let (held, captured, closed): (i64, i64, bool) = sqlx::query_as(
+            "SELECT reserved,captured,closed FROM core_charging.ledger_holds WHERE request_id=$1",
+        )
+        .bind(&id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(held, (charge.reserved + 19) / 20);
+        assert_eq!(closed, case != "incomplete", "receipt lost: {case}");
+        assert_eq!(captured, charge.settled);
+        assert_eq!(
+            events.iter().filter(|e| e["kind"] == "final").count(),
+            usize::from(closed)
+        );
+        match case {
+            "completed" => {
+                assert_eq!(charge.outcome.as_deref(), Some("completed"));
+                assert_eq!(
+                    (charge.settled, charge.usage.input, charge.usage.output),
+                    (2, 2, 3)
+                );
+                assert_balance(&f, 9_999_998, 0).await;
+            }
+            "unavailable" => {
+                assert_eq!(charge.outcome.as_deref(), Some("failed"));
+                assert_eq!(charge.settled, 0);
+                assert!(
+                    events
+                        .iter()
+                        .any(|e| e["evidence"] == "wallet-error-waiver:v1")
+                );
+                assert_balance(&f, 9_999_998, 0).await;
+            }
+            _ => {
+                assert_eq!(charge.state, "reconcile");
+                assert_eq!(charge.settled, 0);
+                assert_balance(&f, 9_999_998 - held, held).await;
+            }
+        }
+        supplier.abort();
+    }
+    assert_eq!(requests(&f.pool).await, 3);
+    drop(restricted);
+    runtime.cleanup().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn route_failover_pg_wallet_error_waiver_is_atomic_without_replay(pool: PgPool) {
     let f = fixture(pool, 10_000_000).await;
     let (runtime, runtime_fixture) = runtime_gateway_fixture(&f).await;

@@ -73,7 +73,8 @@ use tokio_stream::Stream;
 
 pub use tokio_util::sync::CancellationToken as Cancellation;
 
-/// Dropping the HTTP body cancels the upstream, but not the billing finalizer.
+/// Dropping the body stops new attempts and live streams. A dispatched JSON
+/// request can still return the only authoritative usage receipt.
 pub struct RelayBody {
     receiver: mpsc::Receiver<Result<Bytes, RelayError>>,
     cancel: Cancellation,
@@ -298,10 +299,6 @@ impl Relay {
         let (sender, receiver) = mpsc::channel(self.inner.limits.queue_chunks);
         let (head_tx, head) = oneshot::channel();
         let (done_tx, completion) = oneshot::channel();
-        let body = RelayBody {
-            receiver,
-            cancel: cancel.clone(),
-        };
         let worker = Worker::new(
             self.inner.clone(),
             request,
@@ -311,6 +308,10 @@ impl Relay {
             head_tx,
             done_tx,
         );
+        let body = RelayBody {
+            receiver,
+            cancel: worker.gate.cancel.clone(),
+        };
         tokio::spawn(async move {
             let _active = active;
             worker.run().await;
@@ -419,6 +420,7 @@ struct Worker {
     request: Request,
     context: RequestContext,
     gate: Gate,
+    receipt_cancel: Cancellation,
     sender: mpsc::Sender<Result<Bytes, RelayError>>,
     head: keepalive::ResponseHeadSlot,
     keepalive: Option<keepalive::KeepAlive>,
@@ -538,11 +540,22 @@ impl Worker {
         };
         let encoder = Encoder::new(&request, &context.request_id, &inner.limits);
         let deadline = Instant::now() + inner.limits.total_timeout;
+        // An explicit cancel or shutdown always stops both tokens. A dropped
+        // non-stream client only cancels admission, retries and delivery.
+        let downstream = if request.stream {
+            cancel.clone()
+        } else {
+            cancel.child_token()
+        };
         Self {
             inner,
             request,
             context,
-            gate: Gate { cancel, deadline },
+            gate: Gate {
+                cancel: downstream,
+                deadline,
+            },
+            receipt_cancel: cancel,
             sender,
             head: Arc::new(Mutex::new(Some(head))),
             keepalive: None,
@@ -554,6 +567,14 @@ impl Worker {
             terminal: Vec::new(),
             checkpoint_sequence: 0,
             started: Instant::now(),
+        }
+    }
+    // Use only for the current provider exchange. Preserve its original
+    // deadline and read limits, never start another POST through this gate.
+    fn receipt_gate(&self) -> Gate {
+        Gate {
+            cancel: self.receipt_cancel.clone(),
+            deadline: self.gate.deadline,
         }
     }
     fn send_head(&mut self) -> Result<(), RelayError> {
@@ -795,6 +816,9 @@ impl Worker {
             if !route.is_available() {
                 return Err(RelayError::RouteUnavailable);
             }
+            if self.gate.cancel.is_cancelled() {
+                return Err(RelayError::Cancelled);
+            }
             self.report.attempts += 1;
             self.report.upstream_attempted = true;
             self.report.delivery = crate::routing::DeliveryState::PossiblyAccepted;
@@ -844,7 +868,7 @@ impl Worker {
                     self.inner.limits.header_timeout
                 };
             let result = self
-                .gate
+                .receipt_gate()
                 .run(header_timeout, Phase::Headers, async {
                     Ok(request.send().await)
                 })
@@ -931,18 +955,12 @@ impl Worker {
             return Ok(RejectionObservation::default());
         }
         // A known HTTP error needs only a short, whole-body diagnostic budget.
-        // Reuse the original cancellation/deadline so diagnostics cannot hide a
-        // cancelled request or turn its overall deadline into a read timeout.
         let diagnostic_budget = self.inner.limits.read_timeout.min(Duration::from_secs(1));
-        let diagnostic_gate = Gate {
-            cancel: self.gate.cancel.clone(),
-            deadline: self.gate.deadline,
-        };
+        let diagnostic_gate = self.receipt_gate();
         let read_body = async {
             let mut data = Vec::new();
             loop {
-                let next = self
-                    .gate
+                let next = diagnostic_gate
                     .run(self.inner.limits.read_timeout, Phase::Read, async {
                         response
                             .chunk()
@@ -1384,10 +1402,10 @@ impl Worker {
                 }
             }
         } else {
+            let receipt_gate = self.receipt_gate();
             let mut data = Vec::new();
             loop {
-                let next = self
-                    .gate
+                let next = receipt_gate
                     .run(self.inner.limits.read_timeout, Phase::Read, async {
                         response
                             .chunk()
