@@ -157,9 +157,9 @@ for (const clipboardAvailable of [true, false]) {
       )
       assert.ok(example)
       const builder = container.querySelector('.dev-builder-output')
-      assert.ok(
-        builder?.textContent?.includes(`${publicRoot}/v1/chat/completions`)
-      )
+      assert.ok(builder?.textContent?.includes(`${publicRoot}/v1/responses`))
+      assert.ok(builder?.textContent?.includes('"model":"MODEL"'))
+      assert.ok(builder?.textContent?.includes('"input":'))
       assert.ok(
         container.querySelector(
           'a[href="/.well-known/oauth-authorization-server"]'
@@ -334,6 +334,15 @@ test('request workspace keeps protocol, catalog models and copied language consi
   })
   queryClient.setQueryData(['pricing', null, null], {
     data: [
+      {
+        model_name: 'responses-fixture',
+        supported_endpoint_types: ['openai-response'],
+      },
+      {
+        model_name: 'disabled',
+        supported_endpoint_types: ['openai-response'],
+        runtime_state: { status: 'unavailable' },
+      },
       { model_name: 'chat-fixture', supported_endpoint_types: ['openai'] },
       { model_name: 'claude-fixture', supported_endpoint_types: ['anthropic'] },
       { model_name: 'gemini-fixture', supported_endpoint_types: ['gemini'] },
@@ -352,20 +361,36 @@ test('request workspace keeps protocol, catalog models and copied language consi
     )
     const model =
       container.querySelector<HTMLInputElement>('#dev-builder-model')
+    const choose = async (label: string) => {
+      const control = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('#request-builder button')
+      ).find((item) => item.textContent === label)
+      assert.ok(control, label)
+      await act(async () => control.click())
+      assert.equal(control.getAttribute('aria-pressed'), 'true')
+    }
+    const snippet = () =>
+      container.querySelector('.dev-builder-output pre')?.textContent ?? ''
+    assert.equal(model?.value, 'responses-fixture')
+    assert.equal(
+      container.querySelector('.dev-protocols [aria-pressed=true]')
+        ?.textContent,
+      'OpenAI Responses'
+    )
+    assert.ok(snippet().includes(`${publicRoot}/v1/responses`))
+    assert.ok(snippet().includes('"input":'))
+    assert.ok(!snippet().includes('"messages"'))
+    await choose('Chat Completions')
     assert.equal(model?.value, 'chat-fixture')
-    const gemini = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('.dev-protocols button')
-    ).find((button) => button.textContent === 'Gemini')
-    const python = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('.dev-builder-tabs button')
-    ).find((button) => button.textContent === 'Python')
-    assert.ok(gemini)
-    assert.ok(python)
-    await act(async () => gemini.click())
-    await act(async () => python.click())
+    assert.ok(snippet().includes(`${publicRoot}/v1/chat/completions`))
+    assert.ok(snippet().includes('"messages":'))
+    await choose('Claude Messages')
+    assert.equal(model?.value, 'claude-fixture')
+    assert.ok(snippet().includes(`${publicRoot}/v1/messages`))
+    assert.ok(snippet().includes('"max_tokens":512'))
+    await choose('Gemini')
+    await choose('Python')
     assert.equal(model?.value, 'gemini-fixture')
-    assert.equal(gemini.getAttribute('aria-pressed'), 'true')
-    assert.equal(python.getAttribute('aria-pressed'), 'true')
     const button =
       container.querySelector<HTMLButtonElement>('.dev-copy-request')
     assert.ok(button)
@@ -377,10 +402,21 @@ test('request workspace keeps protocol, catalog models and copied language consi
     )
     assert.ok(copied.includes('requests.post('))
     assert.ok(copied.includes('Explain LMM in one sentence.'))
-    assert.equal(
-      container.querySelector('.dev-builder-output pre')?.textContent,
-      copied
-    )
+    assert.equal(snippet(), copied)
+    await choose('OpenAI Responses')
+    for (const [language, key] of [
+      ['Python', "os.environ['LMM_API_KEY']"],
+      ['JavaScript', 'process.env.LMM_API_KEY'],
+      ['cURL', '$LMM_API_KEY'],
+    ] as const) {
+      await choose(language)
+      await act(async () => button.click())
+      assert.equal(copied, snippet())
+      assert.ok(copied.includes(`${publicRoot}/v1/responses`))
+      assert.ok(copied.includes('responses-fixture'))
+      assert.ok(copied.includes(key))
+      assert.ok(!copied.includes('messages'))
+    }
   } finally {
     await act(async () => root.unmount())
     queryClient.clear()

@@ -17,7 +17,7 @@ import { useApiBaseUrl } from '@/hooks/use-api-base-url'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { PROTOCOLS, type Protocol } from './protocols'
+import { getProtocols, type Protocol } from './protocols'
 import { buildRequestBody, buildRequestSnippet } from './request-snippet'
 
 import './request-builder.css'
@@ -29,25 +29,6 @@ const LANGUAGES: readonly { id: Language; label: string }[] = [
   { id: 'javascript', label: 'JavaScript' },
   { id: 'python', label: 'Python' },
 ]
-
-const MODEL_OPTIONS: Readonly<
-  Record<
-    Protocol,
-    {
-      endpoint: string
-    }
-  >
-> = {
-  chat: {
-    endpoint: 'openai',
-  },
-  messages: {
-    endpoint: 'anthropic',
-  },
-  gemini: {
-    endpoint: 'gemini',
-  },
-}
 
 function sortModels(models: string[]): string[] {
   return models.sort((left, right) => {
@@ -68,12 +49,15 @@ export function RequestBuilder() {
   const { rootUrl, loading } = useApiBaseUrl()
   const { user, session } = useAuthStore((state) => state.auth)
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
+  const protocols = getProtocols(t)
   const [protocol, setProtocol] = useState<Protocol>(() => {
     const requested =
       typeof window === 'undefined'
         ? null
         : new URLSearchParams(window.location.search).get('protocol')
-    return PROTOCOLS.find((item) => item.id === requested)?.id ?? 'chat'
+    return (
+      protocols.find((item) => item.id === requested)?.id ?? protocols[0].id
+    )
   })
   const [language, setLanguage] = useState<Language>('curl')
   const [enteredModel, setModel] = useState<string | null>(null)
@@ -89,26 +73,25 @@ export function RequestBuilder() {
     retry: false,
   })
 
+  const active = protocols.find((item) => item.id === protocol) ?? protocols[0]
   const modelOptions = useMemo(() => {
     if (pricingQuery.isError) return []
-    const config = MODEL_OPTIONS[protocol]
     const liveModels =
       pricingQuery.data?.data
         .filter(
           (item) =>
             item.runtime_state?.status !== 'unavailable' &&
-            item.supported_endpoint_types?.includes(config.endpoint)
+            item.supported_endpoint_types?.includes(active.endpoint)
         )
         .map((item) => item.model_name.trim())
         .filter(Boolean) ?? []
 
     const uniqueModels = [...new Set(liveModels)]
     return sortModels(uniqueModels)
-  }, [pricingQuery.data?.data, pricingQuery.isError, protocol])
+  }, [pricingQuery.data?.data, pricingQuery.isError, active.endpoint])
 
   const model = enteredModel ?? modelOptions[0] ?? ''
 
-  const active = PROTOCOLS.find((item) => item.id === protocol) ?? PROTOCOLS[0]
   const url = rootUrl
     ? `${rootUrl}${active.path.replace('{model}', encodeURIComponent(model || 'MODEL'))}`
     : null
@@ -139,7 +122,7 @@ export function RequestBuilder() {
   return (
     <div className='dev-builder'>
       <div className='dev-protocols' role='group' aria-label={t('Protocol')}>
-        {PROTOCOLS.map((item) => (
+        {protocols.map((item) => (
           <button
             key={item.id}
             type='button'
