@@ -203,7 +203,7 @@ impl UsageQuery {
 
     fn matches(&self, request: &ValidatedRequest, details: &log_details::LogDetails) -> bool {
         let status = match self.status.as_deref().unwrap_or_default() {
-            "success" => request.succeeded(),
+            "success" => request.succeeded(details.request_result(request)),
             "error" => request.failed(details.request_result(request)),
             "pending" => request.held(),
             "refunded" => request.settled() && request.amounts.refunded > 0,
@@ -366,15 +366,17 @@ impl ValidatedRequest {
             _ => "pending", // reserved, streaming or reconcile in a validated request
         }
     }
-    fn succeeded(&self) -> bool {
-        self.settled() && self.outcome.as_deref() == Some("completed")
+    fn succeeded(&self, request_result: Option<&str>) -> bool {
+        self.settled()
+            && self.outcome.as_deref() == Some("completed")
+            && request_result != Some("disconnected")
     }
     fn failed(&self, request_result: Option<&str>) -> bool {
         if self.held() {
             // A failed request can still have an open financial hold.
             matches!(request_result, Some("error" | "disconnected"))
         } else {
-            !self.succeeded()
+            !self.succeeded(request_result)
         }
     }
     fn provider_status(&self) -> Option<u16> {
@@ -531,7 +533,7 @@ impl Summary {
         if r.held() {
             add(&mut self.pending_count, 1)?;
         }
-        if r.succeeded() {
+        if r.succeeded(request_result) {
             add(&mut self.success_count, 1)?;
         } else if r.failed(request_result) {
             add(&mut self.error_count, 1)?;

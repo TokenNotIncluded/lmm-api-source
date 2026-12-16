@@ -49,11 +49,14 @@ impl LogDetails {
             .observation
             .as_ref()
             .and_then(|obs| obs.error_code.as_deref());
+        // A receipt settles provider work, not delivery to the caller.
+        if error_code == Some("request_cancelled") {
+            return Some("disconnected");
+        }
         match request.outcome.as_deref() {
             Some("cancelled") => Some("disconnected"),
             Some("failed") => Some("error"),
             Some("completed") => Some("success"),
-            _ if error_code == Some("request_cancelled") => Some("disconnected"),
             _ if error_code.is_some_and(|code| code != "settlement_pending") => Some("error"),
             _ if self.status_code(request).is_some_and(|code| code >= 400) => Some("error"),
             _ if self.sample.as_ref().is_some_and(|sample| sample.success) => Some("success"),

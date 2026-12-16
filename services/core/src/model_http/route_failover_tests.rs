@@ -795,6 +795,43 @@ async fn route_failover_pg_nonstream_disconnect_preserves_inflight_receipt(pool:
                     (2, 2, 3)
                 );
                 assert_balance(&f, 9_999_998, 0).await;
+                // Delivery failed even though the provider completed the work.
+                // Wait for the independent performance writer before reading logs.
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    while !sqlx::query_scalar::<_, bool>(
+                        "SELECT EXISTS(SELECT FROM core_charging.usage_events WHERE request_id=$1 AND event_id='relay-protocol:v1')"
+                    ).bind(&id).fetch_one(&f.pool).await.unwrap() {
+                        tokio::task::yield_now().await;
+                    }
+                }).await.unwrap();
+                for path in ["/api/log/self", "/api/log/self/stat"] {
+                    let response = crate::usage::router(crate::usage::UsageStore::new(f.pool.clone()))
+                        .oneshot(
+                            axum::http::Request::get(format!(
+                                "{path}?request_id={id}&status=error&request_result=disconnected&settlement_status=settled"
+                            ))
+                            .header("authorization", format!("Bearer {}", f.session))
+                            .body(axum::body::Body::empty())
+                            .unwrap(),
+                        ).await.unwrap();
+                    assert_eq!(response.status(), axum::http::StatusCode::OK);
+                    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                        .await
+                        .unwrap();
+                    let log: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                    let data = &log["data"];
+                    if path.ends_with("/stat") {
+                        assert_eq!(data["error_count"], 1);
+                        assert_eq!(data["success_count"], 0);
+                        assert_eq!(data["pending_count"], 0);
+                    } else {
+                        let row = &data["items"][0];
+                        assert_eq!(row["request_result"], "disconnected");
+                        assert_eq!(row["outcome"], "completed");
+                        assert_eq!(row["settlement_status"], "settled");
+                        assert_eq!(row["net_consumption_credits"], 2);
+                    }
+                }
             }
             "unavailable" => {
                 assert_eq!(charge.outcome.as_deref(), Some("failed"));
