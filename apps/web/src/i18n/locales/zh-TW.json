@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Only the catalog changes. Prices and live routes stay as configured.": "只更新模型清單，價格和已上線的路由維持不變。",
+    "Sync model list hourly": "每小時自動同步模型清單",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

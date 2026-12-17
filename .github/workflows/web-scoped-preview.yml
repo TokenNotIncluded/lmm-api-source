@@ -141,6 +141,11 @@ jobs:
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
+          if grep -Fq 'catalog_auto_sync_supported' apps/web/src/features/channels/native-api.ts; then
+            (cd apps/web && bun test --preload ./scripts/test-preload.mjs --timeout 20000 \
+              ./src/features/channels/components/native-routing-management.test.tsx \
+              -t 'hourly model list sync|channel onboarding persists missing-price')
+          fi
           if [[ "${{ inputs.verify_tool_market }}" == true ]]; then
             (
               cd apps/web

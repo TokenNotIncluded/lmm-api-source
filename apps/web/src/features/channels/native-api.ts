@@ -101,6 +101,7 @@ export type NativeConfiguration = {
   provider_presets?: NativeProviderPreset[]
   generation_protocols?: z.infer<typeof generationProtocolSchema>[]
   catalog_preview?: boolean
+  catalog_auto_sync_supported?: boolean
   version: NativeVersion
   channel_id_high_water?: number
   policy_sections?: string[]
@@ -132,6 +133,7 @@ export type NativeConfiguration = {
       string,
       { priority?: number; weight?: number }
     >
+    catalog_auto_sync?: Record<string, number>
     channel_providers?: Record<string, string>
     channel_notes?: Record<string, string>
     contexts: NativeContext[]
@@ -559,6 +561,7 @@ const configurationSchema = z.object({
   provider_presets: z.array(providerPresetSchema).optional(),
   generation_protocols: z.array(generationProtocolSchema).optional(),
   catalog_preview: z.boolean().optional(),
+  catalog_auto_sync_supported: z.boolean().optional(),
   version: versionSchema,
   policy_sections: z.array(z.string()).optional(),
   channel_id_high_water: z.number().int().nonnegative().safe().optional(),
@@ -644,6 +647,9 @@ const configurationSchema = z.object({
           weight: z.number().int().optional(),
         })
       )
+      .optional(),
+    catalog_auto_sync: z
+      .record(z.string(), z.number().int().positive())
       .optional(),
     channel_providers: z.record(z.string(), z.string()).optional(),
     channel_notes: z.record(z.string(), z.string()).optional(),

@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Only the catalog changes. Prices and live routes stay as configured.": "Chỉ cập nhật danh mục. Giá và các tuyến đang hoạt động vẫn giữ nguyên.",
+    "Sync model list hourly": "Đồng bộ danh sách mô hình mỗi giờ",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

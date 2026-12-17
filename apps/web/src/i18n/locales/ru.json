@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Only the catalog changes. Prices and live routes stay as configured.": "Обновляется только каталог. Цены и действующие маршруты не меняются.",
+    "Sync model list hourly": "Синхронизировать список моделей каждый час",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

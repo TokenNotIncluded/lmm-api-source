@@ -5391,6 +5391,54 @@ test('selected route review commits the exact preview digest only for the checke
   )
 })
 
+test('hourly model list sync uses the versioned switch and refreshes without publishing models', async () => {
+  const config: NativeConfiguration = fixture()
+  config.catalog_auto_sync_supported = true
+  const writes: boolean[] = []
+  api.request = (async (options: {
+    url: string
+    method: string
+    data?: Record<string, unknown>
+  }) => {
+    const ok = (data: unknown) => ({ data: { success: true, data } })
+    if (options.method === 'GET' && options.url.endsWith('/configuration')) {
+      return ok(structuredClone(config))
+    }
+    assert.equal(
+      options.url,
+      '/core/v1/admin/routing/channels/1/models/auto-sync'
+    )
+    assert.equal(options.method, 'PUT')
+    const enabled = writes.length === 0
+    assert.deepEqual(options.data, {
+      expected_version: config.version,
+      enabled,
+    })
+    writes.push(enabled)
+    config.bindings.catalog_auto_sync = enabled ? { 1: 8 } : {}
+    config.version.routing++
+    config.routing.version++
+    return ok({ version: { ...config.version }, enabled })
+  }) as typeof api.request
+  const page = await mount('channels', true, {
+    native_channel_observations: false,
+  })
+  await until(() => page.textContent?.includes('Model onboarding') ?? false)
+  await act(async () => button(page, 'Model onboarding').click())
+  const toggle = () =>
+    page.querySelector<HTMLElement>(
+      '[role="switch"][aria-label="Sync model list hourly"]'
+    )
+  await until(() => toggle()?.getAttribute('aria-checked') === 'false')
+  for (const enabled of [true, false]) {
+    await act(async () => required(toggle()).click())
+    await until(
+      () => toggle()?.getAttribute('aria-checked') === String(enabled)
+    )
+  }
+  assert.deepEqual(writes, [true, false])
+})
+
 test('channel onboarding persists missing-price selections without routing them', async () => {
   const config: NativeConfiguration = fixture()
   config.bindings.discoveries['1'] = {

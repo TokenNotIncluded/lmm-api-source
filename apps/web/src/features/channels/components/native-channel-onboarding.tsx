@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { effectiveOfficialPrice } from '@/features/system-settings/billing/official-price-api'
 import { ROLE } from '@/lib/roles'
 import { getServerErrorMessage } from '@/lib/server-error-message'
@@ -35,6 +36,8 @@ export function NativeChannelOnboarding({
 }) {
   const { t } = useTranslation()
   const saveHintId = useId()
+  const autoSyncId = useId()
+  const hourly = Boolean(configuration.bindings.catalog_auto_sync?.[channelId])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [draft, setDraft] = useState<{
@@ -165,7 +168,7 @@ export function NativeChannelOnboarding({
   const publicModel = isNewModel ? chosenModel.trim() || editing : savedModel
   const publicModelHasPrice = !!publicModel && hasPrice(publicModel)
 
-  async function update(sync: boolean) {
+  async function update(sync: boolean, automatic?: boolean) {
     if (lock.current || reviewBusy || stale || (sync ? changed : !changed)) {
       return
     }
@@ -174,7 +177,12 @@ export function NativeChannelOnboarding({
     setError('')
     try {
       const path = `${NATIVE_ROOT}/channels/${channelId}/models/`
-      if (sync) {
+      if (automatic !== undefined) {
+        await nativeRequest(scope, 'PUT', `${path}auto-sync`, {
+          expected_version: configuration.version,
+          enabled: automatic,
+        })
+      } else if (sync) {
         const receipt = await nativeRequest<{ models: string[] }>(
           scope,
           'POST',
@@ -231,6 +239,31 @@ export function NativeChannelOnboarding({
       }
     >
       <div className='space-y-5'>
+        {configuration.catalog_auto_sync_supported && (
+          <div className='flex items-center justify-between gap-4'>
+            <div className='space-y-1'>
+              <label htmlFor={autoSyncId} className='text-sm font-medium'>
+                {t('Sync model list hourly')}
+              </label>
+              <p
+                id={`${autoSyncId}-hint`}
+                className='text-muted-foreground text-xs'
+              >
+                {t(
+                  'Only the catalog changes. Prices and live routes stay as configured.'
+                )}
+              </p>
+            </div>
+            <Switch
+              id={autoSyncId}
+              aria-label={t('Sync model list hourly')}
+              aria-describedby={`${autoSyncId}-hint`}
+              checked={hourly}
+              disabled={!channel || busy || changed || reviewBusy}
+              onCheckedChange={(enabled) => void update(true, enabled)}
+            />
+          </div>
+        )}
         <div className='flex flex-wrap gap-2'>
           <Button
             type='button'
