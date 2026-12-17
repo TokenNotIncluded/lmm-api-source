@@ -1230,6 +1230,15 @@ mod tests {
 
     #[test]
     fn native_anthropic_output_effort_keeps_its_wire_value_and_output_limit() {
+        // A nullable outer SDK option behaves like omission. An explicitly
+        // configured effort must still be a recognized, non-null string.
+        let omitted = parse(&request(json!({})), &Limits::default()).unwrap();
+        let nullable = parse(&request(json!({"output_config":null})), &Limits::default()).unwrap();
+        for protocol in [UpstreamProtocol::Anthropic, UpstreamProtocol::Chat] {
+            let wire = nullable.upstream_to(protocol, "selected").unwrap();
+            assert!(wire.get("output_config").is_none());
+            assert_eq!(wire, omitted.upstream_to(protocol, "selected").unwrap());
+        }
         for effort in ["low", "medium", "high", "xhigh", "max"] {
             let config = json!({"effort": effort});
             let body = request(json!({"output_config": config}));
@@ -1245,7 +1254,9 @@ mod tests {
             json!({"effort":"unbounded"}),
             json!({"effort":null}),
             json!({"effort":1}),
-            Value::Null,
+            json!({}),
+            json!(false),
+            json!([]),
         ] {
             let body = request(json!({"output_config": invalid}));
             assert!(matches!(
