@@ -835,7 +835,7 @@ async fn systemone_prepared_json_and_zstd_multipart_tcp_capture_once(pool: PgPoo
         let typed_price: lmm_core::billing::charging::Price =
             serde_json::from_value(price).unwrap();
         let contribution: (i64, i64, i64, i64, i64) = sqlx::query_as(
-            "SELECT channel_id,gross_credits,refunded_credits,settled_requests,unknown_requests
+            "SELECT channel_id,gross_credits::bigint,refunded_credits::bigint,settled_requests,unknown_requests
              FROM core_channels.usage_contributions WHERE request_id=$1",
         )
         .bind(&id)
