@@ -1,0 +1,8 @@
+# Standard text rates verified 2026-12-17. Tool calls and media are separate.
+model = "deepseek/deepseek-v4.1-flash"
+currency = "USD"
+rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
+rates = { "input" = 50000, "output" = 480000, "cache_read" = 18000, "cache_write" = 0, "request" = 0 }
+source = "https://openrouter.ai/deepseek/deepseek-v4.1-flash"
+source_unit = "micro-USD/1M text tokens (OpenRouter)"
+billing_mode = "tokens"

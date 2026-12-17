@@ -1,3 +1,13 @@
 version = 1
 
 [models]
+"claude-fable-5-2" = "models/claude-fable-5-2.toml"
+"deepseek/deepseek-v3.2-exp" = "models/deepseek-deepseek-v3.2-exp.toml"
+"deepseek/deepseek-v4.1-flash" = "models/deepseek-deepseek-v4.1-flash.toml"
+"deepseek/deepseek-v4.1-flash-1214" = "models/deepseek-deepseek-v4.1-flash-1214.toml"
+"google/gemini-4-argon" = "models/google-gemini-4-argon.toml"
+"gpt-5.6-sol" = "models/gpt-5.6-sol.toml"
+"gpt-5.6-terra" = "models/gpt-5.6-terra.toml"
+"gpt-6-sol" = "models/gpt-6-sol.toml"
+"gpt-6.3-astra" = "models/gpt-6.3-astra.toml"
+"openai/gpt-6.3-astra" = "models/openai-gpt-6.3-astra.toml"

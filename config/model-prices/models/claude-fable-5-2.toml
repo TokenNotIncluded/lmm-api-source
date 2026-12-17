@@ -1,0 +1,23 @@
+# Standard text rates verified 2026-12-17. Tool calls and media are separate.
+model = "claude-fable-5-2"
+currency = "USD"
+rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
+rates = { "input" = 0, "output" = 0, "cache_read" = 0, "cache_write" = 0, "request" = 0 }
+billing_mode = "tiered_decimal"
+source = "https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2"
+source_unit = "USD/1M tokens"
+
+[tiered]
+revision = 2
+source_digest = "53a5c4bf016284b45c623d37b62ef99ba45d6412a63f2cd6e2372259dddee292"
+uses_cache_read = true
+uses_cache_write = true
+uses_cache_write_1h = true
+
+[[tiered.tiers]]
+[tiered.tiers.rates]
+input = { "numerator" = 8, "denominator" = 1 }
+output = { "numerator" = 40, "denominator" = 1 }
+cache_read = { "numerator" = 1, "denominator" = 5 }
+cache_write = { "numerator" = 10, "denominator" = 1 }
+cache_write_1h = { "numerator" = 16, "denominator" = 1 }

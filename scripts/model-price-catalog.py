@@ -112,7 +112,39 @@ def load_catalog(index_path):
     return models
 
 
-def prepare_preview(config, models):
+def adopt_flat(config, models, names):
+    """Copy explicit site rates only when every published selector agrees."""
+    additions = dict(models)
+    book = config["bindings"].get("official_prices") or {}
+    groups = book.get("group_multipliers_ppm", {})
+    speeds = {**book.get("speed_multipliers_ppm", {}), "standard": 1_000_000}
+    for model in names:
+        if model in additions or model in book.get("models", {}) or model in book.get("follows", {}):
+            raise ValueError(f"{model}: already priced or inherited")
+        selected = {(r["group"], speed) for r in config["routing"]["routes"]
+                    if r["model"] == model for speed in r["speeds"]}
+        rules = [r for r in config["prices"]["rules"] if r["model"] == model]
+        if not selected or not selected <= {(r["group"], r["speed"]) for r in rules}:
+            raise ValueError(f"{model}: missing routed price")
+        rates = rules[0]["rates"]
+        if (set(rates) != {"input", "output", "request", "cache_read", "cache_write"}
+                or any(type(x) is not int or x < 0 for x in rates.values()) or rates["request"]):
+            raise ValueError(f"{model}: expected flat token prices")
+        for r in rules:
+            if (r.get("tiered") or r.get("rounding") or r["rates"] != rates
+                    or r.get("billing_mode", "tokens") != "tokens"
+                    or r["group_multiplier_ppm"] != groups.get(r["group"], 1_000_000)
+                    or r["speed_multiplier_ppm"] != speeds.get(r["speed"], 1_000_000)):
+                raise ValueError(f"{model}: review nonuniform rates, multipliers or meters")
+        additions[model] = {
+            "rates": dict(rates), "billing_mode": "tokens",
+            "source": f"Site text tariff, pricing release {config['version']['pricing']}, excludes media and search",
+            "source_unit": "USD/1M text tokens only",
+        }
+    return additions
+
+
+def prepare_preview(config, models, *, replace=False):
     version = config["version"]
     bindings = config["bindings"]
     book = bindings.get("official_prices")
@@ -134,6 +166,14 @@ def prepare_preview(config, models):
                 name: speeds.get(name, 1_000_000) for name in ("fast", "ultrafast")
             },
         }
+    if not models:
+        raise ValueError("refusing an empty model catalog")
+    conflicts = set(book.get("follows", {})).intersection(models)
+    if conflicts:
+        raise ValueError("review price aliases before replacing them: " + ", ".join(sorted(conflicts)))
+    if not replace:
+        # A provider feed or an incremental update must not remove other tariffs.
+        models = {**book.get("models", {}), **models}
     return {
         "expected_version": version,
         "routing": {**config["routing"], "version": version["routing"] + 1},
@@ -151,13 +191,19 @@ def main():
     preview = sub.add_parser("preview", help="emit a configuration preview request")
     preview.add_argument("configuration", type=Path)
     preview.add_argument("index", type=Path)
+    preview.add_argument("--replace", action="store_true",
+                         help="replace the complete book instead of merging by exact model ID")
+    preview.add_argument("--adopt-flat", metavar="MODEL", action="append", default=[],
+                         help="adopt the current site-wide flat text rate for this exact ID")
     args = parser.parse_args()
     try:
         config = read_config(args.configuration)
         if args.action == "export":
             export_catalog(config, args.directory)
         else:
-            print(json.dumps(prepare_preview(config, load_catalog(args.index)), ensure_ascii=False, indent=2))
+            models = adopt_flat(config, load_catalog(args.index), args.adopt_flat)
+            payload = prepare_preview(config, models, replace=args.replace)
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 

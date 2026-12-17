@@ -1,0 +1,32 @@
+# Standard text rates verified 2026-12-17. Tool calls and media are separate.
+model = "gpt-5.6-terra"
+currency = "USD"
+rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
+rates = { "input" = 0, "output" = 0, "cache_read" = 0, "cache_write" = 0, "request" = 0 }
+billing_mode = "tiered_decimal"
+source = "https://developers.openai.com/api/docs/models/gpt-5.6-terra"
+source_unit = "USD/1M tokens"
+
+[tiered]
+revision = 4
+source_digest = "eae898b80c0d6fabfc00091d8a50c4fd2f7cc945c64444419fcb0207008ecb25"
+uses_cache_read = true
+uses_cache_write = true
+uses_cache_write_12h = true
+
+[[tiered.tiers]]
+up_to_input_tokens = 272000
+[tiered.tiers.rates]
+input = { "numerator" = 2, "denominator" = 1 }
+output = { "numerator" = 12, "denominator" = 1 }
+cache_read = { "numerator" = 1, "denominator" = 5 }
+cache_write = { "numerator" = 5, "denominator" = 2 }
+cache_write_12h = { "numerator" = 5, "denominator" = 1 }
+
+[[tiered.tiers]]
+[tiered.tiers.rates]
+input = { "numerator" = 4, "denominator" = 1 }
+output = { "numerator" = 18, "denominator" = 1 }
+cache_read = { "numerator" = 2, "denominator" = 5 }
+cache_write = { "numerator" = 5, "denominator" = 1 }
+cache_write_12h = { "numerator" = 10, "denominator" = 1 }

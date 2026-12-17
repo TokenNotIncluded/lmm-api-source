@@ -287,9 +287,80 @@ python3 scripts/model-price-catalog.py export routing.json model-prices
 python3 scripts/model-price-catalog.py preview routing.json model-prices/index.toml > preview.json
 ```
 
+默认按完整模型 ID 合并，保留未列出的基准价和分组倍率。只有明确要以完整目录
+替换全部基准价时才传 `--replace`。空目录和与跟随规则冲突的条目会被拒绝。
+仓库内的 `config/model-prices/index.toml` 是增量目录。2026-12-17 核对了
+[OpenAI 标准价](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+和 [OpenRouter 模型报价](https://openrouter.ai/api/v1/models)。GPT-6.3 Astra
+的 272,000 输入 token 分界包含缓存读取，超出后整次请求用长上下文价格。
+OpenRouter 的条目只覆盖文本，未包含图片、音频和搜索费用。单独确认供应商的
+计费范围、分组倍率、充值折扣和手续费后再开放路由。
+
+管理员可在渠道的模型接入弹窗单独开启每小时同步。后台使用渠道已有的目录接口，
+每 30 秒最多查询一个到期渠道，按两台节点共享的数据库时间和互斥锁调度。
+自动同步只保存模型列表并保留待定项。空返回和失败保留原目录，未发现变化时
+不发布新版本。更换地址、协议或当前凭据后需重新开启。价格和启用路由仍需单独发布。
+
 维护模型时同时更新索引和该模型的文件。提交 `preview.json` 到
 `POST /core/v1/admin/routing/configuration/preview`，核对生成的路由和价格版本，
 确认后带回预览返回的 `confirmation_digest`，通过同一配置资源的 `PUT`
 发布。每次修改前重新获取当前配置，保留并发版本检查。Core 保存发布快照用于运行和
 账单审计，历史请求继续按原冻结价格结算。目录只存经过确认的官方价格，
 缺失的价格通过未定价模型页处理。
+
+## 价格与账本的只读核查
+
+在独立的命令行中设置只读数据库连接，先执行 `set -o pipefail`。
+下面的查询只输出汇总。不要把中间数据流重定向到日志或提交到仓库。
+
+```sh
+set -o pipefail
+psql -X -v ON_ERROR_STOP=1 -f scripts/audit_native_billing.sql
+python3 scripts/replay_model_receipts.py --sql |
+  psql -XqAt -v ON_ERROR_STOP=1 |
+  python3 scripts/replay_model_receipts.py
+```
+
+第一条检查支付凭证、冻结汇率与折扣、原充值流水、累计退款、借贷平衡、余额、
+请求预留和渠道统计。虚拟币、订阅及历史迁移要按各自账本单独核对。
+未到账、退款凭证冲突、冻结待核对和渠道统计缺口是不同状态。
+不要用渠道汇总修改钱包。SystemOne 的渠道归属要求唯一的原始合约、发送记录、
+同一路由的完整回执和匹配的计量上限。旧汇总需在维护窗口执行已有的渠道统计重建流程。
+
+第二条仅复算已完成的文本请求，用请求冻结的计价分支、实际用量与两级倍率，
+最后一次性四舍五入。它不重选时段，也不检查外部采购发票。
+缺回执、重复回执、用量冲突、未知计费维度、空结果和任一单笔不符都返回非零。
+退款按累计金额计算应冲回的额度，再扣除已冲回部分。拆分退款不能改变总额。
+
+### 计费底价与充值手续费
+
+`check_model_costs.py` 读取已发布配置或隔离库发布后回读的配置。
+供应商目录与模型基准价使用相同 TOML 格式，但必须按实际采购合同填写。
+逐个渠道传入目录，按上游模型 ID 匹配，检查两边的所有输入长度分界点。
+`--retained-ppm` 是扣除充值折扣、收款费用和换汇后，每百万面值实收的份数。
+`--cost-ppm` 是含采购手续费的每百万报价实际成本。
+该检查限于已提供的文本费率，不覆盖搜索、工具、图片、存储、税费、额外服务费、
+按请求舍入造成的差额或未回传的用量。缺失采购成本、缺售价、低于成本或不支持的计量
+都会返回非零。禁止将公开零售价当作渠道的私有采购折扣。
+
+```sh
+python3 scripts/check_model_costs.py routing.json supplier/index.toml \
+  --channel 53 --retained-ppm 860000 --cost-ppm 1055000
+python3 scripts/check_topup_margin.py "$PAYMENT_CONFIG" \
+  --cny-per-usd 6.7087 --multiplier 1.2 --processor-pct 3.9 --fixed-usd 0.50 \
+  --purchase-usd 100 --purchase-pct 5.5 --purchase-min-usd 0.80
+```
+
+第二条只读本地支付配置。按最低面值和各个精确折扣档位试算，不读密钥文件。
+`--coupon-pct` 可以模拟叠加优惠，默认 0。假定所有额度均按所给倍率消费。
+输出包含实收、保本倍率和消费后的估计结余。没有正实收时保本倍率为空。
+参数为 2026-12-17 的公开费率场景，实际输入请用各自商户清算单和采购发票。
+参考 [Waffo Pancake](https://www.waffo.ai/pricing)、
+[OpenRouter](https://openrouter.ai/docs/faq) 和
+[国家外汇管理局](https://www.safe.gov.cn/AppStructured/hlw/RMBQuery.do)。
+
+`model-price-catalog.py preview` 可重复指定 `--adopt-flat MODEL`，
+将全站相同的现有固定文本费率加入目录，来源标为站内价。
+任何不一致的分组倍率、分档、计次、舍入规则或既有跟随项都需单独核对。
+[Claude Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2)
+的 5 分钟和 1 小时写入分别定价。不要把一种缓存时长的价格套用到另一种时长。
