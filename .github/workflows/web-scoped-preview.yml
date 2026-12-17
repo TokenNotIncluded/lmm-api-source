@@ -87,7 +87,7 @@ jobs:
             *) exit 1 ;;
           esac
           read -r -a changes <<< "$SCOPED_COMMITS"
-          [[ ${#changes[@]} -gt 0 && ${#changes[@]} -le 20 ]]
+          [[ ${#changes[@]} -gt 0 && ${#changes[@]} -le 24 ]]
           git merge-base --is-ancestor "$INSTALLED_BASE" "$GITHUB_SHA"
           git read-tree --reset -u "$INSTALLED_BASE"
           previous="$INSTALLED_BASE"
@@ -553,6 +553,16 @@ jobs:
             for name in is_atomic_without_replay requires_complete_evidence ignores_local_ping; do
               grep -Fx "test ${gate}${name} ... ok" "$RUNNER_TEMP/wallet-error.log"
             done
+          fi
+          if [[ -f src/channel_http/control/auto_sync.rs ]]; then
+            for test in channel_http::control::observations::tests::opt_in_catalog_sync_is_durable_and_never_activates_routes \
+              channel_http::control::official_prices::tests::paid_rates_reject_accidental_zero_and_preserve_explicit_free_groups \
+              model_http::billing::settlement_retry_tests::slow_committed_checkpoint_leaves_a_settlement_attempt; do
+              cargo +1.100.0 test --locked --lib "$test" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/catalog-test.log"
+              grep -Fx "test $test ... ok" "$RUNNER_TEMP/catalog-test.log"
+            done
+            cargo +1.100.0 test --locked --lib channel_http::control::official_prices::tests:: -- --color=never
+            cargo +1.100.0 test --locked --lib model_http::billing::settlement_retry_tests:: -- --color=never
           fi
           if [[ -f src/model_http/retry_guard.rs ]]; then
             for test in model_http::retry_guard::tests::cooldown_is_bounded_exact_and_resets \

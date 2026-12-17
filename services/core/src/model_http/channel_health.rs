@@ -210,7 +210,23 @@ impl ModelGateway {
     }
     /// One bounded worker per process. The database owns eligibility and the
     /// lease, so two instances can share work without probing a key twice.
-    pub async fn run_route_health(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+    pub async fn run_route_health(&self, stop: tokio::sync::watch::Receiver<bool>) {
+        if let Some(manager) = self
+            .bridge
+            .channel_manager
+            .get()
+            .and_then(std::sync::Weak::upgrade)
+        {
+            tokio::join!(
+                self.health_loop(stop.clone()),
+                manager.run_catalog_sync(stop)
+            );
+        } else {
+            self.health_loop(stop).await;
+        }
+    }
+
+    async fn health_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
         let mut ticks = tokio::time::interval(Duration::from_secs(1));
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {

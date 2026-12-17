@@ -298,7 +298,7 @@ async fn routing_health(
     Ok(())
 }
 
-async fn snapshot(
+pub(super) async fn snapshot(
     c: &mut PgConnection,
     management: &ManagedChannels,
 ) -> Result<(ReleaseDocument, Bindings), Failure> {
@@ -506,7 +506,7 @@ async fn observe_catalog(
     outcome.map_err(Failure::Catalog)
 }
 
-async fn record(
+pub(super) async fn record(
     c: &mut PgConnection,
     upstream: &crate::routing::UpstreamConfig,
     started_at: chrono::DateTime<chrono::Utc>,

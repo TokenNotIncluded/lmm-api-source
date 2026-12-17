@@ -285,6 +285,62 @@ fn active_selectors(routing: &RoutingConfig) -> BTreeSet<(&str, &str, Speed)> {
     selectors
 }
 
+// A zero scalar can stand for a priced tier or a metered router. Inspect
+// the effective rule, including the cache and request billing dimensions.
+fn has_charge(rule: &PriceRule) -> bool {
+    if rule.billing_mode == BillingMode::UpstreamCost {
+        return true;
+    }
+    if let Some(tariff) = &rule.tiered {
+        return !tariff.tiers.is_empty()
+            && tariff.tiers.iter().all(|tier| {
+                let r = tier.rates;
+                r.input.numerator != 0 || r.output.numerator != 0
+            });
+    }
+    let r = rule.rates;
+    r.input != 0 || r.output != 0 || r.request != 0
+}
+
+/// Preserve explicit free groups and previously published free offers. A
+/// missing base rate cannot activate a new paid selector or erase a paid rate.
+pub(super) fn check_paid_rates(
+    before: &ReleaseDocument,
+    after: &ReleaseDocument,
+) -> Result<(), ManagementError> {
+    let active = active_selectors(&after.routing);
+    let prior = active_selectors(&before.routing);
+    let free: BTreeSet<_> = before
+        .pricing
+        .rules
+        .iter()
+        .filter(|r| r.group_multiplier_ppm > 0 && !has_charge(r))
+        .map(|r| (r.model.as_str(), r.group.as_str(), r.speed))
+        .filter(|key| prior.contains(key))
+        .collect();
+    let mut models = BTreeSet::new();
+    let mut groups = BTreeSet::new();
+    for r in &after.pricing.rules {
+        let key = (r.model.as_str(), r.group.as_str(), r.speed);
+        if r.group_multiplier_ppm > 0
+            && active.contains(&key)
+            && !free.contains(&key)
+            && !has_charge(r)
+        {
+            models.insert(r.model.clone());
+            groups.insert(r.group.clone());
+        }
+    }
+    if models.is_empty() {
+        Ok(())
+    } else {
+        Err(ManagementError::OfficialPricingIncomplete {
+            models: models.into_iter().collect(),
+            groups: groups.into_iter().collect(),
+        })
+    }
+}
+
 impl OfficialPrices {
     /// A valid catalog owns model rates through direct or inherited entries.
     pub(super) fn has_price(&self, model: &str) -> bool {
@@ -840,6 +896,38 @@ mod tests {
         book.group_multipliers_ppm.insert("default".into(), 0);
         let free = book.compile(&enabled, &prices).unwrap();
         assert_eq!(free.rules[0].group_multiplier_ppm, 0);
+    }
+
+    #[test]
+    fn paid_rates_reject_accidental_zero_and_preserve_explicit_free_groups() {
+        let (_, mut routing, mut pricing) = fixture();
+        routing.routes[0].targets[0].enabled = true;
+        routing.routes[0].targets[0].speeds = vec![Speed::Standard];
+        routing.routes[0].speeds = vec![Speed::Standard];
+        pricing.rules[0].model = "alpha".into();
+        let before = ReleaseDocument {
+            contract_version: crate::routing::CONTRACT_VERSION,
+            routing,
+            pricing,
+        };
+        let mut next = before.clone();
+        next.pricing.rules[0].rates = TokenRates {
+            input: 0,
+            output: 0,
+            cache_read: 0,
+            cache_write: 0,
+            request: 0,
+        };
+        assert!(matches!(
+            check_paid_rates(&before, &next),
+            Err(ManagementError::OfficialPricingIncomplete { .. })
+        ));
+        assert!(check_paid_rates(&next, &next).is_ok());
+        next.pricing.rules[0].group_multiplier_ppm = 0;
+        assert!(check_paid_rates(&before, &next).is_ok());
+        next.pricing.rules[0].group_multiplier_ppm = 1_200_000;
+        next.pricing.rules[0].rates.request = 3;
+        assert!(check_paid_rates(&before, &next).is_ok());
     }
 
     #[test]

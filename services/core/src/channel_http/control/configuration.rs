@@ -60,6 +60,9 @@ pub(in crate::channel_http) struct Bindings {
     pub models: BTreeMap<u64, super::catalog::ModelMetadata>,
     #[serde(default)]
     pub discoveries: BTreeMap<u64, super::catalog::Discovery>,
+    /// Channel -> administrator who opted in. No credential or bearer is persisted.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub catalog_auto_sync: BTreeMap<u64, i64>,
     #[serde(default)]
     pub price_drafts: BTreeMap<u64, super::price_drafts::PriceDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,6 +137,13 @@ impl Bindings {
             .group_labels
             .iter()
             .any(|(group, label)| !groups.contains(group.as_str()) || !valid_label(label))
+        {
+            return Err(ManagementError::Invalid);
+        }
+        if self
+            .catalog_auto_sync
+            .iter()
+            .any(|(id, actor)| *actor <= 0 || !upstream_ids.contains(id))
         {
             return Err(ManagementError::Invalid);
         }
@@ -330,7 +340,17 @@ impl ConfigurationInput {
             .iter()
             .map(|upstream| (upstream.id, upstream))
             .collect();
+        // The dedicated endpoint owns the consent and its audit actor. An older
+        // client cannot forge, transfer or silently drop a scheduled probe.
+        self.bindings.catalog_auto_sync.clear();
         for upstream in &self.routing.upstreams {
+            if previous_upstreams
+                .get(&upstream.id)
+                .is_some_and(|old| old.same_destination(upstream))
+                && let Some(actor) = previous.catalog_auto_sync.get(&upstream.id)
+            {
+                self.bindings.catalog_auto_sync.insert(upstream.id, *actor);
+            }
             if previous_upstreams
                 .get(&upstream.id)
                 .is_some_and(|old| old.same_destination(upstream))
@@ -373,6 +393,7 @@ impl ConfigurationInput {
             routing: self.routing.clone(),
             pricing: self.prices.clone(),
         };
+        super::official_prices::check_paid_rates(&current, &document)?;
         super::catalog::promote_pending(&document, &mut self.bindings)?;
         Ok(document)
     }
@@ -475,7 +496,7 @@ pub(in crate::channel_http) async fn read(
         })
     });
     Ok(Json(
-        json!({"success":true,"data":{"version":Version::of(&document),"routing":document.routing,"prices":document.pricing,"bindings":bindings,"provider_presets":super::provider_presets::PROVIDERS,"generation_protocols":generation_protocols(),"catalog_preview":management.gateway.is_some(),"policy_sections":["routing_reliability","channel_affinity","global_model_policy","channel_overrides"],"channel_id_high_water":channel_id_high_water,"model_limits":model_limits,"secret_storage_enabled":management.gateway.as_ref().and_then(|g|g.channel_secret_key()).is_some()}}),
+        json!({"success":true,"data":{"version":Version::of(&document),"routing":document.routing,"prices":document.pricing,"bindings":bindings,"provider_presets":super::provider_presets::PROVIDERS,"generation_protocols":generation_protocols(),"catalog_preview":management.gateway.is_some(),"catalog_auto_sync_supported":management.gateway.is_some(),"policy_sections":["routing_reliability","channel_affinity","global_model_policy","channel_overrides"],"channel_id_high_water":channel_id_high_water,"model_limits":model_limits,"secret_storage_enabled":management.gateway.as_ref().and_then(|g|g.channel_secret_key()).is_some()}}),
     ))
 }
 pub(in crate::channel_http) async fn preview(
@@ -1015,6 +1036,7 @@ fn edit_document(
     {
         if upstream.endpoint != input.endpoint || upstream.protocol != input.protocol {
             bindings.discoveries.remove(&input.id);
+            bindings.catalog_auto_sync.remove(&input.id);
         }
         upstream.endpoint = input.endpoint.clone();
         upstream.protocol = input.protocol;
@@ -1460,6 +1482,7 @@ pub(in crate::channel_http) async fn change_key(
     };
     if previous_credential != upstream.credential {
         bindings.discoveries.remove(&id);
+        bindings.catalog_auto_sync.remove(&id);
     }
     let mut target = json!({"id":id,"reference":reference});
     if let Some(count) = imported_count {

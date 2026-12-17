@@ -250,6 +250,12 @@ where
     result
 }
 
+// Start a fresh retry window after a committed provider checkpoint. The relay
+// still enforces one overall hook timeout and never replays a model request.
+fn finalize_stage_deadline() -> tokio::time::Instant {
+    tokio::time::Instant::now() + Duration::from_secs(2)
+}
+
 // @mark model.settlement-retry role=implementation
 async fn retry_finalize<T, F, Fut>(
     deadline: tokio::time::Instant,
@@ -720,7 +726,7 @@ impl Billing for Bridge {
                 {
                     return Err(RelayError::Conflict);
                 }
-                let frozen = self.charging.reservation_contract(&reservation.id).await;
+                let frozen = retry(|| self.charging.reservation_contract(&reservation.id)).await;
                 if report.upstream_attempted && report.provider_complete {
                     stage = "provider_observation";
                     // A broken proof cannot erase the supplier's raw terminal
@@ -973,8 +979,8 @@ impl Billing for Bridge {
                 } else {
                     selected.price.cost(usage).map_err(error)?
                 };
-                let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
                 if !upstream_cost && !legacy_wallet {
+                    let deadline = finalize_stage_deadline();
                     stage = "provider_checkpoint";
                     retry_finalize(
                         deadline,
@@ -994,7 +1000,7 @@ impl Billing for Bridge {
                 }
                 stage = "settle";
                 let settlement =
-                    retry_finalize(deadline, &reservation.id, FinalizeStage::Settle, || async {
+                    retry_finalize(finalize_stage_deadline(), &reservation.id, FinalizeStage::Settle, || async {
                         if upstream_cost {
                             self.charging
                                 .settle_measured_cost_with_supplement(
@@ -2383,6 +2389,30 @@ mod settlement_retry_tests {
         .await;
         assert_eq!(result, Err(charging::Error::Retry));
         assert_eq!(calls.get(), 8);
+    }
+
+    #[tokio::test]
+    async fn slow_committed_checkpoint_leaves_a_settlement_attempt() {
+        let expired = tokio::time::Instant::now() + Duration::from_millis(20);
+        retry_finalize(expired, REQUEST, FinalizeStage::ProviderFinal, || async {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let calls = Cell::new(0);
+        let result = retry_finalize(
+            finalize_stage_deadline(),
+            REQUEST,
+            FinalizeStage::Settle,
+            || {
+                calls.set(calls.get() + 1);
+                future::ready(Ok(31))
+            },
+        )
+        .await;
+        assert_eq!(result, Ok(31));
+        assert_eq!(calls.get(), 1);
     }
 
     #[tokio::test]

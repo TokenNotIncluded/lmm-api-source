@@ -194,6 +194,10 @@ fn routes(state: ChannelState) -> Router {
             axum::routing::post(control::observations::price_preview),
         )
         .route(
+            "/core/v1/admin/routing/channels/{id}/models/auto-sync",
+            axum::routing::put(control::auto_sync::configure),
+        )
+        .route(
             "/core/v1/admin/routing/channels/{id}/models/synchronize",
             axum::routing::post(control::catalog::synchronize_models),
         )

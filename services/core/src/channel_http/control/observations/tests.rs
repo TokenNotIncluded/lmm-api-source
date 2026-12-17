@@ -503,3 +503,115 @@ async fn reviewed_historical_fractions_add_net_once_and_unknown_invalidates_tota
             .all(|s| !s.lifetime.complete && s.amount.is_none())
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn opt_in_catalog_sync_is_durable_and_never_activates_routes(pool: PgPool) {
+    initialize(&pool).await;
+    let identity = IdentityStore::from_pool(pool.clone());
+    let admin = identity.bootstrap_user(8, 6).await.unwrap();
+    let ordinary = identity.bootstrap_user(7, 1).await.unwrap();
+    let response = Arc::new(RwLock::new(
+        json!({"data":[{"id":"z-new"},{"id":"model-a"},{"id":"z-new"}]}),
+    ));
+    let body = response.clone();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let provider = Router::new().route(
+        "/v1/models",
+        axum::routing::get(move || {
+            let body = body.clone();
+            async move { axum::Json(body.read().await.clone()) }
+        }),
+    );
+    let server = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
+    let role = restricted(&pool).await;
+    let make = || {
+        gateway_with_loopback(&role.pool, Some(&endpoint))
+            .with_channel_secret_key(&[83; 32])
+            .unwrap()
+    };
+    let manager = ManagedChannels::recover(role.pool.clone(), make())
+        .await
+        .unwrap();
+    let app = managed_router(role.pool.clone(), manager);
+    let path = "/core/v1/admin/routing/channels/1/models/auto-sync";
+    let opt = json!({"expected_version":{"routing":1,"pricing":1},"enabled":true});
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM core_billing.ledger_journals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        request(app.clone(), "PUT", path, &ordinary.secret, opt.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, payload) = request(app.clone(), "PUT", path, &admin.secret, opt.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{payload}");
+    assert_eq!(
+        request(app.clone(), "PUT", path, &admin.secret, opt)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let manager = ManagedChannels::recover(role.pool.clone(), make())
+        .await
+        .unwrap();
+    let previous = manager.routing().catalog_document().unwrap();
+    assert!(manager.sync_due_catalog().await.is_ok());
+    let next = manager.routing().catalog_document().unwrap();
+    assert_eq!(next.routing.version, 3);
+    assert_eq!(next.routing.routes, previous.routing.routes);
+    assert_eq!(next.pricing, previous.pricing);
+    assert_eq!(
+        manager.display_bindings(3).unwrap().discoveries[&1].models,
+        ["model-a", "z-new"]
+    );
+    assert!(manager.sync_due_catalog().await.is_ok());
+    assert_eq!(
+        manager
+            .routing()
+            .catalog_document()
+            .unwrap()
+            .routing
+            .version,
+        3
+    );
+    *response.write().await = json!({"data":[]});
+    sqlx::query("DELETE FROM core_channels.catalog_observations WHERE channel_id=1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(manager.sync_due_catalog().await.is_ok());
+    assert_eq!(
+        manager.display_bindings(3).unwrap().discoveries[&1].models,
+        ["model-a", "z-new"]
+    );
+    let result: String = sqlx::query_scalar(
+        "SELECT result FROM core_channels.catalog_observations WHERE channel_id=1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(result, "failed");
+    let off = json!({"expected_version":{"routing":3,"pricing":1},"enabled":false});
+    let (status, payload) = request(app, "PUT", path, &admin.secret, off).await;
+    assert_eq!(status, StatusCode::OK, "{payload}");
+    let manager = ManagedChannels::recover(role.pool.clone(), make())
+        .await
+        .unwrap();
+    assert!(
+        manager
+            .display_bindings(4)
+            .unwrap()
+            .catalog_auto_sync
+            .is_empty()
+    );
+    assert!(manager.sync_due_catalog().await.is_ok());
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM core_billing.ledger_journals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+    server.abort();
+}

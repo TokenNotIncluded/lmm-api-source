@@ -3,6 +3,7 @@
 pub(super) mod accounting;
 pub(super) mod affinity;
 pub(crate) mod assistant_settings;
+pub(super) mod auto_sync;
 pub(super) mod balance;
 pub(super) mod batch;
 pub(super) mod catalog;
@@ -581,8 +582,31 @@ impl ManagedChannels {
     #[allow(clippy::too_many_arguments)]
     async fn publish_bindings(
         &self,
-        mut tx: Transaction<'_, Postgres>,
+        tx: Transaction<'_, Postgres>,
         principal: &identity::Principal,
+        expected: Version,
+        document: ReleaseDocument,
+        bindings: Bindings,
+        incoming_keys: Vec<crate::model_http::UpstreamCredential>,
+        change: PublicationChange,
+    ) -> Result<Version, Failure> {
+        self.commit_publication(
+            tx,
+            (principal.user_id, Some(principal.credential_id)),
+            expected,
+            document,
+            bindings,
+            incoming_keys,
+            change,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn commit_publication(
+        &self,
+        mut tx: Transaction<'_, Postgres>,
+        audit_actor: (i64, Option<i64>),
         expected: Version,
         mut document: ReleaseDocument,
         bindings: Bindings,
@@ -617,6 +641,7 @@ impl ManagedChannels {
         {
             return Err(ManagementError::Conflict.into());
         }
+        official_prices::check_paid_rates(current, &document)?;
         if let Some(official) = &bindings.official_prices {
             official.validate_new_paid_activations(current, &document.routing)?;
         }
@@ -669,7 +694,7 @@ impl ManagedChannels {
             .map_err(ManagementError::from)?;
         let (action, target) = change.audit();
         sqlx::query("INSERT INTO core_identity.audit(actor_user_id,credential_id,action,target) VALUES ($1,$2,$3,$4)")
-            .bind(principal.user_id).bind(principal.credential_id).bind(action)
+            .bind(audit_actor.0).bind(audit_actor.1).bind(action)
             .bind(json!({"before":expected,"after":Version::of(&document),"change":target}))
             .execute(&mut *tx).await.map_err(ManagementError::from)?;
         tx.commit()
@@ -984,6 +1009,7 @@ pub(super) async fn remove(
     bindings
         .contexts
         .retain(|context| context.upstream_id != id);
+    bindings.catalog_auto_sync.remove(&id);
     bindings.discoveries.remove(&id);
     bindings.balance_probes.remove(&id);
     bindings.legacy_balance.remove(&id);
