@@ -1,0 +1,62 @@
+{
+  "model": "native-model",
+  "prompt": "hello",
+  "max_output_tokens": 512,
+  "cases": [
+    {
+      "shape": "responses",
+      "path": "/v1/responses",
+      "body": {
+        "model": "native-model",
+        "input": "hello",
+        "max_output_tokens": 512
+      }
+    },
+    {
+      "shape": "openai",
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "native-model",
+        "messages": [
+          {
+            "role": "user",
+            "content": "hello"
+          }
+        ],
+        "max_completion_tokens": 512
+      }
+    },
+    {
+      "shape": "anthropic",
+      "path": "/v1/messages",
+      "body": {
+        "model": "native-model",
+        "max_tokens": 512,
+        "messages": [
+          {
+            "role": "user",
+            "content": "hello"
+          }
+        ]
+      }
+    },
+    {
+      "shape": "gemini",
+      "path": "/v1beta/models/native-model:generateContent",
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "hello"
+              }
+            ]
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 512
+        }
+      }
+    }
+  ]
+}

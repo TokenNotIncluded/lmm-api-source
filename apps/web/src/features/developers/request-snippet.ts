@@ -14,16 +14,29 @@ export function buildRequestBody(
   model: string,
   prompt: string
 ) {
-  if (shape === 'responses') return { model, input: prompt }
+  // Keep the example's reservation budget explicit across all ingress protocols.
+  const maxOutputTokens = 512
+  if (shape === 'responses') {
+    return { model, input: prompt, max_output_tokens: maxOutputTokens }
+  }
   if (shape === 'anthropic') {
     return {
       model,
-      max_tokens: 512,
+      max_tokens: maxOutputTokens,
       messages: [{ role: 'user', content: prompt }],
     }
   }
-  if (shape === 'gemini') return { contents: [{ parts: [{ text: prompt }] }] }
-  return { model, messages: [{ role: 'user', content: prompt }] }
+  if (shape === 'gemini') {
+    return {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { maxOutputTokens },
+    }
+  }
+  return {
+    model,
+    messages: [{ role: 'user', content: prompt }],
+    max_completion_tokens: maxOutputTokens,
+  }
 }
 
 function quoteShell(value: string) {

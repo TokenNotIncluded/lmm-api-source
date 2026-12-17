@@ -3068,6 +3068,59 @@ mod output_limit_tests {
     }
 
     #[test]
+    fn developer_guide_explicit_output_caps_survive_protocol_conversion() {
+        let guide: Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/developer_request_examples.json"
+        ))
+        .unwrap();
+        let model = guide["model"].as_str().unwrap();
+        let cap = u32::try_from(guide["max_output_tokens"].as_u64().unwrap()).unwrap();
+        let limits = Limits {
+            max_output_tokens: 4096,
+            ..Limits::default()
+        };
+        for case in guide["cases"].as_array().unwrap() {
+            let client = match case["shape"].as_str().unwrap() {
+                "responses" => ClientProtocol::Responses,
+                "openai" => ClientProtocol::Chat,
+                "anthropic" => ClientProtocol::Anthropic,
+                "gemini" => ClientProtocol::Gemini,
+                _ => panic!("unknown guide protocol"),
+            };
+            let body = serde_json::to_vec(&case["body"]).unwrap();
+            let request = if client == ClientProtocol::Gemini {
+                crate::relay::native_gemini::parse(model, false, &body, &limits)
+            } else {
+                Request::parse(client, &body, &limits)
+            }
+            .unwrap();
+            assert_eq!(request.max_output_tokens, cap);
+            assert_eq!(request.explicit_max_output_tokens, Some(cap));
+            for (wire, pointer) in [
+                (UpstreamProtocol::Chat, "/max_completion_tokens"),
+                (UpstreamProtocol::Responses, "/max_output_tokens"),
+                (UpstreamProtocol::Anthropic, "/max_tokens"),
+                (
+                    UpstreamProtocol::Gemini,
+                    "/generationConfig/maxOutputTokens",
+                ),
+            ] {
+                // Routing rejects this pair because the usage partitions cannot
+                // be represented faithfully, independently of payload encoding.
+                if client == ClientProtocol::Anthropic && wire == UpstreamProtocol::Gemini {
+                    continue;
+                }
+                let payload = request.upstream_to(wire, "provider-model").unwrap();
+                assert_eq!(
+                    payload.pointer(pointer).and_then(Value::as_u64),
+                    Some(u64::from(cap)),
+                    "{client:?} -> {wire:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn source_output_limit_stays_distinct_from_provider_default() {
         let limits = Limits::default();
         let chat = |body| Request::parse_deferred_openai(ClientProtocol::Chat, body, &limits);

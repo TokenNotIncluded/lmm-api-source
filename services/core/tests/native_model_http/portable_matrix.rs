@@ -294,6 +294,117 @@ async fn public_four_by_four_text_json_and_sse(pool: PgPool) {
     assert_eq!(balance.reserved_units, 0);
 }
 
+// The Web tests check that the real cURL, JS and Python examples emit this
+// exact path/body and a single Bearer credential. Exercise those same bytes
+// through Core, every adapted supplier wire and the synthetic ledger.
+#[sqlx::test(migrations = false)]
+async fn developer_guide_four_by_four_json_and_settlement(pool: PgPool) {
+    let guide: Value =
+        serde_json::from_str(include_str!("../fixtures/developer_request_examples.json")).unwrap();
+    let model = guide["model"].as_str().unwrap();
+    let limit = guide["max_output_tokens"].as_u64().unwrap();
+    let cases = guide["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), PROTOCOLS.len());
+    // Enough for the explicit 512-token example and every measured receipt,
+    // but not the 4096-token default reservation if a cap is accidentally lost.
+    let initial_funds = 2_000;
+    let (_, ledger, _, key, key_id, account) = fixture(&pool, initial_funds).await;
+    let mut ids = HashSet::new();
+    for upstream in PROTOCOLS {
+        let supplier = server(upstream, false).await;
+        let gateway = scoped_gateway(
+            &pool,
+            &supplier,
+            upstream,
+            key_id,
+            false,
+            CliRoute {
+                model,
+                group: "allowed",
+                input: 100,
+                output: 4096,
+            },
+        );
+        for client in PROTOCOLS {
+            let shape = match client {
+                Protocol::OpenAiChat => "openai",
+                Protocol::OpenAiResponses => "responses",
+                Protocol::AnthropicMessages => "anthropic",
+                Protocol::Gemini => "gemini",
+                _ => unreachable!(),
+            };
+            let case = cases.iter().find(|case| case["shape"] == shape).unwrap();
+            let previous = supplier.hits.load(Ordering::SeqCst);
+            let response = gateway
+                .router()
+                .oneshot(
+                    Request::post(case["path"].as_str().unwrap())
+                        .header("authorization", format!("Bearer {key}"))
+                        .header("content-type", "application/json")
+                        .header("idempotency-key", format!("guide-{upstream:?}-{client:?}"))
+                        .body(Body::from(serde_json::to_vec(&case["body"]).unwrap()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let headers = response.headers().clone();
+            let body = String::from_utf8(
+                to_bytes(response.into_body(), 1_000_000)
+                    .await
+                    .unwrap()
+                    .to_vec(),
+            )
+            .unwrap();
+            if client == Protocol::AnthropicMessages && upstream == Protocol::Gemini {
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+                assert!(body.contains("Gemini usageMetadata does not report cache creation for Anthropic input_tokens"), "{body}");
+                assert_eq!(supplier.hits.load(Ordering::SeqCst), previous);
+                continue;
+            }
+            assert_eq!(status, StatusCode::OK, "{client:?} -> {upstream:?}: {body}");
+            assert_answer(client, false, &body);
+            assert_eq!(supplier.hits.load(Ordering::SeqCst), previous + 1);
+            {
+                let requests = supplier.requests.lock().unwrap();
+                let request = requests.last().unwrap();
+                assert_supplier_text(upstream, request);
+                let sent_limit = match upstream {
+                    Protocol::OpenAiChat => &request["max_completion_tokens"],
+                    Protocol::OpenAiResponses => &request["max_output_tokens"],
+                    Protocol::AnthropicMessages => &request["max_tokens"],
+                    Protocol::Gemini => &request["generationConfig"]["maxOutputTokens"],
+                    _ => unreachable!(),
+                };
+                assert_eq!(
+                    sent_limit.as_u64(),
+                    Some(limit),
+                    "{client:?} -> {upstream:?}"
+                );
+            }
+            let id = headers["x-request-id"].to_str().unwrap().to_owned();
+            assert!(ids.insert(id.clone()));
+            let proof: (String, i64, i64, i64) = sqlx::query_as(
+                "SELECT state,settled,input_tokens,output_tokens FROM core_charging.requests WHERE id=$1",
+            )
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(proof, ("settled".into(), 49, 10, 20));
+            official_publication::check_attempt(&pool, &id, 1, upstream).await;
+            assert_single_capture(&pool, &id, 49).await;
+            let balance = ledger.balance(account).await.unwrap();
+            assert_eq!(
+                balance.available_units,
+                initial_funds - 49 * ids.len() as i64
+            );
+            assert_eq!(balance.reserved_units, 0);
+        }
+    }
+    assert_eq!(ids.len(), 15);
+}
+
 #[sqlx::test(migrations = false)]
 #[ignore = "requires the checksum-pinned official Google Gen AI SDK"]
 async fn genuine_gemini_chat_keeps_history_after_core_settlement(pool: PgPool) {
