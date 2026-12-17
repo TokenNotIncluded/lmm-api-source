@@ -154,13 +154,16 @@ pub(crate) fn chat_response_schema(body: &[u8]) -> Option<String> {
         .map(|raw| raw.get().to_owned())
 }
 
-pub(crate) fn responses_response_schema(body: &[u8]) -> Option<String> {
+/// Responses and Messages have the same format.schema shape under distinct,
+/// already validated top-level keys.
+pub(crate) fn nested_response_schema(body: &[u8]) -> Option<String> {
     #[derive(Deserialize)]
     struct Body {
-        text: Option<Text>,
+        #[serde(rename = "text", alias = "output_config")]
+        config: Option<Config>,
     }
     #[derive(Deserialize)]
-    struct Text {
+    struct Config {
         format: Option<Format>,
     }
     #[derive(Deserialize)]
@@ -168,7 +171,7 @@ pub(crate) fn responses_response_schema(body: &[u8]) -> Option<String> {
         schema: Option<Box<RawValue>>,
     }
     let body: Body = serde_json::from_slice(body).ok()?;
-    body.text?.format?.schema.map(|raw| raw.get().to_owned())
+    body.config?.format?.schema.map(|raw| raw.get().to_owned())
 }
 
 pub(crate) fn gemini_schemas(body: &[u8]) -> Option<Vec<Option<RawSchema>>> {
@@ -237,7 +240,10 @@ pub(crate) fn encode_ordered_schemas(
                 Some([Key("response_format"), Key("json_schema"), Key("schema")])
             }
             UpstreamProtocol::Responses => Some([Key("text"), Key("format"), Key("schema")]),
-            _ => None,
+            UpstreamProtocol::Anthropic => {
+                Some([Key("output_config"), Key("format"), Key("schema")])
+            }
+            UpstreamProtocol::Gemini => None,
         };
         if let Some(path) = path {
             replace_matching(&mut output, payload, &path, schema);

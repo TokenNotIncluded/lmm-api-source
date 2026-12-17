@@ -569,6 +569,16 @@ jobs:
             cargo +1.100.0 test --locked --lib channel_http::control::official_prices::tests:: -- --color=never
             cargo +1.100.0 test --locked --lib model_http::billing::settlement_retry_tests:: -- --color=never
           fi
+          if grep -q 'fn normalize_sdk_fields' src/relay/request.rs; then
+            cargo +1.100.0 test --locked --lib sdk_fields_ -- --color=never 2>&1 | tee "$RUNNER_TEMP/sdk-fields.log"
+            for name in responses_normalizes_defaults_without_changing_limits_or_history chat_rejects_non_neutral_controls_and_preserves_usage anthropic_nullable_controls_and_custom_tools_keep_schema native_history_keeps_opaque_input_and_checks_aliases; do
+              grep -F "sdk_fields_$name ... ok" "$RUNNER_TEMP/sdk-fields.log"
+            done
+            cargo +1.100.0 test --locked --lib native_anthropic_ -- --color=never
+            cargo +1.100.0 test --locked --lib native_gemini_cache_write_ -- --color=never
+            cargo +1.100.0 test --locked --lib legacy_openai_admission_ -- --color=never
+            cargo +1.100.0 test --locked --lib relay::responses_client_tests:: -- --color=never
+          fi
           if grep -q 'fn native_delivery_requires_single_complete_matching_receipt' src/usage/channel_projection.rs; then
             gate=usage::channel_projection::native_delivery_requires_single_complete_matching_receipt
             cargo +1.100.0 test --locked --lib "$gate" -- --exact --color=never 2>&1 | tee "$RUNNER_TEMP/native-provenance.log"

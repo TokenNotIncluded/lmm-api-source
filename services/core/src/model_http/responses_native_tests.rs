@@ -802,3 +802,24 @@ async fn compact_pg_pretty_json_checkpoint_matches_exact_client_body(pool: sqlx:
     assert_eq!(p.hits.load(Ordering::SeqCst), 2);
     task.abort();
 }
+
+#[test]
+fn sdk_fields_native_history_keeps_opaque_input_and_checks_aliases() {
+    let mut body = json!({"model":"m","input":[{"type":"reasoning","encrypted_content":"opaque"}],
+        "metadata":{"client":"sdk"},"truncation":"disabled","background":false,
+        "max_completion_tokens":128,"stream":true,"stream_options":{"include_usage":true}});
+    let parse = |v: &Value| Request::parse(Kind::ResponsesContext, &serde_json::to_vec(v).unwrap());
+    let wire: Value = serde_json::from_slice(
+        &parse(&body)
+            .unwrap()
+            .provider_wire("supplier", true, routing::Speed::Standard)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(wire["input"], body["input"]);
+    assert_eq!(wire["metadata"], body["metadata"]);
+    assert_eq!(wire["max_output_tokens"], 128);
+    assert!(wire.get("stream_options").is_none());
+    body["max_output_tokens"] = json!(512);
+    assert!(parse(&body).is_err());
+}

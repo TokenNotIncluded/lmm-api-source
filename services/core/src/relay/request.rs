@@ -128,6 +128,10 @@ pub struct Request {
     pub(super) text_verbosity: Option<&'static str>,
     responses_summary: Option<String>,
     responses_client_metadata: Option<Value>,
+    // Client identifiers are not model input. Never translate them to a different wire.
+    openai_metadata: Option<Value>,
+    openai_user: Option<Value>,
+    sdk_projection_required: bool,
     responses_assistant_phases: Vec<Option<&'static str>>,
     has_display_summary: bool,
     // The stateless decoder cannot return provider-owned ciphertext.
@@ -139,7 +143,7 @@ pub struct Request {
     pub prompt_cache_options: Option<Value>,
     prompt_cache_key: Option<String>,
     pub(super) anthropic_metadata: Option<Value>,
-    pub(super) anthropic_output_effort: Option<&'static str>,
+    pub(super) anthropic_output_schema: Option<String>,
     pub(super) anthropic_controls: Map<String, Value>,
     pub(super) anthropic_ordered_messages: Option<Value>,
     pub(super) anthropic_native_tools: Option<Value>,
@@ -374,7 +378,7 @@ fn responses_input_id(
     if role == Role::Assistant {
         return Ok(None);
     }
-    let Some(id) = item.get("id") else {
+    let Some(id) = item.get("id").filter(|id| !id.is_null()) else {
         return Ok(None);
     };
     if !content
@@ -854,7 +858,6 @@ impl Request {
             || self.parallel_tool_calls.is_some()
             || self.prompt_cache_options.is_some()
             || self.anthropic_cached_prompt.is_some()
-            || self.anthropic_output_effort.is_some()
             || !self.anthropic_controls.is_empty()
             || self.anthropic_ordered_messages.is_some()
             || self.anthropic_native_tools.is_some()
@@ -869,6 +872,8 @@ impl Request {
             || !self.stop.is_empty()
             || self.continuation_token.is_some()
             || self.image_config.is_some()
+            || self.openai_metadata.is_some()
+            || self.openai_user.is_some()
             || !self.openrouter.is_empty()
             || self.response_format.is_some()
             || !self.compatibility.is_empty()
@@ -914,6 +919,146 @@ impl Request {
         )
     }
 
+    // Use the same neutral SDK defaults and unambiguous aliases at the ordinary
+    // and encrypted-history boundary. Do not inspect arbitrary tool inputs or JSON schemas.
+    pub(crate) fn normalize_sdk_fields(
+        client: ClientProtocol,
+        fields: &mut Map<String, Value>,
+    ) -> Result<bool, RelayError> {
+        let responses = client == ClientProtocol::Responses;
+        let mut changed = false;
+        for name in [
+            "metadata",
+            "user",
+            "logprobs",
+            "top_logprobs",
+            "logit_bias",
+            "seed",
+            "presence_penalty",
+            "frequency_penalty",
+            "prompt_cache_retention",
+            "stream_options",
+            "n",
+        ] {
+            if fields.get(name).is_some_and(Value::is_null) {
+                fields.remove(name);
+                changed = true;
+            }
+        }
+        if let Some(value) = fields.get("metadata") {
+            let meta = value
+                .as_object()
+                .ok_or(RelayError::Invalid("metadata must be an object"))?;
+            if meta.len() > 16
+                || meta.iter().any(|(key, value)| {
+                    key.is_empty()
+                        || key.chars().count() > 64
+                        || !value.as_str().is_some_and(|s| s.chars().count() <= 512)
+                })
+            {
+                return Err(RelayError::Invalid("invalid metadata key, value or count"));
+            }
+        }
+        if fields.get("user").is_some_and(|v| {
+            !v.as_str()
+                .is_some_and(|s| s.chars().count() <= 256 && !s.chars().any(char::is_control))
+        }) {
+            return Err(RelayError::Invalid("invalid user identifier"));
+        }
+        if responses {
+            for name in [
+                "background",
+                "truncation",
+                "previous_response_id",
+                "conversation",
+                "max_tool_calls",
+                "prompt",
+                "safety_identifier",
+            ] {
+                if fields.get(name).is_some_and(Value::is_null) {
+                    fields.remove(name);
+                    changed = true;
+                }
+            }
+            for (name, default) in [
+                ("background", json!(false)),
+                ("truncation", json!("disabled")),
+            ] {
+                if fields.get(name) == Some(&default) {
+                    fields.remove(name);
+                    changed = true;
+                }
+            }
+            if let Some(opts) = fields.get_mut("stream_options") {
+                keys(opts, &["include_usage", "include_obfuscation"])?;
+                let opts = opts.as_object_mut().expect("keys validated the object");
+                if let Some(flag) = opts.remove("include_usage") {
+                    // Responses reports usage on its terminal frame, never via the Chat flag.
+                    boolean(Some(&flag))?;
+                    changed = true;
+                }
+                if opts.is_empty() {
+                    fields.remove("stream_options");
+                    changed = true;
+                }
+            }
+            if let Some(effort) = fields.remove("reasoning_effort") {
+                changed = true;
+                if !effort.is_null() {
+                    let reasoning = fields.entry("reasoning").or_insert(Value::Null);
+                    if reasoning.is_null() {
+                        *reasoning = json!({});
+                    }
+                    if !reasoning["effort"].is_null() {
+                        return Err(RelayError::Invalid("conflicting reasoning effort"));
+                    }
+                    reasoning
+                        .as_object_mut()
+                        .ok_or(RelayError::Invalid("reasoning must be an object"))?
+                        .insert("effort".into(), effort);
+                }
+            }
+        } else {
+            for name in [
+                "frequency_penalty",
+                "presence_penalty",
+                "top_logprobs",
+                "logprobs",
+                "logit_bias",
+            ] {
+                if fields.get(name).is_some_and(|v| match name {
+                    "logprobs" => v == false,
+                    "logit_bias" => v.as_object().is_some_and(Map::is_empty),
+                    _ => v.as_f64() == Some(0.0),
+                }) {
+                    fields.remove(name);
+                    changed = true;
+                }
+            }
+        }
+        let target = if responses {
+            "max_output_tokens"
+        } else {
+            "max_completion_tokens"
+        };
+        for alias in if responses {
+            &["max_tokens", "max_completion_tokens"][..]
+        } else {
+            &["max_output_tokens"][..]
+        } {
+            if let Some(limit) = fields.remove(*alias) {
+                changed = true;
+                if !limit.is_null() {
+                    if fields.get(target).is_some_and(|v| !v.is_null()) {
+                        return Err(RelayError::Invalid("conflicting output limits"));
+                    }
+                    fields.insert(target.into(), limit);
+                }
+            }
+        }
+        Ok(changed)
+    }
+
     fn parse_deferred_openai_mode(
         client: ClientProtocol,
         body: &[u8],
@@ -931,6 +1076,7 @@ impl Request {
         let mut fields = serde_json::from_slice::<RequestObject>(body)
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?
             .0;
+        let sdk_projection_required = Self::normalize_sdk_fields(client, &mut fields)?;
         let body_tier = BodyTier::take(&mut fields);
         let mut compatibility = Map::new();
         for name in ["inference_geo", "safety_identifier"] {
@@ -965,6 +1111,7 @@ impl Request {
             allow_empty_input,
             allow_previous_tool_result,
         )?;
+        request.sdk_projection_required = sdk_projection_required;
         request.compatibility = compatibility;
         request.body_tier = body_tier;
         Ok(request)
@@ -987,7 +1134,12 @@ impl Request {
         }
         let fields = serde_json::from_slice::<RequestObject>(body)
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?;
-        Self::parse_openai_fields(client, body, limits, Value::Object(fields.0), false, false)
+        let mut fields = fields.0;
+        let projected = Self::normalize_sdk_fields(client, &mut fields)?;
+        let mut request =
+            Self::parse_openai_fields(client, body, limits, Value::Object(fields), false, false)?;
+        request.sdk_projection_required = projected;
+        Ok(request)
     }
 
     fn parse_openai_fields(
@@ -1018,6 +1170,8 @@ impl Request {
                     "reasoning_effort",
                     "verbosity",
                     "store",
+                    "metadata",
+                    "user",
                     "prompt_cache_key",
                     "imageConfig",
                     "modalities",
@@ -1046,6 +1200,8 @@ impl Request {
                     "reasoning",
                     "include",
                     "store",
+                    "metadata",
+                    "user",
                     "prompt_cache_options",
                     "prompt_cache_key",
                     "client_metadata",
@@ -1152,7 +1308,11 @@ impl Request {
                 tools.push(FunctionTool {
                     name,
                     parameters,
-                    description: f.get("description").map(string).transpose()?,
+                    description: f
+                        .get("description")
+                        .filter(|v| !v.is_null())
+                        .map(string)
+                        .transpose()?,
                     strict: boolean(f.get("strict"))?,
                     ordered_parameters,
                 });
@@ -1206,7 +1366,10 @@ impl Request {
             ClientProtocol::Responses => {
                 if let Some(r) = v.get("reasoning").filter(|v| !v.is_null()) {
                     keys(r, &["effort", "summary"])?;
-                    r.get("effort").map(string).transpose()?
+                    r.get("effort")
+                        .filter(|v| !v.is_null())
+                        .map(string)
+                        .transpose()?
                 } else {
                     None
                 }
@@ -1381,7 +1544,8 @@ impl Request {
                                         }
                                     }
                                 } else {
-                                    keys(i, &["type", "role", "content", "id"])?;
+                                    keys(i, &["type", "role", "content", "id", "status"])?;
+                                    validate_replayed_output(i)?;
                                     None
                                 };
                                 if role == Role::Tool {
@@ -1574,6 +1738,14 @@ impl Request {
                         "x-codex-window-id",
                         "x-codex-installation-id",
                         "x-codex-turn-metadata",
+                        "x-codex-session-id",
+                        "x-codex-thread-id",
+                        "x-codex-turn-id",
+                        "x-codex-parent-thread-id",
+                        "x-codex-agent-id",
+                        "x-codex-agent-nickname",
+                        "x-codex-agent-role",
+                        "x-codex-subagent",
                     ],
                 )?;
                 if object(metadata)?
@@ -1640,8 +1812,11 @@ impl Request {
                 .map(string)
                 .transpose()?,
             responses_client_metadata,
+            openai_metadata: v.get("metadata").filter(|v| !v.is_null()).cloned(),
+            openai_user: v.get("user").filter(|v| !v.is_null()).cloned(),
+            sdk_projection_required: false,
             anthropic_metadata: None,
-            anthropic_output_effort: None,
+            anthropic_output_schema: None,
             anthropic_controls: Map::new(),
             anthropic_ordered_messages: None,
             anthropic_native_tools: None,
@@ -1679,7 +1854,7 @@ impl Request {
         }
         let response_schema = match client {
             ClientProtocol::Chat => super::schema_order::chat_response_schema(body),
-            ClientProtocol::Responses => super::schema_order::responses_response_schema(body),
+            ClientProtocol::Responses => super::schema_order::nested_response_schema(body),
             ClientProtocol::Anthropic | ClientProtocol::Gemini => None,
         };
         if let Some(raw) = response_schema
@@ -1726,6 +1901,7 @@ impl Request {
                 | (ClientProtocol::Gemini, UpstreamProtocol::Gemini)
         );
         if !same_protocol
+            || self.sdk_projection_required
             || self.model != route.model
             || !self.compatibility.is_empty()
             || self.requests_encrypted_output
@@ -1811,7 +1987,8 @@ impl Request {
             &schemas,
             self.response_format
                 .as_ref()
-                .and_then(ResponseFormat::ordered_schema),
+                .and_then(ResponseFormat::ordered_schema)
+                .or(self.anthropic_output_schema.as_deref()),
             self.responses_tools.as_ref().map(ResponsesTools::wire),
         )
     }
@@ -2083,8 +2260,7 @@ impl Request {
                 "native Responses client tools require a Responses route",
             ));
         }
-        if (self.anthropic_output_effort.is_some()
-            || !self.anthropic_controls.is_empty()
+        if (!self.anthropic_controls.is_empty()
             || self.anthropic_ordered_messages.is_some()
             || self.anthropic_native_tools.is_some())
             && protocol != UpstreamProtocol::Anthropic
@@ -2281,6 +2457,18 @@ impl Request {
             protocol,
             UpstreamProtocol::Chat | UpstreamProtocol::Responses
         ) {
+            if matches!(
+                (self.client, protocol),
+                (ClientProtocol::Chat, UpstreamProtocol::Chat)
+                    | (ClientProtocol::Responses, UpstreamProtocol::Responses)
+            ) {
+                if let Some(metadata) = &self.openai_metadata {
+                    converted["metadata"] = metadata.clone();
+                }
+                if let Some(user) = &self.openai_user {
+                    converted["user"] = user.clone();
+                }
+            }
             converted["store"] = json!(false);
             if let Some(key) = &self.prompt_cache_key {
                 converted["prompt_cache_key"] = json!(key);
@@ -2331,9 +2519,6 @@ impl Request {
             }
             if let Some(tools) = &self.anthropic_native_tools {
                 converted["tools"] = tools.clone();
-            }
-            if let Some(effort) = self.anthropic_output_effort {
-                converted["output_config"] = json!({"effort":effort});
             }
             if let Some(metadata) = &self.anthropic_metadata {
                 converted["metadata"] = metadata.clone();

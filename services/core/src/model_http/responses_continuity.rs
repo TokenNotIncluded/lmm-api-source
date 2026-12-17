@@ -15,7 +15,7 @@ pub(super) async fn uses_native(gateway: &ModelGateway, headers: &HeaderMap, raw
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(raw) else {
         return false;
     };
-    if value.get("previous_response_id").is_some()
+    if !value["previous_response_id"].is_null()
         || value["store"] == true
         || super::responses_native::handles(&value)
     {

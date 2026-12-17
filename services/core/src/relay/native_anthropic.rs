@@ -29,8 +29,22 @@ fn keys(v: &Value, scope: &'static str, allowed: &[&str]) -> Result<(), RelayErr
 }
 const PER_TURN_CONTROL_BETA: &str = "per-turn-control-2026-07-01";
 
-fn output_effort(config: &Value) -> Result<&'static str, RelayError> {
-    keys(config, "output_config", &["effort"])?;
+fn validate_output_config(config: &Value, per_turn: bool) -> Result<(), RelayError> {
+    let fields: &[&str] = if per_turn {
+        &["effort"]
+    } else {
+        &["effort", "format"]
+    };
+    keys(config, "output_config", fields)?;
+    if let Some(format) = config.get("format") {
+        keys(format, "output_config.format", &["type", "schema"])?;
+        if format["type"] != "json_schema" || !format["schema"].is_object() {
+            return Err(RelayError::Invalid("invalid Anthropic output format"));
+        }
+        if config.get("effort").is_none() {
+            return Ok(());
+        }
+    }
     let invalid = || RelayError::Invalid("invalid Anthropic output effort");
     let value = config["effort"].as_str().ok_or_else(invalid)?;
     let wire =
@@ -40,8 +54,10 @@ fn output_effort(config: &Value) -> Result<&'static str, RelayError> {
         .map_err(|_| invalid())?;
     zconv::protocol::anthropic::messages_effort(controls.root())
         .map_err(|_| invalid())?
-        .ok_or_else(invalid)
+        .ok_or_else(invalid)?;
+    Ok(())
 }
+
 fn string(v: &Value) -> Result<String, RelayError> {
     v.as_str()
         .map(str::to_owned)
@@ -117,13 +133,12 @@ fn blocks(v: &Value, role: Role, limits: &Limits) -> Result<Vec<InputBlock>, Rel
                 let content = if p["content"].is_string() {
                     string(&p["content"])?
                 } else {
+                    // System-role validation admits only text here. Multiple
+                    // parts retain their boundaries in the native history.
                     let parts = blocks(&p["content"], Role::System, limits)?;
-                    if parts.len() != 1 {
-                        return Err(RelayError::Unsupported("multi-block tool result"));
-                    }
-                    match &parts[0] {
-                        InputBlock::Text(s) => s.clone(),
-                        _ => return Err(RelayError::Unsupported("non-text tool result")),
+                    match parts.as_slice() {
+                        [InputBlock::Text(text)] => text.clone(),
+                        _ => p["content"].to_string(),
                     }
                 };
                 InputBlock::ToolResult {
@@ -234,6 +249,57 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
         v.as_object_mut()
             .ok_or(RelayError::Invalid("expected object"))?,
     );
+    // Optional SDK fields may be serialized as null. Never strip required inputs,
+    // rate-bearing cache controls or properties from the user's schema/tool data.
+    if let Some(fields) = v.as_object_mut() {
+        for key in [
+            "system",
+            "stream",
+            "temperature",
+            "top_p",
+            "top_k",
+            "tools",
+            "tool_choice",
+            "stop_sequences",
+            "metadata",
+            "thinking",
+            "context_management",
+            "output_config",
+            "container",
+            "mcp_servers",
+        ] {
+            if fields.get(key).is_some_and(Value::is_null) {
+                fields.remove(key);
+            }
+        }
+        if fields
+            .get("mcp_servers")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            fields.remove("mcp_servers");
+        }
+        if let Some(tools) = fields.get_mut("tools").and_then(Value::as_array_mut) {
+            for tool in tools {
+                if let Some(tool) = tool.as_object_mut() {
+                    // An explicit custom tool and an untagged client tool are identical.
+                    if tool.get("type").is_some_and(|t| t == "custom") {
+                        tool.remove("type");
+                    }
+                    for key in [
+                        "description",
+                        "strict",
+                        "eager_input_streaming",
+                        "defer_loading",
+                    ] {
+                        if tool.get(key).is_some_and(Value::is_null) {
+                            tool.remove(key);
+                        }
+                    }
+                }
+            }
+        }
+    }
     let cached_prompt = cached_prompt(&mut v)?;
     keys(
         &v,
@@ -255,7 +321,9 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
             "output_config",
         ],
     )?;
-    let top_level_effort = v.get("output_config").map(output_effort).transpose()?;
+    if let Some(config) = v.get("output_config") {
+        validate_output_config(config, false)?;
+    }
     if let Some(metadata) = v.get("metadata") {
         keys(metadata, "metadata", &["user_id"])?;
         if metadata
@@ -295,6 +363,7 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
     {
         return Err(RelayError::Invalid("invalid Anthropic temperature"));
     }
+    let mut requires_native_tools = false;
     if let Some(tools) = v.get("tools") {
         let mut dst = Vec::new();
         for t in tools
@@ -310,13 +379,16 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
                     "input_schema",
                     "eager_input_streaming",
                     "defer_loading",
+                    "strict",
                 ],
             )?;
-            if ["eager_input_streaming", "defer_loading"]
-                .iter()
-                .any(|field| t.get(field).is_some_and(|value| !value.is_boolean()))
-            {
-                return Err(RelayError::Invalid("invalid Anthropic tool control"));
+            for field in ["eager_input_streaming", "defer_loading", "strict"] {
+                if let Some(value) = t.get(field) {
+                    if !value.is_boolean() {
+                        return Err(RelayError::Invalid("invalid Anthropic tool control"));
+                    }
+                    requires_native_tools = true;
+                }
             }
             if !t["input_schema"].is_object() {
                 return Err(RelayError::Invalid("tool schema must be object"));
@@ -376,6 +448,7 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
         });
     }
     let mut requires_native_history = false;
+    let mut count = 0usize;
     let mut has_per_turn_effort = false;
     let mut previous_role = None;
     for m in v["messages"]
@@ -398,23 +471,25 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
             }
             _ => return Err(RelayError::Invalid("invalid message role")),
         };
-        let effort = m.get("output_config").map(output_effort).transpose()?;
-        has_per_turn_effort |= effort.is_some();
-        let content = if effort.is_some() && m["content"].as_array().is_some_and(Vec::is_empty) {
+        let per_turn = m.get("output_config");
+        if let Some(config) = per_turn {
+            validate_output_config(config, true)?;
+            has_per_turn_effort = true;
+        }
+        let content = if per_turn.is_some() && m["content"].as_array().is_some_and(Vec::is_empty) {
             Vec::new()
         } else {
             blocks(&m["content"], role, limits)?
         };
-        // Other adapters can represent the default successful result. An
-        // explicitly failed result needs the original native block.
         if role == Role::User
-            && m["content"].as_array().is_some_and(|blocks| {
-                blocks
-                    .iter()
-                    .any(|block| block["type"] == "tool_result" && block["is_error"] == true)
-            })
+            && let Some(blocks) = m["content"].as_array()
         {
-            requires_native_history = true;
+            for result in blocks.iter().filter(|block| block["type"] == "tool_result") {
+                let parts = result["content"].as_array().map_or(1, Vec::len);
+                // One part is counted by the ToolResult record below.
+                count += parts.saturating_sub(1);
+                requires_native_history |= parts > 1 || result["is_error"] == true;
+            }
         }
         previous_role = Some(role);
         messages.push(Message {
@@ -429,7 +504,7 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
     {
         return Err(RelayError::Invalid("invalid message count"));
     }
-    let (mut calls, mut results, mut count) = (BTreeSet::new(), BTreeSet::new(), 0usize);
+    let (mut calls, mut results) = (BTreeSet::new(), BTreeSet::new());
     for m in &messages {
         for b in &m.content {
             count += 1;
@@ -455,12 +530,7 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
         request.anthropic_ordered_messages = v.get_mut("messages").map(Value::take);
     }
     request.anthropic_metadata = v.get_mut("metadata").map(Value::take);
-    request.anthropic_output_effort = top_level_effort;
-    if v["tools"].as_array().is_some_and(|tools| {
-        tools.iter().any(|tool| {
-            tool.get("eager_input_streaming").is_some() || tool.get("defer_loading").is_some()
-        })
-    }) {
+    if requires_native_tools {
         request.anthropic_native_tools = v.get_mut("tools").map(Value::take);
     }
     for name in ["thinking", "context_management"] {
@@ -482,6 +552,19 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
         )
         .map_err(|_| RelayError::Invalid("invalid Anthropic thinking or context management"))?
     };
+    // Output schemas can exceed the small thinking-control token budget.
+    // They are validated separately and require no beta header.
+    if let Some(config) = v.get_mut("output_config") {
+        if let Some(format) = config.get("format") {
+            request.anthropic_output_schema = super::schema_order::nested_response_schema(body)
+                .and_then(|raw| {
+                    super::schema_order::ordered_json_matching(&raw, &format["schema"])
+                });
+        }
+        request
+            .anthropic_controls
+            .insert("output_config".into(), config.take());
+    }
     let betas = [
         control_betas,
         has_per_turn_effort.then_some(PER_TURN_CONTROL_BETA),
@@ -1170,13 +1253,130 @@ mod tests {
                 Err(RelayError::Invalid(_))
             ));
         }
-        let body = request(json!({"output_config":{
-            "effort":"high", "format":{"type":"json_schema"}
-        }}));
+    }
+
+    #[test]
+    fn native_anthropic_structured_output_preserves_order_effort_and_route() {
+        let schema = r#"{"type":"object","properties":{"z":{"type":"string"},"a":{"type":"integer"}},"required":["z","a"],"additionalProperties":false}"#;
+        for (stream, effort) in [(false, ""), (true, r#","effort":"high""#)] {
+            let body = format!(
+                r#"{{"model":"claude","max_tokens":128,"stream":{stream},"messages":[{{"role":"user","content":"hello"}}],"output_config":{{"format":{{"type":"json_schema","schema":{schema}}}{effort}}}}}"#
+            );
+            let parsed = Request::parse(
+                ClientProtocol::Anthropic,
+                body.as_bytes(),
+                &Limits::default(),
+            )
+            .unwrap();
+            let upstream = parsed
+                .upstream_body_to(UpstreamProtocol::Anthropic, "selected")
+                .unwrap();
+            let wire: Value = serde_json::from_slice(&upstream).unwrap();
+            let original: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(wire["output_config"], original["output_config"]);
+            assert!(std::str::from_utf8(&upstream).unwrap().contains(schema));
+            assert_eq!(wire["model"], "selected");
+            assert_eq!(wire["stream"], stream);
+            assert!(parsed.anthropic_control_betas.is_none());
+            assert!(parsed.validate_exact_input_count().is_err());
+            for target in [
+                UpstreamProtocol::Chat,
+                UpstreamProtocol::Responses,
+                UpstreamProtocol::Gemini,
+            ] {
+                assert!(matches!(
+                    parsed.upstream_body_to(target, "other"),
+                    Err(RelayError::Unsupported(_))
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn native_anthropic_structured_output_rejects_invalid_and_per_turn_formats() {
+        for format in [
+            json!({"type":"json_schema"}),
+            json!({"type":"json_schema","schema":[]}),
+            json!({"type":"text","schema":{}}),
+            json!({"type":"json_schema","schema":{},"extra":true}),
+        ] {
+            let body = request(json!({"output_config":{"effort":"high","format":format}}));
+            assert!(parse(&body, &Limits::default()).is_err());
+        }
+        let body = request(json!({"messages":[
+            {"role":"user","content":"hello"},
+            {"role":"system","content":[],"output_config":{"format":{"type":"json_schema","schema":{}}}}
+        ]}));
+        assert!(
+            matches!(parse(&body, &Limits::default()), Err(RelayError::UnsupportedField(field)) if field == "output_config.format")
+        );
+    }
+
+    #[test]
+    fn native_anthropic_strict_tools_coexist_with_cached_structured_output() {
+        let tools = json!([
+            {"name":"lookup","strict":true,"input_schema":{"type":"object","properties":{},"additionalProperties":false},"cache_control":{"type":"ephemeral"}},
+            {"name":"other","strict":false,"input_schema":{"type":"object"}}
+        ]);
+        let config = json!({"format":{"type":"json_schema","schema":{"type":"object","properties":{},"additionalProperties":false}}});
+        let thinking = json!({"type":"adaptive","display":"omitted"});
+        let body = request(json!({"tools":tools,"output_config":config,"thinking":thinking}));
+        let parsed = parse(&body, &Limits::default()).unwrap();
+        let wire = parsed
+            .upstream_to(UpstreamProtocol::Anthropic, "selected")
+            .unwrap();
+        assert_eq!(wire["tools"], tools);
+        assert_eq!(wire["output_config"], config);
+        assert_eq!(wire["thinking"], thinking);
+        let strict = request(
+            json!({"tools":[{"name":"lookup","strict":true,"input_schema":{"type":"object"}}]}),
+        );
+        let parsed = parse(&strict, &Limits::default()).unwrap();
+        assert_eq!(
+            parsed
+                .upstream_to(UpstreamProtocol::Anthropic, "selected")
+                .unwrap()["tools"][0]["strict"],
+            true
+        );
+        assert!(
+            parsed
+                .upstream_to(UpstreamProtocol::Responses, "selected")
+                .is_err()
+        );
+        let invalid =
+            request(json!({"tools":[{"name":"lookup","strict":"true","input_schema":{}}]}));
+        assert!(parse(&invalid, &Limits::default()).is_err());
+    }
+
+    #[test]
+    fn native_anthropic_tool_history_keeps_numbers_and_text_block_boundaries() {
+        let body = br#"{"model":"claude","max_tokens":128,"messages":[
+            {"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"lookup","input":{"n":9007199254740993,"ratio":0.123456789012345678901,"label":"9007199254740993"}}]},
+            {"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":[{"type":"text","text":"first"},{"type":"text","text":"second"}]}]}
+        ]}"#;
+        let parsed = parse(body, &Limits::default()).unwrap();
+        let wire = parsed
+            .upstream_body_to(UpstreamProtocol::Anthropic, "selected")
+            .unwrap();
+        let wire: Value = serde_json::from_slice(&wire).unwrap();
+        let original: Value = serde_json::from_slice(body).unwrap();
+        assert_eq!(wire["messages"], original["messages"]);
+        assert!(
+            parsed
+                .upstream_to(UpstreamProtocol::Chat, "selected")
+                .is_err()
+        );
+        let limited = Limits {
+            max_blocks: 2,
+            ..Limits::default()
+        };
         assert!(matches!(
-            parse(&body, &Limits::default()),
-            Err(RelayError::UnsupportedField(field)) if field == "output_config.format"
+            parse(body, &limited),
+            Err(RelayError::Limit("input blocks"))
         ));
+        let mut invalid = original;
+        invalid["messages"][1]["content"][0]["content"][1]["type"] = json!("unknown");
+        assert!(parse(&serde_json::to_vec(&invalid).unwrap(), &Limits::default()).is_err());
     }
 
     #[test]

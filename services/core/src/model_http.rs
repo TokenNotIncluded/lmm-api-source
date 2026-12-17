@@ -1168,7 +1168,10 @@ async fn dispatch_authorized(
     };
     let mut request = match parsed {
         Ok(v) => v,
-        Err(e) => return native::error_response(client, e),
+        Err(e) => {
+            e.note_rejected_input(client);
+            return native::error_response(client, e);
+        }
     };
     let affinity = match session_affinity(&headers, &principal, request.prompt_cache_hint()) {
         Ok(value) => value,

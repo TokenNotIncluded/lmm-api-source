@@ -28,6 +28,10 @@ pub(super) struct Request {
     #[serde(skip_serializing_if = "Option::is_none")]
     client_metadata: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    metadata: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     instructions: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_output_tokens: Option<u32>,
@@ -66,7 +70,7 @@ fn has_opaque_input(input: &serde_json::Value) -> bool {
     input.as_array().is_some_and(|items| {
         items
             .iter()
-            .any(|item| item["type"] == "compaction" || item.get("encrypted_content").is_some())
+            .any(|item| item["type"] == "compaction" || !item["encrypted_content"].is_null())
     })
 }
 
@@ -81,7 +85,13 @@ fn valid_function_call(item: &serde_json::Value) -> bool {
 impl Request {
     pub(super) fn parse(kind: Kind, raw: &[u8]) -> Result<Self, RelayError> {
         let invalid = || RelayError::Invalid("invalid native Responses request");
-        let body = relay::unique_json::parse(raw).map_err(|_| invalid())?;
+        let mut body = relay::unique_json::parse(raw).map_err(|_| invalid())?;
+        if kind == Kind::ResponsesContext {
+            relay::Request::normalize_sdk_fields(
+                relay::ClientProtocol::Responses,
+                body.as_object_mut().ok_or_else(invalid)?,
+            )?;
+        }
         let mut r: Self = serde_json::from_value(body).map_err(|_| invalid())?;
         r.compact = kind == Kind::ResponsesCompact;
         if r.compact
@@ -90,6 +100,8 @@ impl Request {
                 || r.prompt_cache_options.is_some()
                 || r.prompt_cache_key.is_some()
                 || r.client_metadata.is_some()
+                || r.metadata.is_some()
+                || r.user.is_some()
                 || r.max_output_tokens.is_some()
                 || r.store.is_some()
                 || r.stream.is_some()

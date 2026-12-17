@@ -150,3 +150,101 @@ fn pi_responses_keeps_provider_state_status_and_tool_validation() {
         assert!(parse(&body).is_err(), "{body}");
     }
 }
+
+#[test]
+fn sdk_fields_responses_normalizes_defaults_without_changing_limits_or_history() {
+    let body = json!({"model":"m","input":[{"role":"user","status":"completed","id":null,"content":"hi"}],
+        "stream":true,"stream_options":{"include_usage":true},"metadata":{"source":"sdk"},
+        "user":"client","reasoning_effort":"medium","max_tokens":128,"store":false,
+        "client_metadata":{"x-codex-thread-id":"bounded"},"previous_response_id":null,
+        "background":false,"truncation":"disabled","prompt_cache_retention":null});
+    let request = parse(&body).unwrap();
+    assert_eq!(request.explicit_max_output_tokens, Some(128));
+    assert_eq!(request.reasoning_effort.as_deref(), Some("medium"));
+    let wire = request
+        .upstream_to(UpstreamProtocol::Responses, "m")
+        .unwrap();
+    assert_eq!(wire["metadata"], body["metadata"]);
+    assert_eq!(wire["user"], body["user"]);
+    assert!(wire["stream_options"]["include_usage"].is_null());
+    let chat = request.upstream_to(UpstreamProtocol::Chat, "m").unwrap();
+    assert!(chat.get("metadata").is_none() && chat.get("user").is_none());
+    for extras in [
+        json!({"max_output_tokens":32}),
+        json!({"reasoning":{"effort":"low"}}),
+        json!({"stream_options":{"include_usage":"yes"}}),
+        json!({"background":true}),
+        json!({"metadata":{"nested":[]}}),
+        json!({"metadata":{"k":"a".repeat(513)}}),
+        json!({"truncation":"auto"}),
+        json!({"prompt_cache_retention":"24h"}),
+        json!({"sensitive_extension":false}),
+        json!({"max_tokens":1}),
+    ] {
+        let mut bad = body.clone();
+        bad.as_object_mut()
+            .unwrap()
+            .extend(extras.as_object().unwrap().clone());
+        assert!(parse(&bad).is_err(), "{extras}");
+    }
+    let err =
+        parse(&json!({"model":"m","input":"hi","unknown_control":"private-marker"})).unwrap_err();
+    assert_eq!(err.json()["error"]["param"], "unknown_control");
+    assert!(!err.json().to_string().contains("private-marker"));
+}
+
+#[test]
+fn sdk_fields_chat_rejects_non_neutral_controls_and_preserves_usage() {
+    let mut body = json!({"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true,
+        "max_output_tokens":128,"stream_options":{"include_usage":true},"metadata":{"k":"v"},
+        "n":null,"frequency_penalty":0.0,"presence_penalty":0,"logit_bias":{},"logprobs":false,"seed":null});
+    let parse_chat = |v: &Value| {
+        Request::parse_deferred_openai(
+            ClientProtocol::Chat,
+            &serde_json::to_vec(v).unwrap(),
+            &Limits::default(),
+        )
+    };
+    let req = parse_chat(&body).unwrap();
+    assert_eq!(req.max_output_tokens, 128);
+    let wire = req.upstream_to(UpstreamProtocol::Chat, "m").unwrap();
+    assert_eq!(wire["stream_options"]["include_usage"], true);
+    assert_eq!(wire["metadata"], body["metadata"]);
+    for (key, val) in [
+        ("logprobs", json!(true)),
+        ("frequency_penalty", json!(0.2)),
+        ("max_tokens", json!(24)),
+        ("n", json!(2)),
+    ] {
+        let mut bad = body.clone();
+        bad[key] = val;
+        assert!(parse_chat(&bad).is_err());
+    }
+    body["stream_options"] = json!({"include_usage":false,"unknown":null});
+    assert!(parse_chat(&body).is_err());
+}
+#[test]
+fn sdk_fields_anthropic_nullable_controls_and_custom_tools_keep_schema() {
+    let mut body = json!({"model":"claude","max_tokens":128,"system":null,"temperature":null,"top_p":null,
+        "metadata":null,"thinking":null,"output_config":null,"mcp_servers":[],
+        "messages":[{"role":"user","content":"hello"}],"tools":[{"type":"custom","name":"read","strict":true,
+        "input_schema":{"type":"object","properties":{"metadata":{"type":"string"}}}}]});
+    let claude = |v: &Value| {
+        Request::parse(
+            ClientProtocol::Anthropic,
+            &serde_json::to_vec(v).unwrap(),
+            &Limits::default(),
+        )
+    };
+    let req = claude(&body).unwrap();
+    let wire = req
+        .upstream_to(UpstreamProtocol::Anthropic, "claude")
+        .unwrap();
+    assert_eq!(wire["tools"][0]["strict"], true);
+    assert_eq!(
+        wire["tools"][0]["input_schema"],
+        body["tools"][0]["input_schema"]
+    );
+    body["tools"][0]["type"] = json!("web_search_20250305");
+    assert!(claude(&body).is_err());
+}

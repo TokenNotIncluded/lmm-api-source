@@ -133,7 +133,12 @@ async fn handle(
     };
     let request = match InputRequest::parse(kind, &raw) {
         Ok(request) => request,
-        Err(error) => return with_request_id(public_error(error), &id),
+        Err(error) => {
+            if matches!(kind, Kind::ResponsesContext | Kind::ResponsesCompact) {
+                error.note_rejected_input(relay::ClientProtocol::Responses);
+            }
+            return with_request_id(public_error(error), &id);
+        }
     };
     let affinity_input = (kind == Kind::ResponsesContext).then_some((parts.headers, raw));
     if request.streaming() {

@@ -175,7 +175,89 @@ impl RelayError {
         }
     }
     pub fn json(&self) -> Value {
-        json!({"error":{"type":self.code(),"code":self.code(),"message":self.to_string()}})
+        let mut result =
+            json!({"error":{"type":self.code(),"code":self.code(),"message":self.to_string()}});
+        if let Self::UnsupportedField(path) = self {
+            result["error"]["param"] = json!(path);
+        }
+        result
+    }
+    // No client-provided values, free-form field names, IDs or payload fragments in logs.
+    pub(crate) fn note_rejected_input(&self, client: ClientProtocol) {
+        let reason = match self {
+            Self::Invalid(reason) | Self::Unsupported(reason) | Self::Limit(reason) => *reason,
+            Self::UnsupportedField(path) => match path.rsplit('.').next().unwrap_or_default() {
+                "metadata"
+                | "client_metadata"
+                | "reasoning"
+                | "reasoning_effort"
+                | "include"
+                | "thinking"
+                | "output_config"
+                | "strict"
+                | "context_management"
+                | "cache_control"
+                | "cache_ttl"
+                | "prompt_cache_retention"
+                | "prompt_cache_options"
+                | "parallel_tool_calls"
+                | "tool_choice"
+                | "top_k"
+                | "top_p"
+                | "temperature"
+                | "top_logprobs"
+                | "logprobs"
+                | "stream_options"
+                | "include_usage"
+                | "include_obfuscation"
+                | "user"
+                | "name"
+                | "type"
+                | "status"
+                | "phase"
+                | "verbosity"
+                | "response_format"
+                | "truncation"
+                | "background"
+                | "conversation"
+                | "previous_response_id"
+                | "max_tokens"
+                | "max_completion_tokens"
+                | "max_output_tokens"
+                | "max_tool_calls"
+                | "frequency_penalty"
+                | "presence_penalty"
+                | "seed"
+                | "stop"
+                | "store"
+                | "safety_identifier"
+                | "container"
+                | "mcp_servers"
+                | "speed"
+                | "service_tier"
+                | "provider"
+                | "provider_options"
+                | "extra_body"
+                | "text"
+                | "instructions"
+                | "tool_calls"
+                | "tools"
+                | "audio"
+                | "modalities"
+                | "annotations"
+                | "content"
+                | "thinking_budget"
+                | "thinking_config"
+                | "topK"
+                | "generationConfig" => path.as_str(),
+                _ => "other_field",
+            },
+            _ => return,
+        };
+        eprintln!(
+            "core_request_rejected protocol={client:?} code={} reason={reason:?}",
+            self.code()
+        );
     }
 }
 impl fmt::Display for RelayError {
