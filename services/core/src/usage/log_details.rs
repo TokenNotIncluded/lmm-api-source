@@ -170,7 +170,7 @@ pub(super) async fn load(
     ).bind(&ids).fetch_all(&mut *connection).await?;
     let mut attempts: HashMap<String, Vec<channel_projection::AttemptEvent>> = HashMap::new();
     if administrator {
-        for row in sqlx::query("SELECT request_id,event_id,detail FROM core_charging.usage_events WHERE request_id=ANY($1) AND (event_id LIKE 'route-dispatch:%' OR event_id LIKE 'route-failure:%') ORDER BY request_id,event_id")
+        for row in sqlx::query(channel_projection::BATCH_ATTEMPTS)
             .bind(&ids).fetch_all(&mut *connection).await?
         {
             attempts.entry(row.try_get("request_id")?).or_default().push(channel_projection::AttemptEvent {

@@ -1204,6 +1204,14 @@ pub(crate) fn read_attribution(
 }
 
 impl ReservationContract {
+    // Validated native SystemOne admissions bind exactly one prepared wire.
+    pub(crate) fn systemone_binding(&self) -> Option<&ReservationBinding> {
+        (self.fields.mode == "systemone_native_v1"
+            && self.fields.binding.protocol == "systemone"
+            && self.fields.fallbacks.is_empty())
+            .then_some(&self.fields.binding)
+    }
+
     pub(crate) fn channel_ids(&self) -> impl Iterator<Item = u64> + '_ {
         std::iter::once(self.fields.binding.upstream_id)
             .chain(self.fields.fallbacks.iter().map(|f| f.binding.upstream_id))

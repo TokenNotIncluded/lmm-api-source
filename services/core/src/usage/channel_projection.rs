@@ -116,9 +116,23 @@ fn derive_contributions(
     Ok(contributions)
 }
 
+// The read side and owner rebuild must see the same evidence as settlement.
+// Restrict the additional observation reads to single-wire SystemOne contracts.
+pub(super) const BATCH_ATTEMPTS: &str = "
+    SELECT e.request_id,e.event_id,e.detail FROM core_charging.usage_events e
+    WHERE e.request_id=ANY($1) AND (
+        e.event_id LIKE 'route-dispatch:%' OR e.event_id LIKE 'route-failure:%'
+        OR (e.event_id IN ('start','provider-observation:terminal') AND EXISTS (
+            SELECT 1 FROM core_charging.usage_events c
+            WHERE c.request_id=e.request_id AND c.event_id='reservation-contract:v1'
+            AND c.detail->>'mode'='systemone_native_v1')))
+    ORDER BY e.request_id COLLATE \"C\",e.event_id COLLATE \"C\"";
+
 async fn attempts(c: &mut PgConnection, id: &str) -> Result<Vec<AttemptEvent>, ProjectionError> {
-    let rows = sqlx::query("SELECT event_id,detail FROM core_charging.usage_events WHERE request_id=$1 AND (event_id LIKE 'route-dispatch:%' OR event_id LIKE 'route-failure:%') ORDER BY event_id")
-        .bind(id).fetch_all(c).await?;
+    let rows = sqlx::query(BATCH_ATTEMPTS)
+        .bind([id].as_slice())
+        .fetch_all(c)
+        .await?;
     rows.into_iter()
         .map(|row| {
             Ok(AttemptEvent {
@@ -232,8 +246,7 @@ async fn validated_batch(
         }
     }
     {
-        let mut attempts = sqlx::query("SELECT request_id,event_id,detail FROM core_charging.usage_events WHERE request_id=ANY($1) AND (event_id LIKE 'route-dispatch:%' OR event_id LIKE 'route-failure:%') ORDER BY request_id COLLATE \"C\",event_id COLLATE \"C\"")
-            .bind(ids).fetch(&mut *c);
+        let mut attempts = sqlx::query(BATCH_ATTEMPTS).bind(ids).fetch(&mut *c);
         while let Some(row) = attempts.next().await {
             let row = row?;
             let id: String = row.try_get("request_id")?;
@@ -469,6 +482,9 @@ pub(super) fn final_binding<'a>(
     proof: &'a contract::ReservationContract,
     events: &[AttemptEvent],
 ) -> Option<&'a contract::ReservationBinding> {
+    if let Some(binding) = proof.systemone_binding() {
+        return native_delivery(events, &binding.route_id, proof.bounds()).then_some(binding);
+    }
     let mut dispatches = BTreeMap::new();
     let mut failures = BTreeMap::new();
     for event in events {
@@ -515,4 +531,67 @@ pub(super) fn final_binding<'a>(
     }
     let d = dispatches.get(&last)?;
     proof.dispatched_binding(&d.route_id, &d.wire_sha256)
+}
+
+// SystemOne has no failover and writes a start claim instead of numbered
+// dispatches. A claim or a candidate alone never proves delivery. This is
+// metadata only and does not authorize settling an unknown request.
+fn native_delivery(events: &[AttemptEvent], route: &str, bounds: (u64, u64)) -> bool {
+    if events.len() != 2
+        || !events
+            .iter()
+            .any(|e| e.event_id == "start" && e.detail["kind"] == "upstream_dispatch_claim")
+    {
+        return false;
+    }
+    events.iter().any(|event| {
+        let d = &event.detail;
+        let usage = &d["raw_usage"];
+        event.event_id == "provider-observation:terminal"
+            && d["kind"] == "provider_observation"
+            && d["provider_complete"] == true
+            && d["route_id"] == route
+            && d["input_token_ceiling"] == bounds.0
+            && d["output_token_ceiling"] == bounds.1
+            && usage["input_tokens"]
+                .as_u64()
+                .is_some_and(|n| n <= bounds.0)
+            && usage["output_tokens"]
+                .as_u64()
+                .is_some_and(|n| n <= bounds.1)
+    })
+}
+
+#[test]
+fn native_delivery_requires_single_complete_matching_receipt() {
+    use serde_json::json;
+    let mut events = vec![
+        AttemptEvent {
+            event_id: "start".into(),
+            detail: json!({"kind":"upstream_dispatch_claim"}),
+        },
+        AttemptEvent {
+            event_id: "provider-observation:terminal".into(),
+            detail: json!({"kind":"provider_observation","route_id":"single","provider_complete":true,
+                "input_token_ceiling":120,"output_token_ceiling":500,
+                "raw_usage":{"input_tokens":120,"output_tokens":456}}),
+        },
+    ];
+    let matches = |e: &[AttemptEvent]| native_delivery(e, "single", (120, 500));
+    assert!(matches(&events));
+    assert!(!matches(&events[..1]));
+    assert!(!matches(&events[1..]));
+    assert!(!native_delivery(&events, "other", (120, 500)));
+    assert!(!native_delivery(&events, "single", (121, 500)));
+    events[1].detail["provider_complete"] = json!(false);
+    assert!(!matches(&events));
+    events[1].detail["provider_complete"] = json!(true);
+    events[1].detail["raw_usage"]["input_tokens"] = json!(121);
+    assert!(!matches(&events));
+    events[1].detail["raw_usage"]["input_tokens"] = json!(120);
+    events.push(AttemptEvent {
+        event_id: "route-dispatch:1".into(),
+        detail: json!({}),
+    });
+    assert!(!matches(&events));
 }
