@@ -256,7 +256,7 @@ test('distribution builds use the checked source and shipped TOML resources', ()
 test('preview component selection preserves default scope and rejects unsupported requests before building', () => {
   const source = workflow('microservice-distribution');
   const [dispatch, called] = source.split('  workflow_call:');
-  assert.match(dispatch, /      component:\n        description:[^\n]*\n        default: all\n        type: choice\n        options: \[all, web, extensions\]/);
+  assert.match(dispatch, /      component:\n        description:[^\n]*\n        default: all\n        type: choice\n        options: \[all, backend, web, extensions\]/);
   assert.match(called, /      component:\n        description:[^\n]*\n        required: false\n        default: all\n        type: string/);
   const [contracts, build] = source.split('  build:\n');
   assert.ok(contracts.includes("SELECTED_COMPONENT: ${{ inputs.component || 'all' }}"));
@@ -304,6 +304,8 @@ test('preview component selection preserves default scope and rejects unsupporte
       ['all', 0, ['web']],
       ['web', 1, ['web']],
       ['extensions', 0, ['extensions']],
+      ['backend', 0, ['core', 'extensions']],
+      ['backend', 1, ['core', 'extensions']],
     ]) {
       const result = execute(component, proof);
       assert.equal(result.revision, revision);
@@ -317,7 +319,7 @@ test('preview component selection preserves default scope and rejects unsupporte
     }
     for (const component of ['core', 'cli', 'unknown', 'web,extensions', 'web\ncomponents=["core"]']) {
       assert.throws(() => execute(component), (error) =>
-        error.status === 1 && error.stderr.includes('component must be all, web or extensions'));
+        error.status === 1 && error.stderr.includes('component must be all, backend, web or extensions'));
       assert.doesNotMatch(readFileSync(output, 'utf8'), /^components=/m);
     }
     assert.throws(() => execute('web', 1, { MANUAL_SOURCE: 'not-a-sha' }));

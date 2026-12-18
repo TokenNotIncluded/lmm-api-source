@@ -173,7 +173,7 @@ jobs:
             cargo +1.100.0 test --locked --lib subscriptions::external_pancake:: -- --color=never
             cargo +1.100.0 test --locked --lib upstream_cost:: -- --color=never
             cargo +1.100.0 test --locked --lib channel_http::control::official_prices:: -- --color=never
-            cargo +1.100.0 test --locked --test payments --test waffo_refunds --test git_store -- --color=never
+            cargo +1.100.0 test --locked --test payments --test waffo_refunds --test git_store --test route_affinity_capacity_upgrade --test git_store_upgrade -- --color=never
           fi
 
           require_test() {
