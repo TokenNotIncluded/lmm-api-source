@@ -1,5 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { createHomePoster } from './home-poster'
+import { createTide } from './home-tide'
 
 /** One canvas, one frame loop. A hidden or off-screen page schedules no work. */
 export function mountHomeMotion(root: HTMLElement) {
@@ -32,6 +33,10 @@ export function mountHomeMotion(root: HTMLElement) {
   const supported =
     typeof window.IntersectionObserver === 'function' &&
     typeof window.ResizeObserver === 'function'
+  const sea =
+    root.parentElement?.querySelector<HTMLCanvasElement>('[data-tide]') ?? null
+  const label = root.querySelector('h1')?.textContent ?? 'LMM API'
+  let tide: ReturnType<typeof createTide> = null
   const controls = () => {
     root.dataset.motion =
       !film || !supported
@@ -100,6 +105,7 @@ export function mountHomeMotion(root: HTMLElement) {
     pointer.vy += (vy - pointer.vy) * (1 - Math.exp(-elapsed / 110))
     pointer.active = pointerTarget.active && animate
     film?.draw(pointer, elapsed / 1000, !animate)
+    tide?.draw(elapsed / 1000, !animate, dirty)
     dirty = false
     if (animate) schedule()
   }
@@ -121,6 +127,7 @@ export function mountHomeMotion(root: HTMLElement) {
     }
     const rect = canvas.getBoundingClientRect()
     if (press && visible && !document.hidden) {
+      tide?.pluck(clientX, clientY)
       film.pluck(clientX - rect.left, clientY - rect.top)
     }
     if (!pointerTarget.active) {
@@ -199,8 +206,17 @@ export function mountHomeMotion(root: HTMLElement) {
     attributes: true,
     attributeFilter: ['class'],
   })
-  observer?.observe(canvas)
+  observer?.observe(sea ? cinema : canvas)
   resizeObserver?.observe(canvas)
+  if (sea && film) {
+    resizeObserver?.observe(sea)
+    try {
+      tide = createTide(sea, label, refresh)
+    } catch {
+      // A constrained GPU must not interfere with sign-in or the CPU poster.
+      delete sea.dataset.ready
+    }
+  }
   cinema.addEventListener('pointermove', move, { passive: true })
   cinema.addEventListener('pointerdown', move, { passive: true })
   cinema.addEventListener('pointerleave', leave)
@@ -223,6 +239,7 @@ export function mountHomeMotion(root: HTMLElement) {
     observer?.disconnect()
     resizeObserver?.disconnect()
     themeObserver?.disconnect()
+    tide?.dispose()
     film?.dispose()
     cinema.removeEventListener('pointermove', move)
     cinema.removeEventListener('pointerdown', move)

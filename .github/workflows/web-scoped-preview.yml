@@ -242,7 +242,9 @@ jobs:
         run: |
           set -euo pipefail
           failed=0
-          for test in src/features/channels/components/native-{routing-management,channel-sorting}.test.tsx \
+          for test in src/features/home/{home-motion-lifecycle,home-poster,home-sculptures}.test.ts \
+            src/features/forge/forge-home.test.tsx \
+            src/features/channels/components/native-{routing-management,channel-sorting}.test.tsx \
             src/features/profile/components/login-session*.test.{ts,tsx} \
             src/features/profile/components/__tests__/login-session-utils.test.ts \
             src/features/ssmcp/*.test.ts \
@@ -318,9 +320,12 @@ jobs:
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4175/ -o /dev/null
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 'http://127.0.0.1:4174/?ui_review=1' -o /dev/null
           if [[ "${{ inputs.verify_console }}" == true ]]; then
+            failed=0
+            node apps/web/scripts/home-water-review.mjs || failed=1
             CONSOLE_REVIEW_OUTPUT="$RUNNER_TEMP/motion-design-results/management" \
               CONSOLE_REVIEW_ROUTES="/channels,/ssmcp,/profile?tab=security#login-sessions,/system-settings" \
-              node apps/web/scripts/console-page-review.mjs
+              node apps/web/scripts/console-page-review.mjs || failed=1
+            test "$failed" -eq 0
           fi
           if [[ "${{ inputs.verify_design }}" != true ]]; then exit 0; fi
           set +e

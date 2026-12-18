@@ -53,7 +53,7 @@ export function ForgeHome() {
       disposed = true
       release()
     }
-  }, [presetLanguage])
+  }, [presetLanguage, systemName])
 
   return (
     <ForgePublicShell>
