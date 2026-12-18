@@ -134,6 +134,24 @@ matching timestamp within 180 seconds. An ambiguous pair cannot grant entitlemen
 Deduplicate subscription events by event type and ID, and enforce uniqueness of
 the underlying payment. Wallet and subscription proof remain separate.
 
+### Read-only wallet reconciliation
+
+Run [the Core ledger audit](../scripts/audit_native_billing.sql) in the Core database.
+For the native Pancake wallet, use a read-only PostgreSQL account with access to
+both databases on the same host. Pass database names to the
+[delivery audit](../scripts/audit_pancake_delivery.py).
+
+```sh
+python3 -B scripts/audit_pancake_delivery.py --payments payments_db --core core_db
+```
+
+The audit compares channel IDs and hashes of the original payloads with accepted
+proofs linked to events and receipts. It repeats the inbox read to detect concurrent
+processing. Output contains only totals. Exit 1 signals pending, incomplete, repeated
+or unmatched evidence. Exit 2 indicates an unavailable or changing snapshot.
+Old orders may predate the durable inbox. Review those differences against provider
+statements before taking any action. Neither audit changes balances or replays events.
+
 ### Shared-store Pancake callbacks during native rollout
 
 A provider store can deliver `order.completed` to both the old Go deployment and
