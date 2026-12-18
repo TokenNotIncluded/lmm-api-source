@@ -328,7 +328,16 @@ def proposal(pair, items, observations, now):
     next_target = max(t["id"] for r in routes for t in r["targets"]) + 1
     for item in items:
         p, mid, price = item["policy"], item["model"], item["price"]
-        official[mid] = price
+        if item.get("rule_only"):
+            require(mid not in official and item["refresh"], "unexpected_legacy_price")
+            rule = next(
+                r
+                for r in prices["rules"]
+                if r["model"] == mid and r["group"] == p["group"] and r["speed"] == "standard"
+            )
+            rule["tiered"] = price["tiered"]
+        else:
+            official[mid] = price
         if item["refresh"]:
             continue
         cid = p["id"]
@@ -403,7 +412,14 @@ def choose(pair, state, p, model, refresh, offered, limits, table):
                 require(approved[start].get("cache_write_1h", 0) > 0, "missing_cache_tier")
         offered = current
     else:
-        require(p["kind"] != "claude", "requires_anthropic_cache_tariff")
+        require(
+            p["kind"] != "claude"
+            or (
+                offered.get("tiered", {}).get("uses_cache_write_1h")
+                and offered["source"].startswith("https://platform.claude.com/")
+            ),
+            "requires_anthropic_cache_tariff",
+        )
         require(not any(r["model"] == model for r in d["pricing"]["rules"]), "unmanaged_price")
     return dict(
         policy=p,
@@ -417,6 +433,8 @@ def choose(pair, state, p, model, refresh, offered, limits, table):
 
 def record_success(state, before, after, items):
     for i in items:
+        if i["policy"]["kind"] == "vendor":
+            continue
         key, model = str(i["policy"]["id"]), i["model"]
         if not i["refresh"]:
             state["ignored"][key] = sorted(set(state["ignored"][key]) | {model})

@@ -1,6 +1,7 @@
 """Guarded native release and independent projection checks. All SQL data is hex encoded."""
 
 import json
+from fractions import Fraction
 import subprocess
 from copy import deepcopy
 
@@ -148,7 +149,13 @@ def check_diff(before, request, after, items):
     book = b["official_prices"]
     require(
         newb["official_prices"]
-        == {**book, "models": {**book["models"], **{i["model"]: i["price"] for i in items}}},
+        == {
+            **book,
+            "models": {
+                **book["models"],
+                **{i["model"]: i["price"] for i in items if not i.get("rule_only")},
+            },
+        },
         "unexpected_base_price",
     )
     for key, disc in b["discoveries"].items():
@@ -182,6 +189,14 @@ def check_diff(before, request, after, items):
             and rule["billing_mode"] == "tiered_decimal",
             "wrong_multiplier_or_tariff",
         )
+        if policy["kind"] == "vendor":
+            # Compare the full calendar, cache lifetimes, selectors and any
+            # additional fields, including those outside flat-rate audits.
+            require(
+                k in previous and rule == {**previous[k], "tiered": item["price"]["tiered"]},
+                "unexpected_official_rule",
+            )
+            continue
         sale = table(rule)
         source = table(item["price"])
         require(
@@ -209,6 +224,12 @@ def validate(web, sql, before, request, items):
         and baseline["bindings"] == before[1],
         "invalid_clone",
     )
+
+    def projection():
+        page = web("/core/v1/pricing/session")
+        return {(m["group"], m["model"]): m for m in page["models"]}
+
+    prior = projection()
     preview = web(path + "/preview", request)["data"]
     proof = preview["confirmation_digest"]
     web(path, {**request, "confirmation_digest": proof}, method="PUT")
@@ -221,17 +242,61 @@ def validate(web, sql, before, request, items):
         "readback_mismatch",
     )
     check_diff(before, request, after, items)
-    visible = {(m["group"], m["model"]): m for m in web("/core/v1/pricing/session")["models"]}
+    visible = projection()
     for i in items:
-        m = visible[(i["policy"]["group"], i["model"])]
-        require(
-            m["apis"]
-            and m["token_price"]
-            and not m.get("unavailable_reason")
-            and m["metadata"]["context_window"]
-            and m["metadata"]["max_output_tokens"],
-            "projection_error",
-        )
+        key = (i["policy"]["group"], i["model"])
+        if i["refresh"]:
+            # Repricing cannot change which protocols and capabilities are available.
+            if key not in prior:
+                require(
+                    not i.get("expect_projection", True) and key not in visible,
+                    "hidden_price_projection",
+                )
+                continue
+            old, m = prior[key], visible[key]
+            require(
+                all(
+                    old.get(k) == m.get(k)
+                    for k in ("apis", "metadata", "unavailable_reason", "upstream_model")
+                ),
+                "route_projection_changed",
+            )
+            price = m["token_price"]
+            require(
+                price
+                and price["currency"] == "USD"
+                and price["unit"] == "million_tokens"
+                and Fraction(str(price["group_multiplier"]))
+                == Fraction(i["policy"]["multiplier_ppm"], 1_000_000),
+                "price_projection_mismatch",
+            )
+            effective = price.get("constant_token_rates")
+            if effective:
+                raw = i["price"]["tiered"]["tiers"][0]["rates"] if "tiered" in i["price"] else None
+                for field in ("input", "output", "cache_read"):
+                    exact = effective.get(field)
+                    if exact is None:
+                        continue
+                    base = (
+                        Fraction(raw[field]["numerator"], raw[field]["denominator"])
+                        if raw
+                        else Fraction(i["price"]["rates"][field], 1_000_000)
+                    )
+                    require(
+                        Fraction(int(exact["numerator"]), int(exact["denominator"]))
+                        == base * Fraction(i["policy"]["multiplier_ppm"], 1_000_000),
+                        "wrong_display_rate",
+                    )
+        else:
+            m = visible[key]
+            require(
+                m["apis"]
+                and m["token_price"]
+                and not m.get("unavailable_reason")
+                and m["metadata"]["context_window"]
+                and m["metadata"]["max_output_tokens"],
+                "projection_error",
+            )
     # Exercise the exact transaction on the disposable database, including
     # recovery with monotonically increasing release numbers.
     restored = rollback_pair(before)

@@ -1,5 +1,6 @@
 # Enabled only by an explicit operator installation. Do not include secrets here.
 # Replace the sample IDs, group names, multipliers and direct origins before activation.
+sync_official_prices = true
 max_changes = 16
 max_quotes = 32
 adopt_matching_feed_prices = false

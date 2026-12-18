@@ -28,6 +28,7 @@ from catalog import (
 )
 from check_model_costs import table
 from preflight import preflight
+import vendor_prices
 from release import execute, rollback_pair, snapshot, transaction, versions
 
 HERE = Path(__file__).resolve().parent
@@ -94,6 +95,16 @@ def schedule(raw, state, limit):
 
 def discover(pair, cfg, model_file, limits, state, status):
     policies = cfg["channel"]
+    changes = []
+    official = None
+    if cfg.get("sync_official_prices"):
+        if "vendor" not in state:
+            state["vendor"] = vendor_prices.tracked(pair)
+        try:
+            official = vendor_prices.download()
+        except (Hold, subprocess.TimeoutExpired, ValueError):
+            official = {"prices": {}, "unavailable": ["vendor_sources"]}
+        changes = vendor_prices.changes(pair, state, cfg, official, status)
     upstreams = []
     for p in policies:
         if p["id"] in cfg.get("paused_channels", []):
@@ -104,7 +115,10 @@ def discover(pair, cfg, model_file, limits, state, status):
             upstreams.append(u)
         except Hold as exc:
             status["channels"][str(p["id"])] = str(exc)
-    replies = fetch({"model_file": model_file, "channels": upstreams}) if upstreams else {}
+    try:
+        replies = fetch({"model_file": model_file, "channels": upstreams}) if upstreams else {}
+    except (Hold, subprocess.TimeoutExpired, ValueError):
+        replies = {}
     observed = {}
     for u in upstreams:
         cid = u["id"]
@@ -115,34 +129,44 @@ def discover(pair, cfg, model_file, limits, state, status):
             continue
         observed[cid] = reply
         status["channels"][str(cid)] = len(reply["models"])
-    require(observed, "no_healthy_channel")
+    require(observed or (official and official["prices"]), "no_healthy_source")
     raw = candidates(pair, policies, state, observed)
     raw = [row for row in raw if row[1] not in cfg.get("exclude_models", [])]
     batch = schedule(raw, state, cfg["max_quotes"])
     status["backlog"] = len(raw) - len(batch)
     ids = sorted({source for _, _, source, _ in batch})
-    quotes = fetch({"quotes": ids}) if ids else {}
+    try:
+        quotes = fetch({"quotes": ids}) if ids else {}
+    except (Hold, subprocess.TimeoutExpired, ValueError):
+        quotes = {}
     status["checked_prices"] = len(ids)
     status["tracked_prices"] = len(state["owned"])
-    changes = []
     for p, mid, source, refresh in batch:
         try:
             value = quotes.get(source)
             require(value, "quote_unavailable")
             price, meta = quote(source, value["summary"], value["endpoints"], limits)
+            direct = official is not None and p["kind"] in ("gpt", "claude")
+            if direct:
+                require(not refresh and mid in official["prices"], "no_official_quote")
+                price = vendor_prices.new_tariff(mid, official["prices"][mid])
             item = choose(pair, state, p, mid, refresh, price, meta, table)
+            if direct and item:
+                item["direct"] = True
             if item:
                 changes.append(item)
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError) as exc:
             reason = str(exc) if isinstance(exc, Hold) else "malformed_quote"
             status["held"].append([p["group"], mid, reason])
     # A class of model using a shared price must be compiled for all affected groups.
-    changes.sort(key=lambda i: (i["refresh"], i["model"], i["policy"]["id"]))
+    changes.sort(key=lambda i: (i["refresh"], i["model"], i["policy"].get("id", 0)))
     selected = []
     for name in dict.fromkeys(i["model"] for i in changes):
         block = [i for i in changes if i["model"] == name]
         if any(i["refresh"] for i in block):
             current = {r["group"] for r in pair[0]["pricing"]["rules"] if r["model"] == name}
+            if any(i["policy"]["kind"] == "vendor" for i in block):
+                current = {r["group"] for r in pair[0]["routing"]["routes"] if r["model"] == name}
             groups = {i["policy"]["group"] for i in block if i["refresh"]}
             if current != groups or len(groups) != len(block):
                 status["held"].append(["shared", name, "partial_quote"])
@@ -272,10 +296,36 @@ def reconcile(args, site, cfg, base, status):
     if not args.apply:
         status.update(result="preview")
         return
+    # Confirm a second live reading before committing any first-party change.
+    selected = [i for i in items if i["policy"]["kind"] == "vendor" or i.get("direct")]
+    if selected:
+        confirmation = vendor_prices.download()
+        book = pair[1]["official_prices"]["models"]
+        for item in selected:
+            mid = item["model"]
+            spec = confirmation["prices"].get(mid)
+            require(spec, "unconfirmed_source")
+            if item.get("direct"):
+                recognized = vendor_prices.new_tariff(mid, spec)
+                require(table(recognized) == table(item["price"]), "unconfirmed_new_price")
+            else:
+                prior_price = book.get(mid) or next(
+                    r
+                    for r in pair[0]["pricing"]["rules"]
+                    if r["model"] == mid and r["group"] == item["policy"]["group"]
+                )
+                require(
+                    vendor_prices.mapped(mid, prior_price, spec) == item["price"], "unconfirmed_price"
+                )
     require(core == verify_runtime(site) and time.time() - status["started"] < 600, "stale_preview")
     after = result["pair"]
     number = versions(after)[0]
     record_success(state, pair, after, items)
+    for item in items:
+        if item.get("direct") or item["policy"]["kind"] == "vendor":
+            mid = item["model"]
+            state["vendor"][mid] = vendor_prices.fingerprint(after, mid)
+            state["owned"].pop(mid, None)
     save(
         base / f"release-{number}.json",
         dict(before=pair, after_digest=result["digest"], approval=proof, changes=status["changes"]),
