@@ -11,7 +11,8 @@ const { origin } = base
 const output = process.env.HOME_REVIEW_OUTPUT ?? 'artifacts/home-review'
 await mkdir(output, { recursive: true })
 const cases = [
-  ['mobile', 390, 844, 'light'],
+  ['mobile', 390, 765, 'light'],
+  ['short', 360, 690, 'dark'],
   ['desktop', 1440, 900, 'dark'],
   ['reduced', 320, 740, 'light'],
   ['landscape', 844, 390, 'dark'],
@@ -48,12 +49,76 @@ function instrument(fallback) {
     }
   }
   const gl = WebGLRenderingContext.prototype
+  // Verify the shader receives the tap, independently of the running clock.
+  const ripple = new WeakSet()
+  const locate = gl.getUniformLocation
+  gl.getUniformLocation = function (program, name) {
+    const location = locate.call(this, program, name)
+    if (location && name === 'ripple') ripple.add(location)
+    return location
+  }
+  const vector = gl.uniform3f
+  gl.uniform3f = function (location, x, y, age) {
+    if (
+      ripple.has(location) &&
+      this.canvas.matches?.('[data-tide]') &&
+      age < 1
+    ) {
+      window.tideImpact ??= { x, y, age }
+    }
+    return vector.call(this, location, x, y, age)
+  }
   const draw = gl.drawArrays
   gl.drawArrays = function (...args) {
     const result = draw.apply(this, args)
     if (this.canvas.matches?.('[data-tide]')) window.tideDraws++
     return result
   }
+}
+
+async function checkMobileMenu(page, capture) {
+  const menuButton = page.locator(
+    'header button[aria-controls="public-mobile-navigation"]:visible'
+  )
+  await menuButton.waitFor()
+  const row = await menuButton.evaluate((button) => {
+    const header = button.closest('header')
+    const bounds = header.getBoundingClientRect()
+    const centers = [...header.querySelectorAll('button, a[href]')]
+      .filter(
+        (el) =>
+          el.getClientRects().length &&
+          getComputedStyle(el).visibility !== 'hidden'
+      )
+      .map((el) => {
+        const box = el.getBoundingClientRect()
+        return box.y + box.height / 2
+      })
+    return { height: bounds.height, centers }
+  })
+  assert.ok(
+    row.height <= 80 &&
+      row.centers.length >= 3 &&
+      Math.max(...row.centers) - Math.min(...row.centers) < 5,
+    `Expected one header row: ${JSON.stringify(row)}`
+  )
+  await menuButton.click()
+  const menu = page.locator('#public-mobile-navigation[aria-hidden="false"]')
+  await menu.waitFor()
+  assert.equal(await menuButton.getAttribute('aria-expanded'), 'true')
+  for (const path of ['/pricing', '/developers']) {
+    await menu.locator(`a[href="${path}"]`).click({ trial: true })
+  }
+  const language = menu.getByRole('button', {
+    name: /^(Change language|更改语言)/,
+  })
+  await language.click({ trial: true })
+  await capture('menu')
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  assert.equal(await menuButton.getAttribute('aria-expanded'), 'false')
+  assert.ok(await menuButton.evaluate((el) => document.activeElement === el))
+  return row
 }
 
 async function review(browser, [name, width, height, theme]) {
@@ -122,22 +187,35 @@ async function review(browser, [name, width, height, theme]) {
       })
     })
     await page.goto(origin, { waitUntil: 'domcontentloaded' })
-    const login = page.locator('[data-account-action]')
-    const toggle = page.locator('[data-tide-toggle]:visible')
-    const pause = page.locator('[data-motion-toggle]')
+    const login = page.locator('header [data-account-action]:visible')
+    const toggle = page.locator('header button[data-tide-toggle]:visible')
+    const home = page.locator('.lmm-home')
+    const canvas = home.locator('canvas[data-tide]')
+    const pause = home.locator('[data-motion-toggle]')
     await login.waitFor()
     await toggle.waitFor()
     await page.locator(`html.${theme}`).waitFor()
     await page
       .locator('.lmm-home[data-motion]:not([data-motion="loading"])')
       .waitFor()
+    assert.equal(await page.locator('[data-tide-toggle]:visible').count(), 1)
+    assert.equal(await page.locator('[data-account-action]:visible').count(), 1)
+    assert.equal(await home.locator('canvas').count(), 1)
+    assert.equal(await canvas.count(), 1)
+    assert.equal(await pause.count(), 1)
+    assert.equal(await page.locator('.lmm-poster-art, [data-film]').count(), 0)
     if (!fallback) {
       await page.locator('canvas[data-tide][data-ready]').waitFor()
       assert.ok((await count()) > 0, 'No water rendered')
     }
     await page.evaluate(() => document.fonts.ready)
-    // Let the poster fade in before taking the first visual reference.
+    // Let the initial water surface settle before recording its reference.
     if (!reduced) await page.waitForTimeout(350)
+    assert.equal(await toggle.locator('svg:visible').count(), 1)
+    assert.equal(
+      await toggle.getAttribute('aria-pressed'),
+      String(theme === 'dark')
+    )
     await capture(theme)
     await checkWidth()
     const next = theme === 'light' ? 'dark' : 'light'
@@ -148,9 +226,33 @@ async function review(browser, [name, width, height, theme]) {
       await page.waitForFunction((n) => window.tideDraws > n, before)
     }
     await page.waitForTimeout(500)
+    assert.equal(await toggle.locator('svg:visible').count(), 1)
+    assert.equal(
+      await toggle.getAttribute('aria-pressed'),
+      String(next === 'dark')
+    )
     await capture(next)
     await checkWidth()
     report.draws.themed = await count()
+    if (width < 960) {
+      report.header = await checkMobileMenu(page, capture)
+      await checkWidth()
+    }
+    if (!fallback) {
+      const rect = await canvas.boundingBox()
+      assert.ok(rect && rect.width && rect.height)
+      const x = rect.x + rect.width * 0.64
+      const y = rect.y + rect.height * 0.48
+      assert.equal(await page.evaluate(() => window.tideImpact), undefined)
+      if (width < 1024) await page.touchscreen.tap(x, y)
+      else await page.mouse.click(x, y)
+      if (!reduced) {
+        await page.waitForFunction(() => window.tideImpact)
+        report.impact = await page.evaluate(() => window.tideImpact)
+        assert.ok(report.impact.x > 0 && report.impact.age >= 0)
+        await capture('ripple')
+      }
+    }
     if (fallback) {
       assert.ok(
         await page.evaluate(() => window.webglBlocked),
@@ -165,6 +267,7 @@ async function review(browser, [name, width, height, theme]) {
       await page.locator('.lmm-home[data-motion="reduced"]').waitFor()
       assert.equal(await pause.isVisible(), false)
       await still('reduced')
+      assert.equal(await page.evaluate(() => window.tideImpact), undefined)
     } else {
       await moving()
       await pause.click()

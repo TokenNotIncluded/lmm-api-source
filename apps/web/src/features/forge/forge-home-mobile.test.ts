@@ -18,7 +18,10 @@ const landingSource = readFileSync(
   new URL('../home/home-landing.tsx', import.meta.url),
   'utf8'
 )
-const css = readFileSync(new URL('./forge-home.css', import.meta.url), 'utf8')
+const css = readFileSync(
+  new URL('../home/homepage-canvas.css', import.meta.url),
+  'utf8'
+)
 
 test('homepage does not load optional GPU ornament runtimes or announce a rotating hardcoded catalog', () => {
   assert.doesNotMatch(
@@ -28,24 +31,25 @@ test('homepage does not load optional GPU ornament runtimes or announce a rotati
   assert.doesNotMatch(source, /HOME_MODEL_NAMES|HOME_MODEL_ROTATION_MS/)
 })
 
-test('the global homepage restores the motion lifecycle without the retired directory gesture', () => {
+test('the homepage mounts only the tide animation and keeps controls outside the canvas', () => {
   assert.match(source, /home-motion|mountHomeMotion|rootRef/)
   assert.match(landingSource, /data-cinema/)
+  assert.match(landingSource, /data-tide\b/)
+  assert.match(landingSource, /data-motion-toggle/)
+  assert.doesNotMatch(landingSource, /data-film|motion-orbit|primaryAction/)
   assert.doesNotMatch(source, /home-directory-gesture|home-directory-link/)
 })
 
-test('reduced motion disables animation, transitions and transformed surfaces', () => {
+test('the active homepage stylesheet disables animation and transitions for reduced motion', () => {
   const reducedMotion = css.match(
     /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/
   )?.[1]
   assert.ok(reducedMotion)
   assert.match(reducedMotion, /animation: none !important/)
   assert.match(reducedMotion, /transition: none !important/)
-  assert.match(reducedMotion, /scroll-behavior: auto !important/)
-  assert.match(reducedMotion, /transform: none !important/)
 })
 
-test('the global homepage omits the content below the particle showcase', () => {
+test('the global homepage omits the retired sections below the tide', () => {
   assert.doesNotMatch(
     landingSource,
     /lmm-(mesh-section|connect|explore|resources|home-footer|core-continue)/

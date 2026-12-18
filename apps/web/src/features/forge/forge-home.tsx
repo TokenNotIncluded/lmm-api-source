@@ -17,7 +17,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -25,7 +24,6 @@ import { Button } from '@/components/ui/button'
 import { HomeLanding } from '@/features/home/home-landing'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { getAuthenticatedLandingRoute } from '@/lib/console-activation'
-import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { ForgePublicShell } from './forge-public-shell'
@@ -33,7 +31,7 @@ import { ForgePublicShell } from './forge-public-shell'
 export function ForgeHome() {
   const { t, i18n } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const { systemName, logo } = useSystemConfig()
+  const { systemName } = useSystemConfig()
   const rootRef = useRef<HTMLElement>(null)
   const presetLanguage = i18n.resolvedLanguage || i18n.language || 'en'
   useEffect(() => {
@@ -56,31 +54,23 @@ export function ForgeHome() {
   }, [presetLanguage, systemName])
 
   return (
-    <ForgePublicShell>
-      <HomeLanding
-        rootRef={rootRef}
-        brandName={systemName}
-        showBrandMark={
-          logo === DEFAULT_LOGO && systemName === DEFAULT_SYSTEM_NAME
-        }
-        t={t}
-        primaryAction={
-          <Button
-            size='lg'
-            className='lmm-account-action'
-            render={
-              <Link
-                data-account-action
-                to={getAuthenticatedLandingRoute(user)}
-                search={!user ? { redirect: '/dashboard' } : undefined}
-              />
-            }
-          >
-            {user ? t('Open console') : t('Sign in')}
-            <ArrowRight data-icon='inline-end' aria-hidden='true' />
-          </Button>
-        }
-      />
+    <ForgePublicShell
+      homeAction={
+        <Button
+          className='lmm-account-action'
+          render={
+            <Link
+              data-account-action
+              to={getAuthenticatedLandingRoute(user)}
+              search={!user ? { redirect: '/dashboard' } : undefined}
+            />
+          }
+        >
+          {user ? t('Open console') : t('Sign in')}
+        </Button>
+      }
+    >
+      <HomeLanding rootRef={rootRef} brandName={systemName} t={t} />
     </ForgePublicShell>
   )
 }

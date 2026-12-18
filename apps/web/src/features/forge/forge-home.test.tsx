@@ -270,20 +270,31 @@ test('preserves the configured site identity', async () => {
 })
 
 for (const reduced of [false, true]) {
-  test(`the global homepage only renders the particle showcase with reduced motion ${reduced}`, async () => {
+  test(`the global homepage renders a single tide canvas with reduced motion ${reduced}`, async () => {
     reducedMotion = reduced
     const rendered = await renderHome(null)
     try {
-      const home = rendered.container.querySelector('.lmm-home')
+      const home = rendered.container.querySelector('main.lmm-home')
       assert.ok(home)
-      assert.equal(home.querySelectorAll('canvas[data-film]').length, 1)
+      assert.equal(rendered.container.querySelectorAll('canvas').length, 1)
+      assert.ok(home.querySelector('canvas[data-tide]'))
+      assert.ok(rendered.container.querySelector('header [data-tide-toggle]'))
+      assert.equal(home.querySelector('[data-tide-toggle]'), null)
       assert.equal(
-        home.querySelector('[data-cinema-panel], [data-cinema-jump]'),
+        home.querySelector(
+          '[data-cinema-panel], [data-cinema-jump], [data-film], .lmm-orbit-mark'
+        ),
         null
       )
-      assert.equal(home.querySelectorAll('a').length, 1)
-      assert.ok(home.querySelector('[data-motion-toggle]'))
-      assert.equal(home.querySelector('a[href="#lmm-connect-title"]'), null)
+      assert.equal(home.querySelector('a'), null)
+      assert.equal(home.querySelectorAll('[data-motion-toggle]').length, 1)
+      assert.equal(
+        rendered.container.querySelectorAll('[data-account-action]').length,
+        1
+      )
+      assert.ok(
+        rendered.container.querySelector('header a[data-account-action]')
+      )
     } finally {
       await unmountHome(rendered)
     }
@@ -308,7 +319,7 @@ for (const language of ['zh-CN', 'zh-TW']) {
 }
 
 describe('ForgeHome configured destinations', () => {
-  test('respects disabled public navigation across the shell and remaining homepage links', async () => {
+  test('respects disabled public navigation in the homepage header', async () => {
     const rendered = await renderHome(null, {
       headerNavModules: JSON.stringify({
         home: false,
@@ -406,10 +417,12 @@ test('home presents the brand without an endpoint picker, vendor names or a rout
 })
 
 describe('Primary account action', () => {
-  test('leads with the account action and removes the tool market from the homepage', async () => {
+  test('keeps the guest account action in the header and the artwork free of navigation', async () => {
     const rendered = await renderHome(null)
     try {
-      const actions = rendered.container.querySelectorAll('.lmm-home a')
+      const actions = rendered.container.querySelectorAll(
+        'header a[data-account-action]'
+      )
       assert.equal(
         actions[0]?.getAttribute('href'),
         '/sign-in?redirect=%2Fdashboard'
@@ -417,7 +430,7 @@ describe('Primary account action', () => {
       assert.equal(actions[0]?.textContent?.trim(), 'Sign in')
       const home = rendered.container.querySelector('.lmm-home')
       assert.ok(home)
-      assert.equal(home.querySelector('a[href="/ssmcp"]'), null)
+      assert.equal(home.querySelector('a'), null)
       assert.equal(home.textContent?.includes('Tool market'), false)
       assert.equal(rendered.container.textContent?.includes('ssmcpd'), false)
       assert.ok(rendered.container.querySelector('a[href="/"][aria-label]'))
@@ -472,8 +485,12 @@ describe('Primary account action', () => {
         },
       })
       try {
+        assert.equal(
+          rendered.container.querySelectorAll('[data-account-action]').length,
+          1
+        )
         const action = rendered.container.querySelector<HTMLAnchorElement>(
-          '[data-account-action]'
+          'header a[data-account-action]'
         )
         assert.ok(action)
         assert.equal(action.textContent?.trim(), 'Open console')

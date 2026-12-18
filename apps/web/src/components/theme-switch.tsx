@@ -31,7 +31,9 @@ import { THEME_COLORS } from '@/context/theme'
 import { useTheme } from '@/context/theme-provider'
 import { cn } from '@/lib/utils'
 
-export function ThemeSwitch() {
+export function ThemeSwitch({
+  compactHome = false,
+}: { compactHome?: boolean } = {}) {
   const { t } = useTranslation()
   const { resolvedTheme, theme, setTheme } = useTheme()
 
@@ -56,12 +58,26 @@ export function ThemeSwitch() {
       <Button
         variant='ghost'
         size='icon'
-        className='h-9 w-9'
+        className={
+          compactHome ? 'lmm-light-toggle size-11 rounded-full' : 'h-9 w-9'
+        }
+        data-tide-toggle={compactHome ? '' : undefined}
+        aria-pressed={compactHome ? resolvedTheme === 'dark' : undefined}
         onClick={toggleTheme}
         aria-label={t('Toggle theme')}
       >
-        <Sun className='size-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90' />
-        <Moon className='absolute size-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0' />
+        {compactHome ? (
+          resolvedTheme === 'dark' ? (
+            <Moon aria-hidden='true' />
+          ) : (
+            <Sun aria-hidden='true' />
+          )
+        ) : (
+          <>
+            <Sun className='size-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90' />
+            <Moon className='absolute size-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0' />
+          </>
+        )}
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
@@ -69,7 +85,10 @@ export function ThemeSwitch() {
             <Button
               variant='ghost'
               size='icon'
-              className='h-9 w-6'
+              className={cn(
+                'h-9 w-6',
+                compactHome && 'hidden min-[1360px]:inline-flex'
+              )}
               aria-label={t('Theme options')}
             />
           }

@@ -244,6 +244,8 @@ jobs:
           failed=0
           for test in src/features/home/{home-motion-lifecycle,home-poster,home-sculptures}.test.ts \
             src/features/forge/forge-home.test.tsx \
+            src/features/forge/forge-home-mobile.test.ts \
+            src/components/layout/components/public-header-mobile.test.tsx \
             src/features/channels/components/native-{routing-management,channel-sorting}.test.tsx \
             src/features/profile/components/login-session*.test.{ts,tsx} \
             src/features/profile/components/__tests__/login-session-utils.test.ts \

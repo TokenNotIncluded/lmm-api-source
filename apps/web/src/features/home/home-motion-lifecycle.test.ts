@@ -26,7 +26,10 @@ import { mountHomeMotion } from './home-motion'
 function fixture({ graphics = true, observers = true } = {}) {
   const view = new Window({ url: 'https://example.test/' })
   const frames = new Map<number, FrameRequestCallback>()
-  const paints = new Map<HTMLCanvasElement, number>()
+  const paints: { elapsed: number; still: boolean; dirty: boolean }[] = []
+  const plucks: [number, number][] = []
+  let disposed = 0
+  let renderedName = ''
   const listeners = new Set<() => void>()
   let nextFrame = 0
   let disconnected = 0
@@ -80,6 +83,10 @@ function fixture({ graphics = true, observers = true } = {}) {
     window: view,
     document: view.document,
     navigator: view.navigator,
+    Element: view.Element,
+    HTMLElement: view.HTMLElement,
+    HTMLCanvasElement: view.HTMLCanvasElement,
+    PointerEvent: view.PointerEvent,
     getComputedStyle: view.getComputedStyle.bind(view),
     requestAnimationFrame: (callback: FrameRequestCallback) => {
       frames.set(++nextFrame, callback)
@@ -94,52 +101,30 @@ function fixture({ graphics = true, observers = true } = {}) {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
     Object.defineProperty(globalThis, key, { configurable: true, value })
   }
-  view.document.body.innerHTML = `<main>
-    <div data-cinema><canvas data-film></canvas>
-      <a data-account-action href="/sign-in">Sign in</a>
-      <button data-motion-toggle hidden><span data-play-label>Resume</span><span data-pause-label>Pause</span></button>
-    </div></main>`
+  view.document.body.innerHTML = `<header><a data-account-action href="/sign-in">Sign in</a></header>
+    <main class="lmm-home">
+      <div data-cinema>
+        <h1 id="lmm-home-title">Community API</h1>
+        <canvas data-tide></canvas>
+        <button data-motion-toggle hidden><span data-play-label>Resume</span><span data-pause-label>Pause</span></button>
+      </div>
+    </main>`
   const fixtureRoot = view.document.querySelector('main')
   assert.ok(fixtureRoot)
   // Cross happy-dom's structural DOM types once at the browser fixture boundary.
   const root = fixtureRoot as unknown as HTMLElement
-  const canvases = [...root.querySelectorAll<HTMLCanvasElement>('canvas')]
-  for (const canvas of canvases) {
-    Object.defineProperty(canvas, 'clientWidth', { value: 400 })
-    Object.defineProperty(canvas, 'clientHeight', { value: 300 })
-    Object.defineProperty(canvas, 'getBoundingClientRect', {
-      value: () => ({
-        top: 80,
-        bottom: 80 + 300,
-        left: 0,
-        width: 400,
-        height: 300,
-      }),
-    })
-    Object.defineProperty(canvas, 'getContext', {
-      value: () =>
-        graphics
-          ? {
-              setTransform() {},
-              fillRect() {
-                paints.set(canvas, (paints.get(canvas) ?? 0) + 1)
-              },
-              createImageData(width: number, height: number) {
-                return {
-                  width,
-                  height,
-                  colorSpace: 'srgb',
-                  data: new Uint8ClampedArray(width * height * 4),
-                }
-              },
-              putImageData(image: ImageData, _x: number, _y: number) {
-                assert.equal(image.data.length, image.width * image.height * 4)
-                paints.set(canvas, (paints.get(canvas) ?? 0) + 1)
-              },
-            }
-          : null,
-    })
-  }
+  const canvas = root.querySelector<HTMLCanvasElement>('canvas[data-tide]')
+  assert.ok(canvas)
+  Object.defineProperty(canvas, 'getBoundingClientRect', {
+    value: () => ({
+      top: 80,
+      bottom: 380,
+      left: 20,
+      right: 420,
+      width: 400,
+      height: 300,
+    }),
+  })
   let cleanup: (() => void) | undefined
   let now = 0
   const resize = (width: number, height: number) => {
@@ -157,8 +142,14 @@ function fixture({ graphics = true, observers = true } = {}) {
   return {
     root,
     view,
-    canvases,
     frames,
+    plucks,
+    get disposed() {
+      return disposed
+    },
+    get renderedName() {
+      return renderedName
+    },
     paints,
     resize,
     get disconnected() {
@@ -168,7 +159,37 @@ function fixture({ graphics = true, observers = true } = {}) {
       return listeners.size
     },
     mount() {
-      cleanup = mountHomeMotion(root)
+      cleanup = mountHomeMotion(root, (target, name, refresh) => {
+        if (target !== canvas || !graphics) return null
+        renderedName = name
+        // The real renderer requests a paint synchronously while mounting.
+        refresh()
+        return {
+          draw(elapsed: number, still: boolean, dirty: boolean) {
+            paints.push({ elapsed, still, dirty })
+          },
+          pluck(x: number, y: number) {
+            plucks.push([x, y])
+          },
+          dispose() {
+            disposed += 1
+          },
+        }
+      })
+    },
+    press(selector = '[data-tide]', isPrimary = true, button = 0) {
+      const target = view.document.querySelector(selector)
+      assert.ok(target)
+      target.dispatchEvent(
+        new view.PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: 157,
+          clientY: 251,
+          isPrimary,
+          button,
+          pointerType: 'touch',
+        })
+      )
     },
     visible(value: boolean) {
       intersection?.([{ isIntersecting: value }])
@@ -205,24 +226,27 @@ function fixture({ graphics = true, observers = true } = {}) {
   }
 }
 
-test('the poster paints with one owned loop, suspends offscreen and resumes when visible', () => {
+test('the tide paints with one owned loop, suspends offscreen and resumes when visible', () => {
   const page = fixture()
   try {
     page.mount()
     page.tick()
-    assert.ok((page.paints.get(page.canvases[0]) ?? 0) > 0)
+    assert.equal(page.renderedName, 'Community API')
+    assert.equal(page.paints.length, 1)
+    assert.equal(page.paints[0].still, false)
+    assert.equal(page.paints[0].dirty, true)
     assert.equal(page.root.dataset.motion, 'playing')
     assert.equal(page.frames.size, 1)
     page.visible(false)
     assert.equal(page.frames.size, 0)
-    const painted = page.paints.get(page.canvases[0])
+    const painted = page.paints.length
     page.resize(1280, 900)
     page.tick()
-    assert.equal(page.paints.get(page.canvases[0]), painted)
+    assert.equal(page.paints.length, painted)
     page.visible(true)
     page.tick()
     assert.equal(page.frames.size, 1)
-    assert.ok(page.paints.get(page.canvases[0])! > painted!)
+    assert.ok(page.paints.length > painted)
   } finally {
     page.close()
   }
@@ -235,14 +259,14 @@ test('hidden documents release their loop and repaint after becoming visible', (
     page.tick()
     page.hidden(true)
     assert.equal(page.frames.size, 0)
-    const painted = page.paints.get(page.canvases[0])
+    const painted = page.paints.length
     page.resize(1280, 900)
     page.tick()
-    assert.equal(page.paints.get(page.canvases[0]), painted)
+    assert.equal(page.paints.length, painted)
     page.hidden(false)
     page.tick()
     assert.equal(page.frames.size, 1)
-    assert.ok(page.paints.get(page.canvases[0])! > painted!)
+    assert.ok(page.paints.length > painted)
   } finally {
     page.close()
   }
@@ -255,26 +279,31 @@ test('pause draws a static frame and resume restores a single animation loop', (
     page.tick()
     const toggle = page.root.querySelector<HTMLButtonElement>(
       '[data-motion-toggle]'
-    )!
+    )
+    assert.ok(toggle)
     toggle.click()
     page.tick()
     assert.equal(page.root.dataset.motion, 'paused')
     assert.equal(toggle.getAttribute('aria-pressed'), 'true')
+    assert.equal(toggle.getAttribute('aria-label'), 'Resume')
+    assert.equal(page.paints.at(-1)?.still, true)
     assert.equal(page.frames.size, 0)
-    const painted = page.paints.get(page.canvases[0])
+    const painted = page.paints.length
     page.tick()
-    assert.equal(page.paints.get(page.canvases[0]), painted)
+    assert.equal(page.paints.length, painted)
     toggle.click()
     page.tick()
     assert.equal(page.root.dataset.motion, 'playing')
     assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+    assert.equal(toggle.getAttribute('aria-label'), 'Pause')
+    assert.equal(page.paints.at(-1)?.still, false)
     assert.equal(page.frames.size, 1)
   } finally {
     page.close()
   }
 })
 
-test('reduced motion shows the orbit once and keeps the account action available', () => {
+test('reduced motion shows the tide once and keeps the account action available', () => {
   const page = fixture()
   try {
     page.reduce(true)
@@ -284,11 +313,17 @@ test('reduced motion shows the orbit once and keeps the account action available
     assert.equal(page.frames.size, 0)
     const toggle = page.root.querySelector<HTMLButtonElement>(
       '[data-motion-toggle]'
-    )!
+    )
+    assert.ok(toggle)
     assert.equal(toggle.hidden, true)
-    assert.equal(page.canvases[0].dataset.ready, 'true')
+    assert.deepEqual(
+      page.paints.map(({ still }) => still),
+      [true]
+    )
     assert.equal(
-      page.root.querySelector('[data-account-action]')?.getAttribute('href'),
+      page.view.document
+        .querySelector('header [data-account-action]')
+        ?.getAttribute('href'),
       '/sign-in'
     )
     page.reduce(false)
@@ -312,36 +347,99 @@ for (const options of [{ graphics: false }, { observers: false }]) {
       assert.equal(page.root.dataset.motion, 'static')
       assert.equal(page.frames.size, 0)
       assert.equal(
-        page.root.querySelector<HTMLElement>('[data-motion-toggle]')!.hidden,
+        page.root.querySelector<HTMLElement>('[data-motion-toggle]')?.hidden,
         true
       )
-      assert.ok(page.root.querySelector('[data-account-action]'))
-      assert.equal(page.paints.size, options.graphics === false ? 0 : 1)
+      assert.ok(
+        page.view.document.querySelector('header [data-account-action]')
+      )
+      assert.equal(page.paints.length, options.graphics === false ? 0 : 1)
     } finally {
       page.close()
     }
   })
 }
 
-test('cleanup releases every canvas, observer, frame and preference listener', () => {
+test('only a primary press on the playing tide sends viewport coordinates to the renderer', () => {
+  const page = fixture()
+  try {
+    page.mount()
+    page.tick()
+    page.press()
+    assert.deepEqual(page.plucks, [[157, 251]])
+    page.press('[data-pause-label]')
+    page.press('[data-tide]', false)
+    page.press('[data-tide]', true, 2)
+    page.visible(false)
+    page.press()
+    page.visible(true)
+    page.hidden(true)
+    page.press()
+    page.hidden(false)
+    const toggle = page.root.querySelector<HTMLButtonElement>(
+      '[data-motion-toggle]'
+    )
+    assert.ok(toggle)
+    toggle.click()
+    page.press()
+    toggle.click()
+    page.reduce(true)
+    page.press()
+    page.reduce(false)
+    page.stop()
+    page.press()
+    assert.equal(page.plucks.length, 1)
+    assert.equal(page.frames.size, 0)
+  } finally {
+    page.close()
+  }
+})
+
+test('a lost WebGL context stops drawing and releases the renderer exactly once', () => {
+  const page = fixture()
+  try {
+    page.mount()
+    page.tick()
+    const canvas = page.view.document.querySelector('canvas[data-tide]')
+    assert.ok(canvas)
+    canvas.dispatchEvent(new page.view.Event('webglcontextlost'))
+    assert.equal(page.root.dataset.motion, 'static')
+    assert.equal(page.disposed, 1)
+    assert.equal(page.frames.size, 0)
+    page.resize(390, 844)
+    page.press()
+    page.tick()
+    assert.equal(page.plucks.length, 0)
+    assert.equal(page.paints.length, 1)
+    assert.equal(page.frames.size, 0)
+    page.stop()
+    assert.equal(page.disposed, 1)
+  } finally {
+    page.close()
+  }
+})
+
+test('cleanup releases the renderer, observers, frame and preference listener', () => {
   const page = fixture()
   try {
     page.resize(390, 844)
     page.mount()
     page.tick()
-    assert.ok(page.canvases.every((canvas) => canvas.width > 0))
+    assert.equal(page.disposed, 0)
     page.stop()
     assert.equal(page.frames.size, 0)
     assert.equal(page.disconnected, 2)
     assert.equal(page.preferenceListeners, 0)
     assert.equal(page.root.dataset.motion, undefined)
-    assert.ok(
-      page.canvases.every((canvas) => canvas.width === 0 && canvas.height === 0)
-    )
+    assert.equal(page.disposed, 1)
     page.reduce(true)
     page.resize(1440, 900)
     page.hidden(false)
-    page.root.querySelector<HTMLButtonElement>('[data-motion-toggle]')!.click()
+    const button = page.root.querySelector<HTMLButtonElement>(
+      '[data-motion-toggle]'
+    )
+    assert.ok(button)
+    button.click()
     page.tick()
     assert.equal(page.frames.size, 0)
   } finally {

@@ -23,7 +23,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { LanguageSwitcher } from '@/components/language-switcher'
-import { LMM_BRAND_NAME } from '@/components/lmm-brand-mark'
+import { LmmBrandMark, LMM_BRAND_NAME } from '@/components/lmm-brand-mark'
 import { LmmBrandWordmark } from '@/components/lmm-brand-wordmark'
 import { NotificationPopover } from '@/components/notification-popover'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -180,6 +180,9 @@ export function PublicHeader(props: PublicHeaderProps) {
 
   const user = auth.user
   const editorialHeader = props.className?.includes('forge-public-header')
+  const compactHome = Boolean(
+    editorialHeader && props.rightContent && pathname === '/'
+  )
   const isAuthenticated = !!user
   const authenticationPending = !user && auth.bootstrapState !== 'complete'
   const usesDefaultBrand = !customLogo && systemLogo === DEFAULT_LOGO
@@ -381,7 +384,9 @@ export function PublicHeader(props: PublicHeaderProps) {
                 aria-label={displaySiteName}
                 className='group focus-visible:ring-ring flex min-h-11 min-w-0 touch-manipulation items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none min-[1360px]:shrink-0'
               >
-                {showsDefaultWordmark && !loading ? (
+                {compactHome && usesDefaultBrand ? (
+                  <LmmBrandMark className='size-8' />
+                ) : showsDefaultWordmark && !loading ? (
                   <LmmBrandWordmark
                     className='h-[16px] w-auto max-w-full sm:h-[21px]'
                     aria-hidden='true'
@@ -405,14 +410,18 @@ export function PublicHeader(props: PublicHeaderProps) {
 
             <div
               data-feedback-fallback=''
-              className='ms-auto flex shrink-0 empty:hidden'
+              className={cn(
+                'ms-auto flex shrink-0 empty:hidden',
+                compactHome && 'max-[1359px]:hidden'
+              )}
             />
 
             {/* Keep the primary destinations visible on laptop screens. */}
             <div
               className={cn(
                 'hidden min-w-0 items-center gap-0.5 empty:hidden min-[960px]:flex',
-                editorialHeader && 'forge-primary-links'
+                editorialHeader && 'forge-primary-links',
+                compactHome && 'max-[1359px]:hidden ms-auto'
               )}
             >
               {primaryLinks.map((link) => {
@@ -522,7 +531,7 @@ export function PublicHeader(props: PublicHeaderProps) {
               )}
 
               {showLanguageSwitcher && <LanguageSwitcher />}
-              {showThemeSwitch && <ThemeSwitch />}
+              {showThemeSwitch && !compactHome && <ThemeSwitch />}
               {showNotifications && (
                 <NotificationPopover
                   open={notifications.popoverOpen}
@@ -546,12 +555,20 @@ export function PublicHeader(props: PublicHeaderProps) {
               )}
             </div>
 
+            {compactHome && (
+              <div className='lmm-header-actions'>
+                {showThemeSwitch && <ThemeSwitch compactHome />}
+                {props.rightContent}
+              </div>
+            )}
+
             {/* Mobile: compact actions + hamburger */}
             <div className='public-header-mobile-actions flex shrink-0 items-center gap-1 min-[1360px]:hidden'>
-              {showLanguageSwitcher && <LanguageSwitcher />}
-              {showAuthButtons && !loading && isAuthenticated && (
-                <ProfileDropdown />
-              )}
+              {showLanguageSwitcher && !compactHome && <LanguageSwitcher />}
+              {showAuthButtons &&
+                !compactHome &&
+                !loading &&
+                isAuthenticated && <ProfileDropdown />}
               {showAuthButtons &&
                 !authenticationPending &&
                 !isAuthenticated && (
@@ -690,13 +707,32 @@ export function PublicHeader(props: PublicHeaderProps) {
             )}
             style={{ transitionDelay: mobileOpen ? '60ms' : '0ms' }}
           >
+            {compactHome && mobileOpen && (
+              <>
+                {isAuthenticated && showAuthButtons && (
+                  <div className='flex items-center justify-end px-3'>
+                    <ProfileDropdown />
+                  </div>
+                )}
+                <div className='flex min-h-11 items-center justify-between px-3 text-sm'>
+                  <span>{t('Feedback')}</span>
+                  <div data-feedback-slot='' />
+                </div>
+                {showLanguageSwitcher && (
+                  <div className='flex min-h-11 items-center justify-between px-3 text-sm'>
+                    <span>{t('Language')}</span>
+                    <LanguageSwitcher />
+                  </div>
+                )}
+              </>
+            )}
             {showThemeSwitch && mobileOpen && (
               <div className='flex min-h-11 items-center justify-between gap-3 px-3 text-sm [&_button]:size-11'>
                 <span>{t('Theme')}</span>
                 <ThemeSwitch />
               </div>
             )}
-            {showAuthButtons && authenticationPending ? (
+            {compactHome ? null : showAuthButtons && authenticationPending ? (
               <Skeleton className='h-10 w-full rounded-lg' />
             ) : (
               showAuthButtons && (

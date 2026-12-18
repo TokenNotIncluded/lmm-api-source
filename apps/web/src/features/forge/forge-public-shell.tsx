@@ -33,6 +33,7 @@ import './forge-navigation.css'
 
 type ForgePublicShellProps = {
   children: React.ReactNode
+  homeAction?: React.ReactNode
 }
 
 export function ForgePublicShell(props: ForgePublicShellProps) {
@@ -78,6 +79,7 @@ export function ForgePublicShell(props: ForgePublicShellProps) {
       showAuthButtons={!isHome || signedIn}
       headerProps={{
         useDynamicNavLinks: false,
+        rightContent: isHome ? props.homeAction : undefined,
         className: isHome
           ? 'forge-public-header'
           : 'sticky top-0 border-b bg-background',
