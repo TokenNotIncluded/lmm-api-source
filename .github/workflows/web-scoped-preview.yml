@@ -764,7 +764,7 @@ jobs:
           if grep -q 'func TestSessionNoticesAreSignedAndNeverAdmitPayment' services/extensions/internal/modules/payments/pancake_external_legacy_owner_test.go; then
             db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=lmm_payments_test postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
             trap 'docker rm -f "$db" >/dev/null' EXIT
-            for _ in {1..60}; do docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q && break || sleep 1; done
+            for _ in {1..60}; do if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q; then break; fi; sleep 1; done
             base="postgres://postgres:postgres@$(docker port "$db" 5432/tcp)"
             for name in lmm_creem_go_test lmm_payments_deadline_test lmm_refund_lookup_ci_test lmm_epay_test; do
               docker exec "$db" createdb -U postgres "$name"
