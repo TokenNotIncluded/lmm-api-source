@@ -1023,6 +1023,7 @@ test('status shortcuts and individual clears preserve the remaining search and n
   config.routing.upstreams.push({
     ...config.routing.upstreams[0],
     id: 2,
+    endpoint: 'https://team.example/v1/',
     enabled: false,
   })
   config.bindings.names[2] = 'Team provider'
@@ -1044,7 +1045,7 @@ test('status shortcuts and individual clears preserve the remaining search and n
   )
   assert.ok(container.querySelector('[data-slot=channel-batch-actions]'))
   await act(async () => button(container, 'Disabled').click())
-  assert.equal(container.querySelector('article'), null)
+  assert.equal(container.querySelectorAll('article').length, 0)
   assert.equal(
     container.querySelector('[data-slot=channel-batch-actions]'),
     null
@@ -1069,7 +1070,7 @@ test('status shortcuts and individual clears preserve the remaining search and n
   )
   assert.equal(search.value, '')
   assert.equal(container.querySelectorAll('article').length, 2)
-  assert.equal(document.activeElement, search)
+  assert.ok(document.activeElement === search)
 })
 
 test('server channel search coalesces rapid edits without leaving stale batch controls', async () => {
@@ -1093,7 +1094,7 @@ test('server channel search coalesces rapid edits without leaving stale batch co
   await changeInput(search, 'pri')
   await changeInput(search, 'priv')
   await changeInput(search, 'private')
-  assert.equal(container.querySelector('article'), null)
+  assert.equal(container.querySelectorAll('article').length, 0)
   await until(() => !!container.querySelector('article'))
   assert.deepEqual(keywords, ['private'])
 })
