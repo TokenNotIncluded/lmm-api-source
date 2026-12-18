@@ -89,6 +89,7 @@ export function NativeChannelTagField({
 function ChannelSectionNav({ prefix }: { prefix: string }) {
   const { t } = useTranslation()
   const nav = useRef<HTMLElement>(null)
+  const navigating = useRef(false)
   const [active, setActive] = useState(0)
   const items = [
     [t('Basic Information'), SlidersHorizontal],
@@ -110,6 +111,9 @@ function ChannelSectionNav({ prefix }: { prefix: string }) {
       const atEnd =
         viewport.scrollTop > 0 &&
         viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 1
+      // Several sections can share the same final scroll position. Keep the
+      // selected heading highlighted until the user starts scrolling again.
+      if (navigating.current) return
       let index = sections.length - 1
       while (
         !atEnd &&
@@ -120,9 +124,20 @@ function ChannelSectionNav({ prefix }: { prefix: string }) {
       }
       setActive(index)
     }
+    const interrupt = () => {
+      navigating.current = false
+    }
     update()
+    viewport.addEventListener('wheel', interrupt, { passive: true })
+    viewport.addEventListener('pointerdown', interrupt, { passive: true })
+    viewport.addEventListener('keydown', interrupt)
     viewport.addEventListener('scroll', update, { passive: true })
-    return () => viewport.removeEventListener('scroll', update)
+    return () => {
+      viewport.removeEventListener('scroll', update)
+      viewport.removeEventListener('wheel', interrupt)
+      viewport.removeEventListener('pointerdown', interrupt)
+      viewport.removeEventListener('keydown', interrupt)
+    }
   }, [])
   useEffect(() => {
     const bar = nav.current
@@ -151,6 +166,8 @@ function ChannelSectionNav({ prefix }: { prefix: string }) {
             const section = event.currentTarget.ownerDocument.getElementById(
               prefix + index
             )
+            navigating.current = true
+            setActive(index)
             section?.focus({ preventScroll: true })
             section?.scrollIntoView?.({
               block: 'start',

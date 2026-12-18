@@ -272,9 +272,8 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
               autoComplete='off'
               spellCheck={false}
               value={search}
-              placeholder={[t('Browser'), t('IP'), t('Login Method')].join(
-                ' · '
-              )}
+              placeholder={[t('Browser'), t('IP')].join(' / ')}
+              title={[t('Browser'), t('IP'), t('Login Method')].join(' · ')}
               className='bg-background ps-9 pe-11'
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={(event) => {

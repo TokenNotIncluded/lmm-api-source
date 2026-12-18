@@ -20,7 +20,7 @@ const cases = [
 const reads = {
   '/api/setup': { status: true },
   '/api/status': {
-    system_name: 'LMM',
+    system_name: 'LMM API',
     register_enabled: true,
     password_login_enabled: true,
     assistant: { enabled: false },
@@ -136,6 +136,8 @@ async function review(browser, [name, width, height, theme]) {
       assert.ok((await count()) > 0, 'No water rendered')
     }
     await page.evaluate(() => document.fonts.ready)
+    // Let the poster fade in before taking the first visual reference.
+    if (!reduced) await page.waitForTimeout(350)
     await capture(theme)
     await checkWidth()
     const next = theme === 'light' ? 'dark' : 'light'

@@ -358,9 +358,65 @@ body:has(.lmm-home-canvas) .forge-public-nav {
       #030715
     );
 }
+/* Static, layered caustics for browsers without WebGL. */
+.lmm-tide-fallback::after {
+  content: '';
+  position: absolute;
+  inset: 22% 0 0;
+  clip-path: polygon(
+    0 2%,
+    4% 1%,
+    9% 2.6%,
+    13% 0.2%,
+    19% 2%,
+    31% 0,
+    41% 1.2%,
+    48% 0.5%,
+    54% 2%,
+    67% 0,
+    72% 2%,
+    85% 1%,
+    91% 2%,
+    100% 0.7%,
+    100% 100%,
+    0 100%
+  );
+  background:
+    radial-gradient(
+      ellipse 16% 22% at 0 92%,
+      #0d557b 2%,
+      #60bbc9 66%,
+      transparent 68%
+    ),
+    radial-gradient(
+      ellipse 17% 27% at 95% 100%,
+      #064167 8%,
+      #6ab8c9 69%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 12% 10% at 36% 98%,
+      #09567d,
+      #8cd7d8 70%,
+      transparent 73%
+    ),
+    radial-gradient(ellipse at center top, #f3ffff96, transparent 57%),
+    repeating-conic-gradient(
+      from 145deg at 50% -39%,
+      transparent 0 4deg,
+      #c3ffff54 5deg,
+      transparent 6deg 8deg,
+      #eaffff38 8.3deg,
+      transparent 9deg 11deg
+    ),
+    linear-gradient(#b2ffff, #22bbc9 9%, transparent 48%);
+}
+.dark .lmm-tide-fallback::after {
+  filter: brightness(0.58) hue-rotate(24deg);
+}
 .lmm-tide-fallback span {
   position: absolute;
-  inset: auto 2% 73%;
+  inset: auto 2% 74.5%;
   font: 300 min(19vw, 13svh)/1 var(--font-sans);
   letter-spacing: -0.055em;
   overflow: hidden;

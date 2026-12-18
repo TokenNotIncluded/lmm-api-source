@@ -45,8 +45,8 @@ vec3 stone(vec3 sea, vec2 p, vec2 c, vec2 radius, float mist, float pattern) {
   vec2 facet=vec2(q.x,q.y-z*.65);
   float vein=focus(3.4*facet+c*12.);
   rock+=tint(vec3(.98,.80,.51),vec3(.24,.65,.85))*vein*sun;
-  rock+=tint(vec3(.51,.11,.025),vec3(.19,.08,.23))*
-    smoothstep(.68,.82,noise(facet*3.+c*12.))*sun;
+  rock+=tint(vec3(.53,.045,.014),vec3(.13,.05,.21))*
+    smoothstep(.61,.73,noise(facet*vec2(2.4,4.)+c*12.))*sun;
   return mix(rock,sea,mist);
 }
 void main(){
@@ -59,14 +59,16 @@ void main(){
   float impulse=sin(62.*(r-ripple.z*.44))*exp(-sq((r-ripple.z*.44)*10.)-ripple.z*2.);
   float h=.016*sin(13.*x+t*1.1)+.012*sin(23.*x-t*.9)+
     .028*(swell(vec2(x*9.,t*.44))-.8)+.014*(noise(vec2(x*92.,-t*1.4))-.5)+.022*impulse;
-  float y=p.y-h;
+  // Protect the foot of the L from disappearing behind a whole crest.
+  float initial=1.-smoothstep(.052,.104,abs((v.x-.5)/label.x+.37));
+  float y=p.y-mix(h,max(h*.48,-.005)+.007,initial);
   vec2 w=vec2(x*9.,p.y*30.);
   float fold=swell(w+vec2(.7*t,-.48*t));
   float n=swell(w*vec2(1.63,1.85)+fold*1.7-vec2(t,.38*t));
   n+=.20*(noise(w*6.+fold*2.-t)-.5);
   float facet=abs(n-.8);
-  vec2 glyph=vec2((v.x-.5)/label.x+.5,(v.y-.235+.75*label.y)/label.y);
-  glyph.y+=.09*(.7-fold)*smoothstep(-.065,.02,y);
+  vec2 glyph=vec2((v.x-.5)/label.x+.5,(v.y-.235+.814*label.y)/label.y);
+  glyph.y+=(.078-.053*initial)*(.7-fold)*smoothstep(-.065,.02,y);
   float mask=texture2D(letters,clamp(glyph,.01,.99)).a;
   vec3 glass=tint(vec3(.03,.37,.47),vec3(.26,.65,.97))+
     tint(vec3(.14,.32,.22),vec3(.34,.20,.06))*fold+
@@ -78,7 +80,7 @@ void main(){
   float path=exp(-sq(x/(.26+.25*aspect)));
   float spread=exp(-sq(x/(.24+p.y*.84)));
   float shelf=.24+.058*path+.035*(fold-.8);
-  float reflection=1.-smoothstep(.02,shelf,y);
+  float reflection=1.-smoothstep(.04,shelf,y);
   float deep=smoothstep(.01,.7,y);
   vec3 base=mix(tint(vec3(.025,.75,.86),vec3(.03,.24,.45)),
                 tint(vec3(.015,.35,.54),vec3(.003,.015,.065)),deep);
@@ -97,9 +99,14 @@ void main(){
     vec2 pt=vec2(x*.70/scale,p.y);
     // Procedural terraces curve away from the open channel.
     float ax=abs(pt.x);
-    vec2 bank=vec2(mod(ax+.08,.31)-.155,pt.y);
+    vec2 bank=vec2(abs(mod(ax+.08,.62)-.31)-.155,pt.y);
     float offset=noise(vec2(pt.x*4.,7.));
     sea=stone(sea,bank,vec2(0.,.64-.15*min(ax,1.)+.07*offset),vec2(.23,.19),.73,pattern);
+    if (ax>.32){
+      sea=stone(sea,pt,vec2(-.64,.71),vec2(.19,.12),.44,pattern);
+      sea=stone(sea,pt,vec2(.58,.71),vec2(.17,.085),.55,pattern);
+      sea=stone(sea,pt,vec2(.94,.77),vec2(.24,.165),.36,pattern);
+    }
     sea=stone(sea,pt,vec2(-.16,.672),vec2(.11,.076),.51,pattern);
     sea=stone(sea,pt,vec2(.18,.65),vec2(.13,.1),.49,pattern);
     sea=stone(sea,pt,vec2(.028,.718),vec2(.083,.049),.12,pattern);
@@ -115,7 +122,7 @@ void main(){
   mirror+=tint(vec3(.26,.23,.15),vec3(.085,.15,.28))*smoothstep(.77,.85,fold);
   mirror+=tint(vec3(.68,.24,.095),vec3(.32,.13,.36))*smoothstep(1.04,1.15,fold);
   mirror+=.35*exp(-facet*32.)*(.36+path);
-  mirror+=.21*mask;
+  mirror=mix(mirror,tint(vec3(.01,.40,.51),vec3(.54,.85,1.)),.56*mask);
   sea=mix(sea,mirror,reflection);
   float angle=x/(.32+p.y)+.002*(fold-.7);
   float beams=noise(vec2(angle*18.+.3*t,.34*t))*noise(vec2(angle*43.,.72*t));
@@ -125,6 +132,8 @@ void main(){
   vec3 glow=tint(vec3(1.,.97,.84),vec3(.38,.74,1.));
   sea+=glow*(shafts*1.16+.055)*spread*(1.-smoothstep(.12,.71,y));
   sea+=glow*exp(-abs(y)*240.)*.7;
+  float fleck=abs(noise(w*vec2(3.,5.)+n*2.-t*.5)-.44);
+  sea+=glow*reflection*exp(-fleck*28.)*smoothstep(.7,1.,fold)*.68;
   // A sparse, drifting grid of lens glints with a point core and four rays.
   vec2 grid=(p+vec2(.014*t,.018*t))*vec2(15.,25.);
   vec2 key=floor(grid);
@@ -147,7 +156,7 @@ function makeLabel(name: string) {
   sheet.height = 512
   const ctx = sheet.getContext('2d')
   if (!ctx) return null
-  if (name === 'LMM API' || name === 'LMM') {
+  if (name === 'LMM API') {
     const word = new Path2D(
       'M140 105V400H311 M350 400V105L495 383L640 105V400 M724 400V105L869 383L1014 105V400 M1194 400L1322 105L1450 400 M1234 310H1410 M1519 400V105H1632C1776 105 1776 279 1632 279H1519 M1827 105V400'
     )
@@ -259,6 +268,7 @@ export function createTide(
       lag += elapsed
       // Leave headroom for the UI and the interactive orbital sculpture.
       if (!dirty && !still && lag < 0.031) return
+      if (elapsed < 0.04) slow = Math.max(0, slow - 1)
       if (!still && elapsed > 0.048 && ++slow >= 12 && budget > 310000) {
         budget = Math.max(310000, budget * 0.7)
         slow = 0
