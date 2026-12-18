@@ -15,7 +15,15 @@ from vendor_sources import URLS, GPT, CLAUDE
 BASE = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "request": 0}
 # State Council notice 国办发明电〔2026〕10号, Nov 5, 2026.
 # https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm
-HOLIDAYS_2027 = [(101, 103), (205, 213), (403, 405), (501, 505), (609, 609), (915, 915), (1001, 1007)]
+HOLIDAYS_2027 = [
+    (101, 103),
+    (205, 213),
+    (403, 405),
+    (501, 505),
+    (609, 609),
+    (915, 915),
+    (1001, 1007),
+]
 FAMILIES = {
     "gpt": "openai",
     "claude": "anthropic",
@@ -111,7 +119,8 @@ def new_tariff(mid, spec):
     # Never use a reseller's generic cache write for a direct API with two TTLs.
     vendor = spec["vendor"]
     require(
-        FAMILIES[mid.split("-")[0]] == vendor and vendor in ("openai", "anthropic"), "source_mismatch"
+        FAMILIES[mid.split("-")[0]] == vendor and vendor in ("openai", "anthropic"),
+        "source_mismatch",
     )
     openai = vendor == "openai"
     meter = GPT if openai else CLAUDE
@@ -216,7 +225,12 @@ def changes(pair, state, cfg, source, status):
     d, b = pair
     book = b["official_prices"]
     groups = {g["name"] for g in d["routing"]["groups"] if g["enabled"]}
-    stats = {"verified": 0, "models": {}, "unavailable": source["unavailable"], "partial": {}}
+    stats = {
+        "verified": 0,
+        "models": {},
+        "unavailable": source["unavailable"],
+        "partial": {},
+    }
     status["official"] = stats
     result = []
     for mid, anchor in state["vendor"].items():
@@ -260,7 +274,8 @@ def changes(pair, state, cfg, source, status):
             original = book["models"].get(mid)
             if not original:
                 require(
-                    mid in ("kimi-k3.1-pro", "glm-5.3", "glm-5.3-flash", "qwen3.8-max"), "custom_price"
+                    mid in ("kimi-k3.1-pro", "glm-5.3", "glm-5.3-flash", "qwen3.8-max"),
+                    "custom_price",
                 )
             basis = original or rules[0]
             require(all(r["tiered"] == basis["tiered"] for r in rules), "group_override")
@@ -269,7 +284,12 @@ def changes(pair, state, cfg, source, status):
             stats["models"][mid] = spec["vendor"]
             if mid == "kimi-k3" and not basis["tiered"]["uses_cache_write"]:
                 stats["partial"][mid] = ["cache_write", "cache_write_1h"]
-            if price["tiered"] == basis["tiered"]:
+            document_legacy = (
+                cfg.get("document_legacy_prices", False)
+                and mid in ("kimi-k3.1-pro", "glm-5.3", "glm-5.3-flash", "qwen3.8-max")
+                and price["tiered"]["revision"] == 2
+            )
+            if price["tiered"] == basis["tiered"] and (original or not document_legacy):
                 continue
             for r in rules:
                 route = routes[r["group"]]
@@ -278,7 +298,11 @@ def changes(pair, state, cfg, source, status):
                     and r["group"] in groups
                     and any(t["enabled"] for t in route["targets"])
                 )
-                policy = dict(kind="vendor", group=r["group"], multiplier_ppm=r["group_multiplier_ppm"])
+                policy = dict(
+                    kind="vendor",
+                    group=r["group"],
+                    multiplier_ppm=r["group_multiplier_ppm"],
+                )
                 result.append(
                     dict(
                         model=mid,
@@ -286,12 +310,17 @@ def changes(pair, state, cfg, source, status):
                         refresh=True,
                         managed=False,
                         policy=policy,
-                        rule_only=original is None,
+                        rule_only=original is None and not document_legacy,
+                        preserve_meter=document_legacy,
                         expect_projection=visible,
                     )
                 )
         except (ArithmeticError, KeyError, TypeError, ValueError, IndexError) as e:
             status["held"].append(
-                ["vendor", mid, str(e) if isinstance(e, Hold) else "unsupported_contract"]
+                [
+                    "vendor",
+                    mid,
+                    str(e) if isinstance(e, Hold) else "unsupported_contract",
+                ]
             )
     return result

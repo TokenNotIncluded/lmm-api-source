@@ -72,7 +72,8 @@ WITH holds AS (
            coalesce(sum(reserved - captured) FILTER (WHERE NOT closed), 0) AS held
     FROM core_charging.ledger_holds GROUP BY request_id
 ), channels AS (
-    SELECT request_id, sum(gross_credits) AS gross, sum(refunded_credits) AS refunded
+    SELECT request_id, sum(gross_credits) AS gross, sum(refunded_credits) AS refunded,
+           bool_or(unknown_requests > 0) AS unattributed
     FROM core_channels.usage_contributions GROUP BY request_id
 )
 SELECT r.state, count(*) AS requests,
@@ -83,8 +84,51 @@ SELECT r.state, count(*) AS requests,
           (r.settled <> coalesce(h.captured,0) OR r.refunded <> coalesce(h.refunded,0)
            OR h.held > 0)) AS hold_differences,
        count(*) FILTER (WHERE r.state='settled' AND
-          (r.settled <> coalesce(c.gross,0) OR r.refunded <> coalesce(c.refunded,0))) AS channel_differences
+          (r.settled <> coalesce(c.gross,0) OR r.refunded <> coalesce(c.refunded,0))) AS channel_differences,
+       count(*) FILTER (WHERE r.state='settled' AND c.unattributed
+          AND (r.settled > 0 OR r.refunded > 0)) AS unknown_channel_charges,
+       coalesce(sum(r.settled - r.refunded) FILTER (WHERE r.state='settled'
+          AND c.unattributed),0) AS unknown_channel_net,
+       count(*) FILTER (WHERE r.state='settled' AND
+          (c.request_id IS NULL OR CASE WHEN c.unattributed THEN c.gross<>0 OR c.refunded<>0
+              ELSE r.settled<>c.gross OR r.refunded<>c.refunded END)) AS projection_errors
 FROM core_charging.requests r
 LEFT JOIN holds h ON h.request_id = r.id
 LEFT JOIN channels c ON c.request_id = r.id GROUP BY r.state ORDER BY r.state;
+
+-- A durable proof must have a matching event. Detect duplicate transactions
+-- across channels for the same provider account without disclosing identifiers.
+WITH repeated AS (
+    SELECT provider, environment, merchant, provider_transaction
+    FROM core_payments.intents WHERE provider_transaction IS NOT NULL
+    GROUP BY provider, environment, merchant, provider_transaction HAVING count(*) > 1
+), unpaired AS (
+    SELECT p.id FROM core_payments.accepted_proofs p
+    LEFT JOIN core_payments.provider_events e ON (e.channel_id,e.intent_id,e.event_id)
+                                            = (p.channel_id,p.intent_id,p.event_id)
+    WHERE e.receipt_id IS NULL
+)
+SELECT (SELECT count(*) FROM repeated) AS duplicate_transactions,
+       (SELECT count(*) FROM unpaired) AS orphan_proofs,
+       count(*) FILTER (WHERE provider_transaction IS NOT NULL
+                        AND credit_journal_id IS NULL AND NOT refund_fenced) AS missing_credits,
+       count(*) FILTER (WHERE credit_journal_id IS NULL AND provider_transaction IS NULL
+                        AND NOT refund_fenced AND created_at < now() - interval '24 hours') AS old_unpaid
+FROM core_payments.intents;
+
+-- A checkpoint is not necessarily a receipt for the complete upstream usage.
+WITH pending AS (
+    SELECT r.id,
+           (SELECT coalesce(sum(h.reserved - h.captured),0)
+            FROM core_charging.ledger_holds h WHERE h.request_id=r.id AND NOT h.closed) AS held,
+           (SELECT bool_or(c.terminal_observed)
+            FROM core_model.output_checkpoints c WHERE c.request_id=r.id) AS terminal
+    FROM core_charging.requests r WHERE r.state='reconcile'
+)
+SELECT count(*) AS pending,
+       count(*) FILTER (WHERE terminal IS TRUE) AS with_terminal,
+       count(*) FILTER (WHERE terminal IS FALSE) AS partial_only,
+       count(*) FILTER (WHERE terminal IS NULL) AS no_checkpoint,
+       count(*) FILTER (WHERE held > 0) AS open_holds, coalesce(sum(held),0) AS held_units
+FROM pending;
 ROLLBACK;

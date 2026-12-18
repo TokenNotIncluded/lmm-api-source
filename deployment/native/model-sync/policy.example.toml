@@ -1,6 +1,11 @@
 # Enabled only by an explicit operator installation. Do not include secrets here.
 # Replace the sample IDs, group names, multipliers and direct origins before activation.
 sync_official_prices = true
+# The reference book never activates an unrouted model.
+sync_inventory_prices = false
+# Enable only after both Cores support these meter types.
+document_legacy_prices = false
+allow_auto_code_cost = false
 max_changes = 16
 max_quotes = 32
 adopt_matching_feed_prices = false

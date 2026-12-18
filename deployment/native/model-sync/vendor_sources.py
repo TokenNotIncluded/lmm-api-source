@@ -34,7 +34,11 @@ def fetch(name):
     want = "text/html" if name in ("kimi", "qwen", "qwen_cache", "deepseek") else "text/markdown"
     req = urllib.request.Request(
         URLS[name],
-        headers={"Accept": want, "Accept-Language": "en", "User-Agent": "LMM-ModelCatalog/1.0"},
+        headers={
+            "Accept": want,
+            "Accept-Language": "en",
+            "User-Agent": "LMM-ModelCatalog/1.0",
+        },
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
@@ -107,18 +111,25 @@ def rates(keys, cells):
 def row(mid, first, cap=None, second=None, **extra):
     tiers = [[None, first]]
     if cap is not None:
-        require(second and first.keys() == second.keys() and 0 < cap < 100_000_000, "invalid_boundary")
+        require(
+            second and first.keys() == second.keys() and 0 < cap < 100_000_000,
+            "invalid_boundary",
+        )
         tiers = [[cap, first], [None, second]]
     return mid, dict(tiers=tiers, **extra)
 
 
 def openai(doc, day):
     body = doc["openai"]
-    require("Prices per 1M tokens." in body and body.count("### Standard pricing data") == 1, "unit")
+    require(
+        "Prices per 1M tokens." in body and body.count("### Standard pricing data") == 1,
+        "unit",
+    )
     header, standard = body.split("### Standard pricing data")
     standard = standard.split('<a id="', 1)[0].split("\n##", 1)[0]
     cut = re.search(
-        r"up to ([\d,]+) input tokens, including cached input\. Above \1 input tokens", header
+        r"up to ([\d,]+) input tokens, including cached input\. Above \1 input tokens",
+        header,
     )
     require(cut, "context_boundary")
     cap = int(cut[1].replace(",", ""))
@@ -128,11 +139,16 @@ def openai(doc, day):
         for meter in ("input", "output", "cached input", "30m write", "12h write")
     ]
     for mid, *cells in markdown(standard, "| Model | " + " | ".join(cols) + " |"):
-        if mid == f"gpt-5.4 (<{cap//1000}K context length)" and "- Default snapshot: " + chr(
+        if mid == f"gpt-5.4 (<{cap // 1000}K context length)" and "- Default snapshot: " + chr(
             96
         ) + "gpt-5.4-2026-03-05" + chr(96) in doc.get("snapshot", ""):
             require(cells[3:5] == cells[8:10] == ["-", "-"], "snapshot_meters")
-            yield row("gpt-5.4-2026-03-05", rates(TEXT, cells[:3]), cap, rates(TEXT, cells[5:8]))
+            yield row(
+                "gpt-5.4-2026-03-05",
+                rates(TEXT, cells[:3]),
+                cap,
+                rates(TEXT, cells[5:8]),
+            )
         if re.fullmatch(r"gpt-[0-9][a-z0-9.-]*", mid) and "-" not in cells:
             yield row(mid, rates(GPT, cells[:5]), cap, rates(GPT, cells[5:]))
     for mid, *cells in markdown(standard, "| Model | Input | Output | Cached input |"):
@@ -146,6 +162,8 @@ def anthropic(doc, day):
     header = "| Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |"
     pairs = {}
     for name, *cells in markdown(body, header):
+        # Preserve the original SKU when the official table marks it retired.
+        name = name.split(" ([retired,", 1)[0]
         m = re.fullmatch(
             r"Claude (Fable|Opus|Sonnet|Haiku) (\d+(?:\.\d+)?)(?: \(for prompts (up to|over) ([\d,]+) tokens\))?",
             name,
@@ -187,14 +205,16 @@ def google_amount(text, day):
     # its stated date. Never pull a future number into today's text rate.
     text = re.split(r"\s+\$[\d.]+ / 1,000,000 tokens per hour", text)[0]
     when = re.fullmatch(
-        r"(\$[\d.]+) through ([A-Za-z]+ \d+, \d{4})\. (\$[\d.]+) starting ([A-Za-z]+ \d+, \d{4})\.", text
+        r"(\$[\d.]+) through ([A-Za-z]+ \d+, \d{4})\. (\$[\d.]+) starting ([A-Za-z]+ \d+, \d{4})\.",
+        text,
     )
     if when:
         old, new = (dt.datetime.strptime(t, "%B %d, %Y").date() for t in (when[2], when[4]))
         require(old + dt.timedelta(days=1) == new, "date_gap")
         return money(when[1] if day < new else when[3])
     m = re.fullmatch(
-        r"(\$[\d.]+)(?: \(text(?: / (?:image|audio|video))*\)(?: \$[\d.]+ \(audio\))?)?", text
+        r"(\$[\d.]+)(?: \(text(?: / (?:image|audio|video))*\)(?: \$[\d.]+ \(audio\))?)?",
+        text,
     )
     require(m, "unrecognized_text_price")
     return money(m[1])
@@ -213,7 +233,8 @@ def google(doc, day):
             segment = body.split("\nStandard\n", 1)[1].split("</table>", 1)[0]
             tab = Tables(segment + "</table>").tables[0]
             require(
-                tab[0] == ["Feature", "Free Tier", "Paid Tier, per 1M tokens in USD"], "wrong_columns"
+                tab[0] == ["Feature", "Free Tier", "Paid Tier, per 1M tokens in USD"],
+                "wrong_columns",
             )
             found = {}
             for r in tab[1:]:
@@ -279,7 +300,10 @@ def deepseek(doc, day):
         ]
     ):
         a, b = tab[start + 2 * n : start + 2 * n + 2]
-        require(a[-4:-2] == [label, "OFF-PEAK"] and b[:-2] == ["PEAK"], "unexpected_schedule")
+        require(
+            a[-4:-2] == [label, "OFF-PEAK"] and b[:-2] == ["PEAK"],
+            "unexpected_schedule",
+        )
         for i in [0, 1]:
             off[i][k] = money(a[-2 + i])
             peak[i][k] = money(b[-2 + i])
@@ -312,7 +336,10 @@ def kimi(doc, day):
             if len(fields) < 2 or fields[1] not in ("kimi-k3", "kimi-k3.1-pro"):
                 continue
             mid = fields[1]
-            require(len(fields) == 7 and all(v.endswith(" / MTok") for v in fields[2:]), "kimi_meters")
+            require(
+                len(fields) == 7 and all(v.endswith(" / MTok") for v in fields[2:]),
+                "kimi_meters",
+            )
             values = rates((*TEXT, "cache_write", "cache_write_1h"), fields[2:])
             marker = (mid, tuple(values.values()))
             if marker not in seen:
@@ -328,7 +355,8 @@ def minimax(doc, day):
     values = {}
     for name, *cells in markdown(s, header):
         m = re.fullmatch(
-            r"\*\*MiniMax-M3\*\* (≤|>) (\d+)k input tokens\\?(?:\*)?(?: Permanent \d+% off)?", name
+            r"\*\*MiniMax-M3\*\* (≤|>) (\d+)k input tokens\\?(?:\*)?(?: Permanent \d+% off)?",
+            name,
         )
         if m:
             require(m[1] not in values, "duplicate_tier")
@@ -381,8 +409,14 @@ def qwen(doc, day):
     require(value.keys() == set(fields.values()), "incomplete_qwen")
     for r in tab:
         if len(r) >= 6 and r[0].split(" ")[0] == "qwen3.8-max" and r[1] == "International":
-            require(r[2] == "Non-thinking and thinking modes" and r[3] == "0<Token≤1M", "qwen_band")
-            require(value["input"] == money(r[4]) and value["output"] == money(r[5]), "qwen_conflict")
+            require(
+                r[2] == "Non-thinking and thinking modes" and r[3] == "0<Token≤1M",
+                "qwen_band",
+            )
+            require(
+                value["input"] == money(r[4]) and value["output"] == money(r[5]),
+                "qwen_conflict",
+            )
             yield row("qwen3.8-max", value)
 
 
@@ -395,11 +429,21 @@ def collect(doc, day):
     for parser in PARSERS:
         try:
             entries = list(parser(doc, day))
-            require(entries and len({m for m, _ in entries}) == len(entries), "ambiguous_model")
+            require(
+                entries and len({m for m, _ in entries}) == len(entries),
+                "ambiguous_model",
+            )
             for mid, quote in entries:
                 quote["vendor"] = parser.__name__
                 output[mid] = quote
-        except (ValueError, TypeError, IndexError, KeyError, StopIteration, ArithmeticError):
+        except (
+            ValueError,
+            TypeError,
+            IndexError,
+            KeyError,
+            StopIteration,
+            ArithmeticError,
+        ):
             unavailable.append(parser.__name__)
     return dict(prices=output, unavailable=unavailable)
 

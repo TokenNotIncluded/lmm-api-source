@@ -61,7 +61,10 @@ def source_id(kind, model):
 def amount(v):
     # Reject exponents with unbounded magnitude before constructing a fraction.
     s = str(v)
-    require(re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,24})?([eE][-+]?[0-9]{1,2})?", s), "invalid_amount")
+    require(
+        re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,24})?([eE][-+]?[0-9]{1,2})?", s),
+        "invalid_amount",
+    )
     value = Fraction(s)
     require(0 <= value <= 10, "amount_out_of_range")
     return value
@@ -105,14 +108,19 @@ def rate_rows(pricing, free):
             if k in {"overrides", "discount", "min_prompt_tokens"}:
                 continue
             value = amount(v)
-            require(not value or (not free and (k in METERS.values() or k in EXTRA)), "unknown_fee")
+            require(
+                not value or (not free and (k in METERS.values() or k in EXTRA)),
+                "unknown_fee",
+            )
         require(
             amount(p.get("internal_reasoning", 0)) <= amount(p["completion"])
             and amount(p.get("image", 0)) <= amount(p["prompt"])
             and amount(p.get("request", 0)) == 0,
             "non_token_meter",
         )
-        rates = {k: math.ceil(amount(p.get(v, 0)) * 10**12 / (1 - discount)) for k, v in METERS.items()}
+        rates = {
+            k: math.ceil(amount(p.get(v, 0)) * 10**12 / (1 - discount)) for k, v in METERS.items()
+        }
         require(max(rates.values()) <= 1_000_000_000, "rate_cap")
         require(
             not any(rates.values()) if free else rates["input"] > 0 and rates["output"] > 0,
@@ -131,11 +139,16 @@ def quote(mid, summary, endpoints, limits):
     free = mid.endswith(":free")
     require(summary["id"] == mid and not summary.get("expiration_date"), "unavailable")
     arch = summary["architecture"]
-    require(arch["output_modalities"] == ["text"] and "text" in arch["input_modalities"], "not_text")
+    require(
+        arch["output_modalities"] == ["text"] and "text" in arch["input_modalities"],
+        "not_text",
+    )
     active = [
         e
         for e in endpoints
-        if type(e["status"]) is int and e["status"] == 0 and e.get("service_tier") in (None, "standard")
+        if type(e["status"]) is int
+        and e["status"] == 0
+        and e.get("service_tier") in (None, "standard")
     ]
     require(active and all(e["model_id"] == mid for e in active), "no_matching_endpoint")
     tables = [rate_rows(e["pricing"], free) for e in active]
@@ -158,7 +171,9 @@ def quote(mid, summary, endpoints, limits):
         tiers = []
         for end, rates in prices:
             exact = {
-                k: {"numerator": v, "denominator": 1_000_000} for k, v in rates.items() if k != "request"
+                k: {"numerator": v, "denominator": 1_000_000}
+                for k, v in rates.items()
+                if k != "request"
             }
             exact["cache_write_12h"] = exact["cache_write"]
             tiers.append({"up_to_input_tokens": end, "rates": exact})
@@ -194,7 +209,11 @@ def quote(mid, summary, endpoints, limits):
     )
     inp = min(
         [window, positive(limits["input_token_ceiling"])]
-        + [positive(e["max_prompt_tokens"]) for e in active if e.get("max_prompt_tokens") is not None]
+        + [
+            positive(e["max_prompt_tokens"])
+            for e in active
+            if e.get("max_prompt_tokens") is not None
+        ]
     )
     params = set(summary["supported_parameters"])
     metadata = dict(
@@ -218,7 +237,10 @@ def channel(pair, p):
         u and u["enabled"] and u["endpoint"] == expected and u["protocol"] == PROTOCOLS[p["kind"]],
         "inactive_or_changed_channel",
     )
-    require(any(g["name"] == p["group"] and g["enabled"] for g in r["groups"]), "inactive_group")
+    require(
+        any(g["name"] == p["group"] and g["enabled"] for g in r["groups"]),
+        "inactive_group",
+    )
     require(
         b["official_prices"]["group_multipliers_ppm"].get(p["group"]) == p["multiplier_ppm"],
         "changed_multiplier",
@@ -328,28 +350,39 @@ def proposal(pair, items, observations, now):
     next_target = max(t["id"] for r in routes for t in r["targets"]) + 1
     for item in items:
         p, mid, price = item["policy"], item["model"], item["price"]
-        if item.get("rule_only"):
-            require(mid not in official and item["refresh"], "unexpected_legacy_price")
+        if item.get("rule_only") or item.get("preserve_meter"):
+            require(
+                (mid not in official or item.get("preserve_meter")) and item["refresh"],
+                "unexpected_legacy_price",
+            )
             rule = next(
                 r
                 for r in prices["rules"]
                 if r["model"] == mid and r["group"] == p["group"] and r["speed"] == "standard"
             )
             rule["tiered"] = price["tiered"]
+            if item.get("preserve_meter"):
+                official[mid] = price
         else:
             official[mid] = price
         if item["refresh"]:
             continue
         cid = p["id"]
         _, route, ctx = deepcopy(channel(pair, p))
-        require(not any(v["group"] == p["group"] and v["model"] == mid for v in routes), "occupied")
+        require(
+            not any(v["group"] == p["group"] and v["model"] == mid for v in routes),
+            "occupied",
+        )
         route.update(id=next_route, model=mid)
         route["targets"][0].update(id=next_target, upstream_model=mid)
         routes.append(route)
         next_route += 1
         next_target += 1
         if p["kind"] == "gpt":
-            ctx.update(missing_cached_tokens_is_zero=False, missing_cache_creation_tokens_is_zero=False)
+            ctx.update(
+                missing_cached_tokens_is_zero=False,
+                missing_cache_creation_tokens_is_zero=False,
+            )
         ctx.update(
             upstream_model=mid,
             contract_revision="auto-" + digest([cid, mid, item["limits"]])[:24],
@@ -357,7 +390,10 @@ def proposal(pair, items, observations, now):
         )
         b["contexts"].append(ctx)
         obs = observations[cid]
-        require(mid in obs["models"] and 0 <= now - obs["observed_at"] <= 600, "stale_inventory")
+        require(
+            mid in obs["models"] and 0 <= now - obs["observed_at"] <= 600,
+            "stale_inventory",
+        )
         disc = b["discoveries"][str(cid)]
         require(disc["observed_at"] <= obs["observed_at"], "older_catalog")
         disc.update(obs)
@@ -365,7 +401,11 @@ def proposal(pair, items, observations, now):
     routing["version"] += 1
     prices["version"] += 1
     return dict(
-        expected_version=old, routing=routing, prices=prices, bindings=b, reason="catalog-refresh"
+        expected_version=old,
+        routing=routing,
+        prices=prices,
+        bindings=b,
+        reason="catalog-refresh",
     )
 
 
@@ -380,7 +420,9 @@ def choose(pair, state, p, model, refresh, offered, limits, table):
     require(not b.get("price_drafts"), "active_price_draft")
     if not refresh:
         require(
-            not any(r["group"] == p["group"] and r["model"] == model for r in d["pricing"]["rules"]),
+            not any(
+                r["group"] == p["group"] and r["model"] == model for r in d["pricing"]["rules"]
+            ),
             "preconfigured_rule",
         )
     if refresh:
@@ -420,7 +462,10 @@ def choose(pair, state, p, model, refresh, offered, limits, table):
             ),
             "requires_anthropic_cache_tariff",
         )
-        require(not any(r["model"] == model for r in d["pricing"]["rules"]), "unmanaged_price")
+        require(
+            not any(r["model"] == model for r in d["pricing"]["rules"]),
+            "unmanaged_price",
+        )
     return dict(
         policy=p,
         model=model,
@@ -433,6 +478,12 @@ def choose(pair, state, p, model, refresh, offered, limits, table):
 
 def record_success(state, before, after, items):
     for i in items:
+        if i.get("reference"):
+            mid = i["model"]
+            state.setdefault("inventory", {})[mid] = digest(
+                after[1]["official_prices"]["models"][mid]
+            )
+            continue
         if i["policy"]["kind"] == "vendor":
             continue
         key, model = str(i["policy"]["id"]), i["model"]

@@ -73,7 +73,10 @@ def rollback_pair(before):
 
 def transaction(before, after, commit=False):
     v, p = versions(before)
-    require(type(v) is int and type(p) is int and versions(after) == (v + 1, p + 1), "invalid_version")
+    require(
+        type(v) is int and type(p) is int and versions(after) == (v + 1, p + 1),
+        "invalid_version",
+    )
     payload = db_value([before, after])
     return f"""BEGIN;
 SET LOCAL ROLE lmm_core_owner;
@@ -97,9 +100,9 @@ BEGIN
  PERFORM public.routing_control_publish(candidate#>'{{0,routing}}',candidate#>'{{0,pricing}}',candidate->1,{v},{p});
  INSERT INTO core_channels.route_health
    (routing_version,channel_id,credential_id,credential_revision,disabled_scope,reason,status_code,last_probe_at,latency_ms,next_probe_at,generation)
- SELECT {v+1},channel_id,credential_id,credential_revision,disabled_scope,reason,status_code,last_probe_at,latency_ms,greatest(next_probe_at,lease_until),generation+1
+ SELECT {v + 1},channel_id,credential_id,credential_revision,disabled_scope,reason,status_code,last_probe_at,latency_ms,greatest(next_probe_at,lease_until),generation+1
  FROM core_channels.route_health WHERE routing_version={v};
- IF jsonb_build_array(public.routing_control_read(),public.routing_control_bindings({v+1})) IS DISTINCT FROM candidate
+ IF jsonb_build_array(public.routing_control_read(),public.routing_control_bindings({v + 1})) IS DISTINCT FROM candidate
  THEN RAISE EXCEPTION 'release readback mismatch'; END IF;
 END
 $release$;
@@ -114,13 +117,23 @@ def selector(r):
 def check_diff(before, request, after, items):
     d, b = before
     newdoc, newb = after
-    expected = {(i["policy"]["group"], i["model"], "standard"): i for i in items}
-    require(expected and len(expected) == len(items), "duplicate_selector")
+    reference = {i["model"] for i in items if i.get("reference")}
+    occupied = {r["model"] for r in d["routing"]["routes"] + d["pricing"]["rules"]}
+    require(not reference.intersection(occupied), "reference_changed_active_model")
+    expected = {
+        (i["policy"]["group"], i["model"], "standard"): i for i in items if not i.get("reference")
+    }
+    require(items and len(expected) + len(reference) == len(items), "duplicate_selector")
     added = {k[:2] for k, v in expected.items() if not v["refresh"]}
     r = request["routing"]
     require(
         newdoc == {**d, "routing": r, "pricing": newdoc["pricing"]}
-        and r == {**d["routing"], "version": d["routing"]["version"] + 1, "routes": r["routes"]},
+        and r
+        == {
+            **d["routing"],
+            "version": d["routing"]["version"] + 1,
+            "routes": r["routes"],
+        },
         "unexpected_routing_change",
     )
     old = d["routing"]["routes"]
@@ -168,7 +181,8 @@ def check_diff(before, request, after, items):
             )
     rules = newdoc["pricing"]["rules"]
     require(
-        newdoc["pricing"] == {**d["pricing"], "version": d["pricing"]["version"] + 1, "rules": rules},
+        newdoc["pricing"]
+        == {**d["pricing"], "version": d["pricing"]["version"] + 1, "rules": rules},
         "unexpected_price_document",
     )
     previous = {selector(x): x for x in d["pricing"]["rules"]}
@@ -201,11 +215,16 @@ def check_diff(before, request, after, items):
         source = table(item["price"])
         require(
             sale.keys() == source.keys()
-            and all(sale[n].get(meter, 0) == v for n, row in source.items() for meter, v in row.items()),
+            and all(
+                sale[n].get(meter, 0) == v for n, row in source.items() for meter, v in row.items()
+            ),
             "compiled_rate_mismatch",
         )
         if policy["kind"] == "free":
-            require(not any(v for row in sale.values() for v in row.values()), "paid_free_rule")
+            require(
+                not any(v for row in sale.values() for v in row.values()),
+                "paid_free_rule",
+            )
         if policy["kind"] == "paid":
             result = compare(rule, item["price"], retained_ppm=900000, cost_ppm=1080000)
             require(result["status"] == "covered_text_rates", "insufficient_text_margin")
@@ -244,6 +263,9 @@ def validate(web, sql, before, request, items):
     check_diff(before, request, after, items)
     visible = projection()
     for i in items:
+        if i.get("reference"):
+            require(not any(m == i["model"] for g, m in visible), "reference_exposed")
+            continue
         key = (i["policy"]["group"], i["model"])
         if i["refresh"]:
             # Repricing cannot change which protocols and capabilities are available.
@@ -257,7 +279,12 @@ def validate(web, sql, before, request, items):
             require(
                 all(
                     old.get(k) == m.get(k)
-                    for k in ("apis", "metadata", "unavailable_reason", "upstream_model")
+                    for k in (
+                        "apis",
+                        "metadata",
+                        "unavailable_reason",
+                        "upstream_model",
+                    )
                 ),
                 "route_projection_changed",
             )

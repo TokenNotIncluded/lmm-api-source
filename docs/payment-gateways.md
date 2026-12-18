@@ -119,6 +119,21 @@ Extensions wallet catalogue: an unavailable policy RPC fails closed. Saved
 browser requests and existing order recovery remain independent of that new
 catalogue admission.
 
+### Pancake event handling
+
+Follow the [Pancake webhook guide](https://docs.waffo.ai/api-reference/webhooks).
+Verify the original body, timestamp, environment and store before acknowledging
+`checkout.completed` or `checkout.expired`. These notifications cannot credit a wallet
+or grant service. New order evidence must carry `chargedAmount`. The old `amount`
+fallback is restricted to legacy payloads without newer price and payment fields.
+An explicit null cannot establish a charge.
+
+Subscription payment proof and lifecycle events may arrive in either order.
+Correlate the signed order and period. Without a period number, require a unique
+matching timestamp within 180 seconds. An ambiguous pair cannot grant entitlements.
+Deduplicate subscription events by event type and ID, and enforce uniqueness of
+the underlying payment. Wallet and subscription proof remain separate.
+
 ### Shared-store Pancake callbacks during native rollout
 
 A provider store can deliver `order.completed` to both the old Go deployment and

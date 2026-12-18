@@ -29,6 +29,7 @@ from catalog import (
 from check_model_costs import table, compare
 from preflight import preflight
 import vendor_prices
+import inventory
 from release import execute, rollback_pair, snapshot, transaction, versions
 
 HERE = Path(__file__).resolve().parent
@@ -50,7 +51,15 @@ def save(path, data):
 def fetch(request):
     # Only the unprivileged service user performs internet requests.
     proc = subprocess.run(
-        ["/usr/bin/runuser", "-u", "lmm-core", "--", sys.executable, "-EBs", str(HERE / "provider.py")],
+        [
+            "/usr/bin/runuser",
+            "-u",
+            "lmm-core",
+            "--",
+            sys.executable,
+            "-EBs",
+            str(HERE / "provider.py"),
+        ],
         text=True,
         input=json.dumps(request),
         capture_output=True,
@@ -100,7 +109,11 @@ def openai_channel_tariff(mid, official, quote, multiplier):
     spec = official["prices"].get(model)
     require(spec, "no_official_quote")
     price = vendor_prices.new_tariff(model, spec)
-    sale = {**price, "group_multiplier_ppm": multiplier, "speed_multiplier_ppm": 1_000_000}
+    sale = {
+        **price,
+        "group_multiplier_ppm": multiplier,
+        "speed_multiplier_ppm": 1_000_000,
+    }
     audit = compare(sale, quote, retained_ppm=900000, cost_ppm=1080000)
     require(audit["status"] == "covered_text_rates", "channel_above_vendor")
     return price
@@ -288,10 +301,17 @@ def reconcile(args, site, cfg, base, status):
         require(current["digest"] == record["after_digest"], "rollback_digest_changed")
         target = rollback_pair(record["before"])
         publish(site, pair, target)
-        status.update(result="reverted", version=versions(target), digest=snapshot(database)["digest"])
+        status.update(
+            result="reverted",
+            version=versions(target),
+            digest=snapshot(database)["digest"],
+        )
         return
     state = read(sf)
-    require(state["format"] == 1 and state["policy"] == digest(cfg["channel"]), "policy_changed")
+    require(
+        state["format"] == 1 and state["policy"] == digest(cfg["channel"]),
+        "policy_changed",
+    )
     intent = base / "intent.json"
     if intent.exists():
         pending = read(intent)
@@ -306,6 +326,16 @@ def reconcile(args, site, cfg, base, status):
             save(sf, state)
             intent.unlink()
     obs, items = discover(pair, cfg, model_file, limits, state, status)
+    if cfg.get("sync_inventory_prices") and not pair[1].get("price_drafts") and not items:
+        # Refresh prices for previously discovered, unrouted SKUs separately.
+        # A reference must never activate a route or change any billable rule.
+        quotes = inventory.download()
+        feed = vendor_prices.download()["prices"]
+        planned, refs = inventory.catalog(pair, cfg, state, feed, quotes, status)
+        if args.apply:
+            save(base / "reference.json", dict(observed_at=int(time.time()), prices=refs))
+        items = planned[:256]
+        status["backlog"] += len(planned) - len(items)
     if args.apply:
         save(sf, state)
     if not items:
@@ -316,11 +346,28 @@ def reconcile(args, site, cfg, base, status):
     result, proof = preflight(str(core), model_file, pair, request, items)
     status.update(
         preview=proof,
-        changes=[[i["policy"]["group"], i["model"], "price" if i["refresh"] else "new"] for i in items],
+        changes=[
+            [i["policy"]["group"], i["model"], "price" if i["refresh"] else "new"] for i in items
+        ],
     )
     if not args.apply:
         status.update(result="preview")
         return
+    if any(i.get("reference") for i in items):
+        fresh = inventory.download()
+        vendors = vendor_prices.download()["prices"]
+        for item in items:
+            mid = item["model"]
+            require(
+                item.get("reference")
+                and (
+                    inventory.claude(mid, vendors)
+                    if mid.startswith("claude-")
+                    else inventory.router(mid, fresh[mid], cfg.get("allow_auto_code_cost"))
+                )
+                == item["price"],
+                "reference_changed",
+            )
     # Confirm a second live reading before committing any first-party change.
     selected = [
         i for i in items if i["policy"]["kind"] == "vendor" or i.get("direct") or i.get("vendor_id")
@@ -343,9 +390,13 @@ def reconcile(args, site, cfg, base, status):
                     if r["model"] == mid and r["group"] == item["policy"]["group"]
                 )
                 require(
-                    vendor_prices.mapped(mid, prior_price, spec) == item["price"], "unconfirmed_price"
+                    vendor_prices.mapped(mid, prior_price, spec) == item["price"],
+                    "unconfirmed_price",
                 )
-    require(core == verify_runtime(site) and time.time() - status["started"] < 600, "stale_preview")
+    require(
+        core == verify_runtime(site) and time.time() - status["started"] < 600,
+        "stale_preview",
+    )
     after = result["pair"]
     number = versions(after)[0]
     record_success(state, pair, after, items)
@@ -356,9 +407,17 @@ def reconcile(args, site, cfg, base, status):
             state["owned"].pop(mid, None)
     save(
         base / f"release-{number}.json",
-        dict(before=pair, after_digest=result["digest"], approval=proof, changes=status["changes"]),
+        dict(
+            before=pair,
+            after_digest=result["digest"],
+            approval=proof,
+            changes=status["changes"],
+        ),
     )
-    save(intent, dict(before_digest=current["digest"], after_digest=result["digest"], state=state))
+    save(
+        intent,
+        dict(before_digest=current["digest"], after_digest=result["digest"], state=state),
+    )
     publish(site, pair, after)
     save(sf, state)
     intent.unlink()
@@ -380,7 +439,10 @@ def main():
     site = tomllib.loads(args.site.read_text())
     cfg = tomllib.loads(args.policy.read_text())
     require(1 <= cfg["max_quotes"] <= 48 and 1 <= cfg["max_changes"] <= 32, "invalid_limits")
-    require(len(cfg["channel"]) == len({p["id"] for p in cfg["channel"]}), "duplicate_channel")
+    require(
+        len(cfg["channel"]) == len({p["id"] for p in cfg["channel"]}),
+        "duplicate_channel",
+    )
     base = Path(site["state"])
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(base.stat().st_uid == 0 and base.stat().st_mode & 0o077 == 0, "insecure_state")
@@ -392,7 +454,8 @@ def main():
         except Exception as exc:
             # HTTP bodies, SQL, configuration values and credentials never enter the journal.
             status.update(
-                result="failed", reason=str(exc) if isinstance(exc, Hold) else type(exc).__name__
+                result="failed",
+                reason=str(exc) if isinstance(exc, Hold) else type(exc).__name__,
             )
         status["finished"] = int(time.time())
         if not args.check:

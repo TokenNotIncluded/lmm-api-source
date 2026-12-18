@@ -89,7 +89,10 @@ def prices(ids):
 
     def endpoint(mid):
         try:
-            require(source_id("free" if mid.endswith(":free") else "paid", mid) == mid, "bad_id")
+            require(
+                source_id("free" if mid.endswith(":free") else "paid", mid) == mid,
+                "bad_id",
+            )
             data = get("/models/" + mid + "/endpoints")
             require(data.get("id", mid) == mid, "mismatched_model")
             return {"summary": found[mid], "endpoints": data["endpoints"]}
@@ -101,6 +104,8 @@ def prices(ids):
 
 
 def main(request):
+    if request == {"inventory": True}:
+        return get("/models")
     if "quotes" in request:
         return prices(set(request["quotes"]))
     cfg = tomllib.loads(Path(request["model_file"]).read_text())
