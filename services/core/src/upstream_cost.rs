@@ -12,7 +12,11 @@ pub fn supported_router(model: &str) -> bool {
     matches!(
         model,
         "nvidia/switchyard"
+            | "openrouter/auto"
             | "openrouter/auto-beta"
+            | "openrouter/bodybuilder"
+            | "openrouter/pareto-code"
+            | "~unbiased/pareto-latest"
             | "openrouter/auto-code"
             | "openrouter/fusion"
             | "typesafe/jev-router"
@@ -128,7 +132,17 @@ mod tests {
     use super::*;
     #[test]
     fn auto_code_uses_the_measured_cost_and_never_the_negative_catalog_marker() {
-        assert!(supported_router("openrouter/auto-code"));
+        for id in [
+            "openrouter/auto-code",
+            "openrouter/auto",
+            "openrouter/bodybuilder",
+            "openrouter/pareto-code",
+            "~unbiased/pareto-latest",
+        ] {
+            assert!(supported_router(id));
+            assert!(!supported_router(&format!("{id}:free")));
+        }
+        assert!(!supported_router("openrouter/unknown"));
         assert!(!supported_router("openrouter/auto-code:free"));
         assert_eq!(parse_usd("-1"), None);
         assert_eq!(
