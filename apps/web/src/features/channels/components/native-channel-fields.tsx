@@ -972,12 +972,13 @@ export function NativeChannelFields({
       )}
       <div className='flex max-h-56 flex-wrap gap-2 overflow-y-auto p-0.5'>
         {visibleGroups.map(({ name }) => (
-          <label
+          <div
             key={name}
             data-selected={selectedGroups.has(name) || undefined}
-            className='bg-muted/60 data-selected:bg-primary/10 data-selected:text-primary hover:bg-muted flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors motion-reduce:transition-none'
+            className='bg-muted/60 data-selected:bg-primary/10 data-selected:text-primary hover:bg-muted relative flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors motion-reduce:transition-none'
           >
             <Checkbox
+              className='static after:inset-0'
               aria-label={name}
               disabled={disabled}
               checked={selectedGroups.has(name)}
@@ -995,8 +996,10 @@ export function NativeChannelFields({
                 )
               }
             />
-            <span className='min-w-0 [overflow-wrap:anywhere]'>{name}</span>
-          </label>
+            <span className='pointer-events-none min-w-0 [overflow-wrap:anywhere]'>
+              {name}
+            </span>
+          </div>
         ))}
       </div>
       <div className='grid min-w-0 grid-cols-2 gap-4'>

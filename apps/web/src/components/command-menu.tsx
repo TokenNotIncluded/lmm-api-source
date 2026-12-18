@@ -349,7 +349,10 @@ function ConsoleCommands({
                 <CommandItem
                   key={`${navItem.title}-${subItem.url}-${i}`}
                   value={`${navItem.title} ${subItem.title} ${subItem.url}`}
-                  keywords={[group.title, ...(aliases[subItem.url] ?? [])]}
+                  keywords={[
+                    group.title,
+                    ...(subItem.url ? (aliases[subItem.url] ?? []) : []),
+                  ]}
                   disabled={navItem.disabled || subItem.disabled}
                   onSelect={() => {
                     runCommand(() =>
