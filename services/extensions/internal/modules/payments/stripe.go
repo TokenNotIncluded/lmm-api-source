@@ -173,22 +173,15 @@ func (s *Stripe) Checkout(ctx context.Context, o Order, key string) (Checkout, e
 // parseCallback reads bounded original evidence without any provider I/O. The
 // service submits it to Core's durable proof gate before observeCallback runs.
 func (s *Stripe) parseCallback(r *http.Request) (Event, error) {
-	if r.Method != "POST" || len(r.Header.Values("Stripe-Signature")) != 1 {
-		return Event{}, ErrInvalid
-	}
-	raw, err := boundedBytes(r.Body)
+	raw, signature, err := callbackBytes(r, "Stripe-Signature")
 	if err != nil {
 		return Event{}, err
-	}
-	signature := r.Header.Get("Stripe-Signature")
-	if len(signature) == 0 || len(signature) > 2048 {
-		return Event{}, ErrInvalid
 	}
 	e, err := s.parseEnvelope(raw)
 	if err != nil {
 		return Event{}, err
 	}
-	e.Evidence.Signature = []byte(signature)
+	e.Evidence.Signature = signature
 	return e, nil
 }
 

@@ -37,6 +37,17 @@ func (s *PancakeSubscriptions) legacyWebhookHandler(wallet *Service, keys *panca
 			paymentError(w, ErrInvalid)
 			return
 		}
+		// Checkout session notifications contain no charge. Acknowledge
+		// only authenticated, known-store observations, without queueing
+		// them as wallet payments or granting subscriptions.
+		if event.EventType == "checkout.completed" || event.EventType == "checkout.expired" {
+			if err := s.verifySessionNotice(raw, signature, event.Mode, keys); err != nil {
+				paymentError(w, err)
+				return
+			}
+			acknowledgePancakeWebhook(w)
+			return
+		}
 		// Only explicitly external old Go namespaces may finish before the durable
 		// inbox. Native top_/sub_ orders retain their existing frozen-binding path.
 		for _, owner := range externalOwners {
@@ -125,4 +136,36 @@ func acknowledgePancakeWebhook(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte("OK"))
+}
+
+type pancakeSessionNotice struct {
+	SessionID string `json:"sessionId"`
+	Status    string `json:"status"`
+}
+
+func (s *PancakeSubscriptions) verifySessionNotice(raw, sig []byte, mode string, keys *pancake.WebhookPublicKeys) error {
+	if mode != "prod" && mode != "test" {
+		return ErrInvalid
+	}
+	env, config := pancake.EnvironmentTest, "test"
+	if mode == "prod" {
+		env, config = pancake.EnvironmentProd, "live"
+	}
+	event, err := pancake.VerifyWebhookTyped[pancakeSessionNotice](string(raw), string(sig),
+		&pancake.VerifyWebhookOptions{Environment: env, PublicKeys: keys})
+	if err != nil {
+		return ErrInvalid
+	}
+	d := event.Data
+	if event.Mode != env || !validID(d.SessionID) || !strings.HasPrefix(d.SessionID, "cs_") ||
+		event.ID != d.SessionID || event.EventID != d.SessionID ||
+		(d.Status != "completed" && d.Status != "expired") || string(event.EventType) != "checkout."+d.Status {
+		return ErrConflict
+	}
+	for _, a := range s.pancakeSnapshot().adapters {
+		if a.cfg.StoreID == event.StoreID && a.cfg.Channel.Environment == config {
+			return nil
+		}
+	}
+	return ErrNotFound
 }

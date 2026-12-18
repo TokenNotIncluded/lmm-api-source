@@ -340,3 +340,52 @@ func TestExternalLegacyPancakeRejectsUnmatchedWalletAndRetiredSubscriptionRefere
 		})
 	}
 }
+
+func TestSessionNoticesAreSignedAndNeverAdmitPayment(t *testing.T) {
+	keys, private := externalPancakeKeys(t)
+	for _, mode := range []string{"prod", "test"} {
+		f := newExternalPancakeFixture(t, mode)
+		handler := f.subscriptions.legacyWebhookHandler(f.wallet, keys)
+		for _, state := range []string{"completed", "expired"} {
+			id := "cs_3f2b9c1e-7a4d-4e8b-9c21-5d6f0a1b2c3d"
+			msg := map[string]any{"mode": mode, "id": id, "eventId": id, "eventType": "checkout." + state,
+				"timestamp": time.Now().UTC().Format(time.RFC3339), "storeId": "STO_0123456789abcdefghijkl",
+				"data": map[string]any{"sessionId": id, "status": state}}
+			raw, err := json.Marshal(msg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := string(raw)
+			sign := func(s string) string { return externalPancakeSignature(t, private[mode], s, time.Now()) }
+			sig := sign(body)
+			for i := 0; i < 2; i++ {
+				r := externalPancakeDeliver(handler, mode, body, sig, false)
+				if r.Code != 200 || r.Body.String() != "OK" {
+					t.Fatalf("session %s: %d", state, r.Code)
+				}
+			}
+			foreign := strings.Replace(body, "STO_0123456789abcdefghijkl", "STO_other", 1)
+			for _, bad := range [][2]string{{body + " ", sig}, {foreign, sign(foreign)}} {
+				if externalPancakeDeliver(handler, mode, bad[0], bad[1], false).Code == 200 {
+					t.Fatal("accepted unbound notice")
+				}
+			}
+			f.assertUntouched(t)
+		}
+	}
+}
+
+func TestRawGatewayCallbackRejectsAmbiguousEnvelope(t *testing.T) {
+	for _, header := range []string{"Stripe-Signature", "X-Waffo-Signature", "Creem-Signature", "X-Signature", "X-Webhook-Signature", "X-Hook0-Signature"} {
+		for _, query := range []string{"", "?amount=1"} {
+			req := httptest.NewRequest("POST", "/callbacks/7"+query, strings.NewReader("{}"))
+			req.Header.Add(header, "a")
+			if query == "" {
+				req.Header.Add(header, "a")
+			}
+			if _, _, err := callbackBytes(req, header); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("ambiguous %s", header)
+			}
+		}
+	}
+}
