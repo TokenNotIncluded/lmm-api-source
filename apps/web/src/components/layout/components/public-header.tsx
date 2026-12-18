@@ -411,8 +411,8 @@ export function PublicHeader(props: PublicHeaderProps) {
             <div
               data-feedback-fallback=''
               className={cn(
-                'ms-auto flex shrink-0 empty:hidden',
-                compactHome && 'max-[1359px]:hidden'
+                'flex shrink-0 empty:hidden',
+                compactHome ? 'max-[1359px]:hidden' : 'ms-auto'
               )}
             />
 
@@ -421,7 +421,7 @@ export function PublicHeader(props: PublicHeaderProps) {
               className={cn(
                 'hidden min-w-0 items-center gap-0.5 empty:hidden min-[960px]:flex',
                 editorialHeader && 'forge-primary-links',
-                compactHome && 'max-[1359px]:hidden ms-auto'
+                compactHome && 'max-[1359px]:hidden'
               )}
             >
               {primaryLinks.map((link) => {

@@ -13,6 +13,7 @@ assert.ok(
 await mkdir(output, { recursive: true })
 const browser = await chromium.launch({
   headless: true,
+  args: ['--enable-unsafe-swiftshader'],
   executablePath: process.env.CHROME_PATH || undefined,
 })
 const results = []
@@ -196,22 +197,16 @@ try {
         document: performance.timeOrigin,
       }
       // Count writes to real home canvases, including a detached canvas if cleanup fails.
-      for (const method of [
-        'putImageData',
-        'drawImage',
-        'fillRect',
-        'clearRect',
-      ]) {
-        const original = CanvasRenderingContext2D.prototype[method]
-        CanvasRenderingContext2D.prototype[method] = function (...args) {
-          if (this.canvas.matches('[data-film]')) {
-            window.__lmmHomeReviewPaints.total += 1
-            if (!this.canvas.isConnected) {
-              window.__lmmHomeReviewPaints.detached += 1
-            }
+      const gl = WebGLRenderingContext.prototype
+      const draw = gl.drawArrays
+      gl.drawArrays = function (...args) {
+        if (this.canvas.matches?.('[data-tide]')) {
+          window.__lmmHomeReviewPaints.total += 1
+          if (!this.canvas.isConnected) {
+            window.__lmmHomeReviewPaints.detached += 1
           }
-          return original.apply(this, args)
         }
+        return draw.apply(this, args)
       }
     }, language)
     const errors = []
@@ -282,24 +277,24 @@ try {
           .count(),
         0
       )
-      assert.equal(await home.locator('a').count(), 1)
-      const primary = home.locator('[data-account-action]')
+      assert.equal(await home.locator('a').count(), 0)
+      const primary = page.locator('header [data-account-action]')
       await primary.waitFor()
       assert.equal(await page.locator('a[href="/ssmcp"]').count(), 0)
       assert.equal(await page.locator('a[href^="/sign-in"]').count(), 1)
       await assertTarget(primary, `${name}: account action`)
       const bounds = await home.evaluate((element) => {
-        const action = element
-          .querySelector('[data-account-action]')
+        const action = document
+          .querySelector('header [data-account-action]')
           .getBoundingClientRect()
-        const orbit = element
-          .querySelector('[data-film]')
+        const surface = element
+          .querySelector('[data-tide]')
           .getBoundingClientRect()
         return {
           width: document.documentElement.scrollWidth,
           actionBottom: action.bottom,
-          spacing: action.top - orbit.bottom,
-          center: orbit.left + orbit.width / 2,
+          spacing: surface.top - action.bottom,
+          center: surface.left + surface.width / 2,
         }
       })
       assert.ok(
@@ -313,9 +308,9 @@ try {
       await capture('initial')
 
       const toggle = home.locator('[data-motion-toggle]')
-      const heroCanvas = home.locator('canvas[data-film]')
+      const heroCanvas = home.locator('canvas[data-tide]')
       await heroCanvas.scrollIntoViewIfNeeded()
-      await home.locator('canvas[data-film][data-ready]').waitFor()
+      await home.locator('canvas[data-tide][data-ready]').waitFor()
       assert.ok(
         (await paints(page)).total > 0,
         `${name}: hero frame was not painted`
@@ -341,11 +336,8 @@ try {
         evidence.checks.resumed = await assertMoving(page, name)
       }
 
-      assert.equal(
-        await heroCanvas.getAttribute('data-sculpture'),
-        'signalOrbit'
-      )
-      await capture('orbit')
+      assert.equal(await home.locator('.lmm-poster-art').count(), 0)
+      await capture('tide')
       if (
         [1440, 390].includes(width) &&
         theme === 'dark' &&
@@ -378,7 +370,7 @@ try {
           url.searchParams.get('redirect') === '/dashboard'
       )
       await page.locator('input[autocomplete="username"]').waitFor()
-      assert.equal(await page.locator('[data-film]').count(), 0)
+      assert.equal(await page.locator('[data-tide]').count(), 0)
       evidence.checks.afterNavigation = await assertStill(
         page,
         `${name}: left home`

@@ -324,6 +324,9 @@ jobs:
           if [[ "${{ inputs.verify_console }}" == true ]]; then
             failed=0
             node apps/web/scripts/home-water-review.mjs || failed=1
+            if [[ "${{ inputs.verify_design }}" != true ]]; then
+              HOME_REVIEW_CASES="english,desktop-reduced,laptop" node apps/web/scripts/home-design-review.mjs || failed=1
+            fi
             CONSOLE_REVIEW_OUTPUT="$RUNNER_TEMP/motion-design-results/management" \
               CONSOLE_REVIEW_ROUTES="/channels,/ssmcp,/profile?tab=security#login-sessions,/system-settings" \
               node apps/web/scripts/console-page-review.mjs || failed=1
