@@ -762,11 +762,25 @@ jobs:
         run: |
           set -euo pipefail
           if grep -q 'func TestSessionNoticesAreSignedAndNeverAdmitPayment' services/extensions/internal/modules/payments/pancake_external_legacy_owner_test.go; then
-            db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=payments_test postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
+            db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=lmm_payments_test postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
             trap 'docker rm -f "$db" >/dev/null' EXIT
             for _ in {1..60}; do docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q && break || sleep 1; done
-            export PAYMENT_TEST_DSN="postgres://postgres:postgres@$(docker port "$db" 5432/tcp)/payments_test?sslmode=disable"
-            (cd services/extensions && go test -mod=readonly -race -count=1 -v ./internal/modules/payments/...)
+            base="postgres://postgres:postgres@$(docker port "$db" 5432/tcp)"
+            for name in lmm_creem_go_test lmm_payments_deadline_test lmm_refund_lookup_ci_test lmm_epay_test; do
+              docker exec "$db" createdb -U postgres "$name"
+            done
+            export PAYMENT_TEST_DSN="$base/lmm_payments_test?sslmode=disable"
+            export LMM_CREEM_GO_TEST_DATABASE_URL="$base/lmm_creem_go_test?sslmode=disable"
+            export PAYMENT_DEADLINE_TEST_DSN="$base/lmm_payments_deadline_test?sslmode=disable"
+            export PAYMENT_REFUND_LOOKUP_TEST_DSN="$base/lmm_refund_lookup_ci_test?sslmode=disable"
+            export SUBSCRIPTION_PAYMENT_TEST_DSN="$base/lmm_epay_test?sslmode=disable"
+            (cd services/extensions && go test -mod=readonly -race -count=1 -v ./internal/modules/payments ./internal/modules/payments/rustbridge)
+            docker exec "$db" dropdb -U postgres lmm_payments_test
+            docker exec "$db" createdb -U postgres lmm_payments_test
+            (cd services/extensions && go test -mod=readonly -race -count=1 -v ./internal/modules/payments/pgtest)
+            docker exec "$db" dropdb -U postgres lmm_payments_test
+            docker exec "$db" createdb -U postgres lmm_payments_test
+            (cd services/extensions && PAYMENT_COINBASE_TEST_DSN="$PAYMENT_TEST_DSN" go test -mod=readonly -race -count=1 -v -run '^TestCoinbasePostgres' ./internal/modules/payments/pgtest)
           fi
           (cd services/extensions && go test -mod=readonly -race -count=1 ./internal/composition ./internal/app ./internal/webcompat)
           docker buildx build -f deployment/docker/extensions.Dockerfile --target binaries --output type=local,dest=out/extensions .
