@@ -1,6 +1,15 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useMutation } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
+import {
+  ChevronDown,
+  CircuitBoard,
+  Layers,
+  ListFilter,
+  LoaderCircle,
+  Plug,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
 import {
   useEffect,
   useId,
@@ -77,6 +86,140 @@ export function NativeChannelTagField({
   )
 }
 
+function ChannelSectionNav({ prefix }: { prefix: string }) {
+  const { t } = useTranslation()
+  const nav = useRef<HTMLElement>(null)
+  const [active, setActive] = useState(0)
+  const items = [
+    [t('Basic Information'), SlidersHorizontal],
+    [t('Connection'), Plug],
+    [t('Routing'), CircuitBoard],
+    [t('Models'), Layers],
+  ] as const
+  useEffect(() => {
+    const bar = nav.current
+    const fields = bar?.parentElement
+    const viewport = fields?.parentElement
+    if (!bar || !fields || !viewport) return
+    const sections = [
+      ...fields.querySelectorAll<HTMLElement>(':scope > section'),
+    ]
+    function update() {
+      if (!bar || !viewport || !viewport.clientHeight) return
+      const top = bar.getBoundingClientRect().bottom + 24
+      const atEnd =
+        viewport.scrollTop > 0 &&
+        viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 1
+      let index = sections.length - 1
+      while (
+        !atEnd &&
+        index > 0 &&
+        sections[index].getBoundingClientRect().top > top
+      ) {
+        index--
+      }
+      setActive(index)
+    }
+    update()
+    viewport.addEventListener('scroll', update, { passive: true })
+    return () => viewport.removeEventListener('scroll', update)
+  }, [])
+  useEffect(() => {
+    const bar = nav.current
+    const item = bar?.children[active]
+    if (!bar || !item || bar.scrollWidth <= bar.clientWidth) return
+    const { left, right } = item.getBoundingClientRect()
+    const bounds = bar.getBoundingClientRect()
+    if (left < bounds.left || right > bounds.right) {
+      bar.scrollLeft +=
+        left < bounds.left ? left - bounds.left : right - bounds.right
+    }
+  }, [active])
+  return (
+    <nav
+      ref={nav}
+      aria-label={t('Go to a settings section')}
+      className='bg-popover sticky top-0 z-10 flex min-w-0 [scrollbar-width:none] overflow-x-auto border-b [@media(max-height:28rem)]:static'
+    >
+      {items.map(([title, Icon], index) => (
+        <button
+          key={index}
+          type='button'
+          aria-controls={prefix + index}
+          aria-current={active === index ? 'location' : undefined}
+          onClick={(event) => {
+            const section = event.currentTarget.ownerDocument.getElementById(
+              prefix + index
+            )
+            section?.focus({ preventScroll: true })
+            section?.scrollIntoView?.({
+              block: 'start',
+              behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')
+                .matches
+                ? 'instant'
+                : 'smooth',
+            })
+          }}
+          className='text-muted-foreground hover:text-foreground aria-[current=location]:text-primary aria-[current=location]:border-primary focus-visible:outline-ring inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 border-transparent px-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none'
+        >
+          <Icon
+            aria-hidden
+            className='hidden size-4 shrink-0 @min-[34rem]/routing:block'
+          />
+          {title}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+function ChannelFilter({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div className='relative min-w-0'>
+      <ListFilter
+        aria-hidden
+        className='text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2'
+      />
+      <Input
+        ref={input}
+        className='min-h-11 ps-10 pe-12'
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        autoComplete='off'
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.preventDefault()
+        }}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {value && (
+        <Button
+          type='button'
+          variant='ghost'
+          aria-label={t('Clear search')}
+          className='absolute end-0 top-0 size-11'
+          onClick={() => {
+            onChange('')
+            input.current?.focus()
+          }}
+        >
+          <X aria-hidden className='size-4' />
+        </Button>
+      )}
+    </div>
+  )
+}
+
 const catalogPageSize = 50
 
 function ChannelModelCatalog({
@@ -113,6 +256,8 @@ function ChannelModelCatalog({
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<Set<number>>(() => new Set())
+  const [newModelGroup, setNewModelGroup] = useState('')
   const [probeKey, setProbeKey] = useState('')
   const [page, setPage] = useState(1)
   const [mappingModel, setMappingModel] = useState('')
@@ -184,7 +329,9 @@ function ChannelModelCatalog({
   const removingLastModel =
     draft?.enabled === true &&
     missingAttachments.length === draft.attachments.length
-  const createGroup = groups[0] ?? ''
+  const createGroup = groups.includes(newModelGroup)
+    ? newModelGroup
+    : (groups[0] ?? '')
   const available = [...new Set([...models, ...routesByModel.keys()])].filter(
     (model) => {
       const matches = routesByModel.get(model) ?? []
@@ -200,6 +347,21 @@ function ChannelModelCatalog({
   const matchingRoutes = filtered.flatMap((model) =>
     (routesByModel.get(model) ?? []).filter((route) => !attached.has(route.id))
   )
+  // Carry selections across search and pagination, never across a newly added group.
+  const selectedRoutes = routes.filter(
+    (route) => selected.has(route.id) && !attached.has(route.id)
+  )
+  const selectedModels = new Set(selectedRoutes.map((route) => route.model))
+  function toggleRoutes(matches: typeof routes, checked: boolean) {
+    setSelected((previous) => {
+      const next = new Set(previous)
+      for (const route of matches) {
+        if (checked) next.add(route.id)
+        else next.delete(route.id)
+      }
+      return next
+    })
+  }
   const pageCount = Math.max(1, Math.ceil(filtered.length / catalogPageSize))
   const currentPage = Math.min(page, pageCount)
   const visibleModels = filtered.slice(
@@ -209,11 +371,12 @@ function ChannelModelCatalog({
 
   function addBindings(bindings: typeof routes) {
     if (choices.current) choices.current.open = false
+    setSelected(new Set())
     onApply(bindings)
   }
 
   return (
-    <section ref={catalogSection} className='min-w-0 space-y-3'>
+    <section ref={catalogSection} className='min-w-0 scroll-mt-16 space-y-3'>
       {fetchDraftModels && draftSecret === undefined && (
         <label className='block min-w-0 space-y-2 text-sm'>
           <span>{t('API key')}</span>
@@ -232,31 +395,39 @@ function ChannelModelCatalog({
           </span>
         </label>
       )}
-      {(fetchModels || fetchDraftModels) && (
-        <Button
-          type='button'
-          variant='outline'
-          className='min-h-11'
-          disabled={
-            disabled ||
-            catalog.isPending ||
-            (fetchDraftModels !== undefined && !effectiveKey)
-          }
-          onClick={() => {
-            setPage(1)
-            setMappingModel('')
-            setMappingRouteId('')
-            catalog.mutate()
-          }}
-        >
-          {catalog.isPending ? t('Loading') : t('Fetch Models')}
-        </Button>
-      )}
-      {availableModels && (
-        <p role='status' className='text-muted-foreground text-xs'>
-          {t('Upstream catalog')} · {models.size}
-        </p>
-      )}
+      <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1'>
+        {(fetchModels || fetchDraftModels) && (
+          <Button
+            type='button'
+            variant='outline'
+            className='min-h-11'
+            disabled={
+              disabled ||
+              catalog.isPending ||
+              (fetchDraftModels !== undefined && !effectiveKey)
+            }
+            onClick={() => {
+              setPage(1)
+              setMappingModel('')
+              setMappingRouteId('')
+              catalog.mutate()
+            }}
+          >
+            {catalog.isPending && (
+              <LoaderCircle
+                aria-hidden
+                className='size-4 motion-safe:animate-spin'
+              />
+            )}
+            {catalog.isPending ? t('Loading') : t('Fetch Models')}
+          </Button>
+        )}
+        {availableModels && (
+          <p role='status' className='text-muted-foreground text-xs'>
+            {t('Upstream catalog')} · {models.size}
+          </p>
+        )}
+      </div>
       {catalog.isError && (
         <p role='alert' className='text-destructive text-sm'>
           {getServerErrorMessage(catalog.error) ?? t('Failed to load data')}
@@ -264,7 +435,7 @@ function ChannelModelCatalog({
       )}
       {missing.size > 0 && (
         <details className='min-w-0 border-t'>
-          <summary className='min-h-11 cursor-pointer py-3 text-sm font-medium'>
+          <summary className='text-destructive min-h-11 cursor-pointer py-3 text-sm font-medium'>
             {t('Models missing from the upstream catalog')} ({missing.size})
           </summary>
           <ul className='max-h-52 overflow-y-auto'>
@@ -330,23 +501,40 @@ function ChannelModelCatalog({
           </span>
           <ChevronDown
             aria-hidden='true'
-            className='size-4 shrink-0 group-open/catalog:rotate-180'
+            className='size-4 shrink-0 transition-transform group-open/catalog:rotate-180 motion-reduce:transition-none'
           />
         </summary>
         <section
           aria-label={t('Available models')}
           className='min-w-0 space-y-3 pb-3'
         >
-          <Input
-            className='min-h-11'
-            aria-label={t('Search models')}
-            placeholder={t('Search models')}
+          <ChannelFilter
+            label={t('Search models')}
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
+            onChange={(value) => {
+              setSearch(value)
               setPage(1)
             }}
           />
+          {onCreate &&
+            groups.length > 1 &&
+            visibleModels.some((model) => !routesByModel.has(model)) && (
+              <label className='flex min-w-0 flex-wrap items-center gap-2 text-sm'>
+                <span>{t('Select a group for new models.')}</span>
+                <select
+                  className='bg-muted/65 min-h-11 max-w-full min-w-0 flex-1 rounded-lg px-3 text-base md:text-sm'
+                  value={createGroup}
+                  disabled={disabled}
+                  onChange={(event) => setNewModelGroup(event.target.value)}
+                >
+                  {groups.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           {onCreate &&
             !createGroup &&
             filtered.some((model) => !routesByModel.has(model)) && (
@@ -354,18 +542,46 @@ function ChannelModelCatalog({
                 {t('Group is required')}
               </p>
             )}
-          {matchingRoutes.length > 0 && (
-            <Button
-              type='button'
-              className='min-h-11 max-w-full whitespace-normal'
-              variant='outline'
-              disabled={disabled}
-              onClick={() => addBindings(matchingRoutes)}
-            >
-              {t('Add matching bindings ({{count}})', {
-                count: matchingRoutes.length,
-              })}
-            </Button>
+          {selectedRoutes.length > 0 ? (
+            <div className='bg-primary/5 flex min-w-0 flex-wrap items-center gap-2 rounded-xl p-2'>
+              <span
+                className='text-primary me-auto px-1 text-sm font-medium tabular-nums'
+                role='status'
+              >
+                {t('{{count}} selected', { count: selectedModels.size })}
+              </span>
+              <Button
+                type='button'
+                variant='ghost'
+                className='min-h-11'
+                disabled={disabled}
+                onClick={() => setSelected(new Set())}
+              >
+                {t('Clear')}
+              </Button>
+              <Button
+                type='button'
+                className='min-h-11 max-w-full whitespace-normal'
+                disabled={disabled}
+                onClick={() => addBindings(selectedRoutes)}
+              >
+                {t('Add selected models')}
+              </Button>
+            </div>
+          ) : (
+            matchingRoutes.length > 0 && (
+              <Button
+                type='button'
+                className='min-h-11 max-w-full whitespace-normal'
+                variant='outline'
+                disabled={disabled}
+                onClick={() => addBindings(matchingRoutes)}
+              >
+                {t('Add matching bindings ({{count}})', {
+                  count: matchingRoutes.length,
+                })}
+              </Button>
+            )
           )}
           {draft && models.size > 0 && routes.length > 0 && (
             <details className='border-border rounded-md border p-3'>
@@ -430,23 +646,45 @@ function ChannelModelCatalog({
           )}
           {filtered.length > 0 ? (
             <ul
-              key={currentPage}
-              className='bg-muted/40 max-h-64 overflow-y-auto rounded-md p-3'
+              key={`${currentPage}:${query}`}
+              className='bg-muted/40 max-h-72 divide-y overflow-y-auto overscroll-contain rounded-xl px-3'
             >
-              {visibleModels.map((model) => {
+              {visibleModels.map((model, index) => {
                 const matches = (routesByModel.get(model) ?? []).filter(
                   (route) => !attached.has(route.id)
                 )
                 return (
                   <li
                     key={model}
-                    className='flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5'
+                    className='flex min-w-0 items-center gap-3 py-1.5'
                   >
-                    <span className='min-w-0 font-mono text-sm [overflow-wrap:anywhere]'>
+                    <span
+                      id={`${mappingId}-model-${index}`}
+                      className='min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere]'
+                    >
                       {model}
                     </span>
                     {matches.length > 0 && (
+                      <div className='order-first flex min-h-11 items-center ps-1'>
+                        <Checkbox
+                          aria-label={t('Select model {{model}}', { model })}
+                          checked={matches.every((route) =>
+                            selected.has(route.id)
+                          )}
+                          indeterminate={
+                            matches.some((route) => selected.has(route.id)) &&
+                            !matches.every((route) => selected.has(route.id))
+                          }
+                          disabled={disabled}
+                          onCheckedChange={(checked) =>
+                            toggleRoutes(matches, checked === true)
+                          }
+                        />
+                      </div>
+                    )}
+                    {matches.length > 0 && !selectedRoutes.length && (
                       <Button
+                        aria-describedby={`${mappingId}-model-${index}`}
                         type='button'
                         variant='outline'
                         size='sm'
@@ -461,6 +699,8 @@ function ChannelModelCatalog({
                       <Button
                         type='button'
                         variant='ghost'
+                        aria-describedby={`${mappingId}-model-${index}`}
+                        className='min-h-11 max-w-[50%] whitespace-normal'
                         disabled={disabled || !createGroup}
                         onClick={() => onCreate(model, createGroup)}
                       >
@@ -544,6 +784,8 @@ export function NativeChannelFields({
 }) {
   const { t } = useTranslation()
   const modelFields = useRef<HTMLDetailsElement>(null)
+  const prefix = useId()
+  const [groupQuery, setGroupQuery] = useState('')
   function editModelBindings() {
     if (!modelFields.current) return
     modelFields.current.open = true
@@ -668,7 +910,7 @@ export function NativeChannelFields({
     onChange(stringifyNativeDocument(next, 2))
   }
   const enabledField = (
-    <label className='flex min-h-11 items-center gap-3 text-sm @min-[40rem]/routing:col-span-2'>
+    <label className='flex min-h-11 w-fit cursor-pointer items-center gap-3 self-end text-sm @min-[40rem]/routing:justify-self-end'>
       <Checkbox
         checked={draft.enabled === true}
         disabled={disabled}
@@ -679,8 +921,15 @@ export function NativeChannelFields({
   )
   const channel = readChannelDraft(document)
   const groups = channel?.groups ?? []
+  const selectedGroups = new Set(groups)
+  const searchableGroups = configuration.routing.groups.length > 7
+  const visibleGroups = searchableGroups
+    ? configuration.routing.groups.filter(({ name }) =>
+        name.toLowerCase().includes(groupQuery.trim().toLowerCase())
+      )
+    : configuration.routing.groups
   const routes = configuration.routing.routes.filter((route) =>
-    groups.includes(route.group)
+    selectedGroups.has(route.group)
   )
   const changeRouting = (
     field: 'priority' | 'weight',
@@ -697,13 +946,41 @@ export function NativeChannelFields({
   }
   const routingFields = (
     <fieldset className='min-w-0 space-y-3' disabled={disabled}>
-      <legend className='text-sm font-medium'>{t('Groups *')}</legend>
-      <div className='flex flex-wrap gap-x-5 gap-y-2'>
-        {configuration.routing.groups.map(({ name }) => (
-          <div key={name} className='flex min-h-9 items-center gap-2 text-sm'>
+      <legend className='flex w-full flex-wrap items-center justify-between gap-2 text-sm font-medium'>
+        {t('Groups *')}
+        {groups.length ? (
+          <span className='text-muted-foreground text-xs font-normal tabular-nums'>
+            {t('{{count}} selected', { count: groups.length })}
+          </span>
+        ) : (
+          <span className='text-destructive text-xs'>
+            {t('Group is required')}
+          </span>
+        )}
+      </legend>
+      {searchableGroups && (
+        <ChannelFilter
+          label={t('Search groups')}
+          value={groupQuery}
+          onChange={setGroupQuery}
+        />
+      )}
+      {searchableGroups && !visibleGroups.length && (
+        <p role='status' className='text-muted-foreground text-sm'>
+          {t('No results found')}
+        </p>
+      )}
+      <div className='flex max-h-56 flex-wrap gap-2 overflow-y-auto p-0.5'>
+        {visibleGroups.map(({ name }) => (
+          <label
+            key={name}
+            data-selected={selectedGroups.has(name) || undefined}
+            className='bg-muted/60 data-selected:bg-primary/10 data-selected:text-primary hover:bg-muted flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors motion-reduce:transition-none'
+          >
             <Checkbox
               aria-label={name}
-              checked={groups.includes(name)}
+              disabled={disabled}
+              checked={selectedGroups.has(name)}
               onCheckedChange={(checked) =>
                 onChange(
                   stringifyNativeDocument(
@@ -718,8 +995,8 @@ export function NativeChannelFields({
                 )
               }
             />
-            <span>{name}</span>
-          </div>
+            <span className='min-w-0 [overflow-wrap:anywhere]'>{name}</span>
+          </label>
         ))}
       </div>
       <div className='grid min-w-0 grid-cols-2 gap-4'>
@@ -760,7 +1037,7 @@ export function NativeChannelFields({
           value={typeof draft.protocol === 'string' ? draft.protocol : ''}
           required
           disabled={disabled}
-          className='border-input bg-background block min-h-11 w-full rounded-md border px-3 text-sm'
+          className='bg-muted/65 focus-visible:border-ring focus-visible:ring-ring/30 block min-h-11 w-full rounded-lg border border-transparent px-3 text-base outline-none focus-visible:ring-3 md:text-sm'
           onChange={(event) => change('protocol', event.target.value)}
         >
           <option value='' disabled>
@@ -777,7 +1054,9 @@ export function NativeChannelFields({
         <span className='text-sm font-medium'>{t('Base URL')}</span>
         <Input
           type='url'
-          className='min-h-11'
+          className='min-h-11 font-mono'
+          spellCheck={false}
+          autoCapitalize='none'
           value={draftEndpoint}
           required
           disabled={disabled}
@@ -887,6 +1166,7 @@ export function NativeChannelFields({
           <label className='block min-w-0 space-y-2'>
             <span className='text-sm font-medium'>{t('Internal notes')}</span>
             <Input
+              className='min-h-11'
               maxLength={4096}
               disabled={disabled}
               value={typeof draft.note === 'string' ? draft.note : ''}
@@ -899,10 +1179,16 @@ export function NativeChannelFields({
   )
   const sectionHeading = 'text-base font-semibold'
   return (
-    <div className='min-w-0 space-y-8'>
-      <section className='min-w-0 space-y-4' aria-label={t('Basic Information')}>
+    <div className='[&_input:user-invalid]:border-destructive [&_select:user-invalid]:border-destructive min-w-0 space-y-5 [&_button]:scroll-mt-14 [&_input]:scroll-mt-20 [&_select]:scroll-mt-20 [&_summary]:scroll-mt-14'>
+      <ChannelSectionNav prefix={prefix} />
+      <section
+        id={prefix + 0}
+        tabIndex={-1}
+        className='min-w-0 scroll-mt-16 space-y-4 outline-none'
+        aria-label={t('Basic Information')}
+      >
         <h4 className={sectionHeading}>{t('Basic Information')}</h4>
-        <div className='grid min-w-0 gap-x-5 gap-y-4 @min-[40rem]/routing:grid-cols-2'>
+        <div className='grid min-w-0 gap-x-5 gap-y-2 @min-[25rem]/routing:grid-cols-[1fr_auto]'>
           <label className='block min-w-0 space-y-2'>
             <span className='text-sm font-medium'>{t('Name')}</span>
             <Input
@@ -917,7 +1203,9 @@ export function NativeChannelFields({
         </div>
       </section>
       <section
-        className='min-w-0 space-y-4 border-t pt-6'
+        id={prefix + 1}
+        tabIndex={-1}
+        className='min-w-0 scroll-mt-12 space-y-4 border-t pt-5 outline-none'
         aria-label={t('Connection')}
       >
         <h4 className={sectionHeading}>{t('Connection')}</h4>
@@ -926,14 +1214,18 @@ export function NativeChannelFields({
         </div>
       </section>
       <section
-        className='min-w-0 space-y-4 border-t pt-6'
+        id={prefix + 2}
+        tabIndex={-1}
+        className='min-w-0 scroll-mt-12 space-y-4 border-t pt-5 outline-none'
         aria-label={t('Routing')}
       >
         <h4 className={sectionHeading}>{t('Routing')}</h4>
         {routingFields}
       </section>
       <section
-        className='min-w-0 space-y-3 border-t pt-6'
+        id={prefix + 3}
+        tabIndex={-1}
+        className='min-w-0 scroll-mt-12 space-y-3 border-t pt-5 outline-none'
         aria-label={t('Models')}
       >
         <h4 className={sectionHeading}>{t('Models')}</h4>
@@ -953,10 +1245,10 @@ export function NativeChannelFields({
             savedModels={catalogMatchesDraft ? savedModels : undefined}
             routes={routes}
             groups={groups}
-            draft={readChannelDraft(document)}
+            draft={channel}
             onCreate={onCreateModel}
             onMap={(route, model) => {
-              const current = readChannelDraft(document)
+              const current = channel
               if (!current) return
               const matches = routes.filter(
                 (item) => item.model === route.model
@@ -975,7 +1267,7 @@ export function NativeChannelFields({
               editModelBindings()
             }}
             onRemove={(attachments) => {
-              const current = readChannelDraft(document)
+              const current = channel
               if (!current) return
               onChange(
                 stringifyNativeDocument(
@@ -998,7 +1290,7 @@ export function NativeChannelFields({
               editModelBindings()
             }}
             onApply={(routes) => {
-              const current = readChannelDraft(document)
+              const current = channel
               if (!current) return
               onChange(
                 stringifyNativeDocument(
@@ -1017,7 +1309,7 @@ export function NativeChannelFields({
         <NativeChannelModelsFields
           ref={modelFields}
           configuredOnly={!!savedChannel}
-          document={document}
+          draft={channel}
           configuration={configuration}
           disabled={disabled}
           onChange={onChange}

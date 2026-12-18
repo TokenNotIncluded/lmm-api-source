@@ -19,7 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import dayjs from '@/lib/dayjs'
 import type { LoginSession } from '@/stores/auth-store'
+
+import { loginMethodLabel, loginSessionDevice } from './login-session-utils'
 
 interface LoginSessionDialogsProps {
   revokeTarget: LoginSession | null
@@ -54,9 +57,32 @@ export function LoginSessionDialogs({
             ? t('Sign out this device?')
             : t('Revoke session?')
         }
-        desc={t(
-          'This session will lose access immediately and must sign in again.'
-        )}
+        desc={
+          <>
+            {revokeTarget && (
+              <div className='bg-muted mb-3 space-y-1 rounded-xl p-3 wrap-anywhere tabular-nums'>
+                <p className='text-foreground font-medium'>
+                  {loginSessionDevice(revokeTarget, t)}
+                </p>
+                <p>
+                  {t('IP: {{ip}} · Method: {{method}}', {
+                    ip: revokeTarget.ip || t('Unknown'),
+                    method: loginMethodLabel(revokeTarget.login_method, t),
+                  })}
+                </p>
+                <p>
+                  {t('Created at')} ·{' '}
+                  {dayjs
+                    .unix(revokeTarget.created_at)
+                    .format('YYYY-MM-DD HH:mm:ss')}
+                </p>
+              </div>
+            )}
+            {t(
+              'This session will lose access immediately and must sign in again.'
+            )}
+          </>
+        }
         confirmText={revokeTarget?.current ? t('Sign out') : t('Revoke')}
         destructive
         isLoading={revoking}

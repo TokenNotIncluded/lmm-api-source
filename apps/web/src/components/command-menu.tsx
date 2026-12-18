@@ -21,6 +21,7 @@ import { useCommandState } from 'cmdk'
 import {
   ArrowRight,
   ChevronRight,
+  CircleX,
   Clock,
   Keyboard,
   Laptop,
@@ -30,6 +31,7 @@ import {
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@/components/ui/button'
 import {
   Command,
   CommandDialog,
@@ -56,6 +58,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useQuickSwitch } from './layout/components/quick-switch-provider'
 import { recentConsoleDestinations } from './layout/lib/console-navigation'
 import { onPaletteOpenRequest } from './layout/lib/quick-switch-events'
+import type { NavGroup } from './layout/types'
 
 export function CommandMenu() {
   const { t } = useTranslation()
@@ -70,18 +73,135 @@ export function CommandMenu() {
       open={open}
       onOpenChange={setOpen}
       className='sm:max-w-xl'
+      showCloseButton
       title={t('Search')}
       description={t('Type a command or search...')}
     >
-      <Command className='[&_[cmdk-item]]:min-h-11'>
-        <CommandInput placeholder={t('Type a command or search...')} />
-        <ConsoleCommands />
-      </Command>
+      <ConsolePalette />
     </CommandDialog>
   )
 }
 
-function ConsoleCommands() {
+type Scope = 'all' | 'admin' | 'actions'
+
+function ConsolePalette() {
+  const { t } = useTranslation()
+  const input = React.useRef<HTMLInputElement>(null)
+  const [scope, setScope] = React.useState<{ id: Scope; query?: string }>({
+    id: 'all',
+  })
+  // Start from the same role, module and capability filters as the sidebar.
+  const navGroups = useRootSidebarNavigation()
+  const admin = navGroups.find(
+    (group) => group.id === 'admin' && group.items.length
+  )
+  const activeScope = scope.id === 'admin' && !admin ? 'all' : scope.id
+  const scopes: { id: Scope; label: string }[] = [
+    { id: 'all', label: t('All') },
+  ]
+  if (admin) scopes.push({ id: 'admin', label: t('Administration') })
+  scopes.push({ id: 'actions', label: t('Quick actions') })
+
+  // Reset cmdk's active option and scroll on a scope change. The previous
+  // selection can disappear entirely, but the search text should survive.
+  return (
+    <Command
+      key={activeScope}
+      label={t('Search')}
+      loop
+      className='[&_[cmdk-item][aria-selected=true]]:bg-primary/10 [&_[cmdk-item][aria-selected=true]]:text-primary [&_[cmdk-item]]:min-h-11'
+    >
+      <PaletteInput input={input} initialQuery={scope.query} />
+      <div
+        role='group'
+        aria-label={t('Search')}
+        className='border-border/60 flex shrink-0 items-stretch gap-1 border-b p-1.5 sm:gap-2 sm:p-2'
+      >
+        {scopes.map(({ id, label }) => (
+          <Button
+            key={id}
+            type='button'
+            size='sm'
+            variant={activeScope === id ? 'secondary' : 'ghost'}
+            aria-pressed={activeScope === id}
+            className='text-muted-foreground aria-pressed:text-foreground h-auto min-h-11 min-w-0 shrink px-2 py-1 text-xs break-words whitespace-normal md:min-h-8 md:px-3'
+            onKeyDown={(event) => {
+              // Let the focused button handle Enter instead of selecting a result.
+              if (event.key === 'Enter') event.stopPropagation()
+            }}
+            onClick={() => {
+              if (activeScope === id) input.current?.focus()
+              else setScope({ id, query: input.current?.value ?? '' })
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <ConsoleCommands
+        navGroups={
+          activeScope === 'actions'
+            ? []
+            : activeScope === 'admin' && admin
+              ? [admin]
+              : navGroups
+        }
+        showActions={activeScope !== 'admin'}
+      />
+    </Command>
+  )
+}
+
+// Keep query changes local so typing doesn't rebuild the command tree.
+function PaletteInput({
+  input,
+  initialQuery,
+}: {
+  input: React.RefObject<HTMLInputElement | null>
+  initialQuery?: string
+}) {
+  const { t } = useTranslation()
+  const [query, setQuery] = React.useState(initialQuery ?? '')
+  return (
+    <div className='relative me-11 shrink-0 md:me-9'>
+      <CommandInput
+        ref={input}
+        autoFocus={initialQuery !== undefined}
+        value={query}
+        onValueChange={setQuery}
+        placeholder={t('Type a command or search...')}
+        className={query ? 'min-w-0 pe-11' : 'min-w-0'}
+      />
+      {query && (
+        <Button
+          size='icon'
+          type='button'
+          variant='ghost'
+          className='text-muted-foreground absolute end-1.5 top-1.5 size-11'
+          title={t('Clear search')}
+          aria-label={t('Clear search')}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.stopPropagation()
+          }}
+          onClick={() => {
+            setQuery('')
+            input.current?.focus()
+          }}
+        >
+          <CircleX aria-hidden='true' />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function ConsoleCommands({
+  navGroups,
+  showActions,
+}: {
+  navGroups: NavGroup[]
+  showActions: boolean
+}) {
   const { t } = useTranslation()
   const filtering = useCommandState((state) => state.search.trim().length > 0)
   const navigate = useNavigate()
@@ -90,8 +210,20 @@ function ConsoleCommands() {
   const { openPanel } = useModelPlaza()
   const quickSwitch = useQuickSwitch()
   const signedInUser = useAuthStore((state) => state.auth.user)
-  // Search must respect the same role and module filters as the visible sidebar.
-  const navGroups = useRootSidebarNavigation()
+  const aliases: Record<string, string[]> = {
+    '/channels': [
+      t('Channel Management'),
+      t('Configuration'),
+      t('Routing'),
+      t('Auto Sync Upstream Models'),
+    ],
+    '/ssmcp': [t('Use tools across devices')],
+    '/profile': [
+      t('Login sessions'),
+      t('Passkey'),
+      t('Review and sign out devices currently using your account.'),
+    ],
+  }
   const currentLanguage = normalizeInterfaceLanguage(appI18n.language)
 
   const runCommand = (command: () => unknown) => {
@@ -137,8 +269,13 @@ function ConsoleCommands() {
   }
 
   return (
-    <CommandList className='max-h-[min(28rem,60dvh)]'>
-      <CommandEmpty>{t('No results found.')}</CommandEmpty>
+    <CommandList
+      label={t('Quick navigation')}
+      className='h-[min(26rem,55dvh)] max-h-none flex-initial'
+    >
+      <CommandEmpty>
+        <span role='status'>{t('No results found.')}</span>
+      </CommandEmpty>
       {recentEntries.length > 0 && (
         <>
           <CommandGroup heading={t('Recently visited')}>
@@ -175,6 +312,7 @@ function ConsoleCommands() {
                 <CommandItem
                   key={`${navItem.url}-${i}`}
                   value={`${navItem.title} ${navItem.url}`}
+                  keywords={[group.title, ...(aliases[navItem.url] ?? [])]}
                   disabled={navItem.disabled}
                   onSelect={() => {
                     runCommand(() =>
@@ -188,7 +326,15 @@ function ConsoleCommands() {
                     aria-hidden='true'
                     className='text-muted-foreground size-4'
                   />
-                  <span className='min-w-0 break-words'>{navItem.title}</span>
+                  <span className='min-w-0 break-words'>
+                    {navItem.title}
+                    {(navItem.url === '/ssmcp' ||
+                      navItem.url === '/profile') && (
+                      <span className='text-muted-foreground mt-0.5 block text-xs font-normal'>
+                        {aliases[navItem.url][0]}
+                      </span>
+                    )}
+                  </span>
                   {shortcutHint(navItem.url)}
                 </CommandItem>
               )
@@ -203,6 +349,7 @@ function ConsoleCommands() {
                 <CommandItem
                   key={`${navItem.title}-${subItem.url}-${i}`}
                   value={`${navItem.title} ${subItem.title} ${subItem.url}`}
+                  keywords={[group.title, ...(aliases[subItem.url] ?? [])]}
                   disabled={navItem.disabled || subItem.disabled}
                   onSelect={() => {
                     runCommand(() =>
@@ -231,53 +378,67 @@ function ConsoleCommands() {
           })}
         </CommandGroup>
       ))}
-      <CommandSeparator />
-      <CommandGroup heading={t('Quick actions')}>
-        <CommandItem
-          value={`${t('Keyboard shortcuts')} shortcuts`}
-          onSelect={() => runCommand(() => quickSwitch.openShortcuts())}
-        >
-          <Keyboard />
-          <span>{t('Keyboard shortcuts')}</span>
-          <CommandShortcut className='hidden sm:inline'>?</CommandShortcut>
-        </CommandItem>
-      </CommandGroup>
-      <CommandSeparator />
-      <CommandGroup heading={t('Language')}>
-        {INTERFACE_LANGUAGE_OPTIONS.map((language) => (
-          <CommandItem
-            key={`language-${language.code}`}
-            value={`language ${language.label}`}
-            onSelect={() =>
-              runCommand(() => {
-                void changeLanguage(language.code)
-              })
-            }
-            aria-current={
-              currentLanguage === language.code ? 'true' : undefined
-            }
-          >
-            <span className='w-4 text-center text-xs'>
-              {currentLanguage === language.code ? '✓' : ''}
-            </span>
-            <span>{language.label}</span>
-          </CommandItem>
-        ))}
-      </CommandGroup>
-      <CommandSeparator />
-      <CommandGroup heading={t('Theme')}>
-        <CommandItem onSelect={() => runCommand(() => setTheme('light'))}>
-          <Sun /> <span>{t('Light')}</span>
-        </CommandItem>
-        <CommandItem onSelect={() => runCommand(() => setTheme('dark'))}>
-          <Moon className='scale-90' />
-          <span>{t('Dark')}</span>
-        </CommandItem>
-        <CommandItem onSelect={() => runCommand(() => setTheme('system'))}>
-          <Laptop />
-          <span>{t('System')}</span>
-        </CommandItem>
-      </CommandGroup>
+      {showActions && (
+        <>
+          {navGroups.length > 0 && <CommandSeparator />}
+          <CommandGroup heading={t('Quick actions')}>
+            <CommandItem
+              value={`${t('Keyboard shortcuts')} shortcuts`}
+              onSelect={() => runCommand(() => quickSwitch.openShortcuts())}
+            >
+              <Keyboard />
+              <span>{t('Keyboard shortcuts')}</span>
+              <CommandShortcut className='hidden sm:inline'>?</CommandShortcut>
+            </CommandItem>
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading={t('Language')}>
+            {INTERFACE_LANGUAGE_OPTIONS.map((language) => (
+              <CommandItem
+                key={`language-${language.code}`}
+                value={`language ${language.label}`}
+                keywords={[t('Language')]}
+                onSelect={() =>
+                  runCommand(() => {
+                    void changeLanguage(language.code)
+                  })
+                }
+                aria-current={
+                  currentLanguage === language.code ? 'true' : undefined
+                }
+              >
+                <span className='w-4 text-center text-xs'>
+                  {currentLanguage === language.code ? '✓' : ''}
+                </span>
+                <span>{language.label}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading={t('Theme')}>
+            <CommandItem
+              keywords={[t('Theme')]}
+              onSelect={() => runCommand(() => setTheme('light'))}
+            >
+              <Sun /> <span>{t('Light')}</span>
+            </CommandItem>
+            <CommandItem
+              keywords={[t('Theme')]}
+              onSelect={() => runCommand(() => setTheme('dark'))}
+            >
+              <Moon className='scale-90' />
+              <span>{t('Dark')}</span>
+            </CommandItem>
+            <CommandItem
+              keywords={[t('Theme')]}
+              onSelect={() => runCommand(() => setTheme('system'))}
+            >
+              <Laptop />
+              <span>{t('System')}</span>
+            </CommandItem>
+          </CommandGroup>
+        </>
+      )}
     </CommandList>
   )
 }

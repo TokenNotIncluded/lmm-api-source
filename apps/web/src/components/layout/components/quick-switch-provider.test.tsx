@@ -185,3 +185,26 @@ test('typing, open dialogs and unmounted providers do not navigate', async () =>
   await sequence('k')
   assert.deepEqual(navigations, [])
 })
+
+test('management and device chords only open accessible destinations', async () => {
+  const mounted = await mount([
+    { title: 'Channels', url: '/channels' },
+    { title: 'Users', url: '/users', disabled: true },
+    { title: 'ssmcpd', url: '/ssmcp' },
+  ])
+  try {
+    await sequence('c')
+    await sequence('u')
+    await sequence('m')
+    await mounted.update([{ title: 'Users', url: '/users' }])
+    await sequence('c')
+    await sequence('u')
+    assert.deepEqual(navigations, [
+      { to: '/channels' },
+      { to: '/ssmcp' },
+      { to: '/users' },
+    ])
+  } finally {
+    await mounted.close()
+  }
+})

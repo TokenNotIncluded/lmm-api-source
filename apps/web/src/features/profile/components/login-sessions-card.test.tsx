@@ -549,3 +549,62 @@ for (const malformed of [false, true]) {
     )
   })
 }
+
+test('current first, search and refresh only use scoped data and confirm the selected device', async () => {
+  const fixture = await mount(
+    () => ({
+      success: true,
+      session_auto_logout: true,
+      data: [
+        session('other-a', false, '198.51.100.10'),
+        {
+          ...session('other-b', false, '198.51.100.20'),
+          last_active_at: 1_700_500_000,
+          user_agent: 'iPhone CriOS/125.0 Mobile Safari/601.1',
+          login_method: 'passkey',
+        },
+        session('session-a', true, '192.0.2.10'),
+      ],
+    }),
+    '/profile?tab=security#login-sessions'
+  )
+  const { container } = fixture
+  await waitFor(
+    () => container.textContent?.includes('198.51.100.10') === true,
+    'all sessions load'
+  )
+  const text = container.textContent ?? ''
+  assert.ok(text.indexOf('192.0.2.10') < text.indexOf('198.51.100.20'))
+  assert.ok(text.indexOf('198.51.100.20') < text.indexOf('198.51.100.10'))
+  assert.ok(text.includes('Chrome · iOS'))
+  const field = container.querySelector<HTMLInputElement>(
+    'input[aria-label="Search"]'
+  )
+  assert.ok(field)
+  const set = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value'
+  )?.set
+  assert.ok(set)
+  const filter = async (value: string) => {
+    await act(async () => {
+      set.call(field, value)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  await filter('other-a')
+  assert.ok(container.textContent?.includes('No results found'))
+  await click('Clear search', container)
+  assert.ok(container.textContent?.includes('192.0.2.10'))
+  await filter('Passkey ios 198.51')
+  assert.ok(!container.textContent?.includes('192.0.2.10'))
+  assert.ok(container.textContent?.includes('198.51.100.20'))
+  assert.equal(reads(fixture).length, 1)
+  await click('Refresh', container)
+  await waitFor(() => reads(fixture).length === 2, 'refresh reads the list')
+  await click('Revoke', container)
+  assert.ok(dialog().textContent?.includes('198.51.100.20'))
+  assert.ok(!dialog().textContent?.includes('198.51.100.10'))
+  await click('Cancel', dialog())
+  assert.equal(writes(fixture).length, 0)
+})

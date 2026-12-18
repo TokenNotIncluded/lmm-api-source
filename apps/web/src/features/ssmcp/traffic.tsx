@@ -1,11 +1,13 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import { RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { toIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -48,35 +50,26 @@ export function RelayTraffic({
       return trafficResponse.parse(response.data).data
     },
   })
-  const data = traffic.data
+  // A refetch can fail after a valid response. Never show a cached balance
+  // alongside a restriction or unavailable state.
+  const data = traffic.isSuccess && userId ? traffic.data : null
   const regionRestricted =
     isAxiosError(traffic.error) &&
     traffic.error.response?.status === 403 &&
     traffic.error.response.headers['x-lmm-access-reason'] ===
       'region_restricted'
-  const formatter = new Intl.NumberFormat(i18n.language, {
-    maximumFractionDigits: 3,
-  })
+  const formatter = new Intl.NumberFormat(
+    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+    {
+      maximumFractionDigits: 3,
+    }
+  )
 
   const content = (
-    <div className='space-y-4'>
-      {purchaseEnabled && (
-        <Button render={<a href='/store' />}>
-          {t('Buy traffic in the store')}
-        </Button>
-      )}
-      {!userId && (
-        <Button
-          variant='outline'
-          render={
-            <a
-              href={`/sign-in?redirect=${encodeURIComponent(signInRedirect)}`}
-            />
-          }
-        >
-          {t('Sign in')}
-        </Button>
-      )}
+    <div
+      className='flex min-w-0 flex-wrap items-center justify-between gap-5'
+      aria-busy={traffic.isFetching}
+    >
       {userId && traffic.isPending && <p role='status'>{t('Loading...')}</p>}
       {userId && traffic.isError && (
         <div className='flex flex-wrap items-center gap-2'>
@@ -87,7 +80,8 @@ export function RelayTraffic({
           </p>
           <Button
             variant='outline'
-            size='sm'
+            className='min-h-11'
+            disabled={traffic.isFetching}
             onClick={() => void traffic.refetch()}
           >
             {t('Retry')}
@@ -95,20 +89,20 @@ export function RelayTraffic({
         </div>
       )}
       {data && (
-        <dl className='flex flex-wrap gap-x-7 gap-y-2'>
+        <dl className='flex min-w-0 flex-wrap gap-x-10 gap-y-4 wrap-anywhere'>
           <div>
-            <dt className='text-muted-foreground text-xs'>
+            <dt className='text-muted-foreground text-sm'>
               {t('Free traffic left this month')}
             </dt>
-            <dd className='font-mono'>
+            <dd className='mt-1 text-xl font-medium tracking-tight tabular-nums'>
               {formatter.format(data.free_remaining_bytes / gib)} GiB
             </dd>
           </div>
           <div>
-            <dt className='text-muted-foreground text-xs'>
+            <dt className='text-muted-foreground text-sm'>
               {t('Purchased traffic left')}
             </dt>
-            <dd className='font-mono'>
+            <dd className='mt-1 text-xl font-medium tracking-tight tabular-nums'>
               {formatter.format(data.paid_remaining_bytes / gib)} GiB
             </dd>
           </div>
@@ -116,6 +110,49 @@ export function RelayTraffic({
       )}
       {userId && !traffic.isPending && !traffic.isError && !data && (
         <p className='text-muted-foreground text-sm'>{t('Not enabled')}</p>
+      )}
+      {(data || purchaseEnabled || !userId) && (
+        <div className='flex min-w-0 flex-wrap items-center gap-2'>
+          {data && (
+            <Button
+              variant='outline'
+              size='icon'
+              className='size-11'
+              aria-label={t('Refresh')}
+              title={t('Refresh')}
+              disabled={traffic.isFetching}
+              onClick={() => void traffic.refetch()}
+            >
+              <RefreshCw
+                aria-hidden
+                className={
+                  traffic.isFetching ? 'motion-safe:animate-spin' : undefined
+                }
+              />
+            </Button>
+          )}
+          {!userId && (
+            <Button
+              variant='outline'
+              className='h-auto min-h-11 max-w-full whitespace-normal'
+              render={
+                <a
+                  href={`/sign-in?redirect=${encodeURIComponent(signInRedirect)}`}
+                />
+              }
+            >
+              {t('Sign in')}
+            </Button>
+          )}
+          {purchaseEnabled && (
+            <Button
+              className='h-auto min-h-11 max-w-full whitespace-normal'
+              render={<a href='/store' />}
+            >
+              {t('Buy traffic in the store')}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   )

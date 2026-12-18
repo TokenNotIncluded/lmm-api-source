@@ -134,3 +134,235 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.native-routing .native-routing-tab {
+  color: var(--muted-foreground);
+  padding-inline: 0.875rem;
+}
+.native-routing .native-routing-tab[aria-current='page'],
+.native-catalog-actions > [data-sync='true'] {
+  background: color-mix(in oklab, var(--primary) 9%, var(--background));
+  color: var(--primary);
+}
+.native-routing-toolbar > button {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.native-status-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  background: var(--card);
+  padding: 0.1875rem;
+  border-radius: var(--radius-lg);
+}
+.native-status-switch > button {
+  flex: 1 1 auto;
+  min-height: 2.375rem;
+  padding-inline: 0.875rem;
+  color: var(--muted-foreground);
+}
+.native-status-switch > [aria-pressed='true'] {
+  background: var(--background);
+  box-shadow: 0 1px 4px color-mix(in oklab, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+}
+.native-catalog-breakdown {
+  display: flex;
+  overflow: hidden;
+  border-radius: 1rem;
+  height: 0.25rem;
+  margin-block-start: 0.875rem;
+}
+.native-selection-bar[data-active] {
+  background: color-mix(in oklab, var(--primary) 6%, var(--background));
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-lg);
+}
+.native-selection-bar [data-slot='channel-batch-actions'] > button {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.native-channel-summary,
+.native-channel-diagnostics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--card);
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.native-channel-list[data-layout='cards'] .native-channel-summary,
+.native-channel-list[data-layout='cards'] .native-channel-diagnostics {
+  background: color-mix(in oklab, var(--background) 80%, transparent);
+}
+.native-catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.native-catalog-actions button {
+  min-height: 2.75rem;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  padding-inline: 0.5rem;
+}
+.native-channel-details > summary {
+  margin-inline-start: 0.5rem;
+}
+.native-channel-details[open] > summary {
+  color: var(--primary);
+  margin-bottom: 0.625rem;
+}
+.native-channel-details th {
+  background: var(--card);
+}
+.native-channel-list > article[data-selected] {
+  background: color-mix(in oklab, var(--primary) 8%, var(--background));
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.native-channel-list[data-layout='list'] > article {
+  padding-inline: 0.875rem;
+  padding-block: 1rem 0.625rem;
+}
+.native-channel-list[data-layout='list'] > article > .native-catalog-actions {
+  margin-block-end: 0;
+}
+.native-channel-list .native-channel-list-heading {
+  background: var(--card);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 0.75rem 0.875rem;
+}
+.native-channel-overview > [data-enabled] {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--radius);
+  padding: 0.25rem 0.5rem;
+  background: var(--muted);
+}
+.native-channel-overview > [data-enabled='true'] {
+  background: color-mix(in oklab, var(--success) 9%, transparent);
+}
+
+@container channel (min-width: 44rem) {
+  .native-channel-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1.5rem;
+  }
+  .native-channel-summary > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+  }
+  .native-channel-summary dt {
+    margin: 0;
+  }
+  .native-channel-diagnostics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .native-catalog-actions button {
+    min-height: 2.25rem;
+  }
+}
+@container routing (min-width: 54rem) {
+  .native-channel-list[data-layout='list'] > article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.5rem;
+  }
+  .native-channel-list[data-layout='list'] > article > * {
+    grid-column: 1/-1;
+    margin-block: 0;
+  }
+  .native-channel-list[data-layout='list'] > article > .native-catalog-actions {
+    grid-column: 1;
+  }
+  .native-channel-list[data-layout='list'] > article > details:not([open]) {
+    grid-column: 2;
+    align-self: center;
+  }
+  .native-channel-list[data-layout='list']
+    .native-channel-details[open]
+    > summary {
+    margin-inline-start: auto;
+  }
+}
+@container routing (max-width: 54rem) {
+  .native-status-switch {
+    flex-basis: 100%;
+  }
+  .native-status-switch > button {
+    min-height: 2.75rem;
+  }
+  .native-routing-toolbar > button {
+    flex: 1 1 auto;
+  }
+}
+@container routing (max-width: 40rem) {
+  .native-routing .native-routing-tab {
+    padding-inline: 0.625rem;
+  }
+  .native-routing .native-routing-tab > svg {
+    display: none;
+  }
+  .native-channel-list[data-layout] > article {
+    padding: 1rem 0.25rem 0.625rem;
+  }
+  .native-channel-list > article[data-selected] {
+    box-shadow: none;
+  }
+  .native-channel-actions {
+    background: var(--card);
+    padding: 0.25rem;
+    border-radius: var(--radius-lg);
+  }
+}
+@media (min-height: 48rem) {
+  @container routing (min-width: 55rem) {
+    .native-selection-bar[data-active]:not(:has(+ form)) {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      box-shadow: 0 5px 16px -12px
+        color-mix(in oklab, var(--foreground) 25%, transparent);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .native-channel-list > article {
+    transition:
+      background-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+  .native-channel-filters:not([hidden]),
+  .native-channel-details[open] > div,
+  .native-selection-bar [data-slot='channel-batch-actions'] {
+    animation: channel-reveal 175ms cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  .native-channel-details > summary svg {
+    transition: transform 170ms ease;
+  }
+  .native-catalog-breakdown span {
+    transition: flex-grow 200ms ease-out;
+  }
+  @keyframes channel-reveal {
+    from {
+      opacity: 0.3;
+      transform: translateY(-4px);
+    }
+  }
+}

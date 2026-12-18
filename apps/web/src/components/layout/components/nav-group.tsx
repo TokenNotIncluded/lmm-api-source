@@ -54,6 +54,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useModelPlaza } from '@/context/model-plaza-provider'
 
+import { CONSOLE_SHORTCUTS } from '../lib/shortcuts'
 import { checkIsActive } from '../lib/url-utils'
 import type {
   NavCollapsible,
@@ -157,7 +158,17 @@ function SidebarMenuLink({
 }) {
   const { setOpenMobile } = useSidebar()
   const active = checkIsActive(href, item)
+  const shortcut =
+    !item.disabled &&
+    !item.badge &&
+    CONSOLE_SHORTCUTS.find(
+      (entry) => entry.to === item.url && entry.group === 'navigation'
+    )
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (item.disabled) {
+      event.preventDefault()
+      return
+    }
     if (onModelPanelClick) {
       event.preventDefault()
       onModelPanelClick(event.currentTarget)
@@ -172,11 +183,28 @@ function SidebarMenuLink({
       <SidebarMenuButton
         isActive={active}
         tooltip={item.title}
-        render={<Link to={item.url} onClick={handleClick} />}
+        className='group/destination'
+        render={
+          <Link
+            to={item.url}
+            disabled={item.disabled}
+            onClick={handleClick}
+            aria-current={active ? 'page' : undefined}
+          />
+        }
       >
         {item.icon && <item.icon className='shrink-0' />}
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
         {item.badge && <NavBadge>{item.badge}</NavBadge>}
+        {shortcut && (
+          <kbd
+            aria-hidden='true'
+            dir='ltr'
+            className='hidden shrink-0 font-mono text-[0.66rem] font-normal tracking-wide opacity-0 transition-opacity duration-150 group-hover/destination:opacity-75 group-focus-visible/destination:opacity-75 group-data-[collapsible=icon]:hidden motion-reduce:transition-none md:inline'
+          >
+            {shortcut.keys.join(' ')}
+          </kbd>
+        )}
       </SidebarMenuButton>
       {active && (
         <ConsoleNavigationMarker surface='sidebar' selectionId={selectionId} />
@@ -212,6 +240,7 @@ function SidebarMenuCollapsible({
 
   return (
     <Collapsible
+      disabled={item.disabled}
       open={isOpen}
       onOpenChange={setIsOpen}
       className='group/collapsible'
@@ -237,6 +266,8 @@ function SidebarMenuCollapsible({
                   render={
                     <Link
                       to={subItem.url}
+                      disabled={item.disabled || subItem.disabled}
+                      aria-current={active ? 'page' : undefined}
                       onClick={() => setOpenMobile(false)}
                     />
                   }
@@ -276,6 +307,7 @@ function SidebarMenuCollapsedDropdown({
     <SidebarMenuItem>
       <DropdownMenu>
         <DropdownMenuTrigger
+          disabled={item.disabled}
           className='group/dropdown-trigger'
           render={
             <SidebarMenuButton
@@ -298,9 +330,11 @@ function SidebarMenuCollapsedDropdown({
             {item.items.map((sub) => (
               <DropdownMenuItem
                 key={`${sub.title}-${sub.url}`}
+                disabled={item.disabled || sub.disabled}
                 render={
                   <Link
                     to={sub.url}
+                    disabled={item.disabled || sub.disabled}
                     className={`${checkIsActive(href, sub) ? 'bg-secondary' : ''}`}
                   />
                 }

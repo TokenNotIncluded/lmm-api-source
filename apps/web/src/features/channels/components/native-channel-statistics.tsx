@@ -146,46 +146,61 @@ export function NativeChannelOperationsSummary({
           </div>
         ))}
       </dl>
+      {value.total > 0 && (
+        <div aria-hidden='true' className='native-catalog-breakdown'>
+          <span style={{ flexGrow: value.successful }} className='bg-success' />
+          <span style={{ flexGrow: value.failed }} className='bg-destructive' />
+          <span
+            style={{ flexGrow: value.untested }}
+            className='bg-muted-foreground/30'
+          />
+        </div>
+      )}
     </section>
   )
 }
 
 export function NativeChannelStatisticsSummary({
   value,
+  diagnostics = false,
 }: {
+  diagnostics?: boolean
   value: NativeChannelStatistics | undefined
 }) {
   const { t } = useTranslation()
   if (!value) return null
   const balance = value.observation
+  if (diagnostics && !value.routing_health) return null
   const metrics: {
     label: string
     value: string
     title?: string
     tone?: string
-  }[] = [
-    {
-      label: t('channelCounters.lifetime'),
-      value: value.lifetime.complete
-        ? `${value.lifetime.total_usd} USD`
-        : t('Unknown'),
-    },
-    {
-      label: t('Balance'),
-      value:
-        balance?.balance === null || balance?.balance === undefined
-          ? t('Unknown')
-          : `${balance.balance} ${balance.unit_label ?? t('channelBalance.unitUnknown')}`,
-      title: balance?.balance == null ? t('Unavailable') : undefined,
-    },
-    {
-      label: t('channelSorting.catalogDuration'),
-      value:
-        value.response_time === null
-          ? t('Unknown')
-          : `${value.response_time} ms`,
-    },
-  ]
+  }[] = diagnostics
+    ? []
+    : [
+        {
+          label: t('channelCounters.lifetime'),
+          value: value.lifetime.complete
+            ? `${value.lifetime.total_usd} USD`
+            : t('Unknown'),
+        },
+        {
+          label: t('Balance'),
+          value:
+            balance?.balance === null || balance?.balance === undefined
+              ? t('Unknown')
+              : `${balance.balance} ${balance.unit_label ?? t('channelBalance.unitUnknown')}`,
+          title: balance?.balance == null ? t('Unavailable') : undefined,
+        },
+        {
+          label: t('channelSorting.catalogDuration'),
+          value:
+            value.response_time === null
+              ? t('Unknown')
+              : `${value.response_time} ms`,
+        },
+      ]
   const health = value.routing_health
   if (health) {
     const states = {
@@ -202,8 +217,8 @@ export function NativeChannelStatisticsSummary({
     }
     const time = (seconds: number | null) =>
       seconds === null ? '—' : new Date(seconds * 1000).toLocaleString()
-    metrics.push(
-      {
+    if (!diagnostics) {
+      metrics.push({
         label: t('Health'),
         value: states[health.state],
         tone: {
@@ -212,32 +227,42 @@ export function NativeChannelStatisticsSummary({
           auto_disabled: 'text-destructive',
           degraded: 'text-warning',
         }[health.state],
-      },
-      {
-        label: t('Scope'),
-        value: health.disabled_scope
-          ? {
-              manual: t('Manual'),
-              channel: t('Channel'),
-              credential: t('API Key'),
-            }[health.disabled_scope]
-          : '—',
-      },
-      { label: t('Available keys'), value: String(health.available_key_count) },
-      {
-        label: t('Disabled Reason'),
-        value: health.reason ? reasons[health.reason] : '—',
-      },
-      { label: t('Last probe'), value: time(health.last_probe_at) },
-      {
-        label: t('Latency'),
-        value: health.latency_ms === null ? '—' : `${health.latency_ms} ms`,
-      },
-      { label: t('Next recovery check'), value: time(health.next_probe_at) }
-    )
+      })
+    } else {
+      metrics.push(
+        {
+          label: t('Scope'),
+          value: health.disabled_scope
+            ? {
+                manual: t('Manual'),
+                channel: t('Channel'),
+                credential: t('API Key'),
+              }[health.disabled_scope]
+            : '—',
+        },
+        {
+          label: t('Available keys'),
+          value: String(health.available_key_count),
+        },
+        {
+          label: t('Disabled Reason'),
+          value: health.reason ? reasons[health.reason] : '—',
+        },
+        { label: t('Last probe'), value: time(health.last_probe_at) },
+        {
+          label: t('Latency'),
+          value: health.latency_ms === null ? '—' : `${health.latency_ms} ms`,
+        },
+        { label: t('Next recovery check'), value: time(health.next_probe_at) }
+      )
+    }
   }
   return (
-    <dl className='grid grid-cols-2 gap-x-4 gap-y-3 text-sm [overflow-wrap:anywhere] @min-[32rem]/channel:grid-cols-3 @min-[55rem]/channel:grid-cols-5'>
+    <dl
+      className={
+        diagnostics ? 'native-channel-diagnostics' : 'native-channel-summary'
+      }
+    >
       {metrics.map((metric) => (
         <div key={metric.label} className='min-w-0 space-y-1'>
           <dt className='text-muted-foreground text-xs'>{metric.label}</dt>

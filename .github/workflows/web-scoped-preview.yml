@@ -47,6 +47,10 @@ on:
         description: Run console overview display and data-state checks
         type: boolean
         default: false
+      verify_console:
+        description: Exercise console channels, settings, navigation and device management
+        type: boolean
+        default: false
       verify_design:
         description: Verify homepage motion and shared controls in desktop and mobile browsers
         type: boolean
@@ -232,6 +236,24 @@ jobs:
           bun run typecheck:web
           bun run --filter @lmm/web build
           bun run --filter @lmm/web bundle:check
+      - name: Verify channel configuration and device management
+        if: "!cancelled() && inputs.component == 'web' && inputs.verify_console"
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          failed=0
+          for test in src/features/channels/components/native-{routing-management,channel-sorting}.test.tsx \
+            src/features/profile/components/login-session*.test.{ts,tsx} \
+            src/features/profile/components/__tests__/login-session-utils.test.ts \
+            src/features/ssmcp/*.test.ts \
+            src/components/layout/lib/console-navigation.test.ts \
+            src/components/layout/components/{quick-switch-provider,nav-group}.test.tsx \
+            src/features/system-settings/utils/settings-search-index.test.ts \
+            src/features/system-settings/content/conversation-starter-settings.test.tsx \
+            src/routes/route-aliases.test.ts; do
+            bun test --preload ./scripts/test-preload.mjs --timeout 20000 "./$test" || failed=1
+          done
+          exit "$failed"
       - name: Verify homepage and shared component regressions
         if: inputs.component == 'web' && inputs.verify_design
         working-directory: apps/web
@@ -273,7 +295,7 @@ jobs:
           fi
           exit "$failed"
       - name: Review homepage motion and shared controls in Chromium
-        if: "!cancelled() && steps.web_build.outcome == 'success' && inputs.verify_design"
+        if: "!cancelled() && steps.web_build.outcome == 'success' && (inputs.verify_design || inputs.verify_console)"
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/motion-design-browser/node_modules/playwright/index.mjs
           HOME_REVIEW_ORIGIN: http://127.0.0.1:4175
@@ -295,6 +317,12 @@ jobs:
           trap 'kill "$preview_pid" "$components_pid" 2>/dev/null || true' EXIT
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4175/ -o /dev/null
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 'http://127.0.0.1:4174/?ui_review=1' -o /dev/null
+          if [[ "${{ inputs.verify_console }}" == true ]]; then
+            CONSOLE_REVIEW_OUTPUT="$RUNNER_TEMP/motion-design-results/management" \
+              CONSOLE_REVIEW_ROUTES="/channels,/ssmcp,/profile?tab=security#login-sessions,/system-settings" \
+              node apps/web/scripts/console-page-review.mjs
+          fi
+          if [[ "${{ inputs.verify_design }}" != true ]]; then exit 0; fi
           set +e
           node apps/web/scripts/home-design-review.mjs
           home_status=$?
@@ -314,7 +342,7 @@ jobs:
           test "$pages_status" -eq 0
           test "$pricing_status" -eq 0
       - name: Preserve homepage and shared component browser evidence
-        if: always() && inputs.component == 'web' && inputs.verify_design
+        if: always() && inputs.component == 'web' && (inputs.verify_design || inputs.verify_console)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: lmm-web-design-${{ env.SOURCE_REVISION }}

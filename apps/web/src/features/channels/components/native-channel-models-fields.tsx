@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { ChevronDown } from 'lucide-react'
-import { useState, type Ref } from 'react'
+import { useId, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,6 @@ import {
   nativeProtocolLabel,
   nativeProtocols,
   newNativeContext,
-  readChannelDraft,
   toggleChannelAttachment,
   updateChannelAttachment,
   type NativeChannelDraft,
@@ -67,27 +66,44 @@ function IntegerField({
   )
 }
 
+// These optional controls do not participate in form validation. Their values
+// live in the channel draft, so closed rows need no mounted protocol switches.
+function ForwardingDetails({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className='min-h-11 cursor-pointer py-3 text-sm font-medium'>
+        {t('Request forwarding')}
+      </summary>
+      {open && children}
+    </details>
+  )
+}
+
 /** Model bindings edit the same channel draft that the CAS save publishes. */
 export function NativeChannelModelsFields({
   ref,
   configuredOnly = false,
-  document,
+  draft,
   configuration,
   disabled,
   onChange,
 }: {
   ref?: Ref<HTMLDetailsElement>
   configuredOnly?: boolean
-  document: string
+  draft: NativeChannelDraft | null
   configuration: NativeConfiguration
   disabled: boolean
   onChange: (document: string) => void
 }) {
   const { t } = useTranslation()
   const [modelSearch, setModelSearch] = useState('')
+  const [find, setFind] = useState('')
+  const prefix = useId()
   const [selected, setSelected] = useState<string[]>([])
   const [collapsed, setCollapsed] = useState<number[]>(() => {
-    const initial = readChannelDraft(document)
+    const initial = draft
     return (
       initial?.attachments
         .filter((attachment) =>
@@ -100,7 +116,6 @@ export function NativeChannelModelsFields({
         .map((attachment) => attachment.route_id) ?? []
     )
   })
-  const draft = readChannelDraft(document)
   if (!draft) return null
   const current = draft
   const routes = new Map(
@@ -114,16 +129,51 @@ export function NativeChannelModelsFields({
     if (group) group.push(item)
     else configured.set(key, [item])
   }
+  const rows = [...configured.values()]
+  const rowIds = rows.map(([item]) => item.route_id)
+  const collapsedIds = new Set(collapsed)
+  const allCollapsed = rowIds.every((id) => collapsedIds.has(id))
+  const query = find.trim().toLowerCase()
+  const destinations = query
+    ? rows.flatMap(([item]) => {
+        const name = routes.get(item.route_id)?.model
+        const label = [
+          ...new Set(
+            [
+              configuration.bindings.models[item.route_id]?.display_name,
+              name,
+              item.upstream_model,
+            ].filter(Boolean)
+          ),
+        ].join(' · ')
+        return label.toLowerCase().includes(query)
+          ? [{ label, id: item.route_id }]
+          : []
+      })
+    : []
+  const contexts = new Map(
+    draft.contexts.map((context) => [context.upstream_model, context])
+  )
+  const published = new Set(
+    configuration.bindings.contexts
+      .filter(
+        (context) =>
+          context.upstream_id === draft.id && context.contract_revision !== ''
+      )
+      .map((context) => context.upstream_model)
+  )
   const removingLastModel = draft.enabled && configured.size === 1
   const openAi =
     draft.protocol === 'openai_chat' || draft.protocol === 'openai_responses'
   const put = (next: NativeChannelDraft) =>
     onChange(JSON.stringify(next, null, 2))
-  const available = configuration.routing.routes.filter(
-    (route) =>
-      (draft.groups ?? []).includes(route.group) &&
-      !draft.attachments.some((item) => item.route_id === route.id)
-  )
+  const attached = new Set(draft.attachments.map((item) => item.route_id))
+  const available = configuredOnly
+    ? []
+    : configuration.routing.routes.filter(
+        (route) =>
+          (draft.groups ?? []).includes(route.group) && !attached.has(route.id)
+      )
   const names = [...new Set(available.map((route) => route.model))]
   const searchTerm = modelSearch.trim().toLowerCase()
   const matches = names.filter((model) =>
@@ -181,7 +231,7 @@ export function NativeChannelModelsFields({
   return (
     <details
       ref={ref}
-      className='group/models min-w-0 space-y-3 border-t'
+      className='group/models min-w-0 scroll-mt-16 space-y-3 border-t'
       aria-label={t('Models')}
     >
       <summary className='flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 focus-visible:outline-2 [&::-webkit-details-marker]:hidden'>
@@ -189,13 +239,12 @@ export function NativeChannelModelsFields({
           {configuredOnly ? t('Configured') : t('Models')}
         </span>
         <span className='text-muted-foreground min-w-0 flex-1 truncate text-sm'>
-          {[...configured.values()]
+          {rows
             .slice(0, 2)
             .map(
               ([attachment]) =>
-                configuration.routing.routes.find(
-                  (route) => route.id === attachment.route_id
-                )?.model ?? attachment.upstream_model
+                routes.get(attachment.route_id)?.model ??
+                attachment.upstream_model
             )
             .join(' · ') || t('No models selected')}
         </span>
@@ -209,7 +258,66 @@ export function NativeChannelModelsFields({
           className='size-4 shrink-0 transition-transform group-open/models:rotate-180 motion-reduce:transition-none'
         />
       </summary>
-      {[...configured.values()].map((attachments) => {
+      {rows.length > 1 && (
+        <div className='min-w-0 space-y-2'>
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
+            <Input
+              aria-label={t('Search models')}
+              placeholder={t('Search models')}
+              className='min-h-11 flex-1 basis-40'
+              autoComplete='off'
+              type='search'
+              value={find}
+              onChange={(event) => setFind(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.preventDefault()
+              }}
+            />
+            <Button
+              type='button'
+              variant='ghost'
+              className='min-h-11'
+              onClick={() => setCollapsed(allCollapsed ? [] : rowIds)}
+            >
+              {allCollapsed ? t('Expand all') : t('Collapse all')}
+            </Button>
+          </div>
+          {query && (
+            <div className='bg-muted/40 max-h-48 min-w-0 overflow-y-auto overscroll-contain rounded-lg p-1'>
+              {destinations.length === 0 && (
+                <p role='status' className='text-muted-foreground p-3 text-sm'>
+                  {t('No models found')}
+                </p>
+              )}
+              {destinations.map(({ label, id }) => (
+                <button
+                  key={id}
+                  type='button'
+                  aria-controls={prefix + id}
+                  className='hover:bg-muted focus-visible:outline-ring block min-h-11 w-full cursor-pointer rounded-md p-2 text-start font-mono text-sm [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:-outline-offset-2'
+                  onClick={(event) => {
+                    const target =
+                      event.currentTarget.ownerDocument.getElementById(
+                        prefix + id
+                      )
+                    setCollapsed((ids) => ids.filter((item) => item !== id))
+                    setFind('')
+                    requestAnimationFrame(() => {
+                      target
+                        ?.querySelector('summary')
+                        ?.focus({ preventScroll: true })
+                      target?.scrollIntoView?.({ block: 'start' })
+                    })
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {rows.map((attachments) => {
         const [attachment] = attachments
         const route = routes.get(attachment.route_id)
         function patchModel(patch: Partial<NativeTargetFieldsValue>) {
@@ -245,21 +353,24 @@ export function NativeChannelModelsFields({
           ...(openAi || flags ? ['legacy_openai'] : []),
         ]
         const metadata = configuration.bindings.models[attachment.route_id]
-        const context = draft.contexts.find(
-          (item) => item.upstream_model === attachment.upstream_model
-        )
+        const context = contexts.get(attachment.upstream_model)
         const enforcesOutputLimit = context?.enforces_output_token_limit
-        const publishedContract = configuration.bindings.contexts.some(
-          (item) =>
-            item.upstream_id === draft.id &&
-            item.upstream_model === attachment.upstream_model &&
-            item.contract_revision !== ''
-        )
+        const publishedContract = published.has(attachment.upstream_model)
+        const modelLabel =
+          metadata?.display_name || route?.model || attachment.upstream_model
+        const groupNames = [
+          ...new Set(
+            attachments
+              .map((item) => routes.get(item.route_id)?.group)
+              .filter(Boolean)
+          ),
+        ]
         return (
           <details
             key={attachment.route_id}
-            className='group/model min-w-0 border-t'
-            open={!collapsed.includes(attachment.route_id)}
+            id={prefix + attachment.route_id}
+            className='group/model min-w-0 scroll-mt-16 border-t'
+            open={!collapsedIds.has(attachment.route_id)}
             onToggle={(event) => {
               const open = event.currentTarget.open
               setCollapsed((ids) =>
@@ -276,11 +387,22 @@ export function NativeChannelModelsFields({
             <summary className='flex min-h-16 min-w-0 cursor-pointer list-none items-center justify-between gap-3 py-4 focus-visible:outline-2 focus-visible:outline-offset-4 [&::-webkit-details-marker]:hidden'>
               <span className='min-w-0 space-y-1'>
                 <span className='block font-mono text-sm font-medium [overflow-wrap:anywhere]'>
-                  {metadata?.display_name ||
-                    route?.model ||
-                    attachment.upstream_model}
+                  {modelLabel}
+                </span>
+                <span className='text-muted-foreground block text-xs [overflow-wrap:anywhere]'>
+                  {modelLabel !== attachment.upstream_model && (
+                    <span className='me-2 font-mono'>
+                      → {attachment.upstream_model}
+                    </span>
+                  )}
+                  {groupNames.join(' · ')}
                 </span>
               </span>
+              {!context?.contract_revision.trim() && (
+                <span className='text-destructive ms-auto text-xs font-medium [overflow-wrap:anywhere]'>
+                  {t('Incomplete')}
+                </span>
+              )}
               <ChevronDown
                 className='text-muted-foreground size-4 shrink-0 transition-transform group-open/model:rotate-180 motion-reduce:transition-none'
                 aria-hidden='true'
@@ -434,10 +556,7 @@ export function NativeChannelModelsFields({
                   </label>
                 </div>
               </details>
-              <details>
-                <summary className='cursor-pointer py-2 text-sm font-medium'>
-                  {t('Request forwarding')}
-                </summary>
+              <ForwardingDetails>
                 <label className={fieldClass}>
                   <span>{t('Request forwarding')}</span>
                   <select
@@ -494,13 +613,13 @@ export function NativeChannelModelsFields({
                   >
                     {t('Automatic')}
                   </Button>
-                  <div className='grid gap-2 sm:grid-cols-2'>
+                  <div className='grid min-w-0 gap-2 @min-[40rem]/routing:grid-cols-2'>
                     {nativeProtocols.map((protocol) => {
                       const enabled = enabledProtocols.includes(protocol)
                       return (
                         <label
                           key={protocol}
-                          className='flex items-center gap-2 text-sm'
+                          className='flex min-h-11 min-w-0 items-center gap-2 text-sm [overflow-wrap:anywhere]'
                         >
                           <Checkbox
                             checked={enabled}
@@ -560,7 +679,7 @@ export function NativeChannelModelsFields({
                     })}
                   </fieldset>
                 )}
-              </details>
+              </ForwardingDetails>
             </fieldset>
           </details>
         )
@@ -578,6 +697,10 @@ export function NativeChannelModelsFields({
             placeholder={t('Search models')}
             className='min-h-11'
             value={modelSearch}
+            type='search'
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault()
+            }}
             disabled={disabled}
             onChange={(event) => setModelSearch(event.target.value)}
           />

@@ -33,6 +33,7 @@ const origin = reviewUrl.origin
 const output = process.env.CONSOLE_REVIEW_OUTPUT
 if (!output) throw new Error('CONSOLE_REVIEW_OUTPUT is required')
 await mkdir(output, { recursive: true })
+const sessionsPath = '/profile?tab=security#login-sessions'
 const userRoutes = [
   '/temporary-activations',
   '/',
@@ -43,6 +44,8 @@ const userRoutes = [
   '/wallet',
   '/company',
   '/profile',
+  sessionsPath,
+  '/ssmcp',
   '/chat-management',
   '/drawing',
   '/usage-logs/common',
@@ -192,9 +195,84 @@ async function checkOverviewMotion(page, width) {
   assert.equal(await offset(), 'none')
 }
 
+// The admin persona supplies two synthetic channels. Exercise draft protection
+// and list controls, without submitting the editor or touching any credentials.
+async function checkChannels(page, capture) {
+  const workspace = page.getByRole('region', { name: /^(Configuration|配置)$/ })
+  const primaryName = 'Synthetic primary provider'
+  const primary = workspace.getByRole('article', { name: primaryName })
+  const fallback = workspace.getByRole('article', {
+    name: 'Synthetic fallback provider',
+  })
+  await primary.waitFor()
+  await fallback.waitFor()
+  const search = workspace.getByLabel(/^(Search|搜索)$/)
+  const filter = workspace.getByRole('button', { name: /^(Filter|筛选)/ })
+  const quickStatus = workspace.getByRole('group', { name: /^(Status|状态)$/ })
+  await quickStatus.getByRole('button', { name: /^(Enabled|已启用)$/ }).click()
+  await filter.click()
+  const status = workspace.getByRole('combobox', { name: /^(Status|状态)$/ })
+  assert.equal(await status.inputValue(), 'enabled')
+  await fallback.waitFor({ state: 'hidden' })
+  await primary.waitFor()
+  await capture('-enabled')
+  await filter.click()
+  await search.fill('fallback')
+  await workspace
+    .getByText(/^(No results found|搜索无结果)$/)
+    .first()
+    .waitFor()
+  assert.equal(await workspace.getByRole('article').count(), 0)
+  await search.press('Escape')
+  assert.equal(await search.inputValue(), '')
+  await primary.waitFor()
+  assert.equal(await fallback.count(), 0)
+  await workspace
+    .getByRole('button', { name: /^(Clear filters|清除筛选)$/ })
+    .first()
+    .click()
+  assert.equal(await search.inputValue(), '')
+  await primary.waitFor()
+  await fallback.waitFor()
+  if (page.viewportSize().width === 1440) {
+    await workspace
+      .getByRole('button', { name: /^(Card view|卡片视图)$/ })
+      .click()
+    await workspace.locator('[data-layout="cards"] article').first().waitFor()
+    await capture('-cards')
+    await workspace
+      .getByRole('button', { name: /^(List view|列表视图)$/ })
+      .click()
+  }
+  const edit = primary.locator('button[data-action="edit"]')
+  await edit.click()
+  const sheet = page.locator('[data-slot="sheet-content"]:visible')
+  const name = sheet.getByRole('textbox', { name: /^(Name|名称)$/ })
+  assert.equal(await name.inputValue(), primaryName)
+  await capture('-editor')
+  await name.fill('Unsaved local draft')
+  const nav = sheet.getByRole('navigation')
+  await nav.getByRole('button', { name: /^(Routing|路由)$/ }).click()
+  const routing = sheet.getByRole('region', { name: /^(Routing|路由)$/ })
+  assert.ok(await routing.evaluate((node) => node === document.activeElement))
+  await capture('-routing')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^(Stay|留下来)$/ }).click()
+  assert.equal(await name.inputValue(), 'Unsaved local draft')
+  await sheet.getByRole('button', { name: /^(Cancel|取消)$/ }).click()
+  await page.getByRole('button', { name: /^(Leave|离开)$/ }).click()
+  await sheet.waitFor({ state: 'hidden' })
+  await primary.waitFor()
+  await edit.click()
+  assert.equal(await name.inputValue(), primaryName)
+  await page.keyboard.press('Escape')
+  await sheet.waitFor({ state: 'hidden' })
+  await capture('-discarded')
+}
+
 async function snapshot(page, persona, destination, errors, suffix = '') {
   await settle(page)
-  const name = `${persona}${destination.replaceAll('/', '-')}-${page.viewportSize().width}${suffix}`
+  const name = `${persona}${destination.replaceAll(/[/?=#]/g, '-')}-${page.viewportSize().width}${suffix}`
   const text = await page.locator('body').innerText()
   const dimensions = await page.evaluate(() => ({
     width: innerWidth,
@@ -324,6 +402,11 @@ try {
           },
         })
       }
+      if (url.pathname === '/.well-known/oauth-protected-resource/mcp') {
+        return route.fulfill({
+          json: { resource: `${origin}/mcp`, authorization_servers: [origin] },
+        })
+      }
       if (url.pathname === '/api/status') {
         return route.fulfill({
           json: {
@@ -337,7 +420,10 @@ try {
           },
         })
       }
-      if (url.pathname.startsWith('/api/')) {
+      if (
+        url.pathname.startsWith('/api/') ||
+        url.pathname.startsWith('/core/')
+      ) {
         errors.push(`NETWORK: ${route.request().method()} ${url.pathname}`)
         return route.abort('blockedbyclient')
       }
@@ -356,10 +442,16 @@ try {
         )
       }
     })
-    await page.goto(
-      `${origin}${routes[0]}?debug_persona=${persona}&console_review=1${populatedPricing ? '&pricing_review=populated' : ''}`,
-      { waitUntil: 'domcontentloaded', timeout: 30_000 }
-    )
+    const initial = new URL(routes[0], origin)
+    initial.searchParams.set('debug_persona', persona)
+    initial.searchParams.set('console_review', '1')
+    if (populatedPricing) {
+      initial.searchParams.set('pricing_review', 'populated')
+    }
+    await page.goto(initial.href, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30_000,
+    })
     // Cold development bundles can need more time to load the debug entry.
     // Route/error/unknown-request assertions below remain unchanged.
     await page.getByTestId('persona-debug-trigger').waitFor({ timeout: 30_000 })
@@ -411,6 +503,27 @@ try {
           await page
             .locator('[data-slot="popover-content"] textarea')
             .waitFor({ state: 'hidden' })
+        }
+        if (destination === sessionsPath) {
+          const sessions = page.locator('#login-sessions')
+          await sessions
+            .getByText(/^(Current|当前)$/)
+            .first()
+            .waitFor()
+          await sessions.scrollIntoViewIfNeeded()
+          assert.equal(
+            await sessions
+              .getByRole('button', {
+                name: /^(Sign out other sessions|退出其他会话)$/,
+              })
+              .isDisabled(),
+            true
+          )
+        }
+        if (destination === '/ssmcp') {
+          const address = page.getByLabel(/^(MCP address|MCP 地址)$/)
+          assert.equal(await address.inputValue(), `${origin}/mcp`)
+          await page.locator('a[href="/ssmcp/mounts"]').first().waitFor()
         }
         for (const theme of ['light', 'dark']) {
           await page.evaluate((mode) => {
@@ -489,7 +602,34 @@ try {
             }
           }
         }
-        if (['/usage-logs/common', '/channels'].includes(destination)) {
+        if (destination === '/ssmcp') {
+          // Only read the installer text. Never run a command or write to the clipboard.
+          const unix = page.getByRole('textbox', { name: 'Linux / macOS' })
+          const windows = page.getByRole('textbox', {
+            name: 'Windows PowerShell',
+          })
+          assert.ok((await unix.inputValue()).includes('/install.sh'))
+          await page.getByRole('tab', { name: 'Windows PowerShell' }).click()
+          assert.ok((await windows.inputValue()).includes('/install.ps1'))
+          assert.equal(await windows.isEditable(), false)
+          await snapshot(page, persona, destination, errors, '-windows')
+          await page.getByRole('tab', { name: 'Linux / macOS' }).click()
+          await unix.waitFor()
+        }
+        if (destination === '/channels') {
+          await checkChannels(page, (suffix) =>
+            snapshot(page, persona, destination, errors, suffix)
+          )
+        }
+        if (destination === sessionsPath) {
+          const sessions = page.locator('#login-sessions')
+          await sessions.locator('details > summary').click()
+          await sessions
+            .getByText('Local browser preview', { exact: true })
+            .waitFor()
+          await snapshot(page, persona, destination, errors, '-details')
+        }
+        if (destination === '/usage-logs/common') {
           const button = page.locator('.console-toolbar button[aria-controls]')
           if (await button.count()) {
             await button.click()

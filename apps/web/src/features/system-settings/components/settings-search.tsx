@@ -199,6 +199,11 @@ export function SettingsSearch() {
                   >
                     <span className='min-w-0 flex-1 [overflow-wrap:anywhere]'>
                       {entry.section}
+                      {entry.matchedField && (
+                        <span className='text-muted-foreground mt-0.5 block text-xs font-normal'>
+                          {entry.matchedField}
+                        </span>
+                      )}
                     </span>
                     {activeUrl === entry.url && (
                       <Check

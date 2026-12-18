@@ -2401,12 +2401,12 @@ test('mixed suppliers only suggest APIs from a concrete operation or exact publi
     )?.id,
     'custom'
   )
-  assert.deepEqual(detect(endpoint + '/messages'), {
+  assert.deepEqual(detect(`${endpoint}/messages`), {
     source: 'operation',
     protocol: 'anthropic_messages',
     endpoint,
   })
-  assert.deepEqual(detect(endpoint + '/chat/completions'), {
+  assert.deepEqual(detect(`${endpoint}/chat/completions`), {
     source: 'operation',
     protocol: 'openai_chat',
     endpoint,
@@ -3874,7 +3874,7 @@ test('vendor fields validate UTF-8 lengths, normalized duplicates and submit the
   assert.match(form.textContent ?? '', /Duplicate/)
   await changeInput(name, '厂'.repeat(43))
   assert.equal(save.disabled, true)
-  const valid = '厂'.repeat(42) + 'AB'
+  const valid = `${'厂'.repeat(42)}AB`
   await changeInput(name, valid)
   assert.equal(save.disabled, false)
   const updateNote = async (text: string) =>
@@ -5285,7 +5285,7 @@ test('selected route review commits the exact preview digest only for the checke
   }) => {
     const ok = (data: unknown) => ({ data: { success: true, data } })
     if (options.method === 'GET') return ok(structuredClone(config))
-    calls.push(options.method + ' ' + options.url)
+    calls.push(`${options.method} ${options.url}`)
     const data = required(options.data)
     if (options.url.endsWith('/configuration/preview')) {
       preview = data
@@ -5923,4 +5923,113 @@ test('official price preview preserves a confirmed free scalar write across four
   )
   assert.deepEqual(sent, ['GET', 'POST'])
   assert.deepEqual(seen.changes.added, [route.model])
+})
+
+test('channel editor jumps between sections and stages only the model bindings checked across searches', async () => {
+  const config: NativeConfiguration = fixture()
+  for (let index = 1; index <= 7; index++) {
+    config.routing.groups.push({ name: `team-${index}`, enabled: true })
+  }
+  for (const [id, model, group] of [
+    [2, 'model-b', 'default'],
+    [3, 'model-c', 'default'],
+    [4, 'model-b', 'team-7'],
+  ] as const) {
+    config.routing.routes.push({
+      ...config.routing.routes[0],
+      id,
+      model,
+      group,
+      targets: [],
+    })
+  }
+  api.request = (async (options: { method: string }) => {
+    assert.equal(options.method, 'GET')
+    return { data: { success: true, data: config } }
+  }) as typeof api.request
+  const container = await mount('channels')
+  await until(() => !!container.textContent?.includes('Private provider'))
+  await act(async () => button(container, 'Edit').click())
+  const form = required(
+    container.querySelector('form[aria-label="Edit Channel"]')
+  )
+  const raw = required(form.querySelector('textarea'))
+  const before = raw.value
+  const nav = required(form.querySelector('nav'))
+  await act(async () => button(nav, 'Models').click())
+  assert.equal(
+    document.activeElement,
+    form.querySelector('section[aria-label="Models"]')
+  )
+  const picker = required(
+    form.querySelector('section[aria-label="Available models"]')
+  )
+  const search = required(
+    picker.querySelector<HTMLInputElement>('input[aria-label="Search models"]')
+  )
+  const choose = async (model: string) => {
+    await changeInput(search, model)
+    const checkbox = required(
+      picker.querySelector<HTMLElement>(`[aria-label="Select model ${model}"]`)
+    )
+    await act(async () => checkbox.click())
+    assert.equal(checkbox.getAttribute('aria-checked'), 'true')
+  }
+  await choose('model-b')
+  await choose('model-c')
+  await changeInput(search, 'nothing')
+  assert.match(picker.textContent ?? '', /No models found/)
+  assert.match(picker.textContent ?? '', /2 selected/)
+  await act(async () =>
+    required(
+      picker.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')
+    ).click()
+  )
+  assert.equal(search.value, '')
+  assert.equal(raw.value, before)
+  await act(async () => button(nav, 'Routing').click())
+  const groups = required(
+    form.querySelector<HTMLInputElement>('input[aria-label="Search groups"]')
+  )
+  await changeInput(groups, 'team-7')
+  await toggleChannelGroup(form, 'team-7')
+  await act(async () => button(picker, 'Add selected models').click())
+  const draft = JSON.parse(raw.value)
+  assert.deepEqual(draft.expected_version, config.version)
+  assert.deepEqual(
+    draft.attachments.map((item: { route_id: number }) => item.route_id),
+    [1, 2, 3]
+  )
+  const configured = required(
+    form.querySelector('details[aria-label="Models"]')
+  )
+  const after = raw.value
+  await act(async () => button(configured, 'Collapse all').click())
+  const row = required(
+    configured.querySelector('fieldset[data-route-id="2"]')?.closest('details')
+  )
+  assert.equal(row.open, false)
+  await changeInput(
+    required(
+      configured.querySelector<HTMLInputElement>(
+        'input[aria-label="Search models"]'
+      )
+    ),
+    'model-b'
+  )
+  await act(async () => button(configured, 'model-b').click())
+  assert.equal(row.open, true)
+  const forwarding = required(
+    [...row.querySelectorAll('details')].find(
+      (item) =>
+        item.querySelector('summary')?.textContent === 'Request forwarding'
+    )
+  )
+  assert.equal(forwarding.querySelector('select'), null)
+  await act(async () => {
+    forwarding.open = true
+    forwarding.dispatchEvent(new Event('toggle'))
+  })
+  assert.ok(forwarding.querySelector('select'))
+  assert.equal(raw.value, after)
 })

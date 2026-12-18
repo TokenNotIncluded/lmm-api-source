@@ -29,6 +29,7 @@ for (const key of [
   'Element',
   'Event',
   'MouseEvent',
+  'KeyboardEvent',
   'PointerEvent',
   'FocusEvent',
   'CustomEvent',
@@ -848,6 +849,42 @@ test('the real settings home keeps personal keys, seller settings and capability
       }),
       true
     )
+    await filterSettingsDirectory(page.container, 'channel health')
+    assert.deepEqual(paths(page.container), [
+      '/system-settings/models/routing-reliability',
+    ])
+    const result = page.container.querySelector('#settings-directory a')
+    assert.ok(result?.textContent?.includes('Channel health checks'))
+    const search = page.container.querySelector<HTMLInputElement>(
+      'input[role="searchbox"]'
+    )
+    assert.ok(search)
+    await act(async () => {
+      search.focus()
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })
+      )
+    })
+    assert.ok(
+      document.activeElement === result,
+      'ArrowDown focuses the first matching link'
+    )
+    const category = page.container.querySelector<HTMLSelectElement>(
+      '#settings-directory select[aria-label="Category"]'
+    )
+    assert.ok(category)
+    await act(async () => {
+      category.value = 'Billing & Payment'
+      category.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    assert.deepEqual(paths(page.container), [])
+    await click(page.container, 'Clear filters')
+    assert.equal(category.value, '')
+    assert.ok(
+      document.activeElement === search,
+      'reset restores the search field'
+    )
+    assert.deepEqual(paths(page.container), links)
     await filterSettingsDirectory(page.container, 'ＢＩＬＬＩＮＧ  waffo')
     assert.deepEqual(paths(page.container), [
       '/system-settings/billing/payment',
@@ -958,6 +995,18 @@ test('the core settings search browses permitted editors and restores them after
           item.textContent?.includes('Quota Settings')
         ),
       'core quota editor'
+    )
+    await search('failure keywords')
+    await until(
+      () =>
+        document
+          .querySelector('[cmdk-item]')
+          ?.textContent?.includes('Failure keywords') === true,
+      'settings palette explains a match by field name'
+    )
+    assert.equal(destinations().length, 1)
+    assert.ok(
+      destinations()[0].endsWith('/system-settings/models/routing-reliability')
     )
     await search('waffo')
     await until(

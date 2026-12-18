@@ -18,7 +18,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import { Link, useLocation } from '@tanstack/react-router'
 import {
+  ArrowLeftRight,
   ChevronRight,
+  ChevronsUpDown,
   ChevronUp,
   CoinsIcon,
   Ellipsis,
@@ -58,10 +60,12 @@ import {
   findConsoleNavItem,
   getConsolePageTitle,
   getConsoleSiteLinks,
+  recentConsoleDestinations,
 } from '../lib/console-navigation'
 import { checkIsActive } from '../lib/url-utils'
 import type { NavGroup as NavGroupProps } from '../types'
 import { NavGroup } from './nav-group'
+import { useQuickSwitch } from './quick-switch-provider'
 import { useAccountBalance } from './use-account-balance'
 
 export function ConsoleLocation() {
@@ -69,6 +73,9 @@ export function ConsoleLocation() {
   const href = useLocation({ select: (location) => location.href })
   const navGroups = useRootSidebarNavigation()
   const { setOpen } = useSearch()
+  const { recentRoutes, runNavigationShortcut } = useQuickSwitch()
+  const previous = recentConsoleDestinations(navGroups, recentRoutes)[0]?.item
+  const previousUrl = previous?.url
   const current = findConsoleNavItem(navGroups, href)
   const title = current?.title ?? t('Console')
   const overview = findConsoleNavItem(navGroups, '/dashboard/overview')
@@ -95,23 +102,51 @@ export function ConsoleLocation() {
           />
         </span>
       )}
-      <span
-        className='hidden min-w-0 truncate text-sm font-medium md:block'
-        data-testid='console-location'
-        title={title}
+      <Button
+        type='button'
+        variant='ghost'
+        className='hidden min-w-0 shrink gap-1.5 px-2 md:flex'
+        title={t('Quick navigation')}
+        aria-haspopup='dialog'
+        aria-keyshortcuts='Control+k Meta+k'
+        onClick={() => setOpen(true)}
       >
-        {title}
-      </span>
+        <span
+          className='min-w-0 truncate'
+          data-testid='console-location'
+          title={title}
+        >
+          {title}
+        </span>
+        <ChevronsUpDown
+          aria-hidden='true'
+          className='text-muted-foreground size-3.5'
+        />
+      </Button>
+      {previous && previousUrl && (
+        <Button
+          type='button'
+          variant='ghost'
+          className='text-muted-foreground hover:text-foreground ms-2 hidden max-w-52 min-w-0 shrink gap-2 px-2 text-sm font-normal xl:flex'
+          title={previous.title}
+          onClick={() => runNavigationShortcut(previousUrl)}
+        >
+          <ArrowLeftRight aria-hidden='true' className='size-3.5' />
+          <span className='sr-only'>{t('Recently visited')}</span>
+          <span className='min-w-0 truncate'>{previous.title}</span>
+        </Button>
+      )}
       <Button
         type='button'
         variant='ghost'
         className='text-muted-foreground h-11 min-w-11 shrink gap-2 px-2 md:hidden'
         aria-label={t('Search')}
+        title={t('Search')}
         aria-haspopup='dialog'
         onClick={() => setOpen(true)}
       >
         <Search aria-hidden='true' />
-        <span className='truncate max-[365px]:sr-only'>{t('Search')}</span>
+        <span className='min-w-0 truncate max-[365px]:sr-only'>{title}</span>
       </Button>
     </>
   )

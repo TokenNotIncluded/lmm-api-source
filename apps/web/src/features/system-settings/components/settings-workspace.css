@@ -60,8 +60,24 @@
 .settings-directory-filter {
   width: min(22rem, 100%);
 }
-.settings-directory > [role='status'] {
-  margin-bottom: 0.875rem;
+.settings-directory-links a:focus-visible {
+  background: var(--muted);
+  scroll-margin-block: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-directory-links a {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+  .settings-directory-links a > svg {
+    transition:
+      opacity 130ms ease,
+      translate 180ms ease-out;
+  }
+  .settings-directory-links a:is(:hover, :focus-visible) > svg {
+    translate: 0.2rem 0;
+  }
 }
 .settings-directory-group {
   display: grid;

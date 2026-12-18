@@ -31,6 +31,9 @@ export type SettingsSearchEntry = {
   url: string
   /** Extra search terms, lowercased. */
   keywords: string[]
+  /** Localized labels only, never option names or values from the server. */
+  fields?: string[]
+  matchedField?: string
 }
 
 export type SettingsSearchableGroup = SettingsSearchEntry & {
@@ -157,6 +160,60 @@ function normalize(value: string) {
   return value.normalize('NFKC').trim().toLowerCase()
 }
 
+// Reuse labels from the actual editors so a field search leads back to
+// recognizable copy, even when the editor itself is lazy loaded.
+function localizedFields(t: TFunction): Record<string, string[]> {
+  return {
+    'auth/custom-oauth': [t('OAuth callback URL'), t('Custom OAuth Providers')],
+    'billing/currency': [t('USD Exchange Rate')],
+    'billing/payment': [
+      t('Wallet top-up presets'),
+      t('Wallet payment methods'),
+      t('Payment notification URL'),
+      t('Payment return URL'),
+      t('Epay Alipay'),
+      t('Epay WeChat Pay'),
+    ],
+    'models/global': [
+      t('Enable Request Passthrough'),
+      t('Use the requested service tier'),
+      t('ChatCompletions -> Responses Compatibility'),
+      t('Keep-alive Ping'),
+      t('Models that skip thinking suffix processing'),
+    ],
+    'models/routing-reliability': [
+      t('Channel health checks'),
+      t('Scheduled channel tests'),
+      t('Channel test mode'),
+      t('Probe interval (seconds)'),
+      t('Retry Times'),
+      t('Request retry'),
+      t('Auto-retry status codes'),
+      t('Auto-disable rules'),
+      t('Auto-disable status codes'),
+      t('Re-enable on success'),
+      t('Failure keywords'),
+    ],
+    'models/channel-affinity': [
+      t('Default TTL (seconds)'),
+      t('Keep affinity when channel is disabled'),
+      t('Switch affinity on success'),
+      t('Model Regex'),
+      t('Clear All Cache'),
+    ],
+    'security/rate-limit': [
+      t('Enable Rate Limiting'),
+      t('Shared group request limits'),
+      t('Requests per user per window'),
+      t('Fixed window (seconds)'),
+    ],
+    'security/ip-access-routing': [
+      t('SSMCP edition for mainland China'),
+      t('Routing rules'),
+    ],
+  }
+}
+
 /** Flatten the localized settings navigation into a searchable index. */
 export function buildSettingsSearchIndex(
   t: TFunction,
@@ -164,6 +221,7 @@ export function buildSettingsSearchIndex(
   scope: 'core' | 'all' = 'core',
   options?: SystemOptionsResponse
 ): SettingsSearchableGroup[] {
+  const fields = localizedFields(t)
   return getSystemSettingsNavGroups(t, role, scope, options)
     .flatMap((group) =>
       group.items.map((section) => {
@@ -175,13 +233,14 @@ export function buildSettingsSearchIndex(
             const boundary = getSettingsBoundary(item.url)
             const id = sectionIdFromUrl(item.url)
             const category = item.url.split('/')[2]?.split('?')[0]
-            const synonyms =
-              (id ? SETTINGS_SYNONYMS[`${category}/${id}`] : undefined) ?? []
+            const key = id ? `${category}/${id}` : ''
+            const synonyms = SETTINGS_SYNONYMS[key] ?? []
             return [
               {
                 group: section.title,
                 section: item.title,
                 url: boundary?.canonical ?? item.url,
+                fields: fields[key],
                 keywords: [section.title, item.title, ...synonyms].map(
                   normalize
                 ),
@@ -202,15 +261,21 @@ export function buildSettingsSearchIndex(
     .filter((group) => group.entries.length > 0)
 }
 
-function scoreEntry(entry: SettingsSearchEntry, needle: string): number {
+function matchTerm(
+  entry: SettingsSearchEntry,
+  needle: string
+): { score: number; field?: string } {
   const section = normalize(entry.section)
-  const group = normalize(entry.group)
-  if (section.startsWith(needle)) return 100
-  if (section.includes(needle)) return 70
-  if (group.includes(needle)) return 50
-  if (entry.keywords.some((keyword) => keyword.includes(needle))) return 30
-  if (entry.url.toLowerCase().includes(needle)) return 20
-  return 0
+  if (section.startsWith(needle)) return { score: 100 }
+  if (section.includes(needle)) return { score: 70 }
+  const field = entry.fields?.find((label) => normalize(label).includes(needle))
+  if (field) return { score: 60, field }
+  if (normalize(entry.group).includes(needle)) return { score: 50 }
+  if (entry.keywords.some((keyword) => keyword.includes(needle))) {
+    return { score: 30 }
+  }
+  if (entry.url.toLowerCase().includes(needle)) return { score: 20 }
+  return { score: 0 }
 }
 
 /**
@@ -227,15 +292,21 @@ export function searchSettings(
   if (!phrase) return index
   const words = phrase.split(/\s+/)
   const rank = (entry: SettingsSearchEntry) => {
-    const exact = scoreEntry(entry, phrase)
-    if (exact || words.length === 1) return exact
-    // Mixed queries may combine a localized group name with a protocol or slug.
-    return words.every((word) => scoreEntry(entry, word) > 0) ? 10 : 0
+    const exact = matchTerm(entry, phrase)
+    if (exact.score || words.length === 1) return exact
+    // All words must match the same destination, including mixed-language searches.
+    let field: string | undefined
+    for (const word of words) {
+      const match = matchTerm(entry, word)
+      if (!match.score) return exact
+      field ??= match.field
+    }
+    return { score: 10, field }
   }
   return index
     .map((group) => {
       const scored = group.entries
-        .map((entry) => ({ entry, score: rank(entry) }))
+        .map((entry) => ({ entry, ...rank(entry) }))
         .filter((item) => item.score > 0)
         .sort((a, b) => b.score - a.score)
       return { group, scored }
@@ -248,7 +319,9 @@ export function searchSettings(
     )
     .map((item) => ({
       ...item.group,
-      entries: item.scored.map((entry) => entry.entry),
+      entries: item.scored.map(({ entry, field }) =>
+        field ? { ...entry, matchedField: field } : entry
+      ),
     }))
 }
 

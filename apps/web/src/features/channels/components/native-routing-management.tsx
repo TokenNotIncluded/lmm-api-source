@@ -11,8 +11,13 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  X,
+  Layers,
+  Route,
+  Building2,
+  LoaderCircle,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -129,6 +134,32 @@ const sections: Array<[Section, string]> = [
   ['models', 'Model routing'],
   ['vendors', 'Vendor'],
 ]
+const sectionIcons = { channels: Layers, models: Route, vendors: Building2 }
+
+// Several targets for one upstream can belong to the same public route.
+// Count it once in the list, and only match enabled targets in local search.
+function indexChannelRoutes(routing?: NativeConfiguration['routing']) {
+  const enabledGroups = new Set(
+    routing?.groups.filter((group) => group.enabled).map((group) => group.name)
+  )
+  const all = new Map<number, NativeModelRoute[]>()
+  const active = new Map<number, NativeModelRoute[]>()
+  for (const route of routing?.routes ?? []) {
+    const available = route.enabled && enabledGroups.has(route.group)
+    for (const target of route.targets) {
+      const id = target.upstream_id
+      const assigned = all.get(id)
+      if (!assigned) all.set(id, [route])
+      else if (assigned.at(-1) !== route) assigned.push(route)
+      if (!available || !target.enabled) continue
+      const live = active.get(id)
+      if (!live) active.set(id, [route])
+      else if (live.at(-1) !== route) live.push(route)
+    }
+  }
+  return { all, active, enabledGroups }
+}
+
 const pretty = (value: unknown) => stringifyNativeDocument(value, 2)
 function readVendorDraft(document: string) {
   try {
@@ -271,6 +302,17 @@ function NativeRoutingWorkspace({
   const [section, setSection] = useState<Section>(initialSection)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
+  const listStart = useRef<HTMLDivElement>(null)
+  const [settledSearch, setSettledSearch] = useState('')
+  const serverChannels = accounting.observations && section === 'channels'
+  const awaitingSearch =
+    serverChannels && search !== '' && settledSearch !== search
+  useEffect(() => {
+    if (!awaitingSearch) return
+    const timer = setTimeout(() => setSettledSearch(search), 180)
+    return () => clearTimeout(timer)
+  }, [awaitingSearch, search])
   const [channelLayout, setChannelLayout] = useState<'cards' | 'list'>('list')
   const filterPanelId = useId()
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -386,6 +428,10 @@ function NativeRoutingWorkspace({
     [client, scope.userId, scope.sessionId, scope.role]
   )
   const configuration = query.data
+  const channelRoutes = useMemo(
+    () => indexChannelRoutes(configuration?.routing),
+    [configuration?.routing]
+  )
   const editorStale = !!(
     editor &&
     configuration &&
@@ -438,8 +484,8 @@ function NativeRoutingWorkspace({
       listingRevision,
     ],
     enabled:
-      accounting.observations &&
-      section === 'channels' &&
+      serverChannels &&
+      !awaitingSearch &&
       !!query.data &&
       (channelSort.sort !== 'balance' || channelSort.unit.trim() !== ''),
     queryFn: async ({ signal }) => {
@@ -470,6 +516,7 @@ function NativeRoutingWorkspace({
     retry: false,
   })
   const verifiedChannelPage =
+    !awaitingSearch &&
     sortedChannels.isSuccess &&
     sortedChannels.isFetchedAfterMount &&
     !sortedChannels.isFetching &&
@@ -477,8 +524,6 @@ function NativeRoutingWorkspace({
     channelListing.anchor.digest === sortedChannels.data.snapshot_digest
       ? sortedChannels.data
       : undefined
-  const serverChannels = accounting.observations && section === 'channels'
-
   function report(cause: unknown) {
     setError(
       nativeTimeoutErrorMessage(cause, t) ??
@@ -510,6 +555,7 @@ function NativeRoutingWorkspace({
     if ('section' in destination) {
       updateChannelSelection([])
       setSearch('')
+      setSettledSearch('')
       setSection(destination.section)
       setPage(1)
     }
@@ -1010,18 +1056,11 @@ function NativeRoutingWorkspace({
     )
   }
 
+  const keyword = search.trim().toLowerCase()
   const matches = (...values: Array<string | number>) =>
-    values.some((value) =>
-      String(value).toLowerCase().includes(search.trim().toLowerCase())
-    )
-  const enabledGroups = new Set(
-    configuration.routing.groups
-      .filter((group) => group.enabled)
-      .map((group) => group.name)
-  )
-  const activeRoutes = configuration.routing.routes.filter(
-    (route) => route.enabled && enabledGroups.has(route.group)
-  )
+    !keyword ||
+    values.some((value) => String(value).toLowerCase().includes(keyword))
+  const { enabledGroups } = channelRoutes
   const localUpstreams = serverChannels
     ? []
     : configuration.routing.upstreams.filter((channel) => {
@@ -1037,11 +1076,7 @@ function NativeRoutingWorkspace({
         ) {
           return false
         }
-        const routes = activeRoutes.filter((route) =>
-          route.targets.some(
-            (target) => target.upstream_id === channel.id && target.enabled
-          )
-        )
+        const routes = channelRoutes.active.get(channel.id) ?? []
         return (
           (!channelFilters.group ||
             routes.some((route) => route.group === channelFilters.group)) &&
@@ -1056,6 +1091,7 @@ function NativeRoutingWorkspace({
       })
   const activeChannelFilters = [
     {
+      key: 'status',
       label: t('Status'),
       value:
         channelFilters.status === 'all'
@@ -1064,8 +1100,9 @@ function NativeRoutingWorkspace({
             ? t('Enabled')
             : t('Disabled'),
     },
-    { label: t('Group'), value: channelFilters.group },
+    { key: 'group', label: t('Group'), value: channelFilters.group },
     {
+      key: 'protocol',
       label: t('Protocol'),
       value: channelFilters.protocol
         ? nativeProtocolLabel(channelFilters.protocol, t)
@@ -1076,11 +1113,25 @@ function NativeRoutingWorkspace({
   const channelFiltersActive = filterCount > 0 || search.trim() !== ''
   const sortChanged =
     serverChannels && (channelSort.sort !== 'id' || channelSort.order !== 'asc')
-  function clearChannelFilters() {
+  function applyFilters(filters: NativeChannelFilters) {
     updateChannelSelection([])
-    setChannelFilters({ status: 'all', group: '', protocol: '' })
-    setSearch('')
+    setChannelFilters(filters)
     setPage(1)
+  }
+  function changeSearch(value: string) {
+    updateChannelSelection([])
+    setSearch(value)
+    if (!value) setSettledSearch('')
+    setPage(1)
+  }
+  function clearSearch() {
+    changeSearch('')
+    searchInput.current?.focus({ preventScroll: true })
+  }
+  function clearChannelFilters() {
+    applyFilters({ status: 'all', group: '', protocol: '' })
+    setSearch('')
+    setSettledSearch('')
   }
   const upstreamById = new Map(
     configuration.routing.upstreams.map((channel) => [channel.id, channel])
@@ -1095,17 +1146,23 @@ function NativeRoutingWorkspace({
   const statisticsById = new Map(
     verifiedChannelPage?.items.map((item) => [item.id, item]) ?? []
   )
-  const models = configuration.routing.routes.filter((route) =>
-    matches(
-      route.id,
-      route.model,
-      route.group,
-      configuration.bindings.models[route.id]?.display_name ?? ''
-    )
-  )
-  const vendors = Object.values(configuration.bindings.vendors).filter(
-    (vendor) => matches(vendor.id, vendor.name)
-  )
+  const models =
+    section !== 'models'
+      ? []
+      : configuration.routing.routes.filter((route) =>
+          matches(
+            route.id,
+            route.model,
+            route.group,
+            configuration.bindings.models[route.id]?.display_name ?? ''
+          )
+        )
+  const vendors =
+    section !== 'vendors'
+      ? []
+      : Object.values(configuration.bindings.vendors).filter((vendor) =>
+          matches(vendor.id, vendor.name)
+        )
   const total =
     section === 'channels'
       ? serverChannels
@@ -1250,7 +1307,7 @@ function NativeRoutingWorkspace({
       <div
         className={
           editor.channelId
-            ? 'min-h-0 flex-1 space-y-6 overflow-y-auto px-5 pb-5 sm:px-7'
+            ? 'min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-7'
             : 'space-y-6'
         }
       >
@@ -1526,11 +1583,29 @@ function NativeRoutingWorkspace({
             : 'mt-6 flex flex-wrap gap-2'
         }
       >
+        {editor.channelId && (editor.document !== editorBaseline || secret) && (
+          <span
+            role='status'
+            className='text-muted-foreground me-auto flex min-w-0 items-center gap-1.5 text-xs [overflow-wrap:anywhere]'
+          >
+            <span
+              aria-hidden='true'
+              className='bg-warning size-1.5 shrink-0 rounded-full'
+            />
+            {t('Unsaved changes')}
+          </span>
+        )}
         <Button
           type='submit'
           className='min-h-11'
           disabled={writeDisabled || editorStale || vendorInvalid}
         >
+          {busy && (
+            <LoaderCircle
+              className='size-4 motion-safe:animate-spin'
+              aria-hidden='true'
+            />
+          )}
           {editor.previewPath
             ? preview
               ? t('Confirm and apply')
@@ -1552,7 +1627,7 @@ function NativeRoutingWorkspace({
 
   return (
     <section
-      className='@container/routing min-w-0 space-y-4'
+      className='native-routing @container/routing min-w-0 space-y-4'
       aria-label={t('Configuration')}
     >
       <div className='flex min-w-0 flex-wrap items-center justify-between gap-3'>
@@ -1560,23 +1635,27 @@ function NativeRoutingWorkspace({
           className='flex min-w-0 flex-1 items-center gap-1 overflow-x-auto @sm/routing:gap-3'
           aria-label={t('Configuration')}
         >
-          {sections.map(([value, label]) => (
-            <Button
-              key={value}
-              type='button'
-              variant='ghost'
-              disabled={busy}
-              aria-current={section === value ? 'page' : undefined}
-              className='text-muted-foreground aria-[current=page]:text-foreground aria-[current=page]:after:bg-foreground relative min-h-11 shrink-0 rounded-none bg-transparent px-1 shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 hover:bg-transparent'
-              onClick={() => {
-                if (section !== value) {
-                  requestEditorChange({ section: value })
-                }
-              }}
-            >
-              {t(label)}
-            </Button>
-          ))}
+          {sections.map(([value, label]) => {
+            const Icon = sectionIcons[value]
+            return (
+              <Button
+                key={value}
+                type='button'
+                variant='ghost'
+                disabled={busy}
+                aria-current={section === value ? 'page' : undefined}
+                className='native-routing-tab min-h-11 shrink-0'
+                onClick={() => {
+                  if (section !== value) {
+                    requestEditorChange({ section: value })
+                  }
+                }}
+              >
+                <Icon className='size-4' aria-hidden='true' />
+                {t(label)}
+              </Button>
+            )
+          })}
         </nav>
         <Button
           type='button'
@@ -1586,7 +1665,14 @@ function NativeRoutingWorkspace({
           disabled={busy || query.isFetching}
           onClick={() => void refresh()}
         >
-          <RefreshCw aria-hidden='true' className='size-4' />
+          <RefreshCw
+            aria-hidden='true'
+            className={
+              query.isFetching || sortedChannels.isFetching
+                ? 'size-4 motion-safe:animate-spin'
+                : 'size-4'
+            }
+          />
           <span className='@max-sm/routing:sr-only'>{t('Refresh')}</span>
         </Button>
       </div>
@@ -1605,8 +1691,14 @@ function NativeRoutingWorkspace({
             editorRef.current?.querySelector<HTMLInputElement>('input') ?? false
           }
         >
-          <SheetHeader className='shrink-0 pr-14'>
-            <SheetTitle>{editor?.title}</SheetTitle>
+          <SheetHeader className='shrink-0 flex-row items-center gap-3 px-5 py-4 pr-14 sm:px-7 sm:pr-16'>
+            <SheetTitle className='shrink-0'>{editor?.title}</SheetTitle>
+            {editor?.method === 'PUT' && editor.channelId && (
+              <span className='text-muted-foreground min-w-0 truncate text-sm tabular-nums'>
+                #{editor.channelId} ·{' '}
+                {configuration.bindings.names[editor.channelId]}
+              </span>
+            )}
           </SheetHeader>
           {editor?.channelId && editorForm}
         </SheetContent>
@@ -1651,28 +1743,52 @@ function NativeRoutingWorkspace({
       >
         {null}
       </Dialog>
-      <div className='flex min-w-0 flex-wrap items-end gap-3'>
-        <label className='relative min-w-0 flex-1 basis-full @min-[40rem]/routing:basis-52'>
+      <div
+        ref={listStart}
+        tabIndex={-1}
+        className='native-routing-toolbar flex min-w-0 flex-wrap items-center gap-2 outline-none'
+      >
+        <div className='relative min-w-0 flex-1 basis-full @min-[40rem]/routing:basis-52'>
           <Search
             className='text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2'
             aria-hidden='true'
           />
           <Input
+            ref={searchInput}
             aria-label={t('Search')}
-            className='min-h-11 ps-9'
+            className='min-h-11 ps-9 pe-11'
             placeholder={
               section === 'channels'
                 ? [t('Name'), t('ID'), t('Models'), t('Tag')].join(' / ')
                 : t('Search')
             }
             value={search}
-            onChange={(event) => {
-              updateChannelSelection([])
-              setSearch(event.target.value)
-              setPage(1)
+            onChange={(event) => changeSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Escape' &&
+                search &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault()
+                event.stopPropagation()
+                clearSearch()
+              }
             }}
           />
-        </label>
+          {search && (
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon'
+              className='absolute end-0 top-0 size-11'
+              aria-label={t('Clear search')}
+              onClick={clearSearch}
+            >
+              <X className='size-4' aria-hidden='true' />
+            </Button>
+          )}
+        </div>
         {section === 'channels' && (
           <>
             <Button
@@ -1711,6 +1827,36 @@ function NativeRoutingWorkspace({
               <Plus className='size-4' />
               {t('Create Channel')}
             </Button>
+            {!filtersOpen && (
+              <div
+                className='native-status-switch'
+                role='group'
+                aria-label={t('Status')}
+              >
+                {(
+                  [
+                    ['all', t('All')],
+                    ['enabled', t('Enabled')],
+                    ['disabled', t('Disabled')],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Button
+                    key={key}
+                    type='button'
+                    variant='ghost'
+                    disabled={busy}
+                    aria-pressed={channelFilters.status === key}
+                    onClick={() => {
+                      if (channelFilters.status !== key) {
+                        applyFilters({ ...channelFilters, status: key })
+                      }
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            )}
             {channelFiltersActive && (
               <div className='flex min-w-0 basis-full flex-wrap items-center gap-x-4 gap-y-1'>
                 {!filtersOpen && filterCount > 0 && (
@@ -1718,16 +1864,32 @@ function NativeRoutingWorkspace({
                     aria-label={t('Filter')}
                     className='flex min-w-0 flex-wrap gap-x-5 gap-y-2 text-sm'
                   >
-                    {activeChannelFilters.map(({ label, value }) => (
+                    {activeChannelFilters.map(({ key, label, value }) => (
                       <div
-                        key={label}
-                        className='flex min-w-0 flex-wrap items-baseline gap-x-2'
+                        key={key}
+                        className='bg-muted flex min-w-0 flex-wrap items-center gap-x-2 rounded-lg ps-3'
                       >
                         <dt className='text-muted-foreground text-xs'>
                           {label}
                         </dt>
-                        <dd className='font-medium [overflow-wrap:anywhere]'>
+                        <dd className='flex min-w-0 items-center font-medium [overflow-wrap:anywhere]'>
                           {value}
+                          <Button
+                            type='button'
+                            size='icon'
+                            variant='ghost'
+                            disabled={busy}
+                            className='size-11 sm:size-9'
+                            aria-label={`${t('Clear')} · ${label} · ${value}`}
+                            onClick={() =>
+                              applyFilters({
+                                ...channelFilters,
+                                [key]: key === 'status' ? 'all' : '',
+                              })
+                            }
+                          >
+                            <X aria-hidden='true' className='size-3.5' />
+                          </Button>
                         </dd>
                       </div>
                     ))}
@@ -1754,17 +1916,17 @@ function NativeRoutingWorkspace({
       )}
       {section === 'channels' && (
         <>
-          <div id={filterPanelId} hidden={!filtersOpen}>
+          <div
+            id={filterPanelId}
+            hidden={!filtersOpen}
+            className='native-channel-filters'
+          >
             <div className='bg-card grid min-w-0 items-end gap-4 rounded-xl p-4'>
               <NativeChannelFilterFields
                 value={channelFilters}
                 groups={[...enabledGroups]}
                 disabled={busy}
-                onChange={(value) => {
-                  updateChannelSelection([])
-                  setChannelFilters(value)
-                  setPage(1)
-                }}
+                onChange={applyFilters}
               />
               {serverChannels && (
                 <NativeChannelSortFields
@@ -1794,7 +1956,7 @@ function NativeRoutingWorkspace({
               {channelSort.sort === 'balance' &&
               channelSort.unit.trim() === '' ? (
                 <p role='status'>{t('channelSorting.balanceUnit')}</p>
-              ) : sortedChannels.isFetching ? (
+              ) : awaitingSearch || sortedChannels.isFetching ? (
                 <LoadingState />
               ) : null}
               {sortedChannels.isError && (
@@ -1814,7 +1976,10 @@ function NativeRoutingWorkspace({
               value={verifiedChannelPage.summary}
             />
           )}
-          <div className='flex flex-wrap items-center gap-3'>
+          <div
+            className='native-selection-bar flex min-w-0 flex-wrap items-center gap-3'
+            data-active={selectedVisibleIds.length > 0 || undefined}
+          >
             <div className='text-muted-foreground flex min-h-11 items-center gap-2 text-sm'>
               <Checkbox
                 aria-label={t('Select current page')}
@@ -2044,11 +2209,7 @@ function NativeRoutingWorkspace({
               const name =
                 configuration.bindings.names[channel.id] ??
                 t('Channel {{id}}', { id: channel.id })
-              const routes = configuration.routing.routes.filter((route) =>
-                route.targets.some(
-                  (target) => target.upstream_id === channel.id
-                )
-              )
+              const routes = channelRoutes.all.get(channel.id) ?? []
               const groups = [
                 ...new Set(routes.map((route) => route.group)),
               ].sort()
@@ -2377,7 +2538,41 @@ function NativeRoutingWorkspace({
                       />
                     </div>
                   )}
-                  <details className='group/channel min-w-0'>
+                  <div className='native-catalog-actions'>
+                    <Button
+                      data-action='onboarding'
+                      type='button'
+                      variant='ghost'
+                      disabled={writeDisabled}
+                      onClick={() => setOnboardingId(channel.id)}
+                    >
+                      <Layers aria-hidden='true' className='size-4' />
+                      {t('Model onboarding')}
+                    </Button>
+                    {Boolean(discovery?.pending_models?.length) && (
+                      <span className='text-warning text-xs tabular-nums'>
+                        {t('Pending')} · {discovery?.pending_models?.length}
+                      </span>
+                    )}
+                    {configuration.catalog_auto_sync_supported && (
+                      <Button
+                        type='button'
+                        variant='ghost'
+                        disabled={writeDisabled}
+                        data-sync={Boolean(
+                          configuration.bindings.catalog_auto_sync?.[channel.id]
+                        )}
+                        onClick={() => setOnboardingId(channel.id)}
+                      >
+                        <RefreshCw aria-hidden='true' className='size-3.5' />
+                        {t('Sync model list hourly')} ·{' '}
+                        {configuration.bindings.catalog_auto_sync?.[channel.id]
+                          ? t('Enabled')
+                          : t('Disabled')}
+                      </Button>
+                    )}
+                  </div>
+                  <details className='group/channel native-channel-details min-w-0'>
                     <summary className='text-muted-foreground hover:text-foreground flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 @min-[54rem]/routing:min-h-9 [&::-webkit-details-marker]:hidden'>
                       {t('Actions')} · {t('Details')}
                       <ChevronDown
@@ -2417,16 +2612,6 @@ function NativeRoutingWorkspace({
                           }
                         >
                           {t('Edit routing')}
-                        </Button>
-                        <Button
-                          data-action='onboarding'
-                          type='button'
-                          variant='outline'
-                          className='min-h-11 px-2'
-                          disabled={writeDisabled}
-                          onClick={() => setOnboardingId(channel.id)}
-                        >
-                          {t('Model onboarding')}
                         </Button>
                         {configuration.policy_sections?.includes(
                           'channel_overrides'
@@ -2496,9 +2681,15 @@ function NativeRoutingWorkspace({
                         </dl>
                       )}
                       {serverChannels && (
-                        <NativeChannelStatisticsRow
-                          value={statisticsById.get(channel.id)}
-                        />
+                        <>
+                          <NativeChannelStatisticsSummary
+                            diagnostics
+                            value={statisticsById.get(channel.id)}
+                          />
+                          <NativeChannelStatisticsRow
+                            value={statisticsById.get(channel.id)}
+                          />
+                        </>
                       )}
                       {routes.length > 0 && (
                         <div className='overflow-x-auto'>
@@ -2827,11 +3018,14 @@ function NativeRoutingWorkspace({
               disabled={
                 shownPage === 1 ||
                 busy ||
-                (serverChannels && sortedChannels.isFetching)
+                (serverChannels &&
+                  (awaitingSearch || sortedChannels.isFetching))
               }
               onClick={() => {
                 updateChannelSelection([])
                 setPage(shownPage - 1)
+                listStart.current?.focus({ preventScroll: true })
+                listStart.current?.scrollIntoView?.({ block: 'start' })
               }}
             >
               {t('Previous')}
@@ -2854,6 +3048,8 @@ function NativeRoutingWorkspace({
               onClick={() => {
                 updateChannelSelection([])
                 setPage(shownPage + 1)
+                listStart.current?.focus({ preventScroll: true })
+                listStart.current?.scrollIntoView?.({ block: 'start' })
               }}
             >
               {t('Next')}

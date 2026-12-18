@@ -54,6 +54,9 @@ export const CONSOLE_SHORTCUTS: readonly ShortcutDefinition[] = [
     keys: ['G', 'S'],
     to: '/profile',
   },
+  { id: 'Channels', group: 'navigation', keys: ['G', 'C'], to: '/channels' },
+  { id: 'Users', group: 'navigation', keys: ['G', 'U'], to: '/users' },
+  { id: 'ssmcpd', group: 'navigation', keys: ['G', 'M'], to: '/ssmcp' },
   { id: 'Toggle sidebar', group: 'appearance', keys: ['⌘', 'B'] },
 ]
 

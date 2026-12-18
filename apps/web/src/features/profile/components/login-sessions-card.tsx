@@ -25,11 +25,13 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import axios from 'axios'
-import { useState, type ReactNode } from 'react'
+import { RefreshCw, Search, X } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ZodError } from 'zod'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -51,6 +53,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -68,6 +71,7 @@ import {
 } from '../api'
 import { LoginSessionDialogs } from './login-session-dialogs'
 import { LoginSessionItem } from './login-session-item'
+import { loginMethodLabel, loginSessionDevice } from './login-session-utils'
 
 export function LoginSessionsCard() {
   const auth = useAuthStore((state) => state.auth)
@@ -93,6 +97,8 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
   const queryClient = useQueryClient()
   const target = useLocation({ select: (location) => location.hash })
   const [sessionsOpen, setSessionsOpen] = useState(target === 'login-sessions')
+  const [search, setSearch] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const [revokeTarget, setRevokeTarget] = useState<LoginSession | null>(null)
   const [confirmOthers, setConfirmOthers] = useState(false)
 
@@ -180,6 +186,37 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
 
   const sessions = sessionsQuery.data?.sessions ?? []
   const hasOtherSessions = sessions.some((session) => !session.current)
+  const busy =
+    revokeMutation.isPending ||
+    revokeOthersMutation.isPending ||
+    settingsMutation.isPending
+  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  // Filter a copy: never reorder the query cache or include session IDs in search.
+  const visible = sessions
+    .filter((session) => {
+      if (!terms.length) return true
+      const text = [
+        loginSessionDevice(session, t),
+        session.ip,
+        loginMethodLabel(session.login_method, t),
+        session.login_method,
+        session.current ? t('Current') : '',
+      ]
+        .join(' ')
+        .toLowerCase()
+      return terms.every((term) => text.includes(term))
+    })
+    .sort(
+      (a, b) =>
+        Number(b.current) - Number(a.current) ||
+        b.last_active_at - a.last_active_at
+    )
+
+  function clearSearch() {
+    setSearch('')
+    searchInput.current?.focus()
+  }
+
   let sessionsContent: ReactNode
   if (sessionsQuery.isLoading) {
     sessionsContent = (
@@ -222,13 +259,89 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
     )
   } else {
     sessionsContent = (
-      <div className='flex flex-col'>
-        {sessions.map((session, index) => (
+      <div className='min-w-0' aria-busy={sessionsQuery.isFetching}>
+        <div className='flex min-w-0 items-center justify-end gap-2'>
+          <div className='relative min-w-0 flex-1'>
+            <Search
+              aria-hidden
+              className='text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2'
+            />
+            <Input
+              ref={searchInput}
+              aria-label={t('Search')}
+              autoComplete='off'
+              spellCheck={false}
+              value={search}
+              placeholder={[t('Browser'), t('IP'), t('Login Method')].join(
+                ' · '
+              )}
+              className='bg-background ps-9 pe-11'
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === 'Escape' &&
+                  search &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.stopPropagation()
+                  clearSearch()
+                }
+              }}
+            />
+            {search && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon'
+                aria-label={t('Clear search')}
+                className='absolute end-0 top-0 size-11'
+                onClick={clearSearch}
+              >
+                <X aria-hidden />
+              </Button>
+            )}
+          </div>
+          <Button
+            variant='outline'
+            size='icon'
+            type='button'
+            className='size-11'
+            aria-label={t('Refresh')}
+            title={t('Refresh')}
+            disabled={busy || sessionsQuery.isFetching}
+            onClick={() => void sessionsQuery.refetch()}
+          >
+            <RefreshCw
+              aria-hidden
+              className={
+                sessionsQuery.isFetching
+                  ? 'motion-safe:animate-spin'
+                  : undefined
+              }
+            />
+          </Button>
+        </div>
+        {terms.length > 0 && (
+          <p
+            role='status'
+            className='text-muted-foreground mt-3 text-sm tabular-nums'
+          >
+            {visible.length ? (
+              <>
+                {visible.length} / {sessions.length}
+              </>
+            ) : (
+              t('No results found')
+            )}
+          </p>
+        )}
+        {visible.map((session, index) => (
           <div key={session.sid}>
             {index > 0 && <Separator />}
             <LoginSessionItem
               session={session}
               sessionAutoLogout={sessionsQuery.data?.sessionAutoLogout ?? true}
+              disabled={busy}
               onRevoke={setRevokeTarget}
             />
           </div>
@@ -239,10 +352,23 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
 
   return (
     <>
-      <Collapsible open={sessionsOpen} onOpenChange={setSessionsOpen}>
+      <Collapsible
+        open={sessionsOpen}
+        onOpenChange={(open) => {
+          setSessionsOpen(open)
+          if (!open) setSearch('')
+        }}
+      >
         <Card data-card-hover='false'>
           <CardHeader className='@max-[44rem]/profile:flex @max-[44rem]/profile:flex-col @max-[44rem]/profile:items-start'>
-            <CardTitle>{t('Login sessions')}</CardTitle>
+            <CardTitle className='flex flex-wrap items-center gap-2'>
+              {t('Login sessions')}
+              {sessionsQuery.isSuccess && (
+                <Badge variant='secondary' className='tabular-nums'>
+                  {sessions.length}
+                </Badge>
+              )}
+            </CardTitle>
             <CardDescription>
               {t('Review and sign out devices currently using your account.')}
             </CardDescription>
@@ -251,8 +377,8 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
                 type='button'
                 variant='outline'
                 size='sm'
-                className='h-auto min-h-11 min-w-0 whitespace-normal'
-                disabled={!hasOtherSessions || revokeOthersMutation.isPending}
+                className='h-auto min-h-11 min-w-0 shrink wrap-anywhere whitespace-normal'
+                disabled={!sessionsQuery.isSuccess || !hasOtherSessions || busy}
                 onClick={() => setConfirmOthers(true)}
               >
                 <HugeiconsIcon
@@ -282,9 +408,12 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
               </CollapsibleTrigger>
             </CardAction>
           </CardHeader>
+          <CollapsibleContent>
+            <CardContent>{sessionsContent}</CardContent>
+          </CollapsibleContent>
           <CardContent>
-            <div className='flex items-start justify-between gap-4'>
-              <div className='space-y-1'>
+            <div className='border-border/60 flex items-start justify-between gap-4 border-t pt-4'>
+              <div className='min-w-0 space-y-1 wrap-anywhere'>
                 <Label htmlFor='session-auto-logout'>
                   {t('Automatically sign out sessions after one week')}
                 </Label>
@@ -302,17 +431,12 @@ function LoginSessionsWorkspace({ scope }: { scope: LoginSessionScope }) {
                 aria-describedby='session-auto-logout-description'
                 checked={sessionsQuery.data?.sessionAutoLogout ?? true}
                 disabled={
-                  !sessionsQuery.isSuccess ||
-                  sessionsQuery.isFetching ||
-                  settingsMutation.isPending
+                  !sessionsQuery.isSuccess || sessionsQuery.isFetching || busy
                 }
                 onCheckedChange={(enabled) => settingsMutation.mutate(enabled)}
               />
             </div>
           </CardContent>
-          <CollapsibleContent>
-            <CardContent>{sessionsContent}</CardContent>
-          </CollapsibleContent>
         </Card>
       </Collapsible>
 

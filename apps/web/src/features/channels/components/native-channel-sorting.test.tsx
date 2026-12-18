@@ -1017,3 +1017,83 @@ test('a cancelled search response cannot replace current units or digest and lis
   assert.equal(name.value, 'Unsaved owner draft')
   assert.equal(textarea.value, draft)
 })
+
+test('status shortcuts and individual clears preserve the remaining search and never retain a hidden selection', async () => {
+  const config = fixture()
+  config.routing.upstreams.push({
+    ...config.routing.upstreams[0],
+    id: 2,
+    enabled: false,
+  })
+  config.bindings.names[2] = 'Team provider'
+  api.request = (async () => ({
+    data: { success: true, data: config },
+  })) as typeof api.request
+  const container = await mount('channels', true, {
+    native_channel_observations: false,
+  })
+  await until(() => container.querySelectorAll('article').length === 2)
+  const search = required(
+    container.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  )
+  await changeInput(search, 'Private')
+  await act(async () =>
+    required(
+      container.querySelector<HTMLElement>('article [role=checkbox]')
+    ).click()
+  )
+  assert.ok(container.querySelector('[data-slot=channel-batch-actions]'))
+  await act(async () => button(container, 'Disabled').click())
+  assert.equal(container.querySelector('article'), null)
+  assert.equal(
+    container.querySelector('[data-slot=channel-batch-actions]'),
+    null
+  )
+  await act(async () =>
+    required(
+      container.querySelector<HTMLButtonElement>('dl[aria-label=Filter] button')
+    ).click()
+  )
+  assert.equal(search.value, 'Private')
+  assert.equal(container.querySelectorAll('article').length, 1)
+  assert.equal(
+    container.querySelector('[data-slot=channel-batch-actions]'),
+    null
+  )
+  await act(async () =>
+    required(
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Clear search"]'
+      )
+    ).click()
+  )
+  assert.equal(search.value, '')
+  assert.equal(container.querySelectorAll('article').length, 2)
+  assert.equal(document.activeElement, search)
+})
+
+test('server channel search coalesces rapid edits without leaving stale batch controls', async () => {
+  const keywords: string[] = []
+  api.request = (async (options: { url: string }) => {
+    if (options.url.endsWith('/configuration')) {
+      return { data: { success: true, data: fixture() } }
+    }
+    const keyword = new URL(
+      options.url,
+      'https://example.test'
+    ).searchParams.get('keyword')
+    if (keyword) keywords.push(keyword)
+    return { data: { success: true, data: sortedPage() } }
+  }) as typeof api.request
+  const container = await mount('channels')
+  await until(() => !!container.querySelector('article'))
+  const search = required(
+    container.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  )
+  await changeInput(search, 'pri')
+  await changeInput(search, 'priv')
+  await changeInput(search, 'private')
+  assert.equal(container.querySelector('article'), null)
+  await until(() => !!container.querySelector('article'))
+  assert.deepEqual(keywords, ['private'])
+})

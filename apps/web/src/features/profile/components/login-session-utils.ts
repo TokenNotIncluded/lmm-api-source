@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
+import type { LoginSession } from '@/stores/auth-store'
+
 export function sessionDevice(
   userAgent: string | null,
   unknownDevice: string,
@@ -26,9 +28,11 @@ export function sessionDevice(
 ): string {
   if (!userAgent) return unknownDevice
   let browser = browserLabel
-  if (userAgent.includes('Edg/')) browser = 'Edge'
-  else if (userAgent.includes('Chrome/')) browser = 'Chrome'
-  else if (userAgent.includes('Firefox/')) browser = 'Firefox'
+  if (/Edg(?:A|iOS)?\//.test(userAgent)) browser = 'Edge'
+  else if (userAgent.includes('SamsungBrowser/')) browser = 'Samsung Internet'
+  else if (userAgent.includes('OPR/')) browser = 'Opera'
+  else if (/Chrome\/|CriOS\//.test(userAgent)) browser = 'Chrome'
+  else if (/Firefox\/|FxiOS\//.test(userAgent)) browser = 'Firefox'
   else if (userAgent.includes('Safari/')) browser = 'Safari'
 
   let system = ''
@@ -42,6 +46,19 @@ export function sessionDevice(
   else if (userAgent.includes('Mac OS')) system = 'macOS'
   else if (userAgent.includes('Linux')) system = 'Linux'
   return system ? `${browser} · ${system}` : browser
+}
+
+export function loginSessionDevice(session: LoginSession, t: TFunction) {
+  const maxTouchPoints =
+    session.current && typeof navigator !== 'undefined'
+      ? navigator.maxTouchPoints
+      : 0
+  return sessionDevice(
+    session.user_agent,
+    t('Unknown device'),
+    t('Browser'),
+    maxTouchPoints
+  )
 }
 
 export function loginMethodLabel(method: string, t: TFunction): string {

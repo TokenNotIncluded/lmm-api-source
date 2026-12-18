@@ -44,3 +44,18 @@ test('phrase matches take priority over individual word matches', () => {
     partial,
   ])
 })
+
+test('field matches explain the destination without changing the unfiltered directory', () => {
+  const fields = ['OAuth 回调 URL', '提供方名称']
+  const oauth = { ...provider, fields }
+  const entries = [{ ...index[0], entries: [oauth, users] }]
+  assert.deepEqual(searchSettings(entries, '身份验证 回调')[0]?.entries, [
+    { ...oauth, matchedField: fields[0] },
+  ])
+  assert.deepEqual(searchSettings(entries, '用户 回调'), [])
+  assert.deepEqual(searchSettings(entries, '登录')[0]?.entries, [oauth])
+  assert.equal(
+    searchSettings(entries, '')[0].entries[0].matchedField,
+    undefined
+  )
+})

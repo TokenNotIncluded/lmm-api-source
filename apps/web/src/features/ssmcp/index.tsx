@@ -1,11 +1,22 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Copy,
+  Cable,
+  Terminal,
+  FolderOpen,
+  RefreshCw,
+} from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -15,6 +26,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { RelayCatalogue } from './relay-catalogue'
@@ -26,57 +39,164 @@ const installers = `${projectUrl}/releases/latest/download`
 const installUnix = `curl -fsSL ${installers}/install.sh | sh -s -- --version latest --dir "$HOME/.local/opt/ssmcp/bin" && export PATH="$HOME/.local/opt/ssmcp/bin:$PATH"`
 const installWindows = String.raw`$bin = Join-Path $HOME 'ssmcp\bin'; & ([scriptblock]::Create((irm '${installers}/install.ps1'))) -Version latest -InstallDir $bin -NoModifyPath; $env:Path = "$bin;$env:Path"`
 
-function CopyField({ label, value }: { label: string; value: string }) {
+function CopyField({
+  label,
+  value,
+  command = false,
+}: {
+  label: string
+  value: string
+  command?: boolean
+}) {
   const { t } = useTranslation()
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
-  const [copied, setCopied] = useState<string>()
+  const script = useRef<HTMLTextAreaElement>(null)
+  const [status, setStatus] = useState<'copied' | 'failed' | null>(null)
+  const copied = status === 'copied'
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setStatus(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copied])
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(value)
-      setCopied(value)
+      setStatus('copied')
     } catch {
-      field.current?.focus()
-      field.current?.select()
+      setStatus('failed')
+      const target = command ? script.current : field.current
+      target?.focus()
+      target?.select()
     }
   }
 
+  const action = (
+    <Button
+      type='button'
+      variant={command ? 'outline' : 'default'}
+      className='h-auto min-h-11 max-w-full gap-2 whitespace-normal'
+      aria-label={t('Copy {{label}}', { label })}
+      onClick={() => void copy()}
+    >
+      {copied ? (
+        <Check
+          aria-hidden='true'
+          className='motion-safe:animate-in motion-safe:zoom-in-75 duration-150'
+        />
+      ) : (
+        <Copy aria-hidden='true' />
+      )}
+      <span className={command ? '' : 'hidden sm:inline'}>
+        {copied ? t('Copied') : t('Copy')}
+      </span>
+    </Button>
+  )
+
   return (
     <div className='min-w-0 space-y-2'>
-      <label htmlFor={id} className='text-sm font-medium'>
+      <label
+        htmlFor={id}
+        className={command ? 'sr-only' : 'text-sm font-medium'}
+      >
         {label}
       </label>
-      <div className='flex min-w-0 gap-2'>
-        <Input
-          ref={field}
-          id={id}
-          value={value}
-          readOnly
-          dir='ltr'
-          onFocus={(event) => event.currentTarget.select()}
-          spellCheck={false}
-          className='min-w-0 flex-1 px-2 font-mono text-xs! sm:px-3 sm:text-sm!'
-        />
-        <Button
-          variant='outline'
-          aria-label={t('Copy {{label}}', { label })}
-          onClick={() => void copy()}
-        >
-          {copied === value ? (
-            <Check aria-hidden='true' />
-          ) : (
-            <Copy aria-hidden='true' />
-          )}
-          <span className='hidden sm:inline'>
-            {copied === value ? t('Copied') : t('Copy')}
-          </span>
-        </Button>
-      </div>
-      <span className='sr-only' role='status'>
-        {copied === value ? t('Copied') : ''}
+      {command ? (
+        <>
+          <Textarea
+            ref={script}
+            id={id}
+            value={value}
+            readOnly
+            dir='ltr'
+            onFocus={(event) => event.currentTarget.select()}
+            spellCheck={false}
+            className='bg-background max-h-52 min-h-36 font-mono leading-relaxed wrap-anywhere'
+          />
+          <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2'>
+            <Button
+              variant='ghost'
+              size='sm'
+              className='h-auto min-h-11 min-w-0 shrink whitespace-normal'
+              render={
+                <a
+                  href={`${projectUrl}#readme`}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                />
+              }
+            >
+              {t('Installation guide')}
+              <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
+            </Button>
+            {action}
+          </div>
+        </>
+      ) : (
+        <div className='flex min-w-0 gap-2'>
+          <Input
+            ref={field}
+            id={id}
+            value={value}
+            readOnly
+            dir='ltr'
+            onFocus={(event) => event.currentTarget.select()}
+            spellCheck={false}
+            className='bg-background min-w-0 flex-1 px-2 font-mono sm:px-3'
+          />
+          {action}
+        </div>
+      )}
+      <span
+        className={
+          status === 'failed' ? 'text-destructive block text-sm' : 'sr-only'
+        }
+        role='status'
+      >
+        {copied
+          ? t('Copied')
+          : status === 'failed'
+            ? t('Copy failed. Select and copy the text manually.')
+            : ''}
       </span>
     </div>
+  )
+}
+
+function Installer() {
+  const { t } = useTranslation()
+  const platforms = [
+    { id: 'unix', label: t('Linux / macOS'), value: installUnix },
+    { id: 'windows', label: t('Windows PowerShell'), value: installWindows },
+  ]
+  return (
+    <Tabs defaultValue='unix' className='gap-3'>
+      <TabsList
+        aria-label={t('Install ssmcp')}
+        className='grid h-auto! w-full grid-cols-2'
+      >
+        {platforms.map(({ id, label }) => (
+          <TabsTrigger
+            key={id}
+            value={id}
+            className='h-full min-h-11 min-w-0 px-1.5 wrap-anywhere whitespace-normal'
+          >
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {platforms.map(({ id, label, value }) => (
+        <TabsContent
+          key={id}
+          value={id}
+          className='motion-safe:animate-in motion-safe:fade-in duration-150'
+        >
+          <CopyField command label={label} value={value} />
+        </TabsContent>
+      ))}
+    </Tabs>
   )
 }
 
@@ -110,6 +230,29 @@ export function SsmcpPage({
       return isLocalRelayMetadata(await response.json(), origin)
     },
   })
+  const available = relay.data === true && !relay.isError
+  const status = relay.isPending
+    ? t('Loading...')
+    : relay.isError
+      ? t('Unavailable')
+      : available
+        ? t('Available')
+        : t('Not enabled')
+  const retry = (
+    <Button
+      type='button'
+      variant='outline'
+      className='min-h-11'
+      disabled={relay.isFetching}
+      onClick={() => void relay.refetch()}
+    >
+      <RefreshCw
+        aria-hidden
+        className={relay.isFetching ? 'motion-safe:animate-spin' : undefined}
+      />
+      {t('Retry')}
+    </Button>
+  )
   if (relayOnly) {
     return (
       <div className='space-y-9 sm:space-y-12'>
@@ -123,7 +266,7 @@ export function SsmcpPage({
                 'Add the MCP address to your client, then sign in with your LMM API account to authorize access.'
               )}
             </p>
-            {relay.data === true && !relay.isError ? (
+            {available ? (
               <div className='max-w-md space-y-4'>
                 <CopyField label={t('MCP address')} value={endpoint} />
                 <Button
@@ -137,22 +280,9 @@ export function SsmcpPage({
             ) : (
               <div className='flex flex-wrap items-center gap-3 text-sm'>
                 <span role='status' className='text-muted-foreground'>
-                  {t('MCP address')} ·{' '}
-                  {relay.isPending
-                    ? t('Loading...')
-                    : relay.isError
-                      ? t('Unavailable')
-                      : t('Not enabled')}
+                  {t('MCP address')} · {status}
                 </span>
-                {(relay.isError || relay.data === false) && (
-                  <Button
-                    variant='ghost'
-                    size='sm'
-                    onClick={() => void relay.refetch()}
-                  >
-                    {t('Retry')}
-                  </Button>
-                )}
+                {!relay.isPending && retry}
               </div>
             )}
           </div>
@@ -161,35 +291,24 @@ export function SsmcpPage({
         <RelayCatalogue embedded />
         <section className='border-border/60 divide-border/60 divide-y border-y'>
           <details className='group py-4'>
-            <summary className='flex min-h-9 cursor-pointer items-center justify-between gap-2 font-medium'>
+            <summary className='flex min-h-11 cursor-pointer items-center justify-between gap-2 font-medium'>
               {t('Install ssmcp')}
               <ChevronDown
                 aria-hidden
-                className='size-4 transition-transform group-open:rotate-180'
+                className='size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none'
               />
             </summary>
-            <div className='grid min-w-0 gap-5 pt-4 pb-3 sm:grid-cols-2'>
-              <CopyField label={t('Linux / macOS')} value={installUnix} />
-              <CopyField
-                label={t('Windows PowerShell')}
-                value={installWindows}
-              />
-              <a
-                href={`${projectUrl}#readme`}
-                className='text-primary inline-flex items-center gap-1 text-sm'
-              >
-                {t('Installation guide')}
-                <ArrowUpRight aria-hidden className='size-4' />
-              </a>
+            <div className='max-w-2xl pt-4 pb-3'>
+              <Installer />
             </div>
           </details>
           {signedIn && (
             <details className='group py-4'>
-              <summary className='flex min-h-9 cursor-pointer items-center justify-between gap-2 font-medium'>
+              <summary className='flex min-h-11 cursor-pointer items-center justify-between gap-2 font-medium'>
                 {t('Relay traffic')}
                 <ChevronDown
                   aria-hidden
-                  className='size-4 transition-transform group-open:rotate-180'
+                  className='size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none'
                 />
               </summary>
               <RelayTraffic purchaseEnabled={false} compact />
@@ -216,38 +335,51 @@ export function SsmcpPage({
       <SectionPageLayout.Title>ssmcpd</SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='@container/ssmcp min-w-0 space-y-5'>
-          <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
             <p className='text-muted-foreground text-sm'>
               {t('Mount your MCP resources')}
             </p>
-            <div className='flex flex-wrap items-center gap-2'>
-              {relay.data === true && (
-                <Button variant='outline' render={<a href='/ssmcp/mounts' />}>
-                  {t('Browse mounts')}
-                </Button>
-              )}
-              <Button
-                variant='outline'
-                render={
-                  <a
-                    href={projectUrl}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                  />
-                }
-              >
-                {t('View SSMCP on GitHub')}
-                <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
-              </Button>
-            </div>
+            <Button
+              variant='ghost'
+              className='h-auto min-h-11 max-w-full whitespace-normal'
+              render={
+                <a
+                  href={projectUrl}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                />
+              }
+            >
+              {t('View SSMCP on GitHub')}
+              <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
+            </Button>
           </div>
-          <div className='grid min-w-0 gap-5 @min-[54rem]/ssmcp:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[54rem]/ssmcp:items-start'>
+          <div className='grid min-w-0 gap-5 @min-[54rem]/ssmcp:grid-cols-2'>
             <Card className='min-w-0'>
               <CardHeader>
-                <CardTitle>
-                  <h2>{t('Connect an AI client')}</h2>
+                <CardTitle className='flex flex-wrap items-center justify-between gap-2'>
+                  <h2 className='flex min-w-0 items-center gap-2 wrap-anywhere'>
+                    <Cable
+                      aria-hidden
+                      className='text-primary size-5 shrink-0'
+                    />
+                    {t('Connect an AI client')}
+                  </h2>
+                  <Badge
+                    variant={
+                      available
+                        ? 'success'
+                        : relay.isError
+                          ? 'warning'
+                          : 'secondary'
+                    }
+                    className='h-auto max-w-full whitespace-normal'
+                    role='status'
+                  >
+                    {status}
+                  </Badge>
                 </CardTitle>
-                {relay.data === true && (
+                {available && (
                   <CardDescription>
                     {t(
                       'Add the MCP address to your client, then sign in with your LMM API account to authorize access.'
@@ -255,38 +387,41 @@ export function SsmcpPage({
                   </CardDescription>
                 )}
               </CardHeader>
-              <CardContent className='space-y-5'>
-                {relay.data === true && !relay.isError ? (
-                  <CopyField label={t('MCP address')} value={endpoint} />
+              <CardContent className='flex flex-1 flex-col gap-5'>
+                {available ? (
+                  <>
+                    <CopyField label={t('MCP address')} value={endpoint} />
+                    <Button
+                      variant='outline'
+                      className='h-auto min-h-11 max-w-full self-start whitespace-normal'
+                      render={<a href='/ssmcp/mounts' />}
+                    >
+                      <FolderOpen aria-hidden />
+                      {t('Browse mounts')}
+                      <ArrowUpRight aria-hidden='true' />
+                    </Button>
+                  </>
                 ) : (
-                  <div className='space-y-2'>
+                  <div className='space-y-3'>
                     <p className='text-sm font-medium'>{t('MCP address')}</p>
-                    <code dir='ltr' className='font-mono text-sm'>
+                    <code
+                      dir='ltr'
+                      className='text-muted-foreground block font-mono text-sm wrap-anywhere'
+                    >
                       {endpoint}
                     </code>
-                    <p role='status' className='text-muted-foreground text-sm'>
-                      {relay.isPending
-                        ? t('Loading...')
-                        : relay.isError
-                          ? t('Unavailable')
-                          : t('Not enabled')}
-                    </p>
-                    {relay.isError && (
-                      <Button
-                        variant='outline'
-                        size='sm'
-                        onClick={() => void relay.refetch()}
-                      >
-                        {t('Retry')}
-                      </Button>
-                    )}
+                    {!relay.isPending && retry}
                   </div>
                 )}
-                <details className='border-border/60 space-y-3 border-t pt-4'>
-                  <summary className='cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2'>
+                <details className='group border-border/60 mt-auto space-y-1 border-t pt-2'>
+                  <summary className='flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2'>
                     {t('What is this?')}
+                    <ChevronDown
+                      aria-hidden
+                      className='size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none'
+                    />
                   </summary>
-                  <p className='text-muted-foreground leading-relaxed'>
+                  <p className='text-muted-foreground motion-safe:animate-in motion-safe:fade-in leading-relaxed duration-150'>
                     {t(
                       'Run ssmcp on any device to gather your resources and mount them on a cloud MCP server. Any AI client that supports MCP can access the resources you authorize.'
                     )}
@@ -297,31 +432,24 @@ export function SsmcpPage({
             <Card className='min-w-0'>
               <CardHeader>
                 <CardTitle>
-                  <h2>{t('Install ssmcp')}</h2>
+                  <h2 className='flex min-w-0 items-center gap-2 wrap-anywhere'>
+                    <Terminal
+                      aria-hidden
+                      className='text-primary size-5 shrink-0'
+                    />
+                    {t('Install ssmcp')}
+                  </h2>
                 </CardTitle>
                 <CardDescription>
                   {t('Copy and run the command for your device.')}
                 </CardDescription>
               </CardHeader>
-              <CardContent className='space-y-5'>
-                <CopyField label={t('Linux / macOS')} value={installUnix} />
-                <CopyField
-                  label={t('Windows PowerShell')}
-                  value={installWindows}
-                />
-                <div className='border-border/60 space-y-4 border-t pt-4'>
-                  <Button
-                    variant='ghost'
-                    size='sm'
-                    render={<a href={`${projectUrl}#readme`} />}
-                  >
-                    {t('Installation guide')}
-                    <ArrowUpRight aria-hidden='true' data-icon='inline-end' />
-                  </Button>
-                </div>
+              <CardContent>
+                <Installer />
               </CardContent>
             </Card>
           </div>
+          <RelayTraffic signInRedirect={signInRedirect} />
           <Card>
             <CardHeader>
               <CardTitle>
@@ -361,7 +489,6 @@ export function SsmcpPage({
               </div>
             </CardContent>
           </Card>
-          <RelayTraffic signInRedirect={signInRedirect} />
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>
