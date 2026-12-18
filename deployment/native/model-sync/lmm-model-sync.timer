@@ -1,0 +1,12 @@
+[Unit]
+Description=Check LMM model catalogs twice an hour
+
+[Timer]
+OnCalendar=*-*-* *:00,30:00
+Persistent=true
+RandomizedDelaySec=90
+AccuracySec=10s
+Unit=lmm-model-sync.service
+
+[Install]
+WantedBy=timers.target

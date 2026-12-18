@@ -1,0 +1,123 @@
+"""Read-only provider requests, run under the existing service identity."""
+
+import concurrent.futures
+import json
+import sys
+import re
+import time
+import tomllib
+import urllib.request
+from pathlib import Path
+
+from catalog import ORIGIN, require, source_id
+
+MAX_RESPONSE = 8 * 1024 * 1024
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def get(path, origin=ORIGIN, token=None):
+    # Public pricing is always fetched from OpenRouter. Authenticated origins
+    # must match both the operator policy and Core's original credential binding.
+    if token:
+        require(
+            path == "/models" and re.fullmatch(r"https://[a-z0-9.-]+/(?:api/)?v1", origin),
+            "unapproved_origin",
+        )
+    else:
+        require(origin == ORIGIN, "unapproved_origin")
+    headers = {"User-Agent": "LMM-Core/ModelCatalog", "Accept": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open(urllib.request.Request(origin + path, headers=headers), timeout=12) as r:
+        require(r.status == 200, "http_error")
+        raw = r.read(MAX_RESPONSE + 1)
+    require(len(raw) <= MAX_RESPONSE, "oversize_catalog")
+    response = json.loads(raw, parse_float=str)
+    require(
+        not response.get("has_more") and not response.get("next") and not response.get("error"),
+        "partial_catalog",
+    )
+    return response["data"]
+
+
+def inventory(upstream, cfg):
+    cid = upstream["id"]
+    require(
+        upstream["enabled"]
+        and any(
+            u["id"] == cid
+            and u["endpoint"] == upstream["endpoint"]
+            and u["credential"] == upstream["credential"]
+            for u in cfg["routing"]["upstreams"]
+        ),
+        "binding_change",
+    )
+    bindings = [c for c in cfg["credentials"] if c["reference"] == upstream["credential"]]
+    require(len(bindings) == 1, "missing_binding")
+    token = Path(bindings[0]["secret_file"]).read_text().strip()
+    require(token and "\n" not in token, "invalid_binding")
+    result = get("/models", upstream["endpoint"], token)
+    require(isinstance(result, list) and 0 < len(result) <= 10000, "bad_catalog")
+    models = set()
+    for row in result:
+        mid = row["id"]
+        require(
+            isinstance(mid, str)
+            and 0 < len(mid) <= 256
+            and mid.isprintable()
+            and mid.strip() == mid
+            and token not in mid,
+            "invalid_catalog",
+        )
+        models.add(mid)
+    return {"models": sorted(models), "observed_at": int(time.time())}
+
+
+def prices(ids):
+    found = {}
+    catalog = get("/models")
+    require(isinstance(catalog, list) and 0 < len(catalog) <= 10000, "bad_catalog")
+    for m in catalog:
+        if m["id"] in ids:
+            require(m["id"] not in found, "duplicate_model")
+            found[m["id"]] = m
+
+    def endpoint(mid):
+        try:
+            require(source_id("free" if mid.endswith(":free") else "paid", mid) == mid, "bad_id")
+            data = get("/models/" + mid + "/endpoints")
+            require(data.get("id", mid) == mid, "mismatched_model")
+            return {"summary": found[mid], "endpoints": data["endpoints"]}
+        except Exception:
+            return None
+
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        return dict(zip(found, pool.map(endpoint, found)))
+
+
+def main(request):
+    if "quotes" in request:
+        return prices(set(request["quotes"]))
+    cfg = tomllib.loads(Path(request["model_file"]).read_text())
+
+    def observe(u):
+        try:
+            return inventory(u, cfg)
+        except Exception:
+            return None
+
+    upstreams = request["channels"]
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        return dict(zip([u["id"] for u in upstreams], pool.map(observe, upstreams)))
+
+
+if __name__ == "__main__":
+    try:
+        json.dump(main(json.load(sys.stdin)), sys.stdout)
+    except Exception:
+        sys.exit(1)

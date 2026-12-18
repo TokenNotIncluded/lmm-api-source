@@ -1,0 +1,45 @@
+# Enabled only by an explicit operator installation. Do not include secrets here.
+# Replace the sample IDs, group names, multipliers and direct origins before activation.
+max_changes = 16
+max_quotes = 32
+adopt_matching_feed_prices = false
+paused_channels = []
+exclude_models = []
+
+[[channel]]
+id = 101
+group = "OpenRouter"
+kind = "paid"
+template = 201
+multiplier_ppm = 1200000
+
+[[channel]]
+id = 102
+group = "FREE"
+kind = "free"
+template = 202
+multiplier_ppm = 0
+
+[[channel]]
+id = 103
+group = "Direct-A"
+kind = "gpt"
+origin = "https://provider.invalid/v1"
+template = 203
+multiplier_ppm = 1000000
+
+[[channel]]
+id = 104
+group = "Direct-B"
+kind = "gpt"
+origin = "https://provider.invalid/v1"
+template = 204
+multiplier_ppm = 1000000
+
+[[channel]]
+id = 105
+group = "Messages"
+kind = "claude"
+origin = "https://provider.invalid/v1"
+template = 205
+multiplier_ppm = 1000000

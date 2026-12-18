@@ -1,0 +1,27 @@
+[Unit]
+Description=Reconcile new LMM text models against the active Core release
+After=network-online.target postgresql.service lmm-core.service
+Wants=network-online.target
+ConditionPathExists=/etc/lmm-model-sync/site.toml
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -EBs /usr/local/lib/lmm-model-sync/sync.py --site /etc/lmm-model-sync/site.toml --policy /etc/lmm-model-sync/policy.toml --apply
+UMask=0077
+StateDirectory=lmm-model-sync
+StateDirectoryMode=0700
+WorkingDirectory=/
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+TimeoutStartSec=8min
+Nice=10
+IOSchedulingClass=idle
+MemoryHigh=240M
+MemoryMax=360M
+TasksMax=96
