@@ -2,6 +2,11 @@
 
 from copy import deepcopy
 import unittest
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+from preflight import bootstrap_catalog
 from catalog import Hold, proposal, record_success
 from inventory import catalog, claude, index, router
 
@@ -46,6 +51,34 @@ class Inventory(unittest.TestCase):
         self.assertEqual(len(plan()), 1)
         b["official_prices"]["models"][ids[5]]["source_unit"] = "manual"
         self.assertEqual(plan(), [])
+
+    def test_paused_upstream_only_affects_disposable_bootstrap(self):
+        stopped = dict(upstream_id=1, enabled=True, weight=100)
+        active = dict(upstream_id=2, enabled=True, weight=100)
+        doc = dict(
+            routing=dict(
+                version=5,
+                upstreams=[dict(id=1, enabled=False), dict(id=2, enabled=True)],
+                routes=[
+                    dict(enabled=True, targets=[stopped]),
+                    dict(enabled=True, targets=[stopped.copy(), active]),
+                ],
+            ),
+            pricing=dict(version=3),
+        )
+        original = deepcopy(doc)
+        routing, prices = bootstrap_catalog(doc)
+        self.assertEqual(doc, original)
+        self.assertEqual((routing["version"], prices["version"]), (4, 2))
+        self.assertFalse(routing["routes"][0]["enabled"])
+        self.assertTrue(routing["routes"][1]["enabled"])
+        self.assertFalse(routing["routes"][1]["targets"][0]["enabled"])
+        self.assertEqual(routing["routes"][1]["targets"][1], active)
+        doc["pricing"]["version"] = 1
+        with self.assertRaises(Hold):
+            bootstrap_catalog(doc)
+        doc["routing"]["upstreams"][0]["enabled"] = True
+        self.assertEqual(bootstrap_catalog(doc), (doc["routing"], doc["pricing"]))
 
     def test_routed_sentinel(self):
         for mid in ["openrouter/auto-code", "vendor/unknown"]:

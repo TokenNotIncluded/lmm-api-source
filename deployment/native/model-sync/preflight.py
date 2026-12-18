@@ -1,5 +1,6 @@
 """Exercise the installed Core binary on a disposable, loopback-only PostgreSQL cluster."""
 
+from copy import deepcopy
 import http.cookiejar
 import json
 import os
@@ -17,6 +18,27 @@ import urllib.request
 
 from catalog import require
 from release import db_value, validate
+
+
+def bootstrap_catalog(doc):
+    """Keep paused targets in the DB while satisfying static startup validation."""
+    routing = deepcopy(doc["routing"])
+    prices = deepcopy(doc["pricing"])
+    paused = {u["id"] for u in routing["upstreams"] if not u["enabled"]}
+    for route in routing["routes"]:
+        if not route["enabled"]:
+            continue
+        for target in route["targets"]:
+            if target["upstream_id"] in paused and target["weight"] > 0:
+                target["enabled"] = False
+        if not any(t["enabled"] and t["weight"] > 0 for t in route["targets"]):
+            route["enabled"] = False
+    if routing != doc["routing"]:
+        # The actual snapshot must supersede this disposable startup document.
+        require(routing["version"] > 1 and prices["version"] > 1, "paused_initial_release")
+        routing["version"] -= 1
+        prices["version"] -= 1
+    return routing, prices
 
 
 def preflight(core, model_file, before, request, items):
@@ -261,8 +283,7 @@ def preflight(core, model_file, before, request, items):
             doc, bindings = before
             # Seed an independent installation with the same routes and prices. Use a
             # generated provider secret for every credential reference in this fixture.
-            configured["routing"] = doc["routing"]
-            configured["prices"] = doc["pricing"]
+            configured["routing"], configured["prices"] = bootstrap_catalog(doc)
             configured["external_models"] = bindings["contexts"]
             refs = {
                 (u["credential"]["id"], u["credential"]["revision"]): u["credential"]
