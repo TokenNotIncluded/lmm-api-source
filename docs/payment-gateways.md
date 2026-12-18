@@ -393,7 +393,7 @@ Protocol authority lives in [Core verification](../services/core/src/payments/pr
 and the [Go payment implementation](../services/extensions/internal/modules/payments/).
 Protocol references include [Linux DO Credit](https://credit.linux.do/docs/api),
 [Creem checkout](https://docs.creem.io/api-reference/endpoint/create-checkout),
-[Waffo Go v2.3.0](https://github.com/waffo-com/waffo-go/tree/v2.3.0) and
+[Waffo Go v2.4.0](https://github.com/waffo-com/waffo-go/tree/v2.4.0) and
 [Pancake v0.19.0](https://github.com/waffo-com/waffo-pancake-sdk-go/tree/v0.19.0).
 Dependency attribution remains in [THIRD-PARTY-LICENSES.md](../THIRD-PARTY-LICENSES.md).
 Source capability and synthetic tests do not establish real merchant or production
