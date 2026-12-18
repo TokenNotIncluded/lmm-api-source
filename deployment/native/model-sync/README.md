@@ -24,7 +24,7 @@
 
 要求系统提供 Python 3.11+、systemd、原生 Core 和 PostgreSQL 工具。单次任务用服务账户读取上游，用本地 PostgreSQL 账户在 Core 所有者角色下执行受限的版本发布。判断有变化后，才在临时目录初始化独立数据库。隔离库使用临时凭据和模拟供应商密钥，运行生产同一份 Core 二进制，验证预览摘要、价格编译、登录态价格投影、回滚以及重放。生产通过原生发布函数在同一事务内比较完整快照、继承渠道健康状态并回读，版本冲突即放弃。无变化时不发布。
 
-将本目录的 `sync.py`、`catalog.py`、`provider.py`、`vendor_sources.py`、`vendor_prices.py`、`preflight.py`、`release.py` 与源码同一版本的 `scripts/check_model_costs.py` 和 `scripts/model-price-catalog.py` 安装在 `/usr/local/lib/lmm-model-sync`，目录及代码归 root 所有。将 `deployment/postgres/grant-core-runtime.sql` 以 `grants.sql` 为名放在同一目录，保留同目录的 `verify-channel-observations-owner.sql`。这两个文件只在隔离库执行。将两个 systemd 单元放在 `/etc/systemd/system/`。
+将本目录的 `sync.py`、`catalog.py`、`inventory.py`、`provider.py`、`vendor_sources.py`、`vendor_prices.py`、`preflight.py`、`release.py` 与源码同一版本的 `scripts/check_model_costs.py` 和 `scripts/model-price-catalog.py` 安装在 `/usr/local/lib/lmm-model-sync`，目录及代码归 root 所有。将 `deployment/postgres/grant-core-runtime.sql` 以 `grants.sql` 为名放在同一目录，保留同目录的 `verify-channel-observations-owner.sql`。这两个文件只在隔离库执行。将两个 systemd 单元放在 `/etc/systemd/system/`。
 
 在仅 root 可读的 `/etc/lmm-model-sync/` 中保存 `site.toml` 和根据样例替换的 `policy.toml`。站点文件使用以下字段。
 
