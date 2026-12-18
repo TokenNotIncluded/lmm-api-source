@@ -1,8 +1,8 @@
-# Standard text rates verified 2026-12-17. Tool calls and media are separate.
+# Standard text rates, 2026-12-18. Excludes promotional discounts and premium tiers.
 model = "deepseek/deepseek-v4.1-flash-1214"
 currency = "USD"
 rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
-rates = { "input" = 34000, "output" = 460000, "cache_read" = 9000, "cache_write" = 0, "request" = 0 }
-source = "https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214"
-source_unit = "micro-USD/1M text tokens (OpenRouter)"
+rates = { "input" = 350000, "output" = 1400000, "cache_read" = 49000, "cache_write" = 0, "request" = 0 }
+source = "https://openrouter.ai/api/v1/models/deepseek/deepseek-v4.1-flash-1214/endpoints"
+source_unit = "micro-USD/1M text tokens (OpenRouter, standard endpoints, regular per-meter ceiling, 2026-12-18)"
 billing_mode = "tokens"

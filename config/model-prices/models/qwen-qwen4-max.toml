@@ -1,0 +1,8 @@
+# Standard text rates, 2026-12-18. Excludes promotional discounts and premium tiers.
+model = "qwen/qwen4-max"
+currency = "USD"
+rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
+rates = { "input" = 1500000, "output" = 4500000, "cache_read" = 75000, "cache_write" = 1875000, "request" = 0 }
+source = "https://openrouter.ai/api/v1/models/qwen/qwen4-max/endpoints"
+source_unit = "micro-USD/1M text tokens (OpenRouter, standard endpoints, regular per-meter ceiling, 2026-12-18)"
+billing_mode = "tokens"

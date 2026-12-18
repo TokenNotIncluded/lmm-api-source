@@ -1,0 +1,8 @@
+# Standard text rates, 2026-12-18. Excludes promotional discounts and premium tiers.
+model = "z-ai/glm-5.4"
+currency = "USD"
+rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
+rates = { "input" = 2200000, "output" = 6500000, "cache_read" = 500000, "cache_write" = 1925000, "request" = 0 }
+source = "https://openrouter.ai/api/v1/models/z-ai/glm-5.4/endpoints"
+source_unit = "micro-USD/1M text tokens (OpenRouter, standard endpoints, regular per-meter ceiling, 2026-12-18)"
+billing_mode = "tokens"

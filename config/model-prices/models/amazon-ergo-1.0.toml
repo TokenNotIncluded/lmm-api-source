@@ -1,0 +1,8 @@
+# Standard text rates, 2026-12-18. Excludes promotional discounts and premium tiers.
+model = "amazon/ergo-1.0"
+currency = "USD"
+rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
+rates = { "input" = 1100000, "output" = 3650000, "cache_read" = 33000, "cache_write" = 0, "request" = 0 }
+source = "https://openrouter.ai/api/v1/models/amazon/ergo-1.0/endpoints"
+source_unit = "micro-USD/1M text tokens (OpenRouter, standard endpoints, regular per-meter ceiling, 2026-12-18)"
+billing_mode = "tokens"

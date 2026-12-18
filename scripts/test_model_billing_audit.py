@@ -179,7 +179,23 @@ class OfficialMeters(unittest.TestCase):
             low, high = MODELS[name]["tiered"]["tiers"]
             self.assertEqual(low["up_to_input_tokens"], 272000)
             self.assertEqual(F(**high["rates"]["cache_write_12h"]), 2 * F(**low["rates"]["cache_write_12h"]))
-        self.assertEqual(MODELS["deepseek/deepseek-v4.1-flash-1214"]["rates"]["cache_read"], 9000)
+
+    def test_standard_openrouter_tariffs(self):
+        # Compare individual standard endpoints before promotions. On 2026-12-18
+        # Chutes quoted 0.0245 USD/MTok for cached 1214 input at 50% off.
+        expected = {
+            "deepseek/deepseek-v4.1-flash-1214": (350000, 1400000, 49000),
+            "deepseek/deepseek-v4.1-flash-1214:tee": (600000, 1450000, 10000),
+            "mistralai/mistral-5-flash": (210000, 600000, 25000),
+            "mistralai/mistral-5-nano": (105000, 300000, 12500),
+            "recursive/flint-v1.1:free": (0, 0, 0),
+            "scaledown/toolcall-fast:free": (0, 0, 0),
+        }
+        for model, amounts in expected.items():
+            with self.subTest(model=model):
+                rates = MODELS[model]["rates"]
+                self.assertEqual(tuple(rates[k] for k in ("input", "output", "cache_read")), amounts)
+                self.assertEqual((rates["cache_write"], rates["request"]), (0, 0))
 
 
 if __name__ == "__main__":

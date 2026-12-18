@@ -1,0 +1,8 @@
+# Standard text rates, 2026-12-18. Excludes promotional discounts and premium tiers.
+model = "recursive/flint-v1.1:free"
+currency = "USD"
+rate_unit = "micro-USD/1M tokens; request: micro-USD/request"
+rates = { "input" = 0, "output" = 0, "cache_read" = 0, "cache_write" = 0, "request" = 0 }
+source = "https://openrouter.ai/api/v1/models/recursive/flint-v1.1:free/endpoints"
+source_unit = "micro-USD/1M text tokens (OpenRouter, standard endpoints, regular per-meter ceiling, 2026-12-18)"
+billing_mode = "tokens"
