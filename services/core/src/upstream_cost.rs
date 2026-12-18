@@ -11,7 +11,11 @@ pub const MULTIPLIER_ONE: u32 = 1_000_000;
 pub fn supported_router(model: &str) -> bool {
     matches!(
         model,
-        "nvidia/switchyard" | "openrouter/auto-beta" | "openrouter/fusion" | "typesafe/jev-router"
+        "nvidia/switchyard"
+            | "openrouter/auto-beta"
+            | "openrouter/auto-code"
+            | "openrouter/fusion"
+            | "typesafe/jev-router"
     )
 }
 
@@ -122,6 +126,16 @@ pub(crate) fn half_away_with_discount(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn auto_code_uses_the_measured_cost_and_never_the_negative_catalog_marker() {
+        assert!(supported_router("openrouter/auto-code"));
+        assert!(!supported_router("openrouter/auto-code:free"));
+        assert_eq!(parse_usd("-1"), None);
+        assert_eq!(
+            credits(parse_usd("0.024").unwrap(), 1_200_000),
+            Some(14_400)
+        );
+    }
     #[test]
     fn rounding_preserves_ties_zero_and_credit_limits() {
         for (n, d, ceiling, half_away) in [

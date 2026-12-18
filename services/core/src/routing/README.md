@@ -484,7 +484,7 @@ No benchmark result is claimed until an actual run has completed.
 ## OpenRouter account-cost routers
 
 The Rust price configuration accepts `billing_mode: "upstream_cost"` for
-`nvidia/switchyard`, `openrouter/auto-beta`, `openrouter/fusion` and
+`nvidia/switchyard`, `openrouter/auto-beta`, `openrouter/auto-code`, `openrouter/fusion` and
 `typesafe/jev-router`. Omitted mode remains `tokens`. This is a core-owned price
 contract; it cannot be selected by client JSON or an extension RPC. For example,
 the price rule for an already authorized route/group can be:

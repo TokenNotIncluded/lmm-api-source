@@ -6,7 +6,7 @@ on:
         description: Component to build; all keeps automatic Web-only scope detection
         default: all
         type: choice
-        options: [all, web, extensions]
+        options: [all, backend, web, extensions]
       installed_base:
         description: Verified installed source SHA for Web-only scope detection
         default: ''
@@ -78,8 +78,9 @@ jobs:
               ;;
             web) components='["web"]' ;;
             extensions) components='["extensions"]' ;;
+            backend) components='["core","extensions"]' ;;
             *)
-              echo '::error::component must be all, web or extensions' >&2
+              echo '::error::component must be all, backend, web or extensions' >&2
               exit 1
               ;;
           esac
@@ -166,6 +167,14 @@ jobs:
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
+
+          if [[ -f src/subscriptions/external_pancake/correlation.rs ]]; then
+            cargo +1.100.0 test --locked --lib payments:: -- --color=never
+            cargo +1.100.0 test --locked --lib subscriptions::external_pancake:: -- --color=never
+            cargo +1.100.0 test --locked --lib upstream_cost:: -- --color=never
+            cargo +1.100.0 test --locked --lib channel_http::control::official_prices:: -- --color=never
+            cargo +1.100.0 test --locked --test payments --test waffo_refunds --test git_store -- --color=never
+          fi
 
           require_test() {
             local name=$1
