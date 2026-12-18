@@ -1,27 +1,27 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 body:has(.lmm-home-canvas) {
-  --home-gutter: clamp(1.125rem, 4vw, 4rem);
-  --sky: #fafcfd;
-  --sky-edge: #e5f3f6;
-  --home-ink: #172d39;
-  --home-muted: #405967;
-  --home-surface: #eaf1f4;
-  --home-line: #dce6eb;
-  --home-accent: #006588;
-  --wave: #80c6d1;
-  --deep: #104d68;
+  --home-gutter: clamp(1.25rem, 4vw, 4rem);
+  --sky: #f8f6ee;
+  --sky-top: #83c2ec;
+  --sky-low: #fff1ca;
+  --home-ink: #102f44;
+  --home-muted: #1b4256;
+  --home-surface: #e4e9e8;
+  --home-accent: #0e5065;
+  --deep: #123f45;
+  --wave: #4ab1c2;
   --home-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 .dark body:has(.lmm-home-canvas) {
-  --sky: #080d14;
-  --sky-edge: #132a3c;
-  --home-ink: #eef6fc;
-  --home-muted: #b9c9d6;
-  --home-surface: #17232e;
-  --home-line: #253340;
-  --home-accent: #9dcffa;
-  --wave: #225975;
-  --deep: #030916;
+  --sky: #122338;
+  --sky-top: #101c3b;
+  --sky-low: #dc9faa;
+  --home-ink: #f3f6ff;
+  --home-muted: #d0e5f8;
+  --home-surface: #20344c;
+  --home-accent: #badbf6;
+  --deep: #0b1d39;
+  --wave: #3b679a;
 }
 body:has(.lmm-home-canvas)
   :is(.forge-public-header, .forge-public-mobile-overlay) {
@@ -31,7 +31,7 @@ body:has(.lmm-home-canvas)
   --muted-foreground: var(--home-muted);
   --primary: var(--home-ink);
   --primary-foreground: var(--sky);
-  --border: var(--home-line);
+  --border: transparent;
   --forge-header-paper: var(--sky);
   --forge-header-ink: var(--home-ink);
   --forge-header-muted: var(--home-muted);
@@ -39,12 +39,24 @@ body:has(.lmm-home-canvas)
   color: var(--foreground);
   background: var(--sky);
   border: 0;
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+body:has(.lmm-home-canvas) header.forge-public-header {
+  position: absolute;
+  background: transparent;
+}
+body:has(.lmm-home-canvas)
+  header.forge-public-header:has(
+    [aria-expanded='true'][aria-controls='public-mobile-navigation']
+  ) {
+  background: var(--sky);
+}
 body:has(.lmm-home-canvas) .forge-public-header > div {
   max-width: none;
-  padding-inline: var(--home-gutter);
+  padding-inline: max(var(--home-gutter), env(safe-area-inset-left))
+    max(var(--home-gutter), env(safe-area-inset-right));
 }
 body:has(.lmm-home-canvas) .forge-public-nav {
   border: 0;
@@ -65,23 +77,21 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 0;
-  min-width: 4.65rem;
+  min-width: 2.75rem;
   min-height: 2.75rem;
   height: auto;
-  padding: 0.375rem 1.15rem;
-  border-radius: 99px;
-  background: var(--home-ink);
+  padding: 0.375rem 0.45rem;
+  border: none;
+  background: transparent;
   box-shadow: none;
-  color: var(--sky);
-  font-size: 0.875rem;
+  color: var(--home-ink);
+  font-size: 0.9375rem;
   line-height: 1.25;
-  font-weight: 500;
+  font-weight: 600;
   text-align: center;
   white-space: normal;
   overflow-wrap: anywhere;
   transition:
-    background-color 320ms,
     color 320ms,
     scale 200ms var(--home-ease);
 }
@@ -104,70 +114,59 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
 }
 @media (hover: hover) {
   .lmm-header-actions .lmm-account-action:hover {
-    background-color: color-mix(
-      in srgb,
-      var(--home-ink) 85%,
-      var(--home-accent)
-    );
+    background: transparent;
+    color: var(--home-accent);
   }
 }
 .lmm-header-actions .lmm-account-action:active {
   scale: 0.97;
 }
-
+.forge-surface[data-home='true']:has(.lmm-home-canvas) {
+  margin-block-start: calc(-1 * env(safe-area-inset-top));
+}
 .lmm-home-canvas {
   position: relative;
   color: var(--home-ink);
-  background-color: var(--sky);
+  background: var(--sky);
 }
 .lmm-cinema {
   position: relative;
-  height: calc(
-    100svh - var(--public-header-height, 4rem) - env(safe-area-inset-top)
-  );
-  height: calc(
-    100dvh - var(--public-header-height, 4rem) - env(safe-area-inset-top)
-  );
-  min-height: 13.5rem;
+  height: 100svh;
+  height: 100dvh;
+  min-height: 17rem;
   overflow: clip;
   isolation: isolate;
 }
-.lmm-cinema::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-color: var(--sky-edge);
-  mask-image: linear-gradient(180deg, transparent 10%, black 50%);
-  transition: background-color 0.42s ease;
-}
 .lmm-cinema #lmm-home-title {
   position: absolute;
-  inset: auto 4vw 52%;
-  color: inherit;
+  z-index: 1;
+  inset: max(28%, calc(5rem + env(safe-area-inset-top))) 4vw auto;
+  transform: translateY(-50%);
   margin: 0;
-  font-family: var(--font-sans);
-  font-weight: 370;
-  font-size: min(20.8vw, 19svh, 13rem);
+  font-family: var(--font-serif);
+  font-weight: 480;
+  font-size: min(16vw, 11.6svh, 8.5rem);
+  letter-spacing: -0.055em;
+  padding-inline-end: 0.055em;
+  line-height: 1.02;
   text-align: center;
-  letter-spacing: -0.067em;
-  padding-inline-end: 0.067em;
-  line-height: 0.96;
   white-space: nowrap;
+  color: inherit;
 }
 .lmm-cinema #lmm-home-title[data-custom] {
   white-space: normal;
   overflow-wrap: anywhere;
-  line-height: 1.05;
-  font-size: min(11vw, 10svh, 7rem);
-  max-height: 43%;
+  line-height: 1.06;
+  font-size: min(11vw, 9svh, 6rem);
+  max-height: 28%;
   overflow: auto;
 }
-.lmm-cinema [data-tide] {
+.lmm-cinema [data-tide],
+.lmm-tide-fallback {
   position: absolute;
-  inset: auto 0 0;
+  inset: 0;
   width: 100%;
-  height: 66%;
+  height: 100%;
   pointer-events: none;
 }
 .lmm-cinema [data-tide]:not([data-ready]) {
@@ -177,52 +176,52 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
   display: none;
 }
 .lmm-tide-fallback {
-  position: absolute;
-  inset: 48.5% -2% 0;
   background:
-    radial-gradient(
-      ellipse 54% 82% at 50% 0%,
-      rgb(183 230 247/0.25),
-      transparent
-    ),
-    linear-gradient(to bottom, var(--wave), var(--deep));
-  clip-path: polygon(
-    0 1.4%,
-    6% 0.9%,
-    16% 0.3%,
-    25% 0.6%,
-    40% 1.7%,
-    50% 2%,
-    63% 1.6%,
-    75% 0.7%,
-    90% 0.25%,
-    100% 1.1%,
-    100% 100%,
-    0 100%
-  );
+    radial-gradient(circle at 32% 47%, #fff8de 0 4svh, transparent 4.1svh),
+    linear-gradient(
+      to bottom,
+      var(--sky-top),
+      var(--sky-low) 61.8%,
+      var(--wave) 61.9%,
+      var(--deep)
+    );
 }
-.lmm-motion-toggle {
+.lmm-cinema :is(.lmm-motion-toggle, .lmm-art-toggle) {
   position: absolute;
   display: grid;
   place-items: center;
-  bottom: calc(0.875rem + env(safe-area-inset-bottom));
-  inset-inline-end: calc(var(--home-gutter) - 0.5rem);
-  width: 2.75rem;
-  height: 2.75rem;
-  color: #eefaff;
-  background: transparent;
-  opacity: 0.76;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: var(--home-ink);
+  background: none;
   border: none;
-  border-radius: 50%;
+  box-shadow: none;
   cursor: pointer;
+  padding: 0;
   transition:
-    opacity 180ms,
-    background-color 180ms;
+    color 0.2s ease,
+    scale 0.25s var(--home-ease);
 }
-.lmm-motion-toggle:hover,
-.lmm-motion-toggle:focus-visible {
-  opacity: 1;
-  background-color: #ffffff18;
+.lmm-art-toggle {
+  inset-inline-start: max(var(--home-gutter), env(safe-area-inset-left));
+}
+.lmm-art-toggle span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 530;
+}
+.lmm-art-toggle svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 1.65;
+}
+.lmm-motion-toggle {
+  inset-inline-end: calc(
+    max(var(--home-gutter), env(safe-area-inset-right)) - 0.5rem
+  );
 }
 .lmm-motion-toggle svg {
   width: 1rem;
@@ -230,11 +229,20 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
   fill: currentColor;
   stroke-width: 1.2;
 }
+.lmm-cinema [data-painted-left] ~ .lmm-art-toggle,
+.lmm-cinema [data-painted-right] ~ .lmm-motion-toggle {
+  color: #fffefa;
+  text-shadow: 0 1px 5px #0c334599;
+}
 .lmm-cinema [hidden] {
   display: none !important;
 }
-.lmm-cinema button:focus-visible {
-  outline: 2px solid;
+.lmm-cinema button:active {
+  scale: 0.96;
+}
+.lmm-cinema button:focus-visible,
+.lmm-header-actions .lmm-account-action:focus-visible {
+  outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -255,7 +263,7 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lmm-cinema::before,
+  .lmm-home-canvas,
   .lmm-home-canvas *,
   .lmm-header-actions * {
     transition: none !important;

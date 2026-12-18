@@ -1,0 +1,349 @@
+/* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
+/* A single paper surface for public pages, the public account forms and
+   authenticated routes. Keep elevated menus opaque and status colors intact. */
+:root {
+  --surface-field: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  --surface-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --surface-active: color-mix(in oklab, var(--primary) 9%, var(--background));
+}
+.dark {
+  --surface-field: color-mix(in oklab, var(--foreground) 8%, var(--background));
+  --surface-hover: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --surface-active: color-mix(in oklab, var(--primary) 14%, var(--background));
+}
+:is(.console-editorial, .forge-surface, .auth-editorial, .setup-editorial) {
+  --card: var(--background);
+  --sidebar: var(--background);
+  --sidebar-border: transparent;
+}
+[data-slot='sidebar-wrapper'],
+[data-slot='sidebar-inner'],
+[data-slot='sidebar-container'],
+[data-slot='sidebar-inset'],
+.console-editorial
+  :is(
+    .console-section-header,
+    .console-section-footer,
+    .console-shell-footer,
+    .console-mobile-dock
+  ),
+.public-header:not(.forge-public-header) {
+  border: 0;
+  box-shadow: none;
+  background: var(--background);
+}
+[data-slot='sidebar-inset'] {
+  border-radius: 0;
+  margin-block: 0;
+}
+[data-slot='sidebar-rail']::after,
+[data-slot='sidebar-separator'] {
+  background: transparent;
+}
+[data-slot='sidebar-inner']
+  [data-sidebar='menu-button']:is([data-active=''], [data-active='true']),
+.console-mobile-dock [aria-current='page'] > svg {
+  color: var(--primary);
+  background: transparent;
+  font-weight: 640;
+  box-shadow: none;
+}
+[data-slot='sidebar-inner']
+  [data-sidebar='menu-button']:is([data-active=''], [data-active='true'])
+  > svg {
+  stroke-width: 2.2;
+}
+[data-slot='sidebar-inner'] [data-sidebar='menu-button']:hover {
+  background: var(--surface-hover);
+}
+body
+  :is(
+    [data-slot='card'],
+    [data-slot='card-header'],
+    [data-slot='card-footer'],
+    [data-slot='table-container'],
+    .app-footer,
+    .forge-footer,
+    .setup-footer,
+    .footer-compliance
+  ) {
+  border: 0;
+  box-shadow: none;
+}
+body
+  [data-slot='card']:not(
+    .sticky,
+    .fixed,
+    [aria-selected='true'],
+    [data-selected],
+    .bg-destructive
+  ) {
+  background-color: transparent;
+  border-radius: 0;
+}
+body [data-slot='card'] > [data-slot='card-footer'] {
+  background: transparent;
+}
+.console-editorial
+  .console-page
+  :is(.console-filter-panel:not([hidden]), .console-disclosure) {
+  background: transparent;
+  padding-inline: 0;
+}
+.console-editorial
+  .console-disclosure
+  > :is(summary, .console-disclosure-body) {
+  padding-inline: 0;
+}
+.console-editorial .console-page [data-slot='card-title'] {
+  font-weight: 610;
+  letter-spacing: -0.019em;
+}
+.console-editorial
+  :is(
+    .overview-balance,
+    .overview-metric,
+    .overview-chart-coverage,
+    .overview-chart-grid .assistant-visual,
+    .overview-greeting
+  ) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.console-editorial .overview-dashboard .metric-icon {
+  background: transparent;
+  justify-content: start;
+  flex-basis: 1.375rem;
+}
+.console-editorial .overview-dashboard .overview-metric-value {
+  color: var(--foreground);
+}
+
+/* Remove structural rules without touching checks, progress indicators,
+   drop targets, chart axes, warnings, user content or form state. */
+:is(
+    main,
+    aside,
+    header,
+    footer,
+    .console-editorial,
+    .forge-surface,
+    .auth-editorial,
+    [role='dialog'],
+    [role='alertdialog']
+  )
+  :where(
+    section,
+    article,
+    div,
+    nav,
+    fieldset,
+    form,
+    header,
+    footer,
+    ul,
+    ol,
+    li,
+    dl,
+    details,
+    summary,
+    pre,
+    table,
+    thead,
+    tbody,
+    tr,
+    td,
+    th,
+    label
+  ):is(
+    .border,
+    .border-t,
+    .border-b,
+    .border-x,
+    .border-y,
+    .border-l,
+    .border-r,
+    .border-s,
+    .border-e
+  ):not(
+    .border-dashed,
+    .border-destructive,
+    [role],
+    [aria-invalid='true'],
+    [data-state],
+    .prose *
+  ),
+:is(
+    main,
+    aside,
+    header,
+    footer,
+    .console-editorial,
+    .forge-surface,
+    [role='dialog']
+  )
+  :is(.divide-x, .divide-y)
+  > :not([hidden]),
+body
+  :is(
+    [data-slot='table-row'],
+    [data-slot='table-head'],
+    [data-slot='table-cell'],
+    [data-slot='accordion-item']
+  ) {
+  border-width: 0;
+}
+body
+  :is(
+    [data-slot='sheet-content'],
+    [data-slot='dialog-content'],
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='select-content'],
+    [data-slot='alert-dialog-content']
+  ) {
+  border: 0;
+  box-shadow: 0 14px 54px
+    color-mix(in oklab, var(--foreground) 11%, transparent);
+}
+:where(.console-editorial, .forge-surface, .auth-editorial)
+  :is([data-slot='separator'], .grid.gap-px.bg-border):not([role='slider']) {
+  background-color: transparent;
+}
+body
+  :is(.native-routing, .pricing-table, .console-editorial)
+  [data-slot='table-head'] {
+  background: var(--background);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+body [data-slot='table-cell'] {
+  font-variant-numeric: tabular-nums;
+}
+body
+  [data-slot='table-row']:is([data-state='selected'], [aria-selected='true']) {
+  background-color: var(--surface-active);
+}
+@media (hover: hover) {
+  body
+    :is(
+      [data-slot='table-body'] [data-slot='table-row'],
+      .native-channel-list > article
+    ):not(
+      [data-selected],
+      [data-state='selected'],
+      [aria-selected='true'],
+      .console-log-error-row
+    ):hover {
+    background-color: var(--surface-hover);
+  }
+}
+
+/* Tabs follow their labels. The active word stays readable during movement. */
+body [data-slot='tabs-list'] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+body [data-slot='tabs-trigger'][data-active] {
+  color: var(--primary);
+  font-weight: 625;
+}
+body [data-slot='tabs-list'] [data-slot='tabs-indicator'] {
+  background: radial-gradient(ellipse, var(--surface-active), transparent 73%);
+}
+body
+  [data-slot='tabs-list']:not([data-variant='default'])
+  > [data-slot='tabs-indicator'][data-orientation] {
+  top: 0;
+  left: 0;
+  height: var(--active-tab-height);
+  width: var(--active-tab-width);
+}
+body [data-slot='tabs-list'] [data-slot='tabs-trigger']::after {
+  display: none;
+}
+body
+  :is(
+    [data-slot='button'],
+    [data-slot='badge'],
+    [data-slot='tabs-trigger']
+  ):not(:focus-visible, [aria-invalid='true']) {
+  border-color: transparent;
+  box-shadow: none;
+}
+body
+  :is(
+    [data-slot='button'][data-variant='outline'],
+    .pricing-segment,
+    .native-channel-actions [data-slot='button'][data-variant='secondary']
+  ):not(:hover, [aria-pressed='true'], [aria-expanded='true'], [data-active]) {
+  background: transparent;
+  color: var(--foreground);
+}
+body [data-slot='button'][data-variant='outline']:hover {
+  background-color: var(--surface-hover);
+}
+body
+  :is(
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger'],
+    [data-slot='input-group'],
+    select.border-input,
+    textarea.border-input,
+    input.border-input
+  ):not(
+    :focus-visible,
+    :user-invalid,
+    [aria-invalid='true'],
+    .border-destructive,
+    [data-invalid],
+    .json-code-editor-textarea
+  ) {
+  border-color: transparent;
+  background-color: var(--surface-field);
+  box-shadow: none;
+}
+body [data-slot='input-group'] [data-slot='input'] {
+  background: transparent;
+}
+body
+  :is(
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger'],
+    .border-input
+  ):is(:user-invalid, [aria-invalid='true']) {
+  outline: 2px solid var(--destructive);
+  outline-offset: -2px;
+}
+body
+  :is(
+    [data-slot='button'],
+    [data-slot='tabs-trigger'],
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger'],
+    select.border-input
+  ):focus-visible:not(:user-invalid, [aria-invalid='true']) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.console-editorial, .forge-surface)
+    :is(
+      [data-slot='table-row'],
+      [data-slot='sidebar-menu-button'],
+      [data-slot='input'],
+      [data-slot='select-trigger']
+    ) {
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease;
+  }
+}

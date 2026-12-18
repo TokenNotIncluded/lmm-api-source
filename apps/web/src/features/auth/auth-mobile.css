@@ -70,15 +70,15 @@
   border-radius: var(--radius);
   padding-inline: 1rem;
   font-size: 1rem;
-  border-color: var(--input);
-  background: color-mix(in oklch, var(--muted) 35%, var(--background));
+  border-color: transparent;
+  background: var(--surface-field);
 
   &[data-slot='input-otp-slot'] {
     padding-inline: 0;
   }
 
   &:hover:where(:enabled) {
-    border-color: var(--muted-foreground);
+    background: var(--muted);
   }
 
   &:focus-visible {

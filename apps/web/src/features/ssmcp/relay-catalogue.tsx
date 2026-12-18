@@ -65,7 +65,7 @@ export function RelayCatalogue({ embedded = false }: { embedded?: boolean }) {
       ) : products.isPending ? (
         <StoreLoading />
       ) : (
-        <div className='divide-border/60 border-border/60 divide-y border-t'>
+        <div className='space-y-2'>
           {!items.length && (
             <p className='text-muted-foreground py-6 text-sm' role='status'>
               {t('No products are listed yet.')}

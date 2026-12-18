@@ -154,7 +154,7 @@ function ChannelSectionNav({ prefix }: { prefix: string }) {
     <nav
       ref={nav}
       aria-label={t('Go to a settings section')}
-      className='bg-popover sticky top-0 z-10 flex min-w-0 [scrollbar-width:none] overflow-x-auto border-b [@media(max-height:28rem)]:static'
+      className='bg-popover sticky top-0 z-10 flex min-w-0 [scrollbar-width:none] overflow-x-auto [@media(max-height:28rem)]:static'
     >
       {items.map(([title, Icon], index) => (
         <button
@@ -177,7 +177,7 @@ function ChannelSectionNav({ prefix }: { prefix: string }) {
                 : 'smooth',
             })
           }}
-          className='text-muted-foreground hover:text-foreground aria-[current=location]:text-primary aria-[current=location]:border-primary focus-visible:outline-ring inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 border-transparent px-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none'
+          className='text-muted-foreground hover:text-foreground aria-[current=location]:text-primary focus-visible:outline-ring inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 px-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 aria-[current=location]:font-semibold motion-reduce:transition-none'
         >
           <Icon
             aria-hidden

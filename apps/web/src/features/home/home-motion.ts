@@ -152,7 +152,7 @@ export function mountHomeMotion(root: HTMLElement, renderer = createTide) {
     attributeFilter: ['class'],
   })
   cinema.addEventListener('pointerdown', pluck, { passive: true })
-  canvas.addEventListener('webglcontextlost', lost)
+  canvas.addEventListener('contextlost', lost)
   window.addEventListener('resize', refresh, { passive: true })
   document.addEventListener('visibilitychange', visibility)
   reduced.addEventListener('change', preference)
@@ -165,7 +165,7 @@ export function mountHomeMotion(root: HTMLElement, renderer = createTide) {
     resize.disconnect()
     theme?.disconnect()
     cinema.removeEventListener('pointerdown', pluck)
-    canvas.removeEventListener('webglcontextlost', lost)
+    canvas.removeEventListener('contextlost', lost)
     window.removeEventListener('resize', refresh)
     document.removeEventListener('visibilitychange', visibility)
     reduced.removeEventListener('change', preference)

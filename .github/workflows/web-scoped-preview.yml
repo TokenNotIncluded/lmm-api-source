@@ -328,7 +328,7 @@ jobs:
               HOME_REVIEW_CASES="english,desktop-reduced,laptop" node apps/web/scripts/home-design-review.mjs || failed=1
             fi
             CONSOLE_REVIEW_OUTPUT="$RUNNER_TEMP/motion-design-results/management" \
-              CONSOLE_REVIEW_ROUTES="/channels,/ssmcp,/profile?tab=security#login-sessions,/system-settings" \
+              CONSOLE_REVIEW_ROUTES="/channels,/ssmcp,/profile?tab=security#login-sessions,/system-settings,/dashboard/overview,/pricing,/keys" \
               node apps/web/scripts/console-page-review.mjs || failed=1
             test "$failed" -eq 0
           fi

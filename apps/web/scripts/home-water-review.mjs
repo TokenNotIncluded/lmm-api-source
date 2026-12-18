@@ -38,38 +38,19 @@ function instrument(fallback) {
   localStorage.setItem('lmm:source-consent:v2', 'no')
   window.tideDraws = 0
   if (fallback) {
-    window.webglBlocked = false
+    window.artBlocked = false
     const get = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      if (/webgl/.test(type)) {
-        window.webglBlocked = true
+      if (type === '2d' && this.matches('[data-tide]')) {
+        window.artBlocked = true
         return null
       }
       return get.call(this, type, ...args)
     }
   }
-  const gl = WebGLRenderingContext.prototype
-  // Verify the shader receives the tap, independently of the running clock.
-  const ripple = new WeakSet()
-  const locate = gl.getUniformLocation
-  gl.getUniformLocation = function (program, name) {
-    const location = locate.call(this, program, name)
-    if (location && name === 'ripple') ripple.add(location)
-    return location
-  }
-  const vector = gl.uniform3f
-  gl.uniform3f = function (location, x, y, age) {
-    if (
-      ripple.has(location) &&
-      this.canvas.matches?.('[data-tide]') &&
-      age < 1
-    ) {
-      window.tideImpact ??= { x, y, age }
-    }
-    return vector.call(this, location, x, y, age)
-  }
-  const draw = gl.drawArrays
-  gl.drawArrays = function (...args) {
+  const prototype = CanvasRenderingContext2D.prototype
+  const draw = prototype.drawImage
+  prototype.drawImage = function (...args) {
     const result = draw.apply(this, args)
     if (this.canvas.matches?.('[data-tide]')) window.tideDraws++
     return result
@@ -191,6 +172,22 @@ async function review(browser, [name, width, height, theme]) {
     const toggle = page.locator('header button[data-tide-toggle]:visible')
     const home = page.locator('.lmm-home')
     const canvas = home.locator('canvas[data-tide]')
+    const art = home.locator('[data-illustration-toggle]')
+    const mode = async (value) =>
+      home.locator(`canvas[data-illustration="${value}"]`).waitFor()
+    const sample = () =>
+      canvas.evaluate((el) =>
+        Array.from(
+          el
+            .getContext('2d')
+            .getImageData(
+              Math.floor(el.width * 0.5),
+              Math.floor(el.height * 0.14),
+              1,
+              1
+            ).data
+        )
+      )
     const pause = home.locator('[data-motion-toggle]')
     await login.waitFor()
     await toggle.waitFor()
@@ -206,11 +203,24 @@ async function review(browser, [name, width, height, theme]) {
     assert.equal(await page.locator('.lmm-poster-art, [data-film]').count(), 0)
     if (!fallback) {
       await page.locator('canvas[data-tide][data-ready]').waitFor()
-      assert.ok((await count()) > 0, 'No water rendered')
+      assert.ok((await count()) > 0, 'No illustration rendered')
     }
     await page.evaluate(() => document.fonts.ready)
-    // Let the initial water surface settle before recording its reference.
-    if (!reduced) await page.waitForTimeout(350)
+    if (!fallback) await mode('color')
+    const placement = await canvas.boundingBox()
+    assert.ok(
+      placement &&
+        Math.abs(placement.y) <= 1 &&
+        Math.abs(placement.height - height) <= 1,
+      JSON.stringify(placement)
+    )
+    assert.equal(
+      await page
+        .locator('header')
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      'rgba(0, 0, 0, 0)'
+    )
     assert.equal(await toggle.locator('svg:visible').count(), 1)
     assert.equal(
       await toggle.getAttribute('aria-pressed'),
@@ -243,19 +253,45 @@ async function review(browser, [name, width, height, theme]) {
       assert.ok(rect && rect.width && rect.height)
       const x = rect.x + rect.width * 0.64
       const y = rect.y + rect.height * 0.48
-      assert.equal(await page.evaluate(() => window.tideImpact), undefined)
-      if (width < 1024) await page.touchscreen.tap(x, y)
-      else await page.mouse.click(x, y)
-      if (!reduced) {
-        await page.waitForFunction(() => window.tideImpact)
-        report.impact = await page.evaluate(() => window.tideImpact)
-        assert.ok(report.impact.x > 0 && report.impact.age >= 0)
-        await capture('ripple')
+      await art.waitFor()
+      const color = await sample()
+      if (reduced) await art.click()
+      else {
+        if (width < 1024) await page.touchscreen.tap(x, y)
+        else await page.mouse.click(x, y)
+        await mode('painting')
+        if (name === 'mobile') {
+          await page.waitForTimeout(330)
+          await capture('painting')
+          await art.click()
+          await mode('color')
+          await art.click()
+        }
       }
+      await mode('ink')
+      assert.notDeepEqual(
+        color,
+        await sample(),
+        'The pigment must visibly change'
+      )
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem('lmm:coast:v1')),
+        'ink'
+      )
+      await capture('ink')
+      await art.focus()
+      await page.keyboard.press('Enter')
+      await mode('color')
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem('lmm:coast:v1')),
+        'color'
+      )
+      await checkWidth()
     }
     if (fallback) {
+      assert.equal(await art.isVisible(), false)
       assert.ok(
-        await page.evaluate(() => window.webglBlocked),
+        await page.evaluate(() => window.artBlocked),
         'Missing fallback exercise'
       )
       assert.equal(await count(), 0)
@@ -267,12 +303,17 @@ async function review(browser, [name, width, height, theme]) {
       await page.locator('.lmm-home[data-motion="reduced"]').waitFor()
       assert.equal(await pause.isVisible(), false)
       await still('reduced')
-      assert.equal(await page.evaluate(() => window.tideImpact), undefined)
+      assert.equal(await canvas.getAttribute('data-illustration'), 'color')
     } else {
       await moving()
       await pause.click()
       await page.locator('.lmm-home[data-motion="paused"]').waitFor()
       await still('paused')
+      await art.click()
+      await mode('ink')
+      await still('pausedInk')
+      await art.click()
+      await mode('color')
       await pause.click()
       await page.locator('.lmm-home[data-motion="playing"]').waitFor()
       await moving()
@@ -288,6 +329,7 @@ async function review(browser, [name, width, height, theme]) {
     await page.locator('input[autocomplete="username"]').waitFor()
     await checkWidth()
     await still('leftHome')
+    if (name === 'mobile') await capture('login')
   } catch (error) {
     report.errors.push(String(error))
     await capture('failure').catch(() => undefined)

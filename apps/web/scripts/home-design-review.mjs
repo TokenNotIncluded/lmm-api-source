@@ -197,9 +197,9 @@ try {
         document: performance.timeOrigin,
       }
       // Count writes to real home canvases, including a detached canvas if cleanup fails.
-      const gl = WebGLRenderingContext.prototype
-      const draw = gl.drawArrays
-      gl.drawArrays = function (...args) {
+      const gl = CanvasRenderingContext2D.prototype
+      const draw = gl.drawImage
+      gl.drawImage = function (...args) {
         if (this.canvas.matches?.('[data-tide]')) {
           window.__lmmHomeReviewPaints.total += 1
           if (!this.canvas.isConnected) {
@@ -293,13 +293,17 @@ try {
         return {
           width: document.documentElement.scrollWidth,
           actionBottom: action.bottom,
-          spacing: surface.top - action.bottom,
+          spacing:
+            element.querySelector('h1').getBoundingClientRect().top -
+            action.bottom,
+          bleed: Math.abs(surface.top) + Math.abs(surface.bottom - innerHeight),
           center: surface.left + surface.width / 2,
         }
       })
       assert.ok(
         bounds.width <= width &&
           bounds.actionBottom <= height + 1 &&
+          bounds.bleed < 2 &&
           bounds.spacing >= -1,
         JSON.stringify(bounds)
       )

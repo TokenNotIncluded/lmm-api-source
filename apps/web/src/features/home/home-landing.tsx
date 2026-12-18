@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Play, Pause } from 'lucide-react'
+import { Play, Pause, PencilLine, Paintbrush } from 'lucide-react'
 import type { Ref } from 'react'
 
 import { DEFAULT_SYSTEM_NAME } from '@/lib/constants'
@@ -46,6 +46,21 @@ export function HomeLanding({ rootRef, brandName, t }: HomeLandingProps) {
         </h1>
         <div className='lmm-tide-fallback' aria-hidden='true' />
         <canvas data-tide aria-hidden='true' />
+        <button
+          type='button'
+          className='lmm-art-toggle'
+          data-illustration-toggle
+          hidden
+        >
+          <span data-ink>
+            <PencilLine aria-hidden='true' />
+            {t('Line art')}
+          </span>
+          <span data-color hidden>
+            <Paintbrush aria-hidden='true' />
+            {t('Color in')}
+          </span>
+        </button>
         <button
           className='lmm-motion-toggle'
           type='button'

@@ -289,7 +289,7 @@ export function SsmcpPage({
           <RelayThreads />
         </section>
         <RelayCatalogue embedded />
-        <section className='border-border/60 divide-border/60 divide-y border-y'>
+        <section className='space-y-2'>
           <details className='group py-4'>
             <summary className='flex min-h-11 cursor-pointer items-center justify-between gap-2 font-medium'>
               {t('Install ssmcp')}
@@ -413,7 +413,7 @@ export function SsmcpPage({
                     {!relay.isPending && retry}
                   </div>
                 )}
-                <details className='group border-border/60 mt-auto space-y-1 border-t pt-2'>
+                <details className='group mt-auto space-y-1 pt-2'>
                   <summary className='flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2'>
                     {t('What is this?')}
                     <ChevronDown

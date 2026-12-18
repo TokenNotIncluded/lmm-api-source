@@ -33,6 +33,7 @@ For commercial licensing, please contact support@quantumnous.com
 @import './forge-tokens.css';
 @import './console-editorial.css';
 @import './interaction-motion.css';
+@import './continuous.css';
 
 /* Shiki dual themes: token colors follow dark theme (pre background stays `bg-background` on the block) */
 @layer components {

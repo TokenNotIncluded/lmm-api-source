@@ -1,198 +1,224 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
-// A single low-power surface. Type stays in the DOM, so it remains
-// crisp and selectable regardless of the renderer's adaptive resolution.
-const vertex = `attribute vec2 position;
-varying vec2 uv;
-void main(){ uv = position*.5+.5; gl_Position=vec4(position,0.,1.); }`
-const fragment = `precision highp float;
-uniform vec2 size;
-uniform float clock, night;
-uniform vec3 ripple;
-varying vec2 uv;
+import { animateCoast, paintCoast } from './coast'
 
-float hash(vec2 p){
-  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-  q+=dot(q,q.yzx+33.33);
-  return fract((q.x+q.y)*q.z);
-}
-float noise(vec2 p){
-  vec2 i=floor(p), f=fract(p);
-  f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-             mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
-}
-float wave(vec2 p){
-  return noise(p)*.64+noise(p*2.13+clock*.18)*.26+noise(p*4.6-clock*.31)*.10;
-}
-float sq(float x){return x*x;}
-vec3 tone(vec3 day,vec3 dusk){return mix(day,dusk,night);}
-
-void main(){
-  float t=clock;
-  float aspect=size.x/size.y;
-  vec2 p=vec2((uv.x-.5)*aspect,.78-uv.y);
-  float x=p.x;
-  float distanceFromTouch=length(p-ripple.xy);
-  float delta=distanceFromTouch-ripple.z*.48;
-  float echo=sin(67.*delta)*exp(-sq(delta*10.)-ripple.z*1.9);
-  // Long waves carry the short ripples. The still air stays transparent.
-  float swell=.009*sin(6.6*x+.67*t)+.006*sin(11.5*x-.85*t)
-      +.019*(wave(vec2(x*8.+t*.21,t*.22))-.5)+.010*echo;
-  float y=p.y-swell;
-  if(y<-.004){gl_FragColor=vec4(0.);return;}
-
-  float depth=clamp(y/.80,0.,1.);
-  float beamX=x/(.64+y);
-  float center=exp(-sq(beamX*1.78));
-  float column=exp(-sq(beamX*.98));
-  vec3 horizon=tone(vec3(.22,.65,.74),vec3(.043,.236,.38));
-  vec3 deep=tone(vec3(.040,.30,.426),vec3(.008,.025,.072));
-  vec3 light=tone(vec3(.92,.99,.99),vec3(.56,.84,1.));
-  vec3 sea=mix(horizon,deep,smoothstep(-.06,.96,depth));
-  // Diffuse shafts widen with depth. Avoid point flashes and hard seams.
-  float bands=wave(vec2(beamX*11.+.10*t,.09*t))-.46;
-  float rays=noise(vec2(beamX*34.+.23*t,.23*t))-.50;
-  sea+=light*(.09*column+.17*center+bands*.25+rays*.054)
-        *exp(-2.6*depth)*(.32+.68*column);
-  sea+=light*.053*exp(-sq(beamX*5.))*exp(-3.*depth);
-  // Foreshortened underside of the wave. High frequencies decay close to the waterline.
-  if(y<.36){
-    vec2 pos=vec2(x*5.,y*18.);
-    float curl=wave(pos+vec2(-.23*t,.26*t));
-    float slope=wave(pos*vec2(1.8,2.15)+1.8*curl+vec2(.29*t,.23*t));
-    float caustic=wave(pos*vec2(3.7,4.5)+2.8*slope-t*.24);
-    float edge=abs(caustic-.48);
-    float strength=exp(-y*11.);
-    float streak=exp(-edge*30.)*smoothstep(.42,.69,slope);
-    float sheen=smoothstep(.38,.68,slope)*.65+streak*.56;
-    vec3 surface=mix(tone(vec3(.10,.43,.57),vec3(.024,.104,.22)),
-                     tone(vec3(.68,.9,.91),vec3(.15,.48,.64)),sheen);
-    surface+=light*(.09+center*.37)*smoothstep(.33,.8,curl);
-    surface+=light*streak*.28;
-    sea=mix(sea,surface,strength*(1.-smoothstep(.21,.36,y)));
+const preferenceKey = 'lmm:coast:v1'
+function preferred() {
+  try {
+    return localStorage.getItem(preferenceKey)
+  } catch {
+    return null
   }
-  sea+=light*(.43+.18*noise(vec2(x*25.,t*.34)))*exp(-abs(y)*400.);
-  sea+=light*echo*.11;
-  sea+=(hash(gl_FragCoord.xy)-.5)/150.;
-  gl_FragColor=vec4(sea,smoothstep(-.001,.001,y));
-}`
+}
+
+// A ragged, closed brush front. Reversing the stroke reuses the same mask
+// and exact same animation time, even when interrupted halfway through.
+function reveal(p: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  p.beginPath()
+  for (let i = 0; i < 288; i++) {
+    const a = (Math.PI * i) / 144
+    const k =
+      r *
+      (1 +
+        0.042 * Math.sin(5 * a) +
+        0.013 * Math.cos(13 * a) +
+        0.009 * Math.sin(47 * a) +
+        0.003 * Math.cos(95 * a))
+    p.lineTo(x + k * Math.cos(a), y + k * Math.sin(a))
+  }
+  p.closePath()
+  p.clip()
+}
 
 export function createTide(
   canvas: HTMLCanvasElement,
   _name: string,
   refresh: () => void
 ) {
-  const gl = canvas.getContext('webgl', {
-    alpha: true,
-    premultipliedAlpha: false,
-    antialias: false,
-    depth: false,
-    powerPreference: 'low-power',
-  })
-  if (!gl) return null
-  const program = gl.createProgram()
-  const buffer = gl.createBuffer()
-  const release = () => {
-    delete canvas.dataset.ready
-    gl.deleteBuffer(buffer)
-    gl.deleteProgram(program)
-  }
-  if (!program || !buffer) {
-    release()
-    return null
-  }
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ] as const) {
-    const shader = gl.createShader(type)
-    if (!shader) {
-      release()
-      return null
-    }
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
-    gl.deleteShader(shader)
-  }
-  gl.bindAttribLocation(program, 0, 'position')
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    release()
-    return null
-  }
-  gl.useProgram(program)
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 3, -1, -1, 3]),
-    gl.STATIC_DRAW
+  const surface = canvas.getContext('2d', { alpha: false })
+  if (!surface || typeof Path2D === 'undefined') return null
+  const ctx = surface
+  const button = canvas.parentElement?.querySelector<HTMLButtonElement>(
+    '[data-illustration-toggle]'
   )
-  gl.enableVertexAttribArray(0)
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
-  const uniform = (key: string) => gl.getUniformLocation(program, key)
-  const clock = uniform('clock'),
-    night = uniform('night'),
-    ripple = uniform('ripple'),
-    size = uniform('size')
-  const theme = () =>
-    Number(document.documentElement.classList.contains('dark'))
-  let blend = theme(),
-    time = 2.74,
-    impact = -10,
-    x = 0,
-    y = 0,
-    lag = 0
-  let budget = 780000,
-    slow = 0
+  const inkLayer = document.createElement('canvas')
+  const colorLayer = document.createElement('canvas')
+  const pen = inkLayer.getContext('2d', { alpha: false })
+  const pigment = colorLayer.getContext('2d', { alpha: false })
+  if (!pen || !pigment) return null
+  const saved = preferred()
+  let target = saved === 'ink' ? 0 : 1
+  let amount = saved === 'color' ? 1 : 0
+  let lead = saved ? 0 : 0.36
+  let night = false,
+    ready = false,
+    clock = 0,
+    w = 0,
+    height = 0
+  let centerX = 0.78,
+    centerY = 0.4
+  let previous: HTMLCanvasElement | null = null
+  let fade = 0
+  let jump = false
+  let lastState = ''
+  function labels() {
+    if (!button) return
+    button.hidden = false
+    button.querySelector('[data-ink]')?.toggleAttribute('hidden', !target)
+    button.querySelector('[data-color]')?.toggleAttribute('hidden', !!target)
+  }
+  function switchArt(x = 0.5, y = 0.56) {
+    if (amount === 0 || amount === 1) {
+      centerX = x
+      centerY = y
+    }
+    target = 1 - target
+    lead = 0
+    jump = true
+    labels()
+    try {
+      localStorage.setItem(preferenceKey, target ? 'color' : 'ink')
+    } catch {
+      /* Private browsing can disable storage. */
+    }
+    refresh()
+  }
+  const press = () => switchArt(0.08, 0.94)
+  button?.addEventListener('click', press)
+  labels()
+  function clearFade() {
+    if (previous) previous.width = previous.height = 0
+    previous = null
+    fade = 0
+  }
+  function prepare(still: boolean) {
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return false
+    const scale = Math.min(
+      window.devicePixelRatio || 1,
+      2,
+      Math.sqrt(1_550_000 / (rect.width * rect.height))
+    )
+    const width = Math.round(rect.width * scale)
+    const h = Math.round(rect.height * scale)
+    const dark = document.documentElement.classList.contains('dark')
+    const resized = !ready || width !== canvas.width || h !== canvas.height
+    if (!resized && dark === night) return true
+    clearFade()
+    if (!resized && !still) {
+      previous = document.createElement('canvas')
+      previous.width = width
+      previous.height = h
+      const copy = previous.getContext('2d')
+      if (copy) {
+        copy.drawImage(canvas, 0, 0)
+        fade = 1
+      }
+    }
+    night = dark
+    height = h
+    w = (width * 1000) / h
+    for (const layer of [canvas, inkLayer, colorLayer]) {
+      layer.width = width
+      layer.height = h
+    }
+    for (const layer of [pen, pigment]) {
+      layer?.setTransform(h / 1000, 0, 0, h / 1000, 0, 0)
+      if (layer) paintCoast(layer, w, night, layer === pen)
+    }
+    ready = true
+    return true
+  }
+  function draw(elapsed: number, still: boolean, dirty: boolean) {
+    if ((dirty || !ready) && !prepare(still)) return
+    if (!still) {
+      clock += elapsed
+      lead = Math.max(0, lead - elapsed)
+      if (!lead) {
+        amount = Math.max(
+          0,
+          Math.min(1, amount + ((target ? 1 : -1) * elapsed) / 0.98)
+        )
+      }
+    } else if (
+      jump ||
+      !canvas.hasAttribute('data-ready') ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      amount = target
+      lead = 0
+    }
+    jump = false
+    const x = centerX * w,
+      y = centerY * 1000
+    const radius =
+      1.09 *
+      Math.hypot(Math.max(x, w - x), Math.max(y, 1000 - y)) *
+      amount *
+      amount *
+      (3 - 2 * amount)
+    ctx.save()
+    ctx.scale(height / 1000, height / 1000)
+    if (amount < 1) {
+      ctx.drawImage(inkLayer, 0, 0, w, 1000)
+      animateCoast(ctx, w, night, true, clock)
+    }
+    if (amount > 0) {
+      if (amount < 1) reveal(ctx, x, y, radius)
+      ctx.drawImage(colorLayer, 0, 0, w, 1000)
+      animateCoast(ctx, w, night, false, clock)
+    }
+    ctx.restore()
+    if (previous) {
+      fade = still ? 0 : Math.max(0, fade - elapsed / 0.42)
+      if (fade) {
+        ctx.globalAlpha = fade * fade * (3 - 2 * fade)
+        ctx.drawImage(previous, 0, 0)
+        ctx.globalAlpha = 1
+      } else clearFade()
+    }
+    const state = amount === 0 ? 'ink' : amount === 1 ? 'color' : 'painting'
+    const changed = state !== lastState
+    if (changed) {
+      lastState = state
+      canvas.dataset.illustration = state
+      canvas.dataset.ready = 'true'
+    }
+    if (changed || state === 'painting' || dirty) {
+      canvas.toggleAttribute(
+        'data-painted-left',
+        Math.hypot(x - 0.09 * w, y - 948) < radius
+      )
+      canvas.toggleAttribute(
+        'data-painted-right',
+        Math.hypot(x - 0.94 * w, y - 948) < radius
+      )
+    }
+  }
   refresh()
   return {
+    draw,
     pluck(clientX: number, clientY: number) {
       const rect = canvas.getBoundingClientRect()
-      if (clientY < rect.top || !rect.height) return
-      x = (clientX - rect.left - rect.width * 0.5) / rect.height
-      y = (clientY - rect.top) / rect.height - 0.22
-      impact = time
-    },
-    draw(elapsed: number, still: boolean, dirty: boolean) {
-      lag += elapsed
-      // Reduce the frame rate only on devices that cannot sustain 60 fps.
-      if (!dirty && !still && budget < 400000 && lag < 0.031) return
-      if (elapsed < 0.04) slow = Math.max(0, slow - 1)
-      if (!still && elapsed > 0.048 && ++slow >= 12 && budget > 310000) {
-        budget = Math.max(310000, budget * 0.7)
-        slow = 0
+      if (rect.width && rect.height) {
+        switchArt(
+          (clientX - rect.left) / rect.width,
+          (clientY - rect.top) / rect.height
+        )
       }
-      const w = canvas.clientWidth,
-        h = canvas.clientHeight
-      if (!w || !h) return
-      const scale = Math.min(
-        window.devicePixelRatio || 1,
-        1.65,
-        Math.sqrt(budget / (w * h))
-      )
-      const width = Math.max(1, Math.round(w * scale)),
-        height = Math.max(1, Math.round(h * scale))
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width
-        canvas.height = height
-        gl.viewport(0, 0, width, height)
-      }
-      if (!still) time += lag
-      const target = theme()
-      blend = still
-        ? target
-        : blend + (target - blend) * (1 - Math.exp(-lag * 8.5))
-      gl.uniform1f(clock, time)
-      gl.uniform1f(night, blend)
-      gl.uniform2f(size, width, height)
-      gl.uniform3f(ripple, x, y, Math.min(8, time - impact))
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
-      if (!canvas.hasAttribute('data-ready')) canvas.dataset.ready = 'true'
-      lag = 0
     },
     dispose() {
-      release()
+      clearFade()
+      inkLayer.width =
+        inkLayer.height =
+        colorLayer.width =
+        colorLayer.height =
+          0
+      button?.removeEventListener('click', press)
+      if (button) button.hidden = true
+      delete canvas.dataset.ready
+      delete canvas.dataset.illustration
+      canvas.removeAttribute('data-painted-left')
+      canvas.removeAttribute('data-painted-right')
     },
   }
 }

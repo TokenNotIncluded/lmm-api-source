@@ -16,7 +16,7 @@
 }
 .console-editorial .console-page.settings-workspace .console-section-footer {
   padding: 1rem var(--page-inset);
-  border-top: 1px solid color-mix(in oklch, var(--border) 65%, transparent);
+  border: 0;
   background: var(--background);
 }
 .settings-workspace .console-section-footer:not(:has(.settings-form-actions)) {
@@ -85,7 +85,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   padding-block: 0.875rem;
-  border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  border: 0;
 }
 .settings-directory-links {
   display: grid;
@@ -166,11 +166,11 @@
     button[role='combobox'],
     textarea
   ) {
-  border-color: color-mix(in oklch, var(--input) 75%, var(--background));
+  border-color: transparent;
   border-radius: 0.5rem;
-  background: var(--background);
+  background: var(--surface-field);
   transition:
-    border-color 0.15s,
+    background-color 0.15s,
     box-shadow 0.15s;
 }
 .settings-workspace
@@ -179,7 +179,7 @@
     button[role='combobox'],
     textarea
   ):hover:not(:disabled):not(:focus-visible):not([aria-invalid='true']) {
-  border-color: var(--muted-foreground);
+  background: var(--muted);
 }
 .settings-workspace
   :is(
@@ -215,7 +215,7 @@
   background: transparent;
 }
 .settings-workspace .settings-switch-row + .settings-switch-row {
-  border-top: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  border: 0;
 }
 .settings-workspace .settings-stack {
   display: flex;
@@ -260,7 +260,7 @@
   min-width: 0;
   padding: 1.5rem;
   border-radius: 0.625rem;
-  background: color-mix(in oklch, var(--muted) 45%, var(--background));
+  background: transparent;
 }
 .settings-brand-caption {
   margin-bottom: 2rem;
@@ -350,7 +350,7 @@
   gap: 0.75rem 2rem;
   min-width: 0;
   padding-block: 1.5rem;
-  border-bottom: 1px solid color-mix(in oklch, var(--border) 65%, transparent);
+  border: 0;
 }
 .settings-readonly-row:last-child {
   border-bottom: 0;
@@ -372,7 +372,7 @@
 .settings-unavailable {
   padding: clamp(1.5rem, 4cqi, 2.5rem);
   border-radius: var(--radius);
-  background: color-mix(in oklch, var(--muted) 45%, var(--background));
+  background: transparent;
 }
 .settings-unavailable h3 {
   margin-top: 1.25rem;
@@ -387,7 +387,7 @@
 
 .settings-disclosure {
   min-width: 0;
-  border-top: 1px solid color-mix(in oklch, var(--border) 65%, transparent);
+  border: 0;
 }
 .settings-disclosure-summary {
   display: flex;
@@ -433,7 +433,7 @@
   margin-top: 2rem;
 }
 .settings-starter {
-  border-top: 1px solid var(--border);
+  border: 0;
   background: transparent;
 }
 .settings-starter-index {
@@ -525,7 +525,7 @@
   font-variant-numeric: tabular-nums;
 }
 .settings-workspace [data-slot='table-container'] {
-  border-block: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  border: 0;
   overflow-x: auto;
 }
 .settings-workspace [data-slot='table-head'] {

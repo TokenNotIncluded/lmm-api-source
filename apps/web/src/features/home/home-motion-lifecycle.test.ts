@@ -395,14 +395,14 @@ test('only a primary press on the playing tide sends viewport coordinates to the
   }
 })
 
-test('a lost WebGL context stops drawing and releases the renderer exactly once', () => {
+test('a lost canvas context stops drawing and releases the renderer exactly once', () => {
   const page = fixture()
   try {
     page.mount()
     page.tick()
     const canvas = page.view.document.querySelector('canvas[data-tide]')
     assert.ok(canvas)
-    canvas.dispatchEvent(new page.view.Event('webglcontextlost'))
+    canvas.dispatchEvent(new page.view.Event('contextlost'))
     assert.equal(page.root.dataset.motion, 'static')
     assert.equal(page.disposed, 1)
     assert.equal(page.frames.size, 0)

@@ -1921,7 +1921,7 @@ function NativeRoutingWorkspace({
             hidden={!filtersOpen}
             className='native-channel-filters'
           >
-            <div className='bg-card grid min-w-0 items-end gap-4 rounded-xl p-4'>
+            <div className='grid min-w-0 items-end gap-4 py-4'>
               <NativeChannelFilterFields
                 value={channelFilters}
                 groups={[...enabledGroups]}
@@ -2069,7 +2069,7 @@ function NativeRoutingWorkspace({
                 </Button>
               </div>
             )}
-            <div className='bg-muted ms-auto hidden shrink-0 items-center rounded-lg p-0.5 @min-[40rem]/routing:flex'>
+            <div className='ms-auto hidden shrink-0 items-center p-0.5 @min-[40rem]/routing:flex'>
               {(
                 [
                   ['cards', LayoutGrid, t('Card view')],
@@ -2108,7 +2108,7 @@ function NativeRoutingWorkspace({
           )}
           {batchTagValue !== null && (
             <form
-              className='bg-card grid grid-cols-3 items-end gap-2 rounded-lg p-4 sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)] sm:gap-3'
+              className='grid grid-cols-3 items-end gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)] sm:gap-3'
               aria-label={t('Set tag for selected channels')}
               onSubmit={(event) => {
                 event.preventDefault()
@@ -2120,7 +2120,7 @@ function NativeRoutingWorkspace({
               <label className='col-span-3 grid min-w-0 gap-2 text-sm sm:col-span-1'>
                 <span>{t('Set tag for selected channels')}</span>
                 <Input
-                  className='border-muted-foreground/60 bg-background! min-h-11'
+                  className='min-h-11'
                   value={batchTagValue}
                   maxLength={128}
                   required
@@ -3257,7 +3257,7 @@ function NativeRoutingWorkspace({
         />
       )}
       {result !== null && (
-        <details className='bg-card rounded-xl p-4'>
+        <details className='py-4'>
           <summary className='cursor-pointer text-sm font-medium'>
             {t('Operation successful')} · {t('View details')}
           </summary>
