@@ -83,7 +83,7 @@ export function RelayRoot() {
   }, [navigate])
   return (
     <>
-      <AuthCookieRecovery />
+      <AuthCookieRecovery id='auth-cookie-recovery' />
       <Outlet />
       <Toaster />
     </>

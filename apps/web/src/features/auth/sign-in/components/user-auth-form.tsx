@@ -58,6 +58,9 @@ import type { AuthFormProps } from '@/features/auth/types'
 import { AccountClosureRecovery } from '@/features/profile/components/account-closure-recovery'
 import { useStatus } from '@/hooks/use-status'
 import {
+  authCookieCoordinationMessage,
+  authCookieRecoveryMessage,
+  authCookieStorageMessage,
   getAuthCookieBlockedState,
   subscribeAuthCookieState,
 } from '@/lib/auth-cookie'
@@ -73,13 +76,12 @@ export function UserAuthForm({
   ...props
 }: AuthFormProps) {
   const { t } = useTranslation()
-  const cookieBlocked = Boolean(
-    useSyncExternalStore(
-      subscribeAuthCookieState,
-      getAuthCookieBlockedState,
-      () => null
-    )
+  const cookieBlock = useSyncExternalStore(
+    subscribeAuthCookieState,
+    getAuthCookieBlockedState,
+    () => null
   )
+  const cookieBlocked = Boolean(cookieBlock)
   const [isLoading, setIsLoading] = useState(false)
   const [appealRefreshKey, setAppealRefreshKey] = useState(0)
   const [passkeySupport, setPasskeySupport] = useState<
@@ -469,8 +471,35 @@ export function UserAuthForm({
                 />
               </div>
             )}
+            {cookieBlock && (
+              <div
+                id='password-sign-in-blocked'
+                role='status'
+                className='border-destructive/40 bg-destructive/5 rounded-md border p-3 text-sm leading-6'
+              >
+                <p className='font-semibold'>{t('Action required')}</p>
+                <p>
+                  {t(
+                    cookieBlock === 'uncertain'
+                      ? authCookieRecoveryMessage
+                      : cookieBlock === 'coordination_unavailable'
+                        ? authCookieCoordinationMessage
+                        : authCookieStorageMessage
+                  )}
+                </p>
+                {cookieBlock === 'uncertain' && (
+                  <a
+                    href='#auth-cookie-recovery'
+                    className='text-primary inline-flex min-h-11 items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4'
+                  >
+                    {t('Recover browser session')}
+                  </a>
+                )}
+              </div>
+            )}
             <Button
               type='submit'
+              aria-describedby={cookieBlocked ? 'password-sign-in-blocked' : undefined}
               className='auth-submit w-full'
               aria-busy={isLoading}
               disabled={cookieBlocked || isLoading || isPasskeyLoading}
@@ -481,7 +510,7 @@ export function UserAuthForm({
                   className='animate-spin motion-reduce:animate-none'
                 />
               )}
-              {t('Sign in')}
+              {t(isLoading || isPasskeyLoading ? 'Signing in...' : 'Sign in')}
             </Button>
           </>
         )}

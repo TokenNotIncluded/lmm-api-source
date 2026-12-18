@@ -40,9 +40,11 @@ import { useAuthStore } from '@/stores/auth-store'
 export function AuthCookieRecovery({
   expectedScope,
   onLocalEnd,
+  id,
 }: {
   expectedScope?: LocalAuthRecoveryScope
   onLocalEnd?: () => void
+  id?: string
 } = {}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -178,6 +180,8 @@ export function AuthCookieRecovery({
   }
   return (
     <Alert
+      id={id}
+      tabIndex={id ? -1 : undefined}
       variant={recoveryFailed ? 'destructive' : 'default'}
       className='relative z-50 rounded-none border-x-0 border-t-0 px-4 py-3 sm:px-6'
     >

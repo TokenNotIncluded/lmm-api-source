@@ -138,7 +138,7 @@ function RootComponent() {
 
   return (
     <ThemeCustomizationProvider>
-      <AuthCookieRecovery />
+      <AuthCookieRecovery id='auth-cookie-recovery' />
       <NavigationProgress />
       <Outlet />
       {!hasConsoleLayout && !isRelayPreview && <SourceConsent />}

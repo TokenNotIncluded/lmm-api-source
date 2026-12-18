@@ -1521,6 +1521,15 @@ test('Cookie recovery blocks login controls and live handlers until confirmed re
     assert.equal(submit.disabled, true)
     assert.equal(passkey.disabled, true)
     assert.equal(google.disabled, true)
+    const reason = host.querySelector('#password-sign-in-blocked')
+    assert.equal(reason?.getAttribute('role'), 'status')
+    assert.ok(reason?.textContent?.includes(authCookieRecoveryMessage))
+    assert.equal(reason?.nextElementSibling, submit)
+    assert.equal(submit.getAttribute('aria-describedby'), reason?.id)
+    assert.equal(
+      reason?.querySelector('a')?.getAttribute('href'),
+      '#auth-cookie-recovery'
+    )
     await submitPassword(host)
     await click(google)
     assert.deepEqual(loginCalls, [])
@@ -1535,6 +1544,8 @@ test('Cookie recovery blocks login controls and live handlers until confirmed re
     assert.equal(submit.disabled, false)
     assert.equal(passkey.disabled, false)
     assert.equal(google.disabled, false)
+    assert.equal(host.querySelector('#password-sign-in-blocked'), null)
+    assert.equal(submit.getAttribute('aria-describedby'), null)
     await submitPassword(host)
     assert.equal(loginCalls.length, 1)
     assert.equal(successBundles.length, 1)
