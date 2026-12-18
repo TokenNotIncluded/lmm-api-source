@@ -22,6 +22,10 @@ on:
         description: Run the Go race suite, isolated PostgreSQL and Core payment recovery only
         type: boolean
         default: false
+      payment_expiry:
+        description: With backend_only, verify 302-second expiry and recovery after two process restarts
+        type: boolean
+        default: false
       run_commerce_process:
         description: Run the real Core and Extensions store restart and refund test
         type: boolean
@@ -172,6 +176,12 @@ jobs:
           identify GO "$RUNNER_TEMP/lmm-extensions"
           identify BOOTSTRAP "$RUNNER_TEMP/lmm-payment-bootstrap"
           cargo test --locked --test payments_refund_process -- --nocapture
+          if [[ "${{ inputs.payment_expiry }}" == true ]]; then
+            set -o pipefail
+            name=shared::real_core_and_go_payment_accepted_proof_survives_expiry_and_os_restart
+            cargo test --locked --test payments_refund_process "$name" -- --ignored --exact --color=never 2>&1 | tee "$RUNNER_TEMP/payment-expiry.log"
+            grep -Fx "test $name ... ok" "$RUNNER_TEMP/payment-expiry.log"
+          fi
   web:
     if: ${{ !inputs.backend_only }}
     runs-on: ubuntu-24.04
