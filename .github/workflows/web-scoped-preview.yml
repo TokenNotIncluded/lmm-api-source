@@ -455,6 +455,12 @@ jobs:
             cargo +1.100.0 test --locked --lib live_registration_admin_changes_are_shared_and_audited -- --color=never
             exit 0
           fi
+          if [[ -f src/subscriptions/external_pancake/correlation.rs ]]; then
+            cargo +1.100.0 test --locked --lib payments:: -- --color=never
+            cargo +1.100.0 test --locked --lib subscriptions::external_pancake:: -- --color=never
+            cargo +1.100.0 test --locked --lib channel_http::control::official_prices:: -- --color=never
+            cargo +1.100.0 test --locked --test payments --test waffo_refunds -- --color=never
+          fi
           if grep -Fq 'fn live_registration_admin_changes_are_shared_and_audited' src/options_http/writes/tests.rs; then
             cargo +1.100.0 test --locked --lib registration_policy_upgrade_from_core90 -- --color=never
             cargo +1.100.0 test --locked --lib options_http:: -- --color=never

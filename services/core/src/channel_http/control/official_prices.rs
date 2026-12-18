@@ -607,6 +607,35 @@ impl OfficialPrices {
                 original.group.as_str(),
                 original.speed,
             )) {
+                // A catalog can document a frozen generic-write tariff without
+                // inventing an OpenAI 12h coefficient. Only retain an identical,
+                // direct rule for an existing selector. New routes, linked prices
+                // and any change to the expression still need full coverage.
+                let (source_model, base) = resolved[original.model.as_str()];
+                if source_model == original.model
+                    && coverage.ordinary_openai
+                    && !coverage.legacy_openrouter_chat
+                    && !coverage.anthropic
+                    && !coverage.gemini
+                    && !coverage.input_only
+                    && base
+                        .tiered
+                        .as_ref()
+                        .is_some_and(|t| t.revision == 2 && t.calendar.is_none())
+                    && base.rule(
+                        original.id,
+                        &original.model,
+                        &original.group,
+                        original.speed,
+                        self.group_multipliers_ppm
+                            .get(&original.group)
+                            .copied()
+                            .unwrap_or(MULTIPLIER_ONE),
+                        self.speed_multipliers_ppm.get(original.speed),
+                    ) == *original
+                {
+                    continue;
+                }
                 *rule = effective(
                     original.id,
                     &original.model,
@@ -1202,6 +1231,29 @@ mod tests {
             ]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn catalog_records_unchanged_generic_write_without_claiming_an_openai_ttl() {
+        let (mut book, mut routing, mut prices) = fixture();
+        routing.routes.truncate(1);
+        routing.routes[0].speeds = vec![Speed::Fast];
+        let base = book.models.get_mut("alpha").unwrap();
+        base.billing_mode = BillingMode::TieredDecimal;
+        base.rates = TokenRates {
+            input: 0,
+            output: 0,
+            cache_read: 0,
+            cache_write: 0,
+            request: 0,
+        };
+        base.tiered = Some(imported_write_tariff(4));
+        prices.rules = vec![base.rule(1, "alpha", "default", Speed::Fast, 1250000, 1200000)];
+        assert_eq!(book.compile(&routing, &prices).unwrap().rules, prices.rules);
+        book.models.get_mut("alpha").unwrap().tiered = Some(imported_write_tariff(6));
+        assert!(book.compile(&routing, &prices).is_err());
+        prices.rules.clear();
+        assert!(book.compile(&routing, &prices).is_err());
     }
 
     fn compile_imported_tariff(

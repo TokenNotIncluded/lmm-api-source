@@ -79,7 +79,7 @@ fn identifier(v: &Value, k: &str) -> Result<String> {
     }
     Ok(s.into())
 }
-fn date(raw: &str) -> Result<i64> {
+pub(crate) fn date(raw: &str) -> Result<i64> {
     if let Ok(t) = chrono::DateTime::parse_from_rfc3339(raw) {
         return Ok(t.timestamp());
     }
@@ -287,6 +287,22 @@ impl PaymentsStore {
                         .is_some_and(|n| n <= 0)
                     {
                         return Err(Error::Invalid);
+                    }
+                    // Current Pancake charges and lifecycle periods arrive
+                    // independently. Keep the verified charge without granting
+                    // access until its authenticated matching period arrives.
+                    if data.get("currentPeriodStart").is_none_or(Value::is_null)
+                        && data.get("currentPeriodEnd").is_none_or(Value::is_null)
+                    {
+                        if v.payment_id.is_none()
+                            || v.created <= 0
+                            || data.get("chargedAmount").and_then(Value::as_str).is_none()
+                            || text(data, "paymentStatus")? != "succeeded"
+                        {
+                            return Err(Error::Invalid);
+                        }
+                        v.kind = Change::Checkout;
+                        return Ok((channel, v));
                     }
                     v.period_start = date(text(data, "currentPeriodStart")?)?;
                     v.period_end = date(text(data, "currentPeriodEnd")?)?;

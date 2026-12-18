@@ -1,4 +1,5 @@
 //! Frozen Pancake purchases and original provider events. No wallet credit.
+mod correlation;
 use super::*;
 use crate::payments::{
     PaymentsStore,
@@ -86,12 +87,24 @@ async fn event(
     event: &str,
     hash: &[u8],
 ) -> Result<Option<PancakeEventReceipt>> {
-    let row:Option<(Vec<u8>,Value)>=sqlx::query_as("SELECT payload_sha256,result FROM core_subscriptions.pancake_events WHERE order_id=$1 AND event_id=$2").bind(id).bind(event).fetch_optional(c).await?;
-    match row {
-        None => Ok(None),
-        Some((h, v)) if h == hash => Ok(Some(decode(v)?)),
-        _ => Err(Error::Conflict),
+    // The RPC still uses the provider's entity id and exact payload
+    // fingerprint. Resolve it to the immutable business key, including
+    // callbacks accepted before split events existed.
+    let row:Option<(Vec<u8>,Value)>=sqlx::query_as("SELECT signed_payload,result FROM core_subscriptions.pancake_events WHERE order_id=$1 AND payload_sha256=$2 LIMIT 1").bind(id).bind(hash).fetch_optional(c).await?;
+    let Some((bytes, result)) = row else {
+        return Ok(None);
+    };
+    let body = crate::payments::subscription_pancake::raw_event(&bytes).map_err(pay_error)?;
+    let wire = body["id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| body["eventId"].as_str());
+    if wire != Some(event) {
+        return Err(Error::Conflict);
     }
+    let mut receipt: PancakeEventReceipt = decode(result)?;
+    receipt.event_id = event.to_owned();
+    Ok(Some(receipt))
 }
 pub(super) async fn price(c: &mut PgConnection, plan: i64, channel: i64) -> Result<PancakePrice> {
     let v:Value=sqlx::query_scalar("SELECT to_jsonb(p)||jsonb_build_object('currency',e.currency,'amount_minor',e.amount_minor::text) FROM core_subscriptions.pancake_prices p JOIN core_subscriptions.external_prices e USING(plan_id,plan_revision,channel_id) JOIN core_subscriptions.plans r ON r.id=p.plan_id AND r.revision=p.plan_revision WHERE p.plan_id=$1 AND p.channel_id=$2").bind(plan).bind(channel).fetch_optional(c).await?.ok_or(Error::NotFound)?;
@@ -433,7 +446,7 @@ impl SubscriptionStore {
         .fetch_one(&mut *tx)
         .await?;
         let time = now(&mut tx).await?;
-        let (c, v) = payments
+        let (c, mut v) = payments
             .verify_pancake_subscription(
                 &o.binding,
                 &o.provider_reference,
@@ -452,19 +465,33 @@ impl SubscriptionStore {
         {
             return Err(Error::Conflict);
         }
+        let recurring = o.binding.price.product_type == "subscription";
+        v.event_id = correlation::key(&envelope, &v.event_id)?;
+        let duplicate:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM core_subscriptions.pancake_events WHERE order_id=$1 AND event_id=$2)")
+            .bind(&id).bind(&v.event_id).fetch_one(&mut *tx).await?;
+        if duplicate {
+            return Err(Error::Conflict);
+        }
+        if recurring {
+            correlation::correlate(
+                &mut tx,
+                &id,
+                &envelope,
+                &o.binding.price.billing_period,
+                &mut v,
+            )
+            .await?;
+        }
         let mut aliases = vec![
             ("event", v.event_id.as_str()),
             ("order", v.provider_order_id.as_str()),
         ];
-        if v.kind == Change::Paid
-            && let Some(payment) = v.payment_id.as_ref()
-        {
+        if let Some(payment) = v.payment_id.as_ref() {
             aliases.push(("payment", payment))
         }
         identifiers::claim(&mut tx, &c, Subject::Subscription(&id), aliases)
             .await
             .map_err(pay_error)?;
-        let recurring = o.binding.price.product_type == "subscription";
         let mut start = v.period_start;
         let mut end = v.period_end;
         let mut cycle_key = String::new();
@@ -527,7 +554,7 @@ impl SubscriptionStore {
             sqlx::query("UPDATE core_charging.subscriptions SET active=false WHERE id IN(SELECT subscription_id FROM core_subscriptions.pancake_cycles WHERE order_id=$1) OR (account_id=$2 AND grant_reference=$3)").bind(&id).bind(o.order.account_id).bind(o.legacy_source.as_ref().and_then(|s|s.get("opening_grant_reference")).and_then(Value::as_str)).execute(&mut *tx).await?;
         }
         sqlx::query("UPDATE core_subscriptions.pancake_orders SET provider_order_id=coalesce(provider_order_id,$2),status=$3,event_created=$4,event_id=coalesce($5,event_id),paid_period_start=CASE WHEN $7>paid_period_end THEN $6 ELSE paid_period_start END,paid_period_end=greatest(paid_period_end,$7) WHERE order_id=$1").bind(&id).bind(&v.provider_order_id).bind(&state).bind(event_created).bind(state_event).bind(if v.kind==Change::Paid && !historical_paid {start}else{0}).bind(if v.kind==Change::Paid && !historical_paid {end}else{0}).execute(&mut *tx).await?;
-        let receipt = PancakeEventReceipt {
+        let mut receipt = PancakeEventReceipt {
             order_id: id.clone(),
             event_id: v.event_id,
             payload_sha256: hash.clone(),
@@ -551,6 +578,7 @@ impl SubscriptionStore {
         };
         sqlx::query("INSERT INTO core_subscriptions.pancake_events(order_id,event_id,kind,event_created,payload_sha256,signed_payload,signature,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8)").bind(&id).bind(&receipt.event_id).bind(&receipt.kind).bind(v.created).bind(hash).bind(raw).bind(signature).bind(serde_json::to_value(&receipt).map_err(|_|Error::Invalid)?).execute(&mut *tx).await?;
         tx.commit().await?;
+        receipt.event_id = event_id.to_owned();
         Ok(receipt)
     }
 }

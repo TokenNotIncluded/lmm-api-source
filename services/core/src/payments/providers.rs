@@ -680,7 +680,11 @@ fn verify_pancake_order(event: &Value, c: &Channel, order: &str, amount: i64) ->
     } else {
         "test"
     };
-    if data.get("listPrice").is_some_and(|v| !v.is_null())
+    // "amount" falls back to a list price if the channel omitted
+    // chargedAmount. Keep the pre-snapshot legacy format only.
+    if (data.get("listPrice").is_some_and(|v| !v.is_null())
+        || data.get("chargedAmount").is_some()
+        || data.get("paymentTimestamp").is_some_and(|v| !v.is_null()))
         && data.get("chargedAmount").is_none_or(Value::is_null)
     {
         return Err(Error::Invalid);
@@ -1430,6 +1434,26 @@ mod tests {
         let raw = serde_json::to_vec(&event).unwrap();
         let signature = signed_pancake(&raw, NOW * 1000);
         assert!(verify_legacy_pancake(&raw, signature.as_bytes(), &c, &quote, NOW).is_err());
+    }
+
+    #[test]
+    fn pancake_missing_charge_cannot_be_replaced_by_a_catalog_or_legacy_amount() {
+        let c = channel("waffo_pancake");
+        for key in ["listPrice", "paymentTimestamp", "chargedAmount"] {
+            let mut event = pancake_event();
+            event["data"]
+                .as_object_mut()
+                .unwrap()
+                .remove("chargedAmount");
+            event["data"][key] = if key == "chargedAmount" {
+                Value::Null
+            } else {
+                json!("present")
+            };
+            let raw = serde_json::to_vec(&event).unwrap();
+            let signature = signed_pancake(&raw, NOW * 1000);
+            assert!(verify(&raw, signature.as_bytes(), &c, 42, "USD", 100, NOW).is_err());
+        }
     }
 
     #[test]
