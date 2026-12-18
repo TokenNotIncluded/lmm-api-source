@@ -26,7 +26,7 @@ from catalog import (
     record_success,
     require,
 )
-from check_model_costs import table
+from check_model_costs import table, compare
 from preflight import preflight
 import vendor_prices
 from release import execute, rollback_pair, snapshot, transaction, versions
@@ -93,6 +93,19 @@ def schedule(raw, state, limit):
     return [row for row in raw if row[2] in selected]
 
 
+def openai_channel_tariff(mid, official, quote, multiplier):
+    # OpenRouter's single creation rate cannot describe OpenAI's two TTLs.
+    # Match the vendor ID exactly and still require channel-cost coverage.
+    model = mid.removeprefix("openai/")
+    spec = official["prices"].get(model)
+    require(spec, "no_official_quote")
+    price = vendor_prices.new_tariff(model, spec)
+    sale = {**price, "group_multiplier_ppm": multiplier, "speed_multiplier_ppm": 1_000_000}
+    audit = compare(sale, quote, retained_ppm=900000, cost_ppm=1080000)
+    require(audit["status"] == "covered_text_rates", "channel_above_vendor")
+    return price
+
+
 def discover(pair, cfg, model_file, limits, state, status):
     policies = cfg["channel"]
     changes = []
@@ -150,7 +163,19 @@ def discover(pair, cfg, model_file, limits, state, status):
             if direct:
                 require(not refresh and mid in official["prices"], "no_official_quote")
                 price = vendor_prices.new_tariff(mid, official["prices"][mid])
+            has_ttl = False
+            if official is not None and p["kind"] == "paid" and mid.startswith("openai/gpt-"):
+                previous = pair[1]["official_prices"]["models"].get(mid, {}).get("tiered", {})
+                reference = official["prices"].get(mid.removeprefix("openai/"))
+                require(reference, "no_official_quote")
+                has_ttl = previous.get("uses_cache_write_12h") or any(
+                    "cache_write_12h" in meters for _, meters in reference["tiers"]
+                )
+                if has_ttl:
+                    price = openai_channel_tariff(mid, official, price, p["multiplier_ppm"])
             item = choose(pair, state, p, mid, refresh, price, meta, table)
+            if has_ttl and item:
+                item["vendor_id"] = mid.removeprefix("openai/")
             if direct and item:
                 item["direct"] = True
             if item:
@@ -297,16 +322,19 @@ def reconcile(args, site, cfg, base, status):
         status.update(result="preview")
         return
     # Confirm a second live reading before committing any first-party change.
-    selected = [i for i in items if i["policy"]["kind"] == "vendor" or i.get("direct")]
+    selected = [
+        i for i in items if i["policy"]["kind"] == "vendor" or i.get("direct") or i.get("vendor_id")
+    ]
     if selected:
         confirmation = vendor_prices.download()
         book = pair[1]["official_prices"]["models"]
         for item in selected:
             mid = item["model"]
-            spec = confirmation["prices"].get(mid)
+            vendor_id = item.get("vendor_id", mid)
+            spec = confirmation["prices"].get(vendor_id)
             require(spec, "unconfirmed_source")
-            if item.get("direct"):
-                recognized = vendor_prices.new_tariff(mid, spec)
+            if item.get("direct") or item.get("vendor_id"):
+                recognized = vendor_prices.new_tariff(vendor_id, spec)
                 require(table(recognized) == table(item["price"]), "unconfirmed_new_price")
             else:
                 prior_price = book.get(mid) or next(

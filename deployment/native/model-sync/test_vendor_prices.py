@@ -199,3 +199,20 @@ class PublicationIntentTest(unittest.TestCase):
                 )
                 publish.assert_called_once()
                 self.assertFalse((base / "intent.json").exists())
+
+
+class ChannelQuoteTest(unittest.TestCase):
+    def test_vendor_ttl_with_channel_cost_ceiling(self):
+        from sync import openai_channel_tariff
+
+        official = {"prices": {"gpt-9-test": openai_spec()}}
+        channel = new_tariff("gpt-9-test", openai_spec())
+        for row in channel["tiered"]["tiers"]:
+            row["rates"]["cache_write_12h"] = row["rates"]["cache_write"]
+        actual = openai_channel_tariff("openai/gpt-9-test", official, channel, 1200000)
+        self.assertEqual(table(actual)[0]["cache_write_12h"], 20)
+        self.assertEqual(table(actual)[272001]["cache_write_12h"], 40)
+        with self.assertRaises(Hold):
+            openai_channel_tariff("openai/gpt-9-test", official, channel, 900000)
+        with self.assertRaises(Hold):
+            openai_channel_tariff("openai/gpt-8-test", official, channel, 1200000)
