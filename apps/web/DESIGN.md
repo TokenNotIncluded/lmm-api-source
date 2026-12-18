@@ -141,10 +141,11 @@ Review the saved screenshots as well as the measured results. Report each execut
 
 ## Motion & Interaction
 
-The homepage follows the owner's [Motion Skills collection](https://github.com/LIghtJUNction/motion-skills) for attention, subtraction and purposeful motion. Existing particle geometry carries the visual identity; titles, actions and quiet space establish the hierarchy. The application owns rendering, navigation and accessible controls.
+Use the owner's [Motion Skills collection](https://github.com/LIghtJUNction/motion-skills) as a guide to attention and restraint. Keep controls immediately available and let the illustration carry the motion.
 
-- The homepage uses one canvas on a charcoal background. The header carries the site name, and the centered account link opens sign-in or the user's console. Keep pricing and developer tools in navigation.
-- The orbit responds to touch and pointer movement. Its 48 strands share 12,000 samples. Compact canvases draw 4,800 samples. The page only loads the orbit, with a static image while the renderer loads or when canvas is unavailable.
+- One coastal scene fills the viewport behind a transparent header. The header holds the brand mark, navigation, theme and account action. On smaller screens, secondary destinations move into the menu.
+- Line art and cel color use identical seeded paths and one animation clock. A tap paints from the pointer. The labeled control provides the same action by keyboard. Reverse a partly painted frame in place, and remember the explicit style choice locally. Day and night remain independent.
+- The first visit opens on paper and fills with color. Reduced motion and data saving skip this entrance. When paused, the style control switches instantly. When drawing is unavailable, keep the title, login, theme switch and menu usable on the static sky.
 - The pause control, reduced-motion preference, document visibility and viewport visibility govern one animation loop. The account link remains available in every state.
 - Keep operational text sharp. Data rows appear together, with up to 220ms for opacity and small position changes. Avoid full-page filters and animation that delays a control.
 - Menus and popovers use 150ms, 4px travel and a 0.98 scale; sheets use 200ms and a 16px offset. Existing Base UI focus management, Escape handling and restoration stay authoritative. Reduced motion disables the associated animation.
@@ -216,14 +217,14 @@ This section consolidates the useful browser constraints from fifteen former gui
 ### Shape, navigation and surfaces
 
 - [observed] The default preset uses a soft `--radius` of 0.75rem. The shared `--cut-size` token remains available to brand geometry; console page titles and homepage section headings use plain type without a prefixed cut mark. Named presets and the user's radius axis continue to override the default.
-- [observed] The console sidebar uses a theme-derived tonal surface in both modes. The selected destination uses the secondary container/foreground pair and rounded corners, with an unclipped keyboard focus ring.
+- [observed] The console sidebar and content share one background. Weight and color identify the active destination. Preserve a visible keyboard focus indicator.
 - [observed] Console titles use weight 600 with tight tracking. The homepage uses a single account action and visible keyboard focus rings.
 - [observed] `--font-sans` names the bundled family `'Public Sans Variable'` first, followed by a deterministic CJK sans stack. The user's font axis selects the body face through `--font-body`.
 - [observed] Console cards and the sidebar shell use flat tonal surfaces without decorative borders or shadows. Passive cards stay still on hover; selection and focus remain attached to the relevant controls.
 
 ### Global homepage
 
-The homepage presents a single interactive particle orbit. Its accessible heading
+The homepage presents a single interactive coastal illustration. Its accessible heading
 uses the configured site name. Visitors can sign in and returning users can open
 their console. Secondary destinations remain available from navigation. The
 page has no protocol selector, provider carousel or scroll-driven chapters.
@@ -264,10 +265,9 @@ description and disable the retry control while its request is pending.
 ### Quiet shared interface
 
 The interface uses spacing, typography and semantic accents to make the next
-action clear. Default light surfaces are cool white; dark surfaces are charcoal.
+action clear. Default light surfaces are cool white. Dark surfaces are charcoal.
 Named themes, radius, density and typography remain user choices. Tables and
-passive cards stay still while reading; feedback belongs to the interacted
-control. Financial forms and authentication retain native controls and explicit
+passive cards stay still while reading. Apply feedback to the active control. Financial forms and authentication retain native controls and explicit
 state.
 
 The login form stays within a 25rem column, scrolls on short screens and keeps
@@ -278,8 +278,7 @@ consent retains translated links and its explicit checkbox.
 
 Public pricing retains its sticky search/filter toolbar, tabular model data,
 visible selected filters and existing price, cache, comparison and payment
-sources. Shared controls and semantic theme files apply these conventions;
-homepage styles live in `homepage-canvas.css`.
+sources. Use `styles/continuous.css` for shared surface rules. Avoid decorative dividers, inset frames and nested panel fills on public pages, forms, operational lists and device management. Give fields a soft fill and preserve visible focus, validation and selection. Keep overlays and sticky controls opaque enough for reading. The home illustration is in `features/home/coast.ts` and the header and title styles are in `homepage-canvas.css`.
 
 ### Material accent roles
 

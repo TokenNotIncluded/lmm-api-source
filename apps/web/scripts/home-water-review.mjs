@@ -279,6 +279,18 @@ async function review(browser, [name, width, height, theme]) {
         'ink'
       )
       await capture('ink')
+      if (name === 'mobile') {
+        await toggle.click()
+        await page.locator(`html.${theme}`).waitFor()
+        await page.waitForTimeout(550)
+        await mode('ink')
+        await capture('ink-day')
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        await mode('ink')
+        await page.waitForTimeout(475)
+        await mode('ink')
+        await art.waitFor()
+      }
       await art.focus()
       await page.keyboard.press('Enter')
       await mode('color')

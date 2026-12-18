@@ -274,6 +274,22 @@ async function checkChannels(page, capture) {
 
 async function snapshot(page, persona, destination, errors, suffix = '') {
   await settle(page)
+  if (destination === '/ssmcp' || destination === sessionsPath) {
+    const paintedPanels = await page
+      .locator('.console-page [data-slot="card"]:visible')
+      .evaluateAll(
+        (nodes) =>
+          nodes.filter((el) => {
+            const css = getComputedStyle(el)
+            return (
+              css.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+              css.boxShadow !== 'none' ||
+              css.borderTopWidth !== '0px'
+            )
+          }).length
+      )
+    assert.equal(paintedPanels, 0, `Unexpected panel frame on ${destination}`)
+  }
   const name = `${persona}${destination.replaceAll(/[/?=#]/g, '-')}-${page.viewportSize().width}${suffix}`
   const text = await page.locator('body').innerText()
   const dimensions = await page.evaluate(() => ({

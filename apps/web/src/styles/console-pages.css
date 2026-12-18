@@ -404,9 +404,15 @@ For commercial licensing, please contact support@quantumnous.com
   .console-editorial .console-page :is(input, textarea, select) {
     font-size: 1rem;
   }
-  .console-editorial .console-page [data-slot='card'] {
-    border-color: transparent;
-    background: color-mix(in oklch, var(--muted) 25%, var(--background));
+  .console-editorial
+    .console-page
+    [data-slot='card']
+    > :is(
+      [data-slot='card-header'],
+      [data-slot='card-content'],
+      [data-slot='card-footer']
+    ) {
+    padding-inline: 0;
   }
 }
 

@@ -59,6 +59,7 @@ export function createTide(
   let previous: HTMLCanvasElement | null = null
   let fade = 0
   let jump = false
+  let erasing = false
   let lastState = ''
   function labels() {
     if (!button) return
@@ -68,6 +69,8 @@ export function createTide(
   }
   function switchArt(x = 0.5, y = 0.56) {
     if (amount === 0 || amount === 1) {
+      // Expand the destination from the tap, even when erasing pigment.
+      erasing = amount === 1
       centerX = x
       centerY = y
     }
@@ -150,22 +153,23 @@ export function createTide(
     jump = false
     const x = centerX * w,
       y = centerY * 1000
+    const progress = erasing ? 1 - amount : amount
     const radius =
       1.09 *
       Math.hypot(Math.max(x, w - x), Math.max(y, 1000 - y)) *
-      amount *
-      amount *
-      (3 - 2 * amount)
+      progress *
+      progress *
+      (3 - 2 * progress)
     ctx.save()
     ctx.scale(height / 1000, height / 1000)
-    if (amount < 1) {
-      ctx.drawImage(inkLayer, 0, 0, w, 1000)
-      animateCoast(ctx, w, night, true, clock)
+    if (progress < 1) {
+      ctx.drawImage(erasing ? colorLayer : inkLayer, 0, 0, w, 1000)
+      animateCoast(ctx, w, night, !erasing, clock)
     }
-    if (amount > 0) {
-      if (amount < 1) reveal(ctx, x, y, radius)
-      ctx.drawImage(colorLayer, 0, 0, w, 1000)
-      animateCoast(ctx, w, night, false, clock)
+    if (progress > 0) {
+      if (progress < 1) reveal(ctx, x, y, radius)
+      ctx.drawImage(erasing ? inkLayer : colorLayer, 0, 0, w, 1000)
+      animateCoast(ctx, w, night, erasing, clock)
     }
     ctx.restore()
     if (previous) {
@@ -186,11 +190,11 @@ export function createTide(
     if (changed || state === 'painting' || dirty) {
       canvas.toggleAttribute(
         'data-painted-left',
-        Math.hypot(x - 0.09 * w, y - 948) < radius
+        Math.hypot(x - 0.09 * w, y - 948) < radius !== erasing
       )
       canvas.toggleAttribute(
         'data-painted-right',
-        Math.hypot(x - 0.94 * w, y - 948) < radius
+        Math.hypot(x - 0.94 * w, y - 948) < radius !== erasing
       )
     }
   }

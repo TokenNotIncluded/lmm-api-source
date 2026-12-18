@@ -95,6 +95,12 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
     color 320ms,
     scale 200ms var(--home-ease);
 }
+body:has(.lmm-home-canvas)
+  .forge-public-header
+  button:not([aria-expanded='true']):hover {
+  background: transparent;
+  color: var(--home-accent);
+}
 .lmm-header-actions .lmm-light-toggle {
   color: var(--home-ink);
 }
@@ -146,8 +152,8 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
   font-family: var(--font-serif);
   font-weight: 480;
   font-size: min(16vw, 11.6svh, 8.5rem);
-  letter-spacing: -0.055em;
-  padding-inline-end: 0.055em;
+  letter-spacing: -0.032em;
+  padding-inline-end: 0.032em;
   line-height: 1.02;
   text-align: center;
   white-space: nowrap;
@@ -233,6 +239,11 @@ body:has(.lmm-home-canvas) .forge-public-nav > a:first-child {
 .lmm-cinema [data-painted-right] ~ .lmm-motion-toggle {
   color: #fffefa;
   text-shadow: 0 1px 5px #0c334599;
+}
+@media (max-height: 32rem) {
+  .lmm-cinema :is(.lmm-motion-toggle, .lmm-art-toggle) {
+    bottom: max(0.25rem, env(safe-area-inset-bottom));
+  }
 }
 .lmm-cinema [hidden] {
   display: none !important;

@@ -980,9 +980,9 @@ For commercial licensing, please contact support@quantumnous.com
   [data-slot='sidebar-menu-button'][data-active]:not([data-active='false']):not(
     [aria-expanded='true']
   ) {
-  background: var(--sidebar-primary);
-  color: var(--sidebar-primary-foreground);
-  font-weight: 600;
+  background: transparent;
+  color: var(--primary);
+  font-weight: 630;
 }
 
 :is(.console-editorial, [data-slot='sidebar'][data-mobile='true'])
@@ -1012,16 +1012,16 @@ For commercial licensing, please contact support@quantumnous.com
   stroke-width: 1.8;
 }
 
-/* Tonal selected destination follows the user palette. */
+/* The current destination keeps its moving marker and a stronger label. */
 .console-editorial
   [data-slot='sidebar-menu-button'][data-active]:not([data-active='false']),
 .console-editorial
   [data-slot='sidebar-menu-button'][data-active]:not(
     [data-active='false']
   ):hover {
-  background: var(--sidebar-primary);
-  color: var(--sidebar-primary-foreground);
-  font-weight: 600;
+  background: transparent;
+  color: var(--primary);
+  font-weight: 630;
   border-radius: var(--radius);
 }
 
@@ -1084,7 +1084,7 @@ For commercial licensing, please contact support@quantumnous.com
 }
 
 .console-editorial :where(table tbody tr) {
-  border-bottom: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
+  border-bottom: 0;
 }
 
 .console-editorial [data-slot='data-table-viewport'] [data-slot='table-head'] {
@@ -1264,7 +1264,7 @@ For commercial licensing, please contact support@quantumnous.com
   letter-spacing: -0.025em;
 }
 
-/* Tonal cards group actual tools. Passive panels never gain borders on hover. */
+/* Group tools with spacing and keep passive surfaces still. */
 .console-editorial :where([data-slot='card']) {
   border: 0;
   border-radius: var(--radius-xl);

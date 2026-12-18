@@ -81,6 +81,43 @@ body
   background-color: transparent;
   border-radius: 0;
 }
+/* Use a single focus cue on portal triggers, whose own slot can change. */
+body
+  :is(header, [data-feedback-slot], [data-feedback-fallback])
+  button:focus-visible {
+  box-shadow: none;
+  border-color: transparent;
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+body
+  :is(header, [data-feedback-slot], [data-feedback-fallback])
+  button:not(:focus-visible) {
+  border-color: transparent;
+  box-shadow: none;
+}
+body [data-console-selection='sidebar'] {
+  width: 4px;
+  height: 4px;
+  top: calc(50% - 2px);
+  inset-inline-start: 0;
+  background: var(--primary);
+}
+body [data-console-selection='dock'] {
+  width: 4px;
+  height: 4px;
+  background: var(--primary);
+}
+.console-editorial .overview-chart-metrics {
+  background: transparent;
+}
+.console-editorial .overview-chart-metrics [aria-pressed='true'] {
+  background: transparent;
+  font-weight: 620;
+}
+.console-editorial .overview-chart-metrics::before {
+  background: radial-gradient(ellipse, var(--surface-active), transparent 73%);
+}
 body [data-slot='card'] > [data-slot='card-footer'] {
   background: transparent;
 }
