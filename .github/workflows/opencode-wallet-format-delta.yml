@@ -1,0 +1,66 @@
+name: OpenCode wallet formatting delta (isolated candidate)
+on:
+  push:
+    branches: [verify/opencode-wallet-format-delta-7bcca82-20261219]
+permissions:
+  contents: read
+jobs:
+  fmt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    if: github.repository == 'TokenNotIncluded/lmm-api-source' && github.ref == 'refs/heads/verify/opencode-wallet-format-delta-7bcca82-20261219'
+    env:
+      WALLET_HEAD: '89fd6c0825d8358c22544e44b9bc316bbfd639c9'
+      WALLET_TREE: '551d3f6ae2c287dd59d54372b99271d428a23945'
+      SERVING_CORE: '7bcca82a1174f87cb73529d436f7bf34e8341a62'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: '89fd6c0825d8358c22544e44b9bc316bbfd639c9'
+          persist-credentials: false
+      - name: Verify immutable refs before comparing formatting
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$WALLET_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$WALLET_TREE"
+          git fetch --no-tags --depth=1 origin "$SERVING_CORE"
+          git worktree add --detach "$RUNNER_TEMP/serving-core" "$SERVING_CORE"
+          test "$(git -C "$RUNNER_TEMP/serving-core" rev-parse HEAD)" = "$SERVING_CORE"
+      - name: Install pinned Rust formatter
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+      - name: Compare complete format results and check unchanged blobs
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/serving-core"
+          before=0
+          after=0
+          (cd "$baseline/services/core" && cargo +1.100.0 fmt --all --check) > "$RUNNER_TEMP/serving-fmt.log" 2>&1 || before=$?
+          (cd "$GITHUB_WORKSPACE/services/core" && cargo +1.100.0 fmt --all --check) > "$RUNNER_TEMP/wallet-fmt.log" 2>&1 || after=$?
+          python3 - "$baseline" "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$before" "$after" <<'PY'
+          import sys, subprocess, re
+          from pathlib import Path
+          baseline, candidate, temp, before, after = sys.argv[1:]
+          before,after=int(before),int(after)
+          assert before == after and before in (0,1), (before,after)
+          prev=(Path(temp)/'serving-fmt.log').read_text().replace(baseline,'ROOT')
+          next=(Path(temp)/'wallet-fmt.log').read_text().replace(candidate,'ROOT')
+          if prev != next:
+              import difflib
+              print(''.join(difflib.unified_diff(prev.splitlines(True),next.splitlines(True),'serving','wallet')))
+              raise SystemExit('New formatting output detected')
+          files=set(re.findall(r'^Diff in ROOT/([^:]+):[0-9]+:$',next,re.M))
+          if before == 1:
+              assert files == {
+                  'services/core/src/billing/charging/contract.rs',
+                  'services/core/src/identity_http.rs',
+                  'services/core/src/usage/log_details.rs',
+              }, (files,next)
+          else:
+              assert not files
+          for path in sorted(files):
+              rev=lambda root: subprocess.check_output(['git','-C',root,'rev-parse','HEAD:'+path],text=True)
+              assert rev(baseline) == rev(candidate), path
+              print('Verified existing unchanged formatting drift:',path)
+          print('Complete rustfmt output is identical to the serving Core. Wallet adds no formatting regressions.')
+          PY
