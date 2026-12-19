@@ -544,6 +544,49 @@ pub(super) fn remove_client_fields(
     Ok(buffer)
 }
 
+/// Validated stateless tool results pair by call_id; do not send SDK item
+/// identity or status to a provider even when using the same raw wire.
+pub(super) fn remove_responses_tool_result_decoration(body: &[u8]) -> serde_json::Result<Vec<u8>> {
+    use serde::ser::{SerializeMap, Serializer};
+
+    let Members(root) = serde_json::from_slice(body)?;
+    let mut wire = Vec::with_capacity(body.len());
+    let mut serializer = serde_json::Serializer::new(&mut wire);
+    let mut object = serializer.serialize_map(None)?;
+    for (key, value) in root {
+        if key != "input" {
+            object.serialize_entry(&key, value)?;
+            continue;
+        }
+        let items: Vec<&RawValue> = serde_json::from_str(value.get())?;
+        let mut cleaned = Vec::with_capacity(items.len());
+        for item in items {
+            let Members(fields) = serde_json::from_str(item.get())?;
+            if !fields.iter().any(|(key, value)| {
+                key == "type"
+                    && serde_json::from_str::<String>(value.get())
+                        .is_ok_and(|kind| kind == "function_call_output")
+            }) {
+                cleaned.push(RawValue::from_string(item.get().to_owned())?);
+                continue;
+            }
+            let mut raw = Vec::with_capacity(item.get().len());
+            let mut serializer = serde_json::Serializer::new(&mut raw);
+            let mut output = serializer.serialize_map(None)?;
+            for (key, value) in fields {
+                if key != "id" && key != "status" {
+                    output.serialize_entry(&key, value)?;
+                }
+            }
+            output.end()?;
+            cleaned.push(serde_json::from_slice::<Box<RawValue>>(&raw)?);
+        }
+        object.serialize_entry(&key, &cleaned)?;
+    }
+    object.end()?;
+    Ok(wire)
+}
+
 /// Project the selected top-level control without re-encoding nested schemas or numbers.
 /// RequestObject has already validated this bounded input and rejected ambiguous keys.
 pub(super) fn project_request_tier(
