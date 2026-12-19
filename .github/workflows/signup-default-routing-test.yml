@@ -1,0 +1,38 @@
+name: Responses inline function result metadata
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parser-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          ref: 1e8b7a6c06ac2c207b9f433d32b2c89d2e661759
+      - name: Install pinned toolchain and protobuf compiler
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Verify exact product and all six tests
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1e8b7a6c06ac2c207b9f433d32b2c89d2e661759
+          test "$(git rev-parse 'HEAD^{tree}')" = 9398ecda27fc081ab71d1b1705343cf5d0e8a32a
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/relay/{request,schema_order,responses_client_tests}.rs
+          cargo +1.100.0 test --locked --lib inline_function_result_item_metadata -- --color=never | tee "$RUNNER_TEMP/inline.log"
+          grep -F 'test result: ok. 2 passed; 0 failed;' "$RUNNER_TEMP/inline.log"
+          for selector in pi_responses originator magpie_gemini; do
+            cargo +1.100.0 test --locked --lib "$selector" -- --color=never | tee "$RUNNER_TEMP/$selector.log"
+            grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' "$RUNNER_TEMP/$selector.log"
+          done
