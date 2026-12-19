@@ -1,0 +1,39 @@
+name: Package exact Store Core after inline ID hotfix (no deployment)
+on:
+  push:
+    branches: [verify/store-core-after-inline-id-v2]
+permissions:
+  contents: read
+jobs:
+  core-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SOURCE_REVISION: 4779e55be9832dbbd50dc932835c047a3a54d06e
+      SOURCE_TREE: 9a98e57693a878d3c3d069b35c3f3550cbe31811
+      SOURCE_PARENT: 5cc26f4926709d62b77ed6564ff2562eda767bf5
+      PACKAGE_VERSION: 0.1.0-preview
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: 4779e55be9832dbbd50dc932835c047a3a54d06e
+          persist-credentials: false
+      - name: Confirm exact source identity
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          test "$(git cat-file commit HEAD | sed -n '2s/^parent //p')" = "$SOURCE_PARENT"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+      - name: Build only Core using the pinned production compiler
+        run: docker buildx build -f deployment/docker/core.Dockerfile --target binaries --output type=local,dest=out/core .
+      - name: Verify and hash the exact Core distribution
+        run: |
+          python3 scripts/build-distribution.py build --component core --version "$PACKAGE_VERSION" --revision "$SOURCE_REVISION" --platform linux-amd64 --input out/core
+          for archive in out/distributions/*.tar.gz; do python3 scripts/build-distribution.py verify "$archive" --revision "$SOURCE_REVISION"; done
+          (cd out/distributions && sha256sum --check ./*.sha256 && sha256sum ./*.tar.gz)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lmm-preview-core-4779e55be9832dbbd50dc932835c047a3a54d06e
+          path: out/distributions/*
+          if-no-files-found: error
+          retention-days: 7
