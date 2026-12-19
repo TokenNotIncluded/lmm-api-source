@@ -499,10 +499,11 @@ impl<'de> Deserialize<'de> for Members<'de> {
 }
 
 /// Strip only admitted compatibility metadata, preserving unrelated raw wire values.
-pub(super) fn remove_openai_client_fields(
+pub(super) fn remove_client_fields(
     body: &[u8],
     context: bool,
     responses_originator: bool,
+    gemini_body_model: bool,
 ) -> serde_json::Result<Vec<u8>> {
     use serde::ser::{SerializeMap, Serializer};
 
@@ -511,7 +512,10 @@ pub(super) fn remove_openai_client_fields(
     let mut serializer = serde_json::Serializer::new(&mut buffer);
     let mut map = serializer.serialize_map(None)?;
     for (key, value) in members {
-        if (key == "context" && context) || (key == "originator" && responses_originator) {
+        if (key == "context" && context)
+            || (key == "originator" && responses_originator)
+            || (key == "model" && gemini_body_model)
+        {
             continue;
         }
         if key == "client_metadata"

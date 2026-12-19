@@ -1187,6 +1187,11 @@ async fn dispatch_authorized(
             "core_request_warning request_id={id} protocol={client:?} code=ignored_client_field field=context"
         );
     }
+    if request.ignored_gemini_body_model {
+        eprintln!(
+            "core_request_warning request_id={id} protocol={client:?} code=ignored_redundant_field field=model"
+        );
+    }
     let affinity = match session_affinity(&headers, &principal, request.prompt_cache_hint()) {
         Ok(value) => value,
         Err(error) => return native::error_response(client, error),
