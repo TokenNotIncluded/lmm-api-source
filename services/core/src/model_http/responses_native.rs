@@ -87,10 +87,9 @@ impl Request {
         let invalid = || RelayError::Invalid("invalid native Responses request");
         let mut body = relay::unique_json::parse(raw).map_err(|_| invalid())?;
         if kind == Kind::ResponsesContext {
-            relay::Request::normalize_sdk_fields(
-                relay::ClientProtocol::Responses,
-                body.as_object_mut().ok_or_else(invalid)?,
-            )?;
+            let fields = body.as_object_mut().ok_or_else(invalid)?;
+            relay::Request::take_responses_originator(relay::ClientProtocol::Responses, fields)?;
+            relay::Request::normalize_sdk_fields(relay::ClientProtocol::Responses, fields)?;
         }
         let mut r: Self = serde_json::from_value(body).map_err(|_| invalid())?;
         r.compact = kind == Kind::ResponsesCompact;
@@ -511,3 +510,26 @@ pub(super) async fn read_stream(
 #[cfg(test)]
 #[path = "responses_native_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod originator_tests {
+    use super::*;
+
+    #[test]
+    fn opaque_responses_originator_is_not_sent_to_the_provider() {
+        let raw = br#"{"model":"real","originator":"codex_cli_rs","input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
+        let request = Request::parse(Kind::ResponsesContext, raw).unwrap();
+        assert!(request.opaque());
+        let payload: serde_json::Value =
+            serde_json::from_slice(&request.wire("upstream").unwrap()).unwrap();
+        assert!(payload.get("originator").is_none());
+        assert_eq!(payload["model"], "upstream");
+        assert_eq!(
+            payload["input"][0]["encrypted_content"],
+            "fixture-ciphertext"
+        );
+
+        let invalid = br#"{"model":"real","originator":"codex_cli_rs","unrelated":"must fail","input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
+        assert!(Request::parse(Kind::ResponsesContext, invalid).is_err());
+    }
+}
