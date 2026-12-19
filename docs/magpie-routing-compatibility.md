@@ -37,3 +37,7 @@
 New API 把供应商、连接参数、密钥、模型及模型映射分开展示；Magpie 也分开管理供应商身份和上游协议能力。LMM 在已有编辑器上共用 Core 的生成路径描述，分别显示实际基础 URL 与请求路径。输入完整操作 URL 时，编辑器可以按当前协议提取基础 URL。
 
 模型目录默认使用已发布的连接设置。编辑基础 URL 或协议后，使用显式输入的临时密钥探测该草稿。探测结果只参与表单内的模型映射；提交渠道配置仍使用已存在的版本比较和确认入口。临时密钥随对话框销毁，保存在草稿之外。相关入口见 [Core 渠道配置](../services/core/src/channel_http/control/configuration.rs)、[渠道编辑器](../apps/web/src/features/channels/components/native-channel-fields.tsx) 和 [目录预览](../apps/web/src/features/channels/components/dialogs/native-channel-catalog-dialog.tsx)。
+
+## Claude Haiku 4.5 的推理设置
+
+当 Claude Haiku 4.5 由 Anthropic 渠道提供时，只有在 Magpie/下游客户端支持原生 Anthropic Messages 的前提下，才应通过该协议发送 Haiku 4.5 支持的手动扩展思考 `thinking: {type: "enabled", budget_tokens: N}`（[Anthropic 模型说明](https://platform.claude.com/docs/en/models/haiku-4-5/overview)）。不要把客户端猜测出的 `high` 预设当成路由能力：通过 OpenAI Chat 或 Responses 请求该渠道时，应关闭推理强度预设（省略 `reasoning_effort` 或 `reasoning.effort`），或改选明确支持所需强度的 OpenAI 路线。`apis` 是可调用入口，不是字段能力声明。LMM 不会自动修改强度、折算思考预算或把严格工具据此降级。

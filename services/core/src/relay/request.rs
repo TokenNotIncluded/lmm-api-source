@@ -2417,12 +2417,28 @@ impl Request {
         if matches!(
             protocol,
             UpstreamProtocol::Anthropic | UpstreamProtocol::Gemini
-        ) && (self.reasoning_effort.is_some()
-            || self.tools.iter().any(|t| t.strict == Some(true)))
-        {
-            return Err(RelayError::Unsupported(
-                "reasoning effort or strict tools require an OpenAI protocol route",
-            ));
+        ) {
+            if self.reasoning_effort.is_some() {
+                return Err(RelayError::Unsupported(match (self.client, protocol) {
+                    (ClientProtocol::Responses, UpstreamProtocol::Anthropic) => {
+                        "reasoning.effort cannot be translated by this Anthropic route; select an OpenAI route or use supported native Messages thinking"
+                    }
+                    (ClientProtocol::Responses, _) => {
+                        "reasoning.effort cannot be translated by this Gemini route; select an OpenAI route"
+                    }
+                    (_, UpstreamProtocol::Anthropic) => {
+                        "reasoning_effort cannot be translated by this Anthropic route; select an OpenAI route or use supported native Messages thinking"
+                    }
+                    _ => {
+                        "reasoning_effort cannot be translated by this Gemini route; select an OpenAI route"
+                    }
+                }));
+            }
+            if self.tools.iter().any(|t| t.strict == Some(true)) {
+                return Err(RelayError::Unsupported(
+                    "strict=true on tools cannot be translated by this route; select an OpenAI route for strict tool schemas",
+                ));
+            }
         }
         if protocol == UpstreamProtocol::Responses && !self.stop.is_empty() {
             return Err(RelayError::Unsupported("Responses stop sequences"));
@@ -3566,6 +3582,57 @@ mod zconv_tests {
             }
         }
     }
+    #[test]
+    fn translated_provider_rejects_the_requested_feature_without_downgrading() {
+        for (source, body, field) in [
+            (
+                UpstreamProtocol::Chat,
+                json!({"model":"claude-haiku-4-5","messages":[{"role":"user","content":"fixture"}],"reasoning_effort":"high"}),
+                "reasoning_effort",
+            ),
+            (
+                UpstreamProtocol::Responses,
+                json!({"model":"claude-haiku-4-5","input":"fixture","reasoning":{"effort":"high"}}),
+                "reasoning.effort",
+            ),
+        ] {
+            let request = parse(source, &body, false);
+            for (target, label) in [
+                (UpstreamProtocol::Anthropic, "Anthropic"),
+                (UpstreamProtocol::Gemini, "Gemini"),
+            ] {
+                let error = request.upstream_to(target, "claude-haiku-4-5").unwrap_err();
+                assert_eq!(error.status(), 400);
+                let public = error.json();
+                assert_eq!(public["error"]["code"], "unsupported_feature");
+                let message = public["error"]["message"].as_str().unwrap();
+                assert!(
+                    message.contains(&format!("{field} cannot be translated"))
+                        && message.contains(label)
+                );
+                assert!(!message.contains("strict"));
+            }
+            assert_eq!(request.reasoning_effort.as_deref(), Some("high"));
+            assert!(request.upstream_to(source, "provider").is_ok());
+        }
+
+        let mut body = json!({"model":"claude-haiku-4-5","messages":[{"role":"user","content":"fixture"}],"tools":[{"type":"function","function":{"name":"fixture","parameters":{"type":"object","properties":{}},"strict":true}}]});
+        let request = parse(UpstreamProtocol::Chat, &body, false);
+        for target in [UpstreamProtocol::Anthropic, UpstreamProtocol::Gemini] {
+            let error = request.upstream_to(target, "provider").unwrap_err();
+            assert_eq!(error.status(), 400);
+            assert!(error.to_string().contains("strict=true on tools"));
+            assert!(!error.to_string().contains("reasoning"));
+        }
+        body["tools"][0]["function"]["strict"] = json!(false);
+        let request = parse(UpstreamProtocol::Chat, &body, false);
+        assert!(
+            request
+                .upstream_to(UpstreamProtocol::Anthropic, "provider")
+                .is_ok()
+        );
+    }
+
     #[test]
     fn zconv_provider_controls_and_strict_defaults() {
         for strict in [None, Some(false), Some(true)] {
