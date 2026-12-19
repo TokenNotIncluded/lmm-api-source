@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
-          fetch-depth: 2
+          fetch-depth: 8
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
@@ -28,7 +28,7 @@ jobs:
         working-directory: apps/web
         run: |
           if [[ "$GITHUB_REF" != refs/heads/verify/model-picker-20261219 ]]; then exit 2; fi
-          git checkout  cab94b4fe29160d5864c4433cedbbe0b29e42b97 -- src/features/keys/components/api-keys-mutate-drawer.tsx
+          git checkout cab94b4fe29160d5864c4433cedbbe0b29e42b97 -- src/features/keys/components/api-keys-mutate-drawer.tsx
           log="$RUNNER_TEMP/model-picker-negative.txt"
           if bun test --preload ./scripts/test-preload.mjs -t 'model-picker business failures' \
             ./src/features/keys/components/__tests__/api-keys-mutate-drawer.test.tsx >"$log" 2>&1; then
