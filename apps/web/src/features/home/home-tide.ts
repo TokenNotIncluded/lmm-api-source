@@ -47,8 +47,8 @@ export function createTide(
   if (!pen || !pigment) return null
   const saved = preferred()
   let target = saved === 'ink' ? 0 : 1
-  let amount = saved === 'color' ? 1 : 0
-  let lead = saved ? 0 : 0.36
+  // The first frame is already the selected artwork; only a gesture reveals the other plate.
+  let amount = target
   let night = false,
     ready = false,
     clock = 0,
@@ -75,7 +75,6 @@ export function createTide(
       centerY = y
     }
     target = 1 - target
-    lead = 0
     jump = true
     labels()
     try {
@@ -86,8 +85,6 @@ export function createTide(
     refresh()
   }
   const press = () => switchArt(0.08, 0.94)
-  button?.addEventListener('click', press)
-  labels()
   function clearFade() {
     if (previous) previous.width = previous.height = 0
     previous = null
@@ -135,20 +132,16 @@ export function createTide(
     if ((dirty || !ready) && !prepare(still)) return
     if (!still) {
       clock += elapsed
-      lead = Math.max(0, lead - elapsed)
-      if (!lead) {
-        amount = Math.max(
-          0,
-          Math.min(1, amount + ((target ? 1 : -1) * elapsed) / 0.98)
-        )
-      }
+      amount = Math.max(
+        0,
+        Math.min(1, amount + ((target ? 1 : -1) * elapsed) / 0.98)
+      )
     } else if (
       jump ||
       !canvas.hasAttribute('data-ready') ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       amount = target
-      lead = 0
     }
     jump = false
     const x = centerX * w,
@@ -198,6 +191,10 @@ export function createTide(
       )
     }
   }
+  // Forge mounts in a layout effect, so paint the real scene before its first visible frame.
+  if (!document.hidden) draw(0, true, true)
+  button?.addEventListener('click', press)
+  labels()
   refresh()
   return {
     draw,

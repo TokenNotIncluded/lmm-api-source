@@ -60,6 +60,19 @@
     <meta name="generator" content="LMM API" />
 
     <meta name="theme-color" content="#141413" />
+    <style>
+      html[data-lmm-home-boot]:not(:has(#root > *)) {
+        background-color: #6aace4;
+        color-scheme: light;
+      }
+      html[data-lmm-home-boot].dark:not(:has(#root > *)) {
+        background-color: #101c3b;
+        color-scheme: dark;
+      }
+      html[data-lmm-home-boot] body:not(:has(#root > *)) {
+        background: transparent;
+      }
+    </style>
     <script>
       ;(() => {
         const match = document.cookie.match(
@@ -73,6 +86,9 @@
             ? 'light'
             : 'dark'
         document.documentElement.classList.add(theme)
+        if (!<%= ssmcpEdition %> && location.pathname === '/') {
+          document.documentElement.dataset.lmmHomeBoot = ''
+        }
         document
           .querySelector("meta[name='theme-color']")
           ?.setAttribute('content', theme === 'dark' ? '#020817' : '#fff')

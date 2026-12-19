@@ -647,9 +647,11 @@ export function animateCoast(
     const k = Math.max(0, Math.sin(t * (0.78 + spark()) + a))
     const x = (0.46 + (spark() - spark()) * 0.45) * w + Math.sin(t + a) * 6
     const y = 646 + spark() * 179
-    if (k < 0.24 || (x > 0.785 * w - 160 * s && y < 714)) continue
-    p.globalAlpha = k * (ink ? 0.5 : 0.9)
-    line(p, x, y, x + spark() * 27 * k, y, light, 1.6)
+    const length = spark() * 27
+    const opacity = (k - 0.24) / 0.76
+    if (opacity <= 0 || (x > 0.785 * w - 160 * s && y < 714)) continue
+    p.globalAlpha = opacity * (ink ? 0.5 : 0.9)
+    line(p, x, y, x + length * k, y, light, 1.6)
     if (i % 7 === 1) line(p, x + 3, y - 4 * k, x + 3, y + 4 * k, light, 1.2)
   }
   p.globalAlpha = 1
@@ -725,15 +727,17 @@ export function animateCoast(
     p.fill()
     p.restore()
   }
+  // Fixed roots and blade lengths: visibility changes in the sea cannot move the meadow.
+  const reeds = seedRandom(8113)
   for (let i = 0; i < 52; i++) {
-    const x = spark() * w,
+    const x = reeds() * w,
       y =
         898 -
         90 * (2 * (x / w - 0.46)) ** 2 +
         18 * Math.sin((x / w) * 8) +
-        spark() * 34
+        reeds() * 34
     const gust = 10 * Math.sin(t * 1.3 + x * 0.014) + Math.cos(t * 0.9) * 6
-    const h = spark() * 68 + 23
+    const h = reeds() * 68 + 23
     const tip = x + 27 + gust
     p.strokeStyle = ink ? pen : dark ? '#38708b' : '#86af61'
     p.lineWidth = 1.4

@@ -17,11 +17,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { HomeLanding } from '@/features/home/home-landing'
+import { mountHomeMotion } from '@/features/home/home-motion'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { getAuthenticatedLandingRoute } from '@/lib/console-activation'
 import { useAuthStore } from '@/stores/auth-store'
@@ -29,29 +30,19 @@ import { useAuthStore } from '@/stores/auth-store'
 import { ForgePublicShell } from './forge-public-shell'
 
 export function ForgeHome() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
   const { systemName } = useSystemConfig()
   const rootRef = useRef<HTMLElement>(null)
-  const presetLanguage = i18n.resolvedLanguage || i18n.language || 'en'
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
-    let disposed = false
-    let release = () => {}
-    root.dataset.motion = 'loading'
-    void import('@/features/home/home-motion')
-      .then(({ mountHomeMotion }) => {
-        if (!disposed) release = mountHomeMotion(root)
-      })
-      .catch(() => {
-        if (!disposed) root.dataset.motion = 'static'
-      })
-    return () => {
-      disposed = true
-      release()
+    try {
+      return mountHomeMotion(root)
+    } catch {
+      root.dataset.motion = 'static'
     }
-  }, [presetLanguage, systemName])
+  }, [])
 
   return (
     <ForgePublicShell
