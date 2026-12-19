@@ -180,13 +180,6 @@ function buildSectionDefs(t: (key: string) => string): SectionDef[] {
       ],
     },
     {
-      id: 'services',
-      title: t('Other services'),
-      description: t('Other services'),
-      requiresConsole: true,
-      modules: [module('/temporary-activations', 'Temporary activations')],
-    },
-    {
       id: 'admin',
       title: t('Admin'),
       description: t('Administrative tools'),

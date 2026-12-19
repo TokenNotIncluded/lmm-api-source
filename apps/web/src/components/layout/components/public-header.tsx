@@ -547,20 +547,13 @@ export function PublicHeader(props: PublicHeaderProps) {
                 />
               )}
 
-              {showAuthButtons && (
+              {showAuthButtons && !compactHome && (
                 <div className='contents'>
                   <div className='w-2' aria-hidden='true' />
                   {desktopAuthContent}
                 </div>
               )}
             </div>
-
-            {compactHome && (
-              <div className='lmm-header-actions'>
-                {showThemeSwitch && <ThemeSwitch compactHome />}
-                {props.rightContent}
-              </div>
-            )}
 
             {/* Mobile: compact actions + hamburger */}
             <div className='public-header-mobile-actions flex shrink-0 items-center gap-1 min-[1360px]:hidden'>
@@ -570,6 +563,7 @@ export function PublicHeader(props: PublicHeaderProps) {
                 !loading &&
                 isAuthenticated && <ProfileDropdown />}
               {showAuthButtons &&
+                !compactHome &&
                 !authenticationPending &&
                 !isAuthenticated && (
                   <Link
@@ -613,6 +607,14 @@ export function PublicHeader(props: PublicHeaderProps) {
                 </div>
               </Button>
             </div>
+
+            {compactHome && (
+              <div className='lmm-header-actions'>
+                {showThemeSwitch && <ThemeSwitch compactHome />}
+                {props.rightContent}
+                {showAuthButtons && isAuthenticated && <ProfileDropdown />}
+              </div>
+            )}
           </nav>
         </div>
       </header>

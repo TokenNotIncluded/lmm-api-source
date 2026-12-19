@@ -55,7 +55,7 @@ describe('authenticated sidebar discovery', () => {
     assert.match(developerSection, /interaction: 'model-panel'/)
   })
 
-  test('separates developer tools, ecosystem, account and standalone services', () => {
+  test('separates developer tools, ecosystem and account without retired services', () => {
     const activated = source.slice(source.indexOf("id: 'general'"))
     const section = (id: string, next: string) =>
       activated.slice(
@@ -84,12 +84,11 @@ describe('authenticated sidebar discovery', () => {
     )
     assert.match(section('forge', 'personal'), /url: '\/scripts'/)
     assert.match(section('forge', 'personal'), /url: '\/forum'/)
-    assert.match(section('personal', 'services'), /url: '\/wallet'/)
+    assert.match(section('personal', 'admin'), /url: '\/wallet'/)
     assert.doesNotMatch(
-      section('personal', 'services'),
-      /temporary-activations/
+      source,
+      /temporary-activations|Other services|useHeroSmsNavigation/
     )
-    assert.match(section('services', 'admin'), /url: '\/temporary-activations'/)
     assert.doesNotMatch(
       activated.slice(0, activated.indexOf("id: 'admin'")),
       /url: '\/(users|operations|channels)/

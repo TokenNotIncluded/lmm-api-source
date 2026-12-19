@@ -290,13 +290,15 @@ export function Footer(props: FooterProps) {
               <Link to='/support'>{t('Customer Support')}</Link>
             </div>
             <div className='flex flex-wrap gap-x-5 sm:ms-auto sm:gap-x-6'>
-              <a
-                href='https://msg.lmm.best/rules'
-                target='_blank'
-                rel='noopener noreferrer'
-              >
-                msg.lmm.best / rules
-              </a>
+              {!isHomeSurface && (
+                <a
+                  href='https://msg.lmm.best/rules'
+                  target='_blank'
+                  rel='noopener noreferrer'
+                >
+                  msg.lmm.best / rules
+                </a>
+              )}
               {isHomeSurface && (
                 <Link
                   to='/ssmcp-preview'

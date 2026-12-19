@@ -416,7 +416,62 @@ test('home presents the brand without an endpoint picker, vendor names or a rout
   }
 })
 
+test('removes only the homepage footer rules link', async () => {
+  const rendered = await renderHome(null, { includeSharedFooter: true })
+  try {
+    const footer = rendered.container.querySelector('footer')
+    assert.ok(footer)
+    assert.equal(
+      footer.querySelector('a[href="https://msg.lmm.best/rules"]'),
+      null
+    )
+    for (const path of ['/support', '/privacy-policy', '/ssmcp-preview']) {
+      assert.ok(footer.querySelector(`a[href="${path}"]`), path)
+    }
+    await act(async () => {
+      await rendered.router.navigate({ to: '/pricing' })
+      await flushEffects()
+    })
+    assert.ok(
+      rendered.container.querySelector(
+        'footer a[href="https://msg.lmm.best/rules"]'
+      )
+    )
+  } finally {
+    await unmountHome(rendered)
+  }
+})
+
 describe('Primary account action', () => {
+  test('keeps the single signed-in account menu last, after the mobile navigation and console action', async () => {
+    const rendered = await renderHome({ id: 11, username: 'customer', role: 1 })
+    try {
+      const nav = rendered.container.querySelector('header nav')
+      assert.ok(nav)
+      const profiles = nav.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label="Profile"]'
+      )
+      assert.equal(profiles.length, 1)
+      const profile = profiles[0]
+      const mobileMenu = nav.querySelector(
+        '[aria-controls="public-mobile-navigation"]'
+      )
+      const consoleAction = nav.querySelector('[data-account-action]')
+      assert.ok(mobileMenu)
+      assert.ok(consoleAction)
+      assert.ok(
+        mobileMenu.compareDocumentPosition(profile) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+      assert.ok(
+        consoleAction.compareDocumentPosition(profile) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+      assert.equal(nav.lastElementChild?.lastElementChild, profile)
+    } finally {
+      await unmountHome(rendered)
+    }
+  })
   test('keeps the guest account action in the header and the artwork free of navigation', async () => {
     const rendered = await renderHome(null)
     try {

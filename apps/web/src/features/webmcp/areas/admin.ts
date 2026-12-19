@@ -241,7 +241,6 @@ export function summarizeChannelHealth(
 const ADMIN_PAGES = {
   '/channels': 'Upstream channel management',
   '/users': 'User management',
-  '/temporary-activations': 'Email and temporary activations',
   '/company': 'Company billing profile',
   '/operations/sources': 'Acquisition sources',
   '/system-info': 'System information',
@@ -285,12 +284,6 @@ function buildSearch(
         ...(pageNumber === undefined ? {} : { page: pageNumber }),
       }
     }
-    case '/temporary-activations': {
-      return {
-        ...(status ? { status } : {}),
-        ...(pageNumber === undefined ? {} : { page: pageNumber }),
-      }
-    }
     default:
       return undefined
   }
@@ -299,7 +292,6 @@ function buildSearch(
 const ADMIN_PAGE_CASES: readonly [AdminPage, ...AdminPage[]] = [
   '/channels',
   '/users',
-  '/temporary-activations',
   '/company',
   '/operations/sources',
   '/system-info',

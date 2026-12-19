@@ -26,7 +26,6 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 
 import './overview-dashboard.css'
-import { AccountStatus } from '@/features/onboarding/account-status'
 import { LatestRequestCard } from '@/features/onboarding/latest-request-card'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
@@ -113,7 +112,6 @@ export function OverviewDashboard() {
           {showUptimePanel && <UptimePanel />}
         </div>
       )}
-      {!isAdmin && <AccountStatus />}
     </div>
   )
 }
