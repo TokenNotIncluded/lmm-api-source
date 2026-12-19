@@ -32,7 +32,6 @@ import {
   LifeBuoy,
   Medal,
   MessageSquare,
-  PhoneCall,
   Radio,
   Rss,
   Server,
@@ -48,8 +47,6 @@ import { useTranslation } from 'react-i18next'
 
 import { StoreIcon } from '@/components/layout/components/store-icon'
 import type { SidebarData } from '@/components/layout/types'
-import { useHeroSmsNavigation } from '@/features/email-activations/purchase-capabilities'
-import type { PluginInfo } from '@/features/plugins/api'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -69,7 +66,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { hasPermission } from '@/lib/admin-permissions'
-import { isConsoleActivated } from '@/lib/console-activation'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -79,14 +75,9 @@ import { useAuthStore } from '@/stores/auth-store'
  * These are shown when the URL does not match any nested sidebar view
  * registered in `layout/lib/sidebar-view-registry.ts`.
  */
-export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
+export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const consoleActivated = isConsoleActivated(user)
-  const showHeroSms = useHeroSmsNavigation(
-    Boolean(user) && consoleActivated,
-    plugins
-  )
 
   return {
     navGroups: [
@@ -147,21 +138,6 @@ export function useSidebarData(plugins?: PluginInfo[]): SidebarData {
           { title: t('Submit a ticket'), url: '/support', icon: LifeBuoy },
         ],
       },
-      ...(showHeroSms
-        ? [
-            {
-              id: 'services',
-              title: t('Other services'),
-              items: [
-                {
-                  title: t('Temporary activations'),
-                  url: '/temporary-activations' as const,
-                  icon: PhoneCall,
-                },
-              ],
-            },
-          ]
-        : []),
       {
         id: 'admin',
         title: t('Admin'),

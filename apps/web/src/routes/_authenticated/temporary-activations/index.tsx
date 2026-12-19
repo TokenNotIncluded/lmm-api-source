@@ -16,18 +16,25 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
-import { z } from 'zod'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 
-import { EmailActivationsPage } from '@/features/email-activations/page'
+import { SmsHistoryCard } from '@/features/email-activations/sms-history-card'
 
-const temporaryActivationsSearchSchema = z.object({
-  page: z.number().optional().catch(1),
-  pageSize: z.number().optional().catch(10),
-  status: z.string().optional().catch('all'),
-})
+// An old order bookmark must never reopen the retired purchase surface.
+function ArchivedActivationOrders() {
+  const { t } = useTranslation()
+  return (
+    <section className='mx-auto w-full max-w-5xl space-y-4 p-6'>
+      <h1 className='text-2xl font-semibold'>{t('Order history')}</h1>
+      <SmsHistoryCard />
+      <Link to='/support' className='text-primary underline underline-offset-4'>
+        {t('Customer Support')}
+      </Link>
+    </section>
+  )
+}
 
 export const Route = createFileRoute('/_authenticated/temporary-activations/')({
-  validateSearch: temporaryActivationsSearchSchema,
-  component: EmailActivationsPage,
+  component: ArchivedActivationOrders,
 })

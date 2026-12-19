@@ -19,13 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_authenticated/email-activations/')({
-  beforeLoad: ({ location }) => {
-    throw redirect({
-      href: location.href.replace(
-        '/email-activations',
-        '/temporary-activations'
-      ),
-      replace: true,
-    })
+  beforeLoad: () => {
+    throw redirect({ to: '/temporary-activations', replace: true })
   },
 })

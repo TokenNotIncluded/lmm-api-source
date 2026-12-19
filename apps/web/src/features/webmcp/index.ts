@@ -112,13 +112,11 @@ export const SITE_PAGES = {
 
   '/ssmcp': 'SSMCP',
   '/support': 'Support tickets',
-  '/temporary-activations': 'Temporary access activations',
   '/ai-directory': 'AI product directory',
   '/rss': 'RSS and Atom reader',
 
   '/channels': 'Admin: upstream channels',
   '/users': 'Admin: users',
-  '/email-activations': 'Admin: email activations',
   '/company': 'Admin: company profile',
   '/operations/sources': 'Admin: acquisition sources',
   '/system-info': 'Admin: system information',
