@@ -143,6 +143,34 @@ async fn sales(pool: &PgPool, f: &Fixture, amount: i64, key: &str, buyer_id: i64
     let bytes = serde_json::to_vec(&order).unwrap();
     let payment = store.authorize(&buyer.secret, &bytes).await.unwrap();
     assert_eq!(payment.outcome, "succeeded");
+
+    // Roll the exact same provider into recovery-only mode while retaining its
+    // schema, ledger permissions, credentials, and already accepted receipt.
+    let store = store.retire_new_orders();
+    assert!(matches!(
+        store.quote(&buyer.secret, &bytes).await,
+        Err(lmm_core::commerce::Error::Forbidden)
+    ));
+    assert_eq!(
+        store.authorize(&buyer.secret, &bytes).await.unwrap(),
+        payment
+    );
+    let mut unaccepted = order.clone();
+    unaccepted.id = format!("{buyer_id:063x}f");
+    let unaccepted_bytes = serde_json::to_vec(&unaccepted).unwrap();
+    let rejection = store
+        .authorize(&buyer.secret, &unaccepted_bytes)
+        .await
+        .unwrap();
+    assert_eq!(rejection.outcome, "rejected");
+    assert_eq!(store.query(&unaccepted_bytes).await.unwrap(), rejection);
+    let admitted: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM core_gitstore.orders WHERE id=$1)")
+        .bind(&unaccepted.id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert!(!admitted);
+
     let settlement = store
         .complete(
             &bytes,

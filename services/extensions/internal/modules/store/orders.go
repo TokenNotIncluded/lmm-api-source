@@ -22,6 +22,18 @@ type Purchase struct {
 	Created       *bool                 `json:"-"`
 }
 
+// LimitNewPurchasesToCardKeys installs the production admission policy before
+// exposing the service. Configured first-party relay SKUs are matched by their
+// complete trusted tuple; a request cannot opt in by selecting a public route.
+func (s *Service) LimitNewPurchasesToCardKeys(relay []SSMCPStoreSKU) error {
+	if err := ValidateSSMCPStoreSKUs(relay); err != nil {
+		return err
+	}
+	s.firstPartyRelay = append([]SSMCPStoreSKU(nil), relay...)
+	s.cardKeyOnly = true
+	return nil
+}
+
 func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order, error) {
 	if !Key(p.Key) || p.Quantity <= 0 || !p.Buyer.Valid() {
 		return Order{}, ErrInvalid
@@ -75,6 +87,18 @@ func (s *Service) Purchase(ctx context.Context, token string, p Purchase) (Order
 		var product Product
 		if err := tx.Get("products", v.ProductID, &product); err != nil {
 			return err
+		}
+		if s.cardKeyOnly && (product.Legacy == nil || v.Legacy == nil || v.Legacy.Template != "card-key") {
+			firstParty := false
+			for _, binding := range s.firstPartyRelay {
+				if binding.VariantID == v.ID && binding.product(LocatedProduct{ShopID: p.ShopID, Product: product, Owner: shop.Owner}) {
+					firstParty = true
+					break
+				}
+			}
+			if !firstParty {
+				return ErrForbidden
+			}
 		}
 		if p.ssmcpSKU != nil && (p.ssmcpSKU.ShopID != p.ShopID || p.ssmcpSKU.VariantID != v.ID || p.ssmcpSKU.ProductID != product.ID || p.ssmcpSKU.seller() != shop.Owner) {
 			return ErrForbidden
