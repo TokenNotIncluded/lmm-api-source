@@ -134,6 +134,7 @@ pub struct Request {
     sdk_projection_required: bool,
     pub(crate) ignored_client_context: bool,
     ignored_responses_originator: bool,
+    pub(crate) ignored_gemini_body_model: bool,
     responses_assistant_phases: Vec<Option<&'static str>>,
     has_display_summary: bool,
     // The stateless decoder cannot return provider-owned ciphertext.
@@ -756,11 +757,15 @@ impl Request {
     ) -> Result<(), RelayError> {
         // HTTP dispatch supplies the bounded bytes accepted by the native parser.
         // The precharge representation can instead be a translated Chat envelope.
-        let body = if self.ignored_client_context || self.ignored_responses_originator {
-            super::schema_order::remove_openai_client_fields(
+        let body = if self.ignored_client_context
+            || self.ignored_responses_originator
+            || self.ignored_gemini_body_model
+        {
+            super::schema_order::remove_client_fields(
                 &body,
                 self.ignored_client_context,
                 self.ignored_responses_originator,
+                self.ignored_gemini_body_model,
             )
             .map_err(|_| RelayError::RouteUnavailable)?
             .into()
@@ -1859,6 +1864,7 @@ impl Request {
             sdk_projection_required: false,
             ignored_client_context: false,
             ignored_responses_originator: false,
+            ignored_gemini_body_model: false,
             anthropic_metadata: None,
             anthropic_output_schema: None,
             anthropic_controls: Map::new(),

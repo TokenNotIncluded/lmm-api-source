@@ -87,10 +87,21 @@ pub(crate) fn parse(
     }
     let mut v = unique_json::parse(body)
         .map_err(|_| RelayError::Invalid("invalid or ambiguous Gemini JSON"))?;
-    let tier = BodyTier::take(
-        v.as_object_mut()
-            .ok_or(RelayError::Invalid("expected Gemini object"))?,
-    );
+    let object = v
+        .as_object_mut()
+        .ok_or(RelayError::Invalid("expected Gemini object"))?;
+    // Some Gemini-compatible clients repeat the model from the decoded URL.
+    // The path alone selects the route and price. Do not infer alias equivalence.
+    let redundant_model = object.remove("model");
+    if let Some(body_model) = redundant_model.as_ref() {
+        let body_model = string(body_model)?;
+        if body_model.is_empty() || body_model.len() > 256 || body_model != model {
+            return Err(RelayError::Invalid(
+                "Gemini body model must match URL model",
+            ));
+        }
+    }
+    let tier = BodyTier::take(object);
     keys(
         &v,
         &[
@@ -378,6 +389,7 @@ pub(crate) fn parse(
         }
     }
     request.client = ClientProtocol::Gemini;
+    request.ignored_gemini_body_model = redundant_model.is_some();
     request.gemini_thinking_config = thinking;
     request.gemini_cache_write_disabled = cache_write_disabled;
     request.set_body_tier(tier);
@@ -834,6 +846,77 @@ impl NativeEncoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MAGPIE_MODEL: &str = "gemini-2.5-flash";
+    const MAGPIE_DETECT: &[u8] = br#"{"model":"gemini-2.5-flash","contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"maxOutputTokens":16}}"#;
+
+    #[test]
+    fn magpie_gemini_probe_uses_path_model_and_strips_redundant_body_model() {
+        for stream in [false, true] {
+            let mut request =
+                parse(MAGPIE_MODEL, stream, MAGPIE_DETECT, &Limits::default()).unwrap();
+            assert_eq!(request.model, MAGPIE_MODEL);
+            assert_eq!(request.stream, stream);
+            assert_eq!(request.explicit_max_output_tokens, Some(16));
+            assert!(request.ignored_gemini_body_model);
+
+            let selected = "selected-provider-model";
+            let native = request
+                .upstream_to(UpstreamProtocol::Gemini, selected)
+                .unwrap();
+            assert!(native.get("model").is_none());
+            assert_eq!(native["contents"][0]["parts"][0]["text"], "hi");
+            assert_eq!(native["generationConfig"]["maxOutputTokens"], 16);
+
+            let portable = request
+                .upstream_to(UpstreamProtocol::Chat, selected)
+                .unwrap();
+            assert_eq!(portable["model"], selected);
+            assert_eq!(portable["messages"][0]["role"], "user");
+
+            request
+                .set_http_passthrough_body(axum::body::Bytes::from_static(MAGPIE_DETECT))
+                .unwrap();
+            assert_eq!(
+                request.original_http_body.as_deref().unwrap(),
+                br#"{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"maxOutputTokens":16}}"#
+            );
+        }
+    }
+
+    #[test]
+    fn magpie_gemini_probe_does_not_relax_model_or_other_field_validation() {
+        for value in [
+            json!("gemini-2.5-pro"),
+            json!("models/gemini-2.5-flash"),
+            json!(""),
+            json!("x".repeat(257)),
+            json!({"name":MAGPIE_MODEL}),
+            json!(null),
+        ] {
+            let mut body: Value = serde_json::from_slice(MAGPIE_DETECT).unwrap();
+            body["model"] = value;
+            assert!(
+                parse(
+                    MAGPIE_MODEL,
+                    false,
+                    &serde_json::to_vec(&body).unwrap(),
+                    &Limits::default()
+                )
+                .is_err()
+            );
+        }
+        for raw in [
+            br#"{"model":"gemini-2.5-flash","model":"gemini-2.5-flash","contents":[{"parts":[{"text":"hi"}]}]}"#.as_slice(),
+            br#"{"model":"gemini-2.5-flash","MODEL":"gemini-2.5-flash","contents":[{"parts":[{"text":"hi"}]}]}"#.as_slice(),
+            br#"{"model":"gemini-2.5-flash","safetySettings":[],"contents":[{"parts":[{"text":"hi"}]}]}"#.as_slice(),
+        ] {
+            assert!(parse(MAGPIE_MODEL, false, raw, &Limits::default()).is_err());
+        }
+        let canonical = br#"{"contents":[{"parts":[{"text":"hi"}]}]}"#;
+        let request = parse(MAGPIE_MODEL, false, canonical, &Limits::default()).unwrap();
+        assert!(!request.ignored_gemini_body_model);
+    }
 
     #[test]
     fn native_gemini_preserves_validated_thinking_configuration() {
