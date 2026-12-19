@@ -976,7 +976,10 @@ function ApiKeysMutateDrawerForm({
                             {t('Limit which models can be used with this key')}
                           </FormDescription>
                           {modelsError ? (
-                            <div role='alert' className='flex flex-wrap items-center gap-2 text-sm'>
+                            <div
+                              role='alert'
+                              className='flex flex-wrap items-center gap-2 text-sm'
+                            >
                               <span>{t('Failed to load enabled models')}</span>
                               <Button
                                 type='button'
