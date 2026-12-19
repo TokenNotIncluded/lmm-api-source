@@ -191,7 +191,7 @@ async function renderCreateDrawer(
     { updatedAt: freshAt }
   )
   queryClient.setQueryData(
-    ['user-models'],
+    ['user-models', useAuthStore.getState().auth.user?.id, useAuthStore.getState().auth.session?.sid],
     { success: true, data: [] },
     { updatedAt: freshAt }
   )
@@ -419,6 +419,36 @@ afterEach(async () => {
 
 after(() => {
   domWindow.close()
+})
+
+test('model-picker business failures are explicit and a retry restores options', async () => {
+  const payloads: Array<Record<string, unknown>> = []
+  installApiFixtures(payloads)
+  const get = apiClient.get
+  apiClient.get = async (url) =>
+    url === '/api/user/models' ? { data: { success: false } } : get(url)
+  await renderCreateDrawer()
+  await act(async () => findButton('Advanced Settings', true).click())
+  const queryClient = renderedDrawer!.queryClient
+  const { user, session } = useAuthStore.getState().auth
+  const queryKey = ['user-models', user?.id, session?.sid]
+  await act(async () => queryClient.invalidateQueries({ queryKey }))
+  assert.match(document.body.textContent ?? '', /Failed to load enabled models/)
+  assert.doesNotMatch(document.body.innerHTML, /Select models \(empty for allow all\)/)
+
+  apiClient.get = async (url) =>
+    url === '/api/user/models'
+      ? { data: { success: true, data: ['fixture-model'] } }
+      : get(url)
+  await act(async () => findButton('Retry', true).click())
+  await act(async () =>
+    waitForCondition(
+      () => (document.body.textContent ?? '').includes('Failed to load enabled models') === false,
+      'model picker did not recover after retry'
+    )
+  )
+  assert.match(document.body.innerHTML, /Select models \(empty for allow all\)/)
+  assert.deepEqual(payloads, [])
 })
 
 describe('API keys mutate drawer Auto group integration', () => {

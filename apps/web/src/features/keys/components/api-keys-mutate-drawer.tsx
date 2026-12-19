@@ -83,6 +83,7 @@ import { readSetupPreferences } from '@/features/onboarding/setup-preferences'
 import { useCreditInputDisplay } from '@/hooks/use-credit-input-display'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { cn } from '@/lib/utils'
 
 import {
@@ -175,9 +176,15 @@ function ApiKeysMutateDrawerForm({
     cachedStatus?.default_use_auto_group === true
   const statusReady = !statusLoading || Boolean(status) || Boolean(cachedStatus)
 
-  // Fetch models
-  const { data: modelsData } = useQuery({
-    queryKey: ['user-models'],
+  // A model list is account-specific, including across session rotations.
+  const { user, session } = useAuthStore((state) => state.auth)
+  const {
+    data: modelsData,
+    isPending: modelsPending,
+    isError: transportModelsError,
+    refetch: refetchModels,
+  } = useQuery({
+    queryKey: ['user-models', user?.id, session?.sid],
     queryFn: getUserModels,
     enabled: open,
     staleTime: 0,
@@ -217,7 +224,13 @@ function ApiKeysMutateDrawerForm({
     staleTime: 0,
   })
 
-  const models = modelsData?.data || []
+  const modelsValid =
+    modelsData?.success === true &&
+    Array.isArray(modelsData.data) &&
+    modelsData.data.every((item) => typeof item === 'string')
+  const modelsError = transportModelsError || (!modelsPending && !modelsValid)
+  const modelsReady = !modelsPending && !modelsError
+  const models = modelsReady ? (modelsData?.data ?? []) : []
   const groups = useMemo(
     () => buildApiKeyGroupOptions(groupsData?.data),
     [groupsData]
@@ -944,15 +957,37 @@ function ApiKeysMutateDrawerForm({
                                 value: m,
                               }))}
                               selected={field.value}
-                              onChange={field.onChange}
-                              placeholder={t(
-                                'Select models (empty for allow all)'
-                              )}
+                              onChange={(value) => {
+                                if (modelsReady) field.onChange(value)
+                              }}
+                              disabled={!modelsReady}
+                              placeholder={
+                                modelsPending
+                                  ? t('Loading...')
+                                  : modelsError
+                                    ? t('Failed to load enabled models')
+                                    : models.length === 0
+                                      ? t('No models available')
+                                      : t('Select models (empty for allow all)')
+                              }
                             />
                           </FormControl>
                           <FormDescription>
                             {t('Limit which models can be used with this key')}
                           </FormDescription>
+                          {modelsError ? (
+                            <div role='alert' className='flex flex-wrap items-center gap-2 text-sm'>
+                              <span>{t('Failed to load enabled models')}</span>
+                              <Button
+                                type='button'
+                                size='sm'
+                                variant='outline'
+                                onClick={() => void refetchModels()}
+                              >
+                                {t('Retry')}
+                              </Button>
+                            </div>
+                          ) : null}
                           <FormMessage />
                         </FormItem>
                       )}
