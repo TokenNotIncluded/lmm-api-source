@@ -124,7 +124,8 @@ pub(super) fn encode(
                 }
                 InputBlock::ToolResult { id, content } => id.len() + content.len(),
                 InputBlock::ResponsesToolCall { item, .. }
-                | InputBlock::ResponsesToolResult { item, .. } => item.len(),
+                | InputBlock::ResponsesToolResult { item, .. }
+                | InputBlock::ResponsesAgentMessage { item } => item.len(),
             })
             .sum::<usize>();
     let count = request
@@ -248,7 +249,8 @@ pub(super) fn encode(
                     is_error: Presence::Missing,
                 },
                 InputBlock::ResponsesToolCall { item, .. }
-                | InputBlock::ResponsesToolResult { item, .. } => Content::Opaque {
+                | InputBlock::ResponsesToolResult { item, .. }
+                | InputBlock::ResponsesAgentMessage { item } => Content::Opaque {
                     source: UpstreamProtocol::Responses.wire().into(),
                     value: raw(item, &mut tokens)?,
                 },

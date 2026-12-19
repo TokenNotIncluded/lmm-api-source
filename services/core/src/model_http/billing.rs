@@ -1194,7 +1194,8 @@ fn local_input_bound(request: &Request) -> Result<u64, RelayError> {
                     add(content.len())?;
                 }
                 InputBlock::ResponsesToolCall { item, .. }
-                | InputBlock::ResponsesToolResult { item, .. } => add(item.len())?,
+                | InputBlock::ResponsesToolResult { item, .. }
+                | InputBlock::ResponsesAgentMessage { item } => add(item.len())?,
             }
         }
     }

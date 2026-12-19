@@ -823,3 +823,20 @@ fn sdk_fields_native_history_keeps_opaque_input_and_checks_aliases() {
     body["max_output_tokens"] = json!(512);
     assert!(parse(&body).is_err());
 }
+
+#[test]
+fn codex_plaintext_agent_message_native_context_and_compact_keep_plain_item_only() {
+    let agent = json!({"type":"agent_message","id":"msg_fixture_child","author":"fixture-child",
+                      "recipient":"fixture-parent","content":[{"type":"input_text","text":"synthetic child report"}]});
+    for kind in [Kind::ResponsesContext, Kind::ResponsesCompact] {
+        let body = json!({"model":"fixture","input":[agent.clone()]});
+        let request = Request::parse(kind, &serde_json::to_vec(&body).unwrap()).unwrap();
+        let wire: serde_json::Value =
+            serde_json::from_slice(&request.wire("supplier").unwrap()).unwrap();
+        assert_eq!(wire["input"][0], agent);
+        let opaque = json!({"model":"fixture","input":[{"type":"agent_message","id":"msg_fixture_child",
+            "author":"fixture-child","recipient":"fixture-parent",
+            "content":[{"type":"encrypted_content","encrypted_content":"synthetic opaque child"}]}]});
+        assert!(Request::parse(kind, &serde_json::to_vec(&opaque).unwrap()).is_err());
+    }
+}
