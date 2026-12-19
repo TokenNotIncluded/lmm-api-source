@@ -190,7 +190,7 @@ test('management and device chords only open accessible destinations', async () 
   const mounted = await mount([
     { title: 'Channels', url: '/channels' },
     { title: 'Users', url: '/users', disabled: true },
-    { title: 'ssmcpd', url: '/ssmcp' },
+    { title: 'SSMCP', url: '/ssmcp' },
   ])
   try {
     await sequence('c')

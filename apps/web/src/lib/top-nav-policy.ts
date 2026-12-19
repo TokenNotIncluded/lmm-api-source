@@ -34,7 +34,8 @@ export type TopNavLink = {
 
 // Domain routes and translation keys live here; shells only select a surface.
 const ROUTES = {
-  home: { title: 'ssmcpd', href: '/' },
+  home: { title: 'Home', href: '/' },
+  ssmcp: { title: 'SSMCP', href: '/ssmcp' },
   directory: { title: 'AI directory', href: '/ai-directory' },
   console: { title: 'Open workspace', href: '' },
   pricing: { title: 'Models and pricing', href: '/pricing' },
@@ -49,6 +50,7 @@ const ROUTES = {
 const SURFACE_ORDER: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> = {
   default: [
     'home',
+    'ssmcp',
     'console',
     'pricing',
     'scripts',
@@ -60,6 +62,7 @@ const SURFACE_ORDER: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> = {
   ],
   public: [
     'home',
+    'ssmcp',
     'directory',
     'pricing',
     'developers',
@@ -71,8 +74,8 @@ const SURFACE_ORDER: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> = {
 
 const PRIMARY_ROUTES: Record<TopNavSurface, readonly (keyof typeof ROUTES)[]> =
   {
-    default: ['home', 'console', 'pricing'],
-    public: ['home', 'pricing', 'developers'],
+    default: ['home', 'ssmcp', 'console', 'pricing'],
+    public: ['home', 'ssmcp', 'pricing', 'developers'],
   }
 
 export function buildTopNavLinks({
@@ -113,7 +116,9 @@ export function buildTopNavLinks({
     }
     if (modules[key] !== true) continue
     if (key === 'console') {
-      if (isAuthed) links.push({ title, href: workspaceHref, ...priority })
+      if (isAuthed && !(modules.ssmcp && workspaceHref === ROUTES.ssmcp.href)) {
+        links.push({ title, href: workspaceHref, ...priority })
+      }
     } else if (key === 'docs') {
       if (hasDocsAccess && docsLink) {
         links.push({ title, href: docsLink, external: true, ...priority })

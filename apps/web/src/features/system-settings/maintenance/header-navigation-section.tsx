@@ -57,6 +57,7 @@ const headerNavSchema = z.object({
   scripts: z.boolean(),
   webmcp: z.boolean(),
   home: z.boolean(),
+  ssmcp: z.boolean(),
   console: z.boolean(),
   pricingEnabled: z.boolean(),
   pricingRequireAuth: z.boolean(),
@@ -114,10 +115,8 @@ export function HeaderNavigationSection({
     title: string
     description?: string
   }> = [
-    {
-      key: 'home',
-      title: t('ssmcpd'),
-    },
+    { key: 'home', title: t('Home') },
+    { key: 'ssmcp', title: t('SSMCP') },
     { key: 'directory', title: t('AI directory') },
     { key: 'developers', title: t('Developers') },
     { key: 'scripts', title: t('Scripts') },

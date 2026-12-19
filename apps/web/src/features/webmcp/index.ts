@@ -110,7 +110,7 @@ export const SITE_PAGES = {
   '/models': 'Available models',
   '/models/metadata': 'Model records',
 
-  '/ssmcp': 'ssmcpd',
+  '/ssmcp': 'SSMCP',
   '/support': 'Support tickets',
   '/temporary-activations': 'Temporary access activations',
   '/ai-directory': 'AI product directory',

@@ -37,11 +37,16 @@ function EmailAccountBinding({ profile, onUpdate }: Props) {
         <BindingCard
           label={t('Email')}
           value={profile.email}
-          bound={Boolean(profile.email)}
+          bound={profile.recovery_email_verified ?? Boolean(profile.email)}
           showBadge={false}
           icon={<Mail className='h-4 w-4' />}
           action={{
-            label: profile.email ? t('Change') : t('Bind'),
+            label:
+              profile.recovery_email_verified === false && profile.email
+                ? t('Verify recovery email')
+                : profile.email
+                  ? t('Change')
+                  : t('Bind'),
             onClick: () => setOpen(true),
           }}
         />

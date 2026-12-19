@@ -332,7 +332,7 @@ export function SsmcpPage({
           {t('Back to console')}
         </Button>
       </SectionPageLayout.Breadcrumb>
-      <SectionPageLayout.Title>ssmcpd</SectionPageLayout.Title>
+      <SectionPageLayout.Title>{t('SSMCP')}</SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='@container/ssmcp min-w-0 space-y-5'>
           <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>

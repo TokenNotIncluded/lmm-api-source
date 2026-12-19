@@ -37,6 +37,7 @@ export type HeaderNavModules = {
   webmcp: boolean
   challenges: boolean
   home: boolean
+  ssmcp: boolean
   console: boolean
   pricing: ModuleAccess
   rankings: ModuleAccess
@@ -52,6 +53,7 @@ const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
   webmcp: true,
   challenges: true,
   home: true,
+  ssmcp: true,
   console: true,
   pricing: { enabled: true, requireAuth: false },
   rankings: { enabled: true, requireAuth: false },
@@ -133,5 +135,8 @@ export function parseHeaderNavModules(raw: unknown): HeaderNavModules {
       result[key] = parseHeaderNavBoolean(record[key], defaults[key] as boolean)
     }
   }
+  // The old Home switch was labeled "ssmcpd"; preserve existing visibility
+  // choices for deployments that have not saved a separate SSMCP switch yet.
+  result.ssmcp = parseHeaderNavBoolean(record.ssmcp, result.home)
   return result
 }

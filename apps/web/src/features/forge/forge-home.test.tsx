@@ -109,6 +109,7 @@ const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
 const { Footer } = await import('@/components/layout/components/footer')
 const { ForgeHome } = await import('./forge-home')
+const { SsmcpPage } = await import('@/features/ssmcp')
 
 const originalGet = api.get
 const reactTestGlobals = globalThis as typeof globalThis & {
@@ -155,7 +156,7 @@ function makeRouter(includeSharedFooter = false) {
     createRoute({
       getParentRoute: () => rootRoute,
       path,
-      component: () => null,
+      component: path === '/ssmcp' ? SsmcpPage : () => null,
     })
   )
 
@@ -349,6 +350,7 @@ describe('ForgeHome configured destinations', () => {
       )
       assert.equal(rendered.container.querySelector('.lmm-endpoints'), null)
       for (const path of [
+        '/ssmcp',
         '/ai-directory',
         '/pricing',
         '/developers',
@@ -370,6 +372,46 @@ describe('ForgeHome configured destinations', () => {
       )
     } finally {
       await unmountHome(rendered)
+    }
+  })
+
+  test('opens the SSMCP page from the primary desktop and mobile public navigation', async () => {
+    domWindow.happyDOM.setWindowSize({ width: 390 })
+    const rendered = await renderHome(null)
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      assert.equal(input, '/.well-known/oauth-protected-resource/mcp')
+      return new Response(null, { status: 404 })
+    }) as typeof fetch
+    try {
+      const desktop = rendered.container.querySelectorAll(
+        'header .forge-primary-links a[href="/ssmcp"]'
+      )
+      assert.equal(desktop.length, 1)
+      assert.equal(desktop[0].textContent, 'SSMCP')
+
+      const toggle = rendered.container.querySelector<HTMLButtonElement>(
+        'button[aria-controls="public-mobile-navigation"]'
+      )
+      assert.ok(toggle)
+      await act(async () => toggle.click())
+      const menu = rendered.container.querySelector('#public-mobile-navigation')
+      assert.equal(menu?.getAttribute('aria-hidden'), 'false')
+      assert.equal(menu?.querySelectorAll('nav a[href="/ssmcp"]').length, 1)
+      const relay = menu?.querySelector<HTMLAnchorElement>(
+        'nav a[href="/ssmcp"]'
+      )
+      assert.ok(relay)
+      assert.equal(menu?.querySelector('nav a'), relay)
+      assert.equal(relay.textContent, 'SSMCP')
+      await act(async () => relay.click())
+      assert.equal(rendered.router.state.location.pathname, '/ssmcp')
+      assert.equal(rendered.container.querySelector('h1')?.textContent, 'SSMCP')
+      assert.equal(rendered.container.textContent?.includes('ssmcpd'), false)
+    } finally {
+      globalThis.fetch = originalFetch
+      await unmountHome(rendered)
+      domWindow.happyDOM.setWindowSize({ width: 1024 })
     }
   })
 

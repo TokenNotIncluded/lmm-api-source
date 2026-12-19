@@ -102,6 +102,8 @@ export interface UserProfile extends WalletProjectionUser {
   role: number
   /** Email address */
   email?: string
+  /** Current Core recovery authority; omitted by compatibility servers. */
+  recovery_email_verified?: boolean
   /** User group */
   group: string
   /** Current quota balance */
