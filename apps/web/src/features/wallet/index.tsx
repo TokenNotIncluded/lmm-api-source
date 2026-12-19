@@ -16,18 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowUpRight, History, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowUpRight, History, Plus, RefreshCw } from 'lucide-react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 import { ConsoleDisclosure } from '@/components/layout/components/console-disclosure'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { commerceScope, hasPending } from '@/features/commerce/native-client'
 import { useAuthUserRefresh } from '@/features/onboarding'
 import { ProfileCheckinCapability } from '@/features/profile/components/profile-feature-capabilities'
 import { NativeWalletPromotions } from '@/features/promotions/native-wallet'
+import { WALLET_PRODUCT_ID } from '@/features/store/wallet-product'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
@@ -63,6 +65,8 @@ function NativeWallet({
   const nativeCreditsAvailable =
     user?.financial_projection_available === true &&
     projection.available !== null
+  const canUseWallet = nativeCreditsAvailable && Boolean(commerceScope())
+  const purchaseHintId = useId()
   const { refreshUser } = useAuthUserRefresh()
   const [resumeCheckIn] = useState(() => {
     const scope = commerceScope()
@@ -130,14 +134,37 @@ function NativeWallet({
                 <Button
                   variant='secondary'
                   aria-haspopup='dialog'
-                  disabled={
-                    preview || !nativeCreditsAvailable || !commerceScope()
-                  }
+                  disabled={!canUseWallet}
                   onClick={() => setTransferOpen(true)}
                 >
                   <ArrowUpRight aria-hidden='true' className='size-4' />
                   {t('Transfer')}
                 </Button>
+              }
+              balanceTopup={
+                canUseWallet && (
+                  <div className='mt-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2'>
+                    <a
+                      href={`/store/products/${WALLET_PRODUCT_ID}`}
+                      aria-describedby={purchaseHintId}
+                      className={cn(
+                        buttonVariants(),
+                        'h-auto min-h-11 max-w-full py-2.5 whitespace-normal'
+                      )}
+                    >
+                      <Plus aria-hidden='true' />
+                      {t('Purchase credits')}
+                    </a>
+                    <p
+                      id={purchaseHintId}
+                      className='text-muted-foreground min-w-0 flex-1 basis-44 text-sm'
+                    >
+                      {t(
+                        'Choose an amount in the shop and review it before paying.'
+                      )}
+                    </p>
+                  </div>
+                )
               }
             />
             {nativeCreditsAvailable ? (

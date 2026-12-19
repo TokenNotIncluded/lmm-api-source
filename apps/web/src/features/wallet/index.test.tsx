@@ -491,6 +491,10 @@ test('native recharge stays disabled for unavailable or unreadable wallet facts 
       },
     })
     assert.equal(container.querySelector('#native-payment-amount'), null)
+    assert.equal(
+      container.querySelector('a[href="/store/products/wallet-topup"]'),
+      null
+    )
     assert.equal(posts.length, 0)
     queryClient.clear()
     for (const { root, container } of mounted.splice(0)) {
@@ -500,7 +504,7 @@ test('native recharge stays disabled for unavailable or unreadable wallet facts 
   }
 })
 
-test('wallet shows the balance and transfers without loading checkout or rendering a top-up entry', async () => {
+test('wallet links to the official credit listing next to the balance without loading checkout', async () => {
   const { container, reads, queryClient } = await renderWallet(true, {
     quota: 199671,
     user: {
@@ -521,6 +525,26 @@ test('wallet shows the balance and transfers without loading checkout or renderi
   assert.doesNotMatch(
     container.textContent ?? '',
     /Add funds|Wallet top-up|Review payment/
+  )
+  const balance = container.querySelector('#wallet-balance')
+  const purchase = balance?.querySelector<HTMLAnchorElement>(
+    'a[href="/store/products/wallet-topup"]'
+  )
+  assert.ok(purchase)
+  assert.equal(purchase.textContent?.trim(), 'Purchase credits')
+  const hint = document.getElementById(
+    purchase.getAttribute('aria-describedby') ?? ''
+  )
+  assert.equal(
+    hint?.textContent?.trim(),
+    'Choose an amount in the shop and review it before paying.'
+  )
+  assert.ok(balance?.contains(hint))
+  purchase.focus()
+  assert.equal(document.activeElement, purchase)
+  assert.equal(
+    reads.some((path) => path.startsWith('/api/store/products')),
+    false
   )
   assert.match(container.textContent ?? '', /Transfer/)
   queryClient.clear()
@@ -893,6 +917,10 @@ test('Wallet layout preview preserves the signed-in account and mounts no financ
   })
   assert.match(container.textContent ?? '', /Wallet data is unavailable/)
   assert.equal(container.querySelector('#wallet-checkout'), null)
+  assert.equal(
+    container.querySelector('a[href="/store/products/wallet-topup"]'),
+    null
+  )
   assert.equal(requests.length, 0)
   assert.equal(useAuthStore.getState().auth.user?.id, 7)
   for (const button of container.querySelectorAll('button')) {
