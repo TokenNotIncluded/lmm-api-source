@@ -1497,3 +1497,201 @@ test('minimum increases preserve explicit recovery and retries of the original o
     dom.sessionStorage.clear()
   }
 })
+
+const pancakeReturnChannel = {
+  id: '1',
+  provider: 'waffo_pancake',
+  environment: 'test',
+  currency: 'USD',
+} as const
+const pancakeReturnRequest = {
+  channel_id: '1',
+  currency: 'USD',
+  amount_minor: '1000',
+  request_key: 'wallet-pancake-return',
+} as const
+const pancakeReturnQuote = {
+  ...pancakeReturnRequest,
+  order_id: 'top_121',
+  account_id: '999',
+  provider: pancakeReturnChannel.provider,
+  environment: pancakeReturnChannel.environment,
+  credit_units: '5000000',
+  credit_unit: 'credit_500k_usd',
+} as const
+const pancakeReturnPending = {
+  channel: pancakeReturnChannel,
+  request: pancakeReturnRequest,
+  quote: pancakeReturnQuote,
+  submitted: true,
+} as const
+
+test('Pancake return checks the exact saved order without a write and confirms only a credited receipt', async () => {
+  const oldGet = api.get
+  const oldPost = api.post
+  const owner = '[121,"pancake-return-session"]'
+  dom.sessionStorage.clear()
+  login(121, 'pancake-return-session')
+  saveNativeCheckout(owner, pancakeReturnPending, dom.sessionStorage)
+  window.history.replaceState(
+    {},
+    '',
+    '/wallet?pay=return&order_id=top_900&state=credited&amount=900'
+  )
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const reads: Array<{ url: string; scope: unknown }> = []
+  let updates = 0
+  let writes = 0
+  let next: 'pending' | 'wrong-order' | 'credited' = 'pending'
+  api.get = (async (url: string, options: { authScope?: unknown }) => {
+    reads.push({ url, scope: options.authScope })
+    return {
+      data: {
+        success: true,
+        data: {
+          ...pancakeReturnQuote,
+          order_id:
+            next === 'wrong-order' ? 'top_900' : pancakeReturnQuote.order_id,
+          checkout_url: 'https://pay.example/recovered',
+          state: next === 'pending' ? 'credit_pending' : 'credited',
+          provider_paid: true,
+          core_credit_confirmed: next !== 'pending',
+        },
+      },
+    }
+  }) as typeof api.get
+  api.post = (async () => {
+    writes++
+    throw new Error('Callback must not write')
+  }) as typeof api.post
+  try {
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <WalletOrderStatus
+            paymentReturn='return'
+            onUpdated={() => updates++}
+          />
+        </I18nextProvider>
+      )
+    })
+    await act(async () => {
+      const deadline = Date.now() + 500
+      while (reads.length === 0 && Date.now() < deadline) await flush()
+    })
+    assert.equal(reads.length, 1, 'callback checks immediately')
+    assert.match(container.textContent ?? '', /Back from the payment page/)
+    assert.match(
+      container.textContent ?? '',
+      /Payment received. Waiting for wallet credit/
+    )
+    assert.doesNotMatch(
+      container.textContent ?? '',
+      /top_900|Funds have reached/
+    )
+    assert.equal(container.querySelector('svg, a, form, input'), null)
+    assert.equal(updates, 0)
+
+    next = 'wrong-order'
+    await click('Refresh payment status')
+    assert.match(container.textContent ?? '', /Refresh failed/)
+    assert.doesNotMatch(container.textContent ?? '', /Funds have reached/)
+    assert.equal(container.querySelector('svg'), null)
+    assert.equal(updates, 0)
+
+    next = 'credited'
+    await click('Refresh payment status')
+    assert.match(container.textContent ?? '', /Funds have reached your wallet/)
+    const icon = container.querySelector('svg')
+    assert.ok(icon, 'confirmed receipt adds a static accent')
+    assert.doesNotMatch(icon.getAttribute('class') ?? '', /animate|transition/)
+    assert.equal(icon.getAttribute('aria-hidden'), 'true')
+    assert.deepEqual(
+      reads,
+      Array(3).fill({
+        url: '/api/user/payments/checkout/top_121',
+        scope: { userId: 121, sessionId: 'pancake-return-session' },
+      })
+    )
+    assert.equal(updates, 1)
+    assert.equal(writes, 0)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    api.get = oldGet
+    api.post = oldPost
+    dom.sessionStorage.clear()
+    window.history.replaceState({}, '', '/')
+  }
+})
+
+test('cancel or return without a matching submitted session order offers history without checking or paying', async () => {
+  const oldGet = api.get
+  const oldPost = api.post
+  dom.sessionStorage.clear()
+  saveNativeCheckout(
+    '[121,"old-session"]',
+    pancakeReturnPending,
+    dom.sessionStorage
+  )
+  login(122, 'new-session')
+  saveNativeCheckout(
+    '[122,"new-session"]',
+    { ...pancakeReturnPending, submitted: false },
+    dom.sessionStorage
+  )
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  let reads = 0
+  let writes = 0
+  let opened = 0
+  api.get = (async () => {
+    reads++
+    throw new Error('No other-session or unsubmitted-order read')
+  }) as typeof api.get
+  api.post = (async () => {
+    writes++
+    throw new Error('Callback must not write')
+  }) as typeof api.post
+  try {
+    for (const paymentReturn of ['cancel', 'return'] as const) {
+      await act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <WalletOrderStatus
+              paymentReturn={paymentReturn}
+              onOpenHistory={() => opened++}
+            />
+          </I18nextProvider>
+        )
+        await flush()
+      })
+      assert.match(
+        container.textContent ?? '',
+        /No payment order is saved in this session/
+      )
+      if (paymentReturn === 'cancel') {
+        assert.match(
+          container.textContent ?? '',
+          /Back from the payment cancellation page/
+        )
+      }
+      assert.doesNotMatch(
+        container.textContent ?? '',
+        /Funds have reached|top_121/
+      )
+      assert.equal(container.querySelector('svg, form, input'), null)
+      await click('Order History')
+    }
+    assert.equal(opened, 2)
+    assert.equal(reads, 0)
+    assert.equal(writes, 0)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    api.get = oldGet
+    api.post = oldPost
+    dom.sessionStorage.clear()
+  }
+})

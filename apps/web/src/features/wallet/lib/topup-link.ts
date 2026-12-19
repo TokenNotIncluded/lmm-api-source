@@ -47,3 +47,15 @@ export function getWalletTopupPrefill(
   }
   return parseWalletTopupAmount(initialAmount) ?? null
 }
+
+export type WalletPaymentReturn = 'return' | 'cancel'
+
+export function getWalletPaymentReturn(
+  search: string
+): WalletPaymentReturn | undefined {
+  const values = new URLSearchParams(search).getAll('pay')
+  const [marker] = values
+  if (values.length === 1 && (marker === 'return' || marker === 'cancel')) {
+    return marker
+  }
+}

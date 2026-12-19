@@ -16,12 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute, redirect, useLocation } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { WALLET_PRODUCT_ID } from '@/features/store/wallet-product'
 import { Wallet } from '@/features/wallet'
 import {
+  getWalletPaymentReturn,
   getWalletTopupPrefill,
   parseWalletTopupAmount,
 } from '@/features/wallet/lib/topup-link'
@@ -38,7 +39,6 @@ const walletSearchSchema = z.object({
 
 export const Route = createFileRoute('/_authenticated/wallet/')({
   beforeLoad: ({ search, location }) => {
-    if (search.show_history && !search.pay) return
     // The router parses JSON numbers such as 1e3. Old amount links must
     // contain exactly one plain integer before they may prefill a form.
     const rawSearch =
@@ -46,13 +46,16 @@ export const Route = createFileRoute('/_authenticated/wallet/')({
       window.location.pathname === location.pathname
         ? window.location.search
         : location.searchStr
+    // A callback flag is only navigation context, never a payment instruction.
+    // Keep it on the wallet and do not prefill amounts or act on other flags.
+    if (new URLSearchParams(rawSearch).has('pay')) return
+    if (search.pay || search.show_history) return
     const amount = getWalletTopupPrefill(rawSearch, search.topup_amount)
-    if (search.pay || amount) {
-      // A payment return may only resume the current account's saved order.
+    if (amount) {
       throw redirect({
         to: '/store/products/$productId',
         params: { productId: WALLET_PRODUCT_ID },
-        search: search.pay ? undefined : { topup_amount: amount },
+        search: { topup_amount: amount },
         replace: true,
       })
     }
@@ -66,5 +69,12 @@ export const Route = createFileRoute('/_authenticated/wallet/')({
 
 function RouteComponent() {
   const { show_history } = Route.useSearch()
-  return <Wallet initialShowHistory={show_history} />
+  const rawSearch = useLocation({ select: (location) => location.searchStr })
+  const paymentReturn = getWalletPaymentReturn(rawSearch)
+  return (
+    <Wallet
+      initialShowHistory={!paymentReturn && show_history}
+      paymentReturn={paymentReturn}
+    />
+  )
 }

@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 import axios from 'axios'
-import { X } from 'lucide-react'
+import { CircleCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -34,7 +34,10 @@ import {
   type NativeCheckout,
   type PendingNativeCheckout,
 } from '../lib/native-checkout'
-import { getWalletTopupPrefill } from '../lib/topup-link'
+import {
+  getWalletTopupPrefill,
+  type WalletPaymentReturn,
+} from '../lib/topup-link'
 import {
   checkoutNativePayment,
   getNativePaymentChannels,
@@ -91,13 +94,24 @@ export function NativeWalletCheckout({ onUpdated }: NativeWalletCheckoutProps) {
 
 // Some older payment providers return directly to /wallet. A submitted
 // order can refresh its receipt there, without loading any purchase controls.
-export function WalletOrderStatus({ onUpdated }: NativeWalletCheckoutProps) {
+type WalletOrderReturnProps = {
+  paymentReturn?: WalletPaymentReturn
+  onOpenHistory?: () => void
+}
+
+export function WalletOrderStatus({
+  onUpdated,
+  paymentReturn,
+  onOpenHistory,
+}: NativeWalletCheckoutProps & WalletOrderReturnProps) {
   const owner = useCheckoutOwnerKey()
   return (
     <NativeWalletCheckoutForm
-      key={owner}
+      key={JSON.stringify([owner, paymentReturn])}
       owner={owner}
       onUpdated={onUpdated}
+      paymentReturn={paymentReturn}
+      onOpenHistory={onOpenHistory}
       statusOnly
     />
   )
@@ -107,7 +121,10 @@ function NativeWalletCheckoutForm({
   owner,
   onUpdated,
   statusOnly = false,
-}: NativeWalletCheckoutProps & { owner: string; statusOnly?: boolean }) {
+  paymentReturn,
+  onOpenHistory,
+}: NativeWalletCheckoutProps &
+  WalletOrderReturnProps & { owner: string; statusOnly?: boolean }) {
   const { t, i18n } = useTranslation()
   const currencyConfig = useSystemConfigStore((state) => state.config.currency)
   const [restored] = useState(() => restore(owner))
@@ -136,6 +153,7 @@ function NativeWalletCheckoutForm({
   const checkoutLink = useRef<HTMLAnchorElement>(null)
   const checkoutForm = useRef<HTMLFormElement>(null)
   const running = useRef(false)
+  const startedReturnCheck = useRef(false)
   const mounted = useRef(true)
   const lastWalletUpdate = useRef<string | NativeCheckout>('')
   const selected =
@@ -421,13 +439,30 @@ function NativeWalletCheckoutForm({
       }
     }
     document.addEventListener('visibilitychange', resumePolling)
-    if (!document.hidden) timer = setTimeout(poll, 3_000)
+    if (!document.hidden) {
+      const immediate = paymentReturn && !startedReturnCheck.current
+      timer = setTimeout(
+        () => {
+          if (immediate) startedReturnCheck.current = true
+          void poll()
+        },
+        immediate ? 0 : 3_000
+      )
+    }
     return () => {
       controller.abort()
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', resumePolling)
     }
-  }, [pending?.submitted, quote, finished, busy, isCurrent, fail])
+  }, [
+    pending?.submitted,
+    quote,
+    finished,
+    busy,
+    isCurrent,
+    fail,
+    paymentReturn,
+  ])
 
   const statusMessage = () => {
     if (result?.state === 'refunded') {
@@ -464,6 +499,71 @@ function NativeWalletCheckoutForm({
       setResult(null)
       setError(null)
     }
+  }
+
+  if (statusOnly && paymentReturn) {
+    const saved = pending?.submitted ? quote : undefined
+    const credited =
+      !busy &&
+      !error &&
+      result?.state === 'credited' &&
+      result.core_credit_confirmed
+    return (
+      <section className='bg-card space-y-3 rounded-xl border p-4 sm:p-5'>
+        <h2 className='text-base font-semibold'>
+          {t(
+            paymentReturn === 'cancel'
+              ? 'Back from the payment cancellation page'
+              : 'Back from the payment page'
+          )}
+        </h2>
+        <p
+          role='status'
+          className='flex items-center gap-2 text-sm leading-relaxed'
+        >
+          {credited && (
+            <CircleCheck
+              className='size-4 shrink-0 text-emerald-600 dark:text-emerald-400'
+              aria-hidden='true'
+            />
+          )}
+          {saved
+            ? error
+              ? t('Refresh failed')
+              : !result || busy
+                ? t('Checking…')
+                : statusMessage()
+            : t(
+                'No payment order is saved in this session. Check Order History for the latest status.'
+              )}
+        </p>
+        {saved && (
+          <p className='text-muted-foreground text-xs wrap-anywhere'>
+            {t('Order ID')}: <code>{saved.order_id}</code>
+          </p>
+        )}
+        <div className='flex flex-wrap gap-2'>
+          {saved && (
+            <Button
+              variant='outline'
+              disabled={busy}
+              onClick={() => void refresh()}
+            >
+              {t('Refresh payment status')}
+            </Button>
+          )}
+          {onOpenHistory && (
+            <Button
+              variant={saved ? 'ghost' : 'outline'}
+              aria-haspopup='dialog'
+              onClick={onOpenHistory}
+            >
+              {t('Order History')}
+            </Button>
+          )}
+        </div>
+      </section>
+    )
   }
 
   if (

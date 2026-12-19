@@ -4,6 +4,7 @@ import { test } from 'node:test'
 
 import { isRedirect, type SearchSchemaInput } from '@tanstack/react-router'
 
+import { getWalletPaymentReturn } from '@/features/wallet/lib/topup-link'
 import { Route as ProductRoute } from '@/routes/store/products/$productId'
 
 import { Route } from './index'
@@ -82,11 +83,33 @@ test('legacy top-up links open the catalogue without forwarding payment input', 
   }
 })
 
-test('payment returns open the credit product without trusting URL amounts', async () => {
-  for (const pay of ['return', 'cancel']) {
-    const result = await walletRedirect({ pay, topup_amount: 100 })
-    assert.equal(result?.to, '/store/products/$productId')
-    assert.deepEqual(result?.params, { productId: 'wallet-topup' })
-    assert.equal(result?.search, undefined)
+test('payment return and cancel stay on Wallet, disregarding payment inputs', async () => {
+  for (const pay of ['return', 'cancel'] as const) {
+    const raw = `?pay=${pay}&topup_amount=100&order_id=top_9&state=credited&show_history=true`
+    assert.equal(getWalletPaymentReturn(raw), pay)
+    assert.equal(
+      await walletRedirect(
+        { pay, topup_amount: 100, tab: 'topup' },
+        'wallet-checkout',
+        raw
+      ),
+      undefined
+    )
+  }
+})
+
+test('malformed payment markers cannot select an amount or signal success', async () => {
+  for (const marker of [
+    'pay=success',
+    'pay=credited',
+    'pay=return&pay=cancel',
+    'pay=return&pay=return',
+  ]) {
+    const raw = `?${marker}&topup_amount=100&state=credited`
+    assert.equal(getWalletPaymentReturn(raw), undefined)
+    assert.equal(
+      await walletRedirect({ topup_amount: 100 }, '', raw),
+      undefined
+    )
   }
 })
