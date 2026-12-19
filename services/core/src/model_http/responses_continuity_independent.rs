@@ -1790,3 +1790,46 @@ pub(crate) async fn responses_continuity_independent_upgrade_68_to69(
     );
     inspect.close().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn codex_agent_message_real_responses_compact_and_opaque_followup(pool: PgPool) {
+    scenario(pool, 20000, |lab| Box::pin(async move {
+        let core = Core::start(WorkerConfig::new(lab), None).await;
+        let (_, first, _) = json_reply(
+            call(&core, &lab.fixture.key, "inline-id-history", &stored(json!("synthetic history before tool")))
+                .await,
+        ).await;
+        let call_id = first["output"][0]["call_id"].as_str().unwrap();
+        assert_eq!(call_id, CALL);
+        let tool = json!({"type":"function_call_output","id":"fco_synthetic_result","call_id":call_id,
+                          "status":"completed","output":"synthetic result before compaction"});
+            let child = json!({"type":"agent_message","id":"msg_fixture_child","author":"fixture_child",
+                "recipient":"fixture_parent","content":[{"type":"input_text","text":"synthetic review included in compact"}]});
+            let compact = json!({"model":PUBLIC,"previous_response_id":first["id"],"input":[tool.clone(),child.clone()]});
+
+        let compact_http = send(&core,&lab.fixture.key,"inline-id-compact",&compact,true).await.unwrap();
+        let (compact_id, packed, compact_bytes) = json_reply(compact_http).await;
+        assert_eq!(packed["object"], "response.compaction");
+        assert_packets(&lab.fixture.pool,&compact_id,&[&compact_bytes]).await;
+        let compacted = &packed["output"][0];
+        assert_eq!(compacted["type"], "compaction");
+        assert!(compacted["encrypted_content"].as_str().unwrap().len() > 100);
+        assert_eq!(lab.s().seen()[1]["previous_response_id"], "resp_supplier_1");
+        // Reviewed native route preserves provider-facing, paired state but does
+        // not expose its vendor parent or synthesize opaque contents.
+        assert_eq!(lab.s().seen()[1]["input"][0], tool);
+            assert_eq!(lab.s().seen()[1]["input"][1], child);
+
+        let replay = stored(json!([compacted.clone(), {"role":"user","content":"continue after compaction"}]));
+        let (id, result, output) = json_reply(call(&core,&lab.fixture.key,"inline-id-followup",&replay).await).await;
+        assert_active(lab,&id,&result).await;
+        assert_packets(&lab.fixture.pool,&id,&[&output]).await;
+        assert_eq!(lab.s().seen()[2]["input"][0], *compacted);
+        let body = result["output"][1]["content"][0]["text"].as_str().unwrap();
+            assert!(body.contains("synthetic result before compaction"));
+            assert!(body.contains("synthetic review included in compact"));
+        let balance = lab.fixture.ledger.balance(lab.fixture.account).await.unwrap();
+        assert_eq!((balance.available_units,balance.reserved_units),(20000-COST*3,0));
+        assert_eq!((lab.s().calls(),lab.s().counts()),(3,0));
+    })).await;
+}

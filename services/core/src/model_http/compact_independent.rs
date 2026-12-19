@@ -753,3 +753,75 @@ async fn compact_independent_same_key_revocation_and_original_wallet_budget(pool
     task.abort();
     r.cleanup().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn codex_agent_message_real_responses_stateless_same_wire(pool: PgPool) {
+    let f = native_http::test_support::fixture(pool, 20000, &[PUBLIC]).await;
+    let role = runtime(&f.pool).await;
+    let (supplier, server) = supplier().await;
+    let core = Core::start(&role.url, &supplier, false).await;
+    let first = call(
+        &core,
+        &f.key,
+        "inline-id-first-responses",
+        false,
+        request(json!("call audit lookup")),
+    )
+    .await;
+    assert_eq!(first.status(), StatusCode::OK);
+    let first: Value = first.json().await.unwrap();
+    let provider_call = first["output"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["type"] == "function_call")
+        .unwrap()
+        .clone();
+    let call_id = provider_call["call_id"].as_str().unwrap();
+    let child_a = json!({"type":"agent_message","id":"msg_fixture_a","author":"fixture_child_a",
+        "recipient":"fixture_parent","content":[{"type":"input_text","text":"synthetic review A"}]});
+    let child_b = json!({"type":"agent_message","id":"msg_fixture_b","author":"fixture_child_b",
+        "recipient":"fixture_parent","content":[{"type":"input_text","text":"synthetic review B"}]});
+    let second_input = json!([{"role":"user","content":"call audit lookup"}, child_a.clone(),
+        provider_call.clone(), child_b.clone(),
+        {"type":"function_call_output","id":"fco_client_generated","status":"completed",
+         "call_id":call_id,"output":"synthetic tool continuation value"}]);
+    let second = call(
+        &core,
+        &f.key,
+        "inline-id-second-responses",
+        false,
+        request(second_input),
+    )
+    .await;
+    assert_eq!(second.status(), StatusCode::OK);
+    let second_id = second.headers()["x-request-id"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let second: Value = second.json().await.unwrap();
+    assert_eq!(second["object"], "response");
+    assert!(second.get("choices").is_none());
+    {
+        let seen = supplier.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "supplier only serves Responses paths");
+        assert!(seen[1].get("messages").is_none());
+        assert_eq!(seen[1]["input"][1], child_a);
+        assert_eq!(seen[1]["input"][3], child_b);
+        let supplied = seen[1]["input"].as_array().unwrap().last().unwrap();
+        assert_eq!(
+            supplied,
+            &json!({"type":"function_call_output","call_id":call_id,
+                                      "output":"synthetic tool continuation value"})
+        );
+    }
+    assert_eq!(row(&f.pool, &second_id).await, ("settled".into(), HOLD, 36));
+    assert_eq!(supplier.count_hits.load(Ordering::SeqCst), 0);
+    let balance = f.ledger.balance(f.account).await.unwrap();
+    assert_eq!(
+        (balance.available_units, balance.reserved_units),
+        (20000 - 2 * 36, 0)
+    );
+    drop(core);
+    server.abort();
+}
