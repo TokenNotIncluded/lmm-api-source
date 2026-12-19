@@ -125,3 +125,90 @@ func TestLegacyStockTemplatesAndMissingKeyBeforeMoney(t *testing.T) {
 		t.Fatal("missing key captured/delivered")
 	}
 }
+
+func TestLegacyStockGenerationRevealsOnlyNewSuccessfulBatch(t *testing.T) {
+	ctx := context.Background()
+	actor := Account{"personal", 1}
+	repo := &stockCatalogueIndex{memoryRepo: newRepo(), shop: ID("legacy-web-shop-v1", actor)}
+	s, err := New(repo, &authority{}, nil)
+	must(t, err)
+	must(t, s.WithStockKey(make([]byte, 32)))
+	raw := func(v any) json.RawMessage { b, err := json.Marshal(v); must(t, err); return b }
+	product, err := s.Legacy(ctx, sellerToken, actor, LegacyRequest{Action: "save_product", Body: raw(LegacyProductInput{
+		Title: "Synthetic stock", PriceQuota: 500000, Template: "card-key", PaymentMethods: []string{"balance"}, PickupLoginRequired: true,
+	})})
+	must(t, err)
+	id := product.(map[string]any)["id"].(string)
+	variant := product.(map[string]any)["default_variant_id"].(string)
+	legacy := func(action, child string, body string) (any, error) {
+		return s.Legacy(ctx, sellerToken, actor, LegacyRequest{Action: action, ID: id, ChildID: child, Body: json.RawMessage(body), Limit: 20})
+	}
+	for _, invalid := range []string{`{"count":2}`, `{"count":0,"request_key":"batch"}`, `{"count":101,"request_key":"batch"}`, `{"count":2,"request_key":"batch","items":["custom"]}`} {
+		out, err := legacy("stock_generate", "", invalid)
+		wantError(t, err, ErrInvalid)
+		if out != nil {
+			t.Fatal("invalid request returned generated stock")
+		}
+	}
+	input := `{"count":2,"request_key":"batch"}`
+	out, err := s.Legacy(ctx, otherToken, Account{"personal", 3}, LegacyRequest{Action: "stock_generate", ID: id, Body: json.RawMessage(input)})
+	wantError(t, err, ErrForbidden)
+	if out != nil {
+		t.Fatal("non-owner got generated stock")
+	}
+
+	// Inject failure only after the transaction with mutation, not the locate read.
+	failures := &stockGenerateCommitFailure{stockCatalogueIndex: repo}
+	s.repo = failures
+	out, err = legacy("stock_generate", "", input)
+	if err == nil || out != nil {
+		t.Fatal("failed commit exposed generated stock")
+	}
+	s.repo = repo
+	out, err = legacy("stock_generate", "", input)
+	must(t, err)
+	first := out.(map[string]any)
+	items, ok := first["items"].([]string)
+	if first["generated"] != true || first["added"] != 2 || !ok || len(items) != 2 || items[0] == items[1] {
+		t.Fatal("expected two distinct cards in first successful response")
+	}
+	out, err = legacy("stock_generate", variant, input)
+	must(t, err)
+	if string(raw(out)) != `{"added":2,"generated":false}` {
+		t.Fatal("retry must return the committed count and no cards")
+	}
+	_, err = legacy("stock_generate", variant, `{"count":1,"request_key":"batch"}`)
+	wantError(t, err, ErrConflict)
+	out, err = legacy("stock_list", variant, "")
+	must(t, err)
+	listing := out.(map[string]any)["items"].([]map[string]any)
+	if len(listing) != 2 {
+		t.Fatal("stock count differs after generation/replay")
+	}
+	must(t, repo.Within(ctx, repo.shop, func(tx Tx) error {
+		for i, row := range listing {
+			var saved StockItem
+			must(t, tx.Get("stock_items", row["id"].(string), &saved))
+			plain, err := s.stock.open(repo.shop, saved.ID, saved.Ciphertext)
+			must(t, err)
+			if plain != items[i] || strings.Contains(string(raw(out)), items[i]) || strings.Contains(string(raw(saved)), items[i]) {
+				t.Fatal("stored stock must decrypt to the response note but remain private in seller reads and storage")
+			}
+		}
+		var prior replay
+		must(t, tx.Get("commands", ID("stock-generate-v1", variant, "batch"), &prior))
+		if string(prior.Result) != `{"added":2,"generated":false}` {
+			t.Fatal("idempotency record stored more than the count and flag")
+		}
+		return nil
+	}))
+}
+
+type stockGenerateCommitFailure struct {
+	*stockCatalogueIndex
+}
+
+func (r *stockGenerateCommitFailure) Within(ctx context.Context, shop string, fn func(Tx) error) error {
+	r.failCommit.Store(true)
+	return r.stockCatalogueIndex.Within(ctx, shop, fn)
+}
