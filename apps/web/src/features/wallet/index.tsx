@@ -37,6 +37,7 @@ import { BillingHistoryDialog } from './components/dialogs/billing-history-dialo
 import { WalletOrderStatus } from './components/native-wallet-checkout'
 import { WalletStatsCard } from './components/wallet-stats-card'
 import { useCheckoutOwnerKey } from './hooks/use-checkout-scope'
+import type { WalletPaymentReturn } from './lib/topup-link'
 import { walletProjection } from './lib/wallet-projection'
 import { WalletTransferDialog } from './transfers/sender-dialog'
 import type { UserWalletData } from './types'
@@ -45,6 +46,7 @@ import './wallet-layout.css'
 
 interface WalletProps {
   initialShowHistory?: boolean
+  paymentReturn?: WalletPaymentReturn
   preview?: boolean
 }
 
@@ -55,6 +57,7 @@ export function Wallet(props: WalletProps) {
 
 function NativeWallet({
   initialShowHistory = false,
+  paymentReturn,
   preview = false,
 }: WalletProps) {
   const { t } = useTranslation()
@@ -92,16 +95,18 @@ function NativeWallet({
         <SectionPageLayout.Title>{t('Wallet')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           <div className='flex min-w-0 flex-wrap items-center gap-2'>
-            <Button
-              variant='outline'
-              className='min-h-11'
-              aria-haspopup='dialog'
-              disabled={preview}
-              onClick={() => setHistoryOpen(true)}
-            >
-              <History className='size-4' aria-hidden='true' />
-              {t('Order History')}
-            </Button>
+            {!paymentReturn && (
+              <Button
+                variant='outline'
+                className='min-h-11'
+                aria-haspopup='dialog'
+                disabled={preview}
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History className='size-4' aria-hidden='true' />
+                {t('Order History')}
+              </Button>
+            )}
             <Button
               variant='ghost'
               size='icon'
@@ -127,6 +132,13 @@ function NativeWallet({
               <p className='text-destructive text-sm' role='alert'>
                 {t('Refresh failed')}
               </p>
+            ) : null}
+            {paymentReturn && !preview ? (
+              <WalletOrderStatus
+                paymentReturn={paymentReturn}
+                onOpenHistory={() => setHistoryOpen(true)}
+                onUpdated={() => void refresh()}
+              />
             ) : null}
             <WalletStatsCard
               user={user}
@@ -168,7 +180,9 @@ function NativeWallet({
               }
             />
             {nativeCreditsAvailable ? (
-              <WalletOrderStatus onUpdated={() => void refresh()} />
+              paymentReturn ? null : (
+                <WalletOrderStatus onUpdated={() => void refresh()} />
+              )
             ) : (
               <p
                 role='status'

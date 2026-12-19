@@ -53,11 +53,11 @@ function authenticate(user: AuthUser) {
   })
 }
 
-async function runBeforeLoad(pathname: string) {
+async function runBeforeLoad(pathname: string, href = pathname) {
   let thrown: unknown
   try {
     await Route.options.beforeLoad?.({
-      location: { href: pathname, pathname },
+      location: { href, pathname },
     } as never)
   } catch (error) {
     thrown = error
@@ -89,6 +89,17 @@ describe('authenticated route access', () => {
     const redirect = await runBeforeLoad('/profile')
     assert.ok(isRedirect(redirect))
     assert.equal(redirect.options.to, '/sign-in')
+  })
+
+  test('preserves the exact local Wallet callback through sign-in', async () => {
+    useAuthStore.getState().auth.reset('complete')
+    for (const pay of ['return', 'cancel']) {
+      const href = `/wallet?pay=${pay}`
+      const redirect = await runBeforeLoad('/wallet', href)
+      assert.ok(isRedirect(redirect))
+      assert.equal(redirect.options.to, '/sign-in')
+      assert.deepEqual(redirect.options.search, { redirect: href })
+    }
   })
 
   test('opens ordinary console routes for a signed-in user without a developer grant', async () => {
