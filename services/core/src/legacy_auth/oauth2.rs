@@ -266,8 +266,24 @@ fn page(page: ConsentPage, config: &LegacyAuthConfig, preference: Option<usize>)
         "/api/user/auth/oauth2/continue"
     };
     body.push_str(&format!(r#"<form method=post action="{action}" id=authorization><input type=hidden name=csrf value="{}">"#,escape(&page.csrf)));
+    let wallet_budget_unavailable =
+        page.budget_uses_wallet_snapshot && page.maximum_budget_credits == Some(0);
     if let Some(maximum) = page.maximum_budget_credits.filter(|_| signed_in) {
-        if page.client_id == "lmm-pi" {
+        if page.budget_uses_wallet_snapshot {
+            if wallet_budget_unavailable {
+                body.push_str(&format!(
+                    r#"<p class=budget-note>{}</p>"#,
+                    localized(&copy::WALLET_BUDGET_UNAVAILABLE)
+                ));
+            } else {
+                body.push_str(&format!(
+                    r#"<label for=budget>{}</label><input id=budget type=number name=budget_credits min=1 max={maximum} value={maximum} step=1 aria-describedby=budget-note required><p class=budget-note id=budget-note>{} {}</p>"#,
+                    localized(&copy::BUDGET),
+                    localized(&copy::WALLET_BUDGET_HELP),
+                    localized(&copy::BUDGET_HELP)
+                ));
+            }
+        } else if page.client_id == "lmm-pi" {
             body.push_str(&format!(r#"<input type=hidden name=budget_credits value={maximum}><p class=budget-note>{}: {maximum}. {}</p>"#, localized(&copy::BUDGET), localized(&copy::BUDGET_HELP)));
         } else {
             let suggested = maximum.min(50_000);
@@ -295,7 +311,12 @@ fn page(page: ConsentPage, config: &LegacyAuthConfig, preference: Option<usize>)
         } else {
             &copy::ALLOW_READ
         };
-        body.push_str(&format!("<button name=decision value=allow>{}</button><button name=decision value=deny formnovalidate>{}</button>", localized(allow), localized(&copy::DENY)));
+        let disabled = if wallet_budget_unavailable {
+            " disabled"
+        } else {
+            ""
+        };
+        body.push_str(&format!("<button name=decision value=allow{disabled}>{}</button><button name=decision value=deny formnovalidate>{}</button>", localized(allow), localized(&copy::DENY)));
     } else {
         body.push_str(&format!("<button>{}</button>", localized(&copy::CONTINUE)));
     }
@@ -520,6 +541,46 @@ mod tests {
         assert_eq!(preferred_language(Some("unknown")), None);
     }
     #[tokio::test]
+    async fn opencode_snapshot_consent_is_editable_and_cannot_approve_zero() {
+        let config = LegacyAuthConfig::new("https://issuer.example.test", &[3; 32]).unwrap();
+        for credits in [2_345_678, 0] {
+            let response = page(
+                ConsentPage {
+                    openid: false,
+                    share_handle: false,
+                    binding: "B".repeat(43),
+                    csrf: "C".repeat(43),
+                    expires_at: 300,
+                    account: Some("synthetic-user".into()),
+                    client_id: "lmm-opencode".into(),
+                    redirect_uri: "http://127.0.0.1:38423/oauth/lmm/callback".into(),
+                    maximum_budget_credits: Some(credits),
+                    budget_uses_wallet_snapshot: true,
+                    installation_id: None,
+                    display_label: None,
+                    groups: vec!["default".into()],
+                },
+                &config,
+                Some(0),
+            );
+            let body = axum::body::to_bytes(response.into_body(), 65_536)
+                .await
+                .unwrap();
+            let body = std::str::from_utf8(&body).unwrap();
+            assert!(body.contains("value=deny formnovalidate>"));
+            if credits > 0 {
+                assert!(body.contains(
+                    "id=budget type=number name=budget_credits min=1 max=2345678 value=2345678"
+                ));
+                assert!(body.contains("value=allow>"));
+            } else {
+                assert!(!body.contains("name=budget_credits"));
+                assert!(body.contains("value=allow disabled>"));
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn consent_csp_allows_only_the_current_validated_callback() {
         use crate::identity::grants::LmmProfile;
 
@@ -569,6 +630,7 @@ mod tests {
                             client_id: request.client_id.clone(),
                             redirect_uri: request.redirect_uri.clone(),
                             maximum_budget_credits: profile.model_budget_limit(client),
+                            budget_uses_wallet_snapshot: false,
                             installation_id: None,
                             display_label: None,
                             groups: vec!["default".into()],
