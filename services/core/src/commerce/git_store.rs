@@ -133,6 +133,7 @@ pub struct PaymentReceipt {
 pub struct GitStore {
     commerce: CommerceStore,
     policy: Arc<Policy>,
+    new_orders_retired: bool,
     credential_key: Arc<Zeroizing<[u8; 32]>>,
 }
 fn personal(id: i64) -> Account {
@@ -210,8 +211,14 @@ impl GitStore {
         Ok(Self {
             commerce: CommerceStore::from_pool(pool).with_service_principal("gitstore")?,
             policy: Arc::new(policy),
+            new_orders_retired: false,
             credential_key: Arc::new(key),
         })
+    }
+    /// Preserve historical reconciliation without admitting new Git Store orders.
+    pub fn retire_new_orders(mut self) -> Self {
+        self.new_orders_retired = true;
+        self
     }
     pub async fn check_runtime(&self) -> Result<()> {
         let complete: bool = sqlx::query_scalar(
@@ -260,6 +267,9 @@ impl GitStore {
         let mut tx = self.commerce.begin().await?;
         let actor = actor(&mut tx, secret).await?;
         if actor.user_id != order.buyer_id {
+            return Err(Error::Forbidden);
+        }
+        if self.new_orders_retired {
             return Err(Error::Forbidden);
         }
         crate::identity::reject_marked_new_action(
@@ -373,6 +383,12 @@ impl GitStore {
         if let Some(receipt) = self.prior(&mut tx, order, bytes).await? {
             tx.commit().await?;
             return Ok(receipt);
+        }
+        // An accepted payment (including an external pending payment) must be
+        // replayed above. An unaccepted order may only get a durable rejection
+        // so the Git inventory owner can release its reservation.
+        if self.new_orders_retired {
+            return Err(Error::Forbidden);
         }
         crate::identity::reject_marked_new_action(
             &mut tx,
