@@ -68,15 +68,25 @@ export function HomeLanding({ rootRef, brandName, t }: HomeLandingProps) {
           hidden
           aria-pressed='false'
           aria-label={t('Pause')}
+          aria-labelledby='lmm-home-motion-pause-label'
         >
           <Pause data-pause-icon aria-hidden='true' />
           <span data-play-icon hidden>
             <Play aria-hidden='true' />
           </span>
-          <span className='sr-only' data-pause-label>
+          <span
+            id='lmm-home-motion-pause-label'
+            className='sr-only'
+            data-pause-label
+          >
             {t('Pause')}
           </span>
-          <span className='sr-only' data-play-label hidden>
+          <span
+            id='lmm-home-motion-play-label'
+            className='sr-only'
+            data-play-label
+            hidden
+          >
             {t('Resume')}
           </span>
         </button>

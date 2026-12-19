@@ -44,11 +44,11 @@ export function mountHomeMotion(root: HTMLElement, renderer = createTide) {
         .querySelector<HTMLElement>(selector)
         ?.toggleAttribute('hidden', hidden)
     }
-    toggle.setAttribute(
-      'aria-label',
-      toggle.querySelector(paused ? '[data-play-label]' : '[data-pause-label]')
-        ?.textContent ?? ''
+    const label = toggle.querySelector(
+      paused ? '[data-play-label]' : '[data-pause-label]'
     )
+    if (label?.id) toggle.setAttribute('aria-labelledby', label.id)
+    toggle.setAttribute('aria-label', label?.textContent ?? '')
   }
   function schedule() {
     if (tide && frame === null && !disposed && visible && !document.hidden) {

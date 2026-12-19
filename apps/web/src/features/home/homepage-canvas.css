@@ -2,7 +2,7 @@
 body:has(.lmm-home-canvas) {
   --home-gutter: clamp(1.25rem, 4vw, 4rem);
   --sky: #f8f6ee;
-  --sky-top: #83c2ec;
+  --sky-top: #6aace4;
   --sky-low: #fff1ca;
   --home-ink: #102f44;
   --home-muted: #1b4256;
@@ -182,15 +182,12 @@ body:has(.lmm-home-canvas)
   display: none;
 }
 .lmm-tide-fallback {
-  background:
-    radial-gradient(circle at 32% 47%, #fff8de 0 4svh, transparent 4.1svh),
-    linear-gradient(
-      to bottom,
-      var(--sky-top),
-      var(--sky-low) 61.8%,
-      var(--wave) 61.9%,
-      var(--deep)
-    );
+  background: linear-gradient(
+    to bottom,
+    var(--sky-top),
+    var(--sky),
+    var(--deep)
+  );
 }
 .lmm-cinema :is(.lmm-motion-toggle, .lmm-art-toggle) {
   position: absolute;
