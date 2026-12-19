@@ -49,8 +49,12 @@ snapshot; this is not a spending authorization or an atomic billing guarantee.
 Responses use `Cache-Control: no-store`. Queries share the existing per-account
 30/minute quota-query rate limit; imported clients refresh every five minutes.
 
-`/v1/usage` remains token-scoped. An unlimited token still returns null remaining
-quota there; it does not imply an unlimited account balance.
+`GET /v1/usage` and `GET /api/usage/token` return the same token-scoped
+usage projection and accept a trailing slash. For a personal API key with an
+explicit, current account balance grant, `data.balance` carries the same
+numeric USD value as `/v1/balance` when the wallet can be verified. Without
+consent or a verified balance, usage omits `data`. An unlimited token still
+returns null remaining quota; it does not imply an unlimited account balance.
 
 ## Migration and release note
 

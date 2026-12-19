@@ -914,23 +914,28 @@ mod tests {
         );
         aliases.verify(&observed).await.unwrap();
         gateway.legacy_keys = Some(Arc::new(aliases));
-        let mut usage_request = Request::builder()
-            .uri("/v1/usage")
-            .header(header::AUTHORIZATION, format!("Bearer sk-{KEY}"))
-            .body(Body::empty())
-            .unwrap();
-        usage_request.extensions_mut().insert(ConnectInfo(
-            "127.0.0.1:8123".parse::<std::net::SocketAddr>().unwrap(),
-        ));
-        let usage = gateway
-            .key_read_router(pool.clone())
-            .oneshot(usage_request)
-            .await
-            .unwrap();
-        assert_eq!(usage.status(), StatusCode::OK);
-        let usage_body: serde_json::Value =
-            serde_json::from_slice(&to_bytes(usage.into_body(), 4096).await.unwrap()).unwrap();
-        assert_eq!(usage_body["scope"], "token");
+        let key_reads = gateway.key_read_router(pool.clone());
+        for path in [
+            "/v1/usage",
+            "/v1/usage/",
+            "/api/usage/token",
+            "/api/usage/token/",
+        ] {
+            let mut usage_request = Request::builder()
+                .uri(path)
+                .header(header::AUTHORIZATION, format!("Bearer sk-{KEY}"))
+                .body(Body::empty())
+                .unwrap();
+            usage_request.extensions_mut().insert(ConnectInfo(
+                "127.0.0.1:8123".parse::<std::net::SocketAddr>().unwrap(),
+            ));
+            let usage = key_reads.clone().oneshot(usage_request).await.unwrap();
+            assert_eq!(usage.status(), StatusCode::OK);
+            let usage_body: serde_json::Value =
+                serde_json::from_slice(&to_bytes(usage.into_body(), 4096).await.unwrap()).unwrap();
+            assert_eq!(usage_body["scope"], "token");
+            assert!(usage_body.get("data").is_none());
+        }
         let router = gateway.router();
         let ungranted = router
             .clone()
