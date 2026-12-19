@@ -1,0 +1,70 @@
+name: Package exact live-fit Store components (no deployment)
+on:
+  push:
+    branches: [verify/store-card-only-main-210a9e4f-20261219]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: core
+            rev: f5aec9ec2b3d7ef7b5716ca9986a92eac3775ecc
+            tree: 06100f95e7b2fadcc18d05a8b3ed022143d43ea0
+          - component: extensions
+            rev: ebff101257184646d299c165e6f644512b28f8c0
+            tree: 44bab995cff637cc99d0cebb5f2f021aa3be5fa4
+          - component: web
+            rev: a449d065529f4d5d9d130a53622a90e4862e5eb4
+            tree: cf119b288c9626c80a0f602a559cfd7362a6d79f
+    env:
+      COMPONENT: ${{ matrix.component }}
+      SOURCE_REVISION: ${{ matrix.rev }}
+      SOURCE_TREE: ${{ matrix.tree }}
+      PACKAGE_VERSION: 0.1.0-preview
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ matrix.rev }}
+          persist-credentials: false
+      - name: Confirm actual source identity
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        if: matrix.component == 'web'
+        with:
+          bun-version: '1.3.14'
+      - name: Exercise archive and card UX and build the existing Web distribution
+        if: matrix.component == 'web'
+        env:
+          VITE_REACT_APP_VERSION: 0.1.0-preview
+        run: |
+          bun install --frozen-lockfile
+          (cd apps/web; for test in src/features/gitstore/request-state.test.ts src/features/store/{generated-stock,store-mobile}.test.tsx; do bun test --preload ./scripts/test-preload.mjs --timeout 20000 "$test"; done)
+          bun run typecheck:web
+          bun run --filter @lmm/web build
+          bun run --filter @lmm/web bundle:check
+          mkdir -p out/web
+          cp -a apps/web/dist/. out/web/
+      - name: Build binaries with the repository's pinned production Docker compiler
+        if: matrix.component != 'web'
+        run: docker buildx build -f "deployment/docker/${COMPONENT}.Dockerfile" --target binaries --output "type=local,dest=out/${COMPONENT}" .
+      - name: Read, verify and hash the distribution
+        run: |
+          platform=linux-amd64
+          if [[ "$COMPONENT" == web ]]; then platform=any; fi
+          python3 scripts/build-distribution.py build --component "$COMPONENT" --version "$PACKAGE_VERSION" --revision "$SOURCE_REVISION" --platform "$platform" --input "out/$COMPONENT"
+          for archive in out/distributions/*.tar.gz; do python3 scripts/build-distribution.py verify "$archive" --revision "$SOURCE_REVISION"; done
+          (cd out/distributions && sha256sum --check ./*.sha256 && sha256sum ./*.tar.gz)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lmm-preview-${{ matrix.component }}-${{ matrix.rev }}
+          path: out/distributions/*
+          if-no-files-found: error
+          retention-days: 7
