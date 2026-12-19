@@ -1,0 +1,36 @@
+name: Haiku route diagnostic regression
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parser-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          ref: 9bf593b9f350bebb5bdd857e49fc29383ec33223
+      - name: Install pinned toolchain and protobuf compiler
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Verify exact product and three named tests
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 9bf593b9f350bebb5bdd857e49fc29383ec33223
+          test "$(git rev-parse 'HEAD^{tree}')" = bfc3aa4bdcf6bf320a7bc22dcf011913d82d1640
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/relay/request.rs
+          for selector in translated_provider_rejects_the_requested_feature_without_downgrading zconv_provider_controls_and_strict_defaults native_anthropic_preserves_thinking_and_context_controls; do
+            cargo +1.100.0 test --locked --lib "$selector" -- --color=never | tee "$RUNNER_TEMP/$selector.log"
+            grep -F 'test result: ok. 1 passed; 0 failed;' "$RUNNER_TEMP/$selector.log"
+          done
