@@ -366,3 +366,123 @@ fn inline_function_result_item_metadata_cannot_admit_orphan_or_incomplete_histor
         .is_err()
     );
 }
+
+fn codex_agent_fixture(author: &str) -> Value {
+    json!({"type":"agent_message","id":format!("msg_{author}"),"author":author,
+           "recipient":"synthetic-parent","content":[{"type":"input_text","text":"synthetic review result"}]})
+}
+
+#[test]
+fn codex_plaintext_agent_message_replays_only_on_native_responses() {
+    let mut body = complete_tool_result_body();
+    let one = codex_agent_fixture("fixture_child_a");
+    let two = codex_agent_fixture("fixture_child_b");
+    let input = body["input"].as_array_mut().unwrap();
+    input.insert(1, one.clone());
+    input.insert(3, two.clone());
+    input.extend([
+        json!({"type":"function_call","name":"read","arguments":"{}","call_id":"call_b"}),
+        json!({"type":"function_call_output","id":"fco_b","call_id":"call_b","output":"second complete result"}),
+    ]);
+    let raw = serde_json::to_vec(&body).unwrap();
+    let mut request = parse(&body).unwrap();
+    let wire = request
+        .upstream_to(UpstreamProtocol::Responses, "tool-fixture")
+        .unwrap();
+    assert_eq!(wire["input"][1], one);
+    assert_eq!(wire["input"][3], two);
+    assert_eq!(wire["input"][2]["call_id"], "call_fixture");
+    assert_eq!(wire["input"][4]["call_id"], "call_fixture");
+    assert_eq!(wire["input"][5]["call_id"], "call_b");
+    assert_eq!(wire["input"][6]["call_id"], "call_b");
+    assert!(wire["input"][6].get("id").is_none());
+    for target in [
+        UpstreamProtocol::Chat,
+        UpstreamProtocol::Anthropic,
+        UpstreamProtocol::Gemini,
+    ] {
+        assert!(matches!(
+            request.upstream_to(target, "provider"),
+            Err(RelayError::Unsupported(
+                "Responses agent messages require a native Responses route"
+            ))
+        ));
+    }
+    request
+        .set_http_passthrough_body(raw.clone().into())
+        .unwrap();
+    let route = Route::new(
+        "fixture".into(),
+        UpstreamProtocol::Responses,
+        "https://fixture.invalid/v1/responses",
+        "tool-fixture".into(),
+        "synthetic",
+        1,
+    )
+    .unwrap()
+    .with_payload_policy(crate::routing::PayloadPolicy::Passthrough);
+    let raw_wire: Value =
+        serde_json::from_slice(&request.passthrough_body(&route).unwrap()).unwrap();
+    assert_eq!(raw_wire["input"][1], one);
+    assert_eq!(raw_wire["input"][3], two);
+    assert!(raw_wire["input"][4].get("id").is_none());
+    assert_eq!(
+        request.legacy_precharge_body.as_deref(),
+        Some(raw.as_slice())
+    );
+}
+
+#[test]
+fn codex_plaintext_agent_message_rejects_nested_ciphertext_and_ambiguous_members() {
+    let agent = codex_agent_fixture("fixture_child_a");
+    for mut item in [
+        {
+            let mut x = agent.clone();
+            x["content"] =
+                json!([{"type":"encrypted_content","encrypted_content":"fixture ciphertext"}]);
+            x
+        },
+        {
+            let mut x = agent.clone();
+            x["content"][0]["encrypted_content"] = json!("fixture ciphertext");
+            x
+        },
+        {
+            let mut x = agent.clone();
+            x["content"][0]["text"] = json!("x".repeat(65537));
+            x
+        },
+        {
+            let mut x = agent.clone();
+            x["recipient"] = Value::Null;
+            x
+        },
+        {
+            let mut x = agent.clone();
+            x["encrypted_content"] = json!("fixture ciphertext");
+            x
+        },
+        json!({"type":"item_reference","id":"msg_fixture_child_a"}),
+    ] {
+        let mut body = complete_tool_result_body();
+        body["input"].as_array_mut().unwrap().push(item.take());
+        assert!(
+            parse(&body).is_err(),
+            "invalid agent history must not be accepted"
+        );
+    }
+    let mut body = complete_tool_result_body();
+    body["input"].as_array_mut().unwrap().push(agent);
+    let raw = serde_json::to_string(&body).unwrap().replace(
+        r#""author":"fixture_child_a""#,
+        r#""author":"other","author":"fixture_child_a""#,
+    );
+    assert!(
+        Request::parse_deferred_openai(
+            ClientProtocol::Responses,
+            raw.as_bytes(),
+            &Limits::default()
+        )
+        .is_err()
+    );
+}

@@ -134,6 +134,7 @@ impl Request {
                             ));
                         }
                     }
+                    Some("agent_message") => relay::validate_responses_agent_message(item)?,
                     Some("function_call") if valid_function_call(item) => {}
                     Some("function_call_output")
                         if item["call_id"].as_str().is_some_and(|id| !id.is_empty())

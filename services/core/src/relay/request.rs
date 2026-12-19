@@ -46,6 +46,9 @@ pub enum InputBlock {
         id: String,
         item: String,
     },
+    ResponsesAgentMessage {
+        item: String,
+    },
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
@@ -679,6 +682,50 @@ fn validate_replayed_output(item: &Value) -> Result<(), RelayError> {
         return Err(RelayError::Unsupported(
             "only completed Responses history can be replayed",
         ));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_responses_agent_message(item: &Value) -> Result<(), RelayError> {
+    keys(item, &["type", "id", "author", "recipient", "content"])?;
+    validate_replayed_output(item)?;
+    for field in ["author", "recipient"] {
+        if !item[field].as_str().is_some_and(|id| {
+            !id.is_empty()
+                && id.len() <= 128
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_./:".contains(&byte))
+        }) {
+            return Err(RelayError::Invalid(
+                "invalid Responses agent message participant",
+            ));
+        }
+    }
+    let parts = item["content"].as_array().ok_or(RelayError::Invalid(
+        "invalid Responses agent message content",
+    ))?;
+    if parts.is_empty() || parts.len() > 64 {
+        return Err(RelayError::Limit("Responses agent message parts"));
+    }
+    let mut bytes = 0usize;
+    for part in parts {
+        if part["type"] != "input_text" {
+            return Err(RelayError::Unsupported(
+                "Responses agent message requires plaintext inline content",
+            ));
+        }
+        keys(part, &["type", "text"])?;
+        let text = part["text"]
+            .as_str()
+            .ok_or(RelayError::Invalid("invalid Responses agent message text"))?;
+        bytes = bytes.saturating_add(text.len());
+        if bytes > 65536 {
+            return Err(RelayError::Limit("Responses agent message content"));
+        }
+    }
+    if bytes == 0 {
+        return Err(RelayError::Invalid("empty Responses agent message content"));
     }
     Ok(())
 }
@@ -1472,6 +1519,7 @@ impl Request {
         let mut responses_assistant_phases = Vec::new();
         let mut has_display_summary = false;
         let mut strip_responses_tool_result_decoration = false;
+        let mut has_responses_agent_message = false;
         if let Some(s) = v.get("instructions").filter(|v| !v.is_null()) {
             messages.push(Message {
                 responses_input_id: None,
@@ -1720,6 +1768,17 @@ impl Request {
                                     }
                                 }
                             }
+                            "agent_message" => {
+                                validate_responses_agent_message(i)?;
+                                has_responses_agent_message = true;
+                                messages.push(Message {
+                                    responses_input_id: None,
+                                    role: Role::Assistant,
+                                    content: vec![InputBlock::ResponsesAgentMessage {
+                                        item: i.to_string(),
+                                    }],
+                                });
+                            }
                             "function_call_output" => {
                                 keys(i, &["type", "call_id", "output", "id", "status"])?;
                                 validate_replayed_output(i)?;
@@ -1748,6 +1807,9 @@ impl Request {
         }
         if strip_responses_tool_result_decoration {
             super::schema_order::validate_responses_tool_result_decoration(body)?;
+        }
+        if has_responses_agent_message {
+            super::schema_order::validate_responses_agent_message_members(body)?;
         }
         if (messages.is_empty() && !allow_empty_input) || messages.len() > 1024 {
             return Err(RelayError::Limit("message count"));
@@ -2080,6 +2142,7 @@ impl Request {
                         block,
                         InputBlock::ResponsesToolCall { .. }
                             | InputBlock::ResponsesToolResult { .. }
+                            | InputBlock::ResponsesAgentMessage { .. }
                     )
                 })
             })
@@ -2328,6 +2391,17 @@ impl Request {
         protocol: UpstreamProtocol,
         model: &str,
     ) -> Result<Value, RelayError> {
+        if protocol != UpstreamProtocol::Responses
+            && self.messages.iter().any(|m| {
+                m.content
+                    .iter()
+                    .any(|b| matches!(b, InputBlock::ResponsesAgentMessage { .. }))
+            })
+        {
+            return Err(RelayError::Unsupported(
+                "Responses agent messages require a native Responses route",
+            ));
+        }
         if protocol != UpstreamProtocol::Responses && self.needs_responses_tools() {
             return Err(RelayError::Unsupported(
                 "native Responses client tools require a Responses route",
@@ -2726,7 +2800,8 @@ impl Request {
                         text.push_str(content);
                     }
                     InputBlock::ResponsesToolCall { .. }
-                    | InputBlock::ResponsesToolResult { .. } => {
+                    | InputBlock::ResponsesToolResult { .. }
+                    | InputBlock::ResponsesAgentMessage { .. } => {
                         return Err(RelayError::Unsupported("native Responses tool item"));
                     }
                 }
@@ -2804,7 +2879,7 @@ impl Request {
                 input.push(json!({"type":"function_call","call_id":id,"name":name,"arguments":arguments}));
             }
             InputBlock::ToolResult { id, content } => input.push(json!({"type":"function_call_output","call_id":id,"output":content})),
-            InputBlock::ResponsesToolCall { item, .. } | InputBlock::ResponsesToolResult { item, .. } =>
+            InputBlock::ResponsesToolCall { item, .. } | InputBlock::ResponsesToolResult { item, .. } | InputBlock::ResponsesAgentMessage { item } =>
                 input.push(serde_json::from_str(item).map_err(|_| RelayError::Invalid("invalid Responses tool item"))?),
         }
             }
@@ -2889,7 +2964,7 @@ impl Request {
                 InputBlock::ReasoningSummary { .. } => return Err(RelayError::Unsupported("reasoning summary cannot become raw thinking")),
                 InputBlock::ToolCall { id, name, arguments, .. } => json!({"type":"tool_use","id":id,"name":name,"input":serde_json::from_str::<Value>(arguments).map_err(|_| RelayError::Invalid("invalid tool JSON"))?}),
                 InputBlock::ToolResult { id, content } => json!({"type":"tool_result","tool_use_id":id,"content":content}),
-                InputBlock::ResponsesToolCall { .. } | InputBlock::ResponsesToolResult { .. } =>
+                InputBlock::ResponsesToolCall { .. } | InputBlock::ResponsesToolResult { .. } | InputBlock::ResponsesAgentMessage { .. } =>
                     return Err(RelayError::Unsupported("native Responses tool item")),
             });
             }
@@ -2976,7 +3051,7 @@ impl Request {
                     let result = serde_json::from_str::<Value>(content).ok().filter(Value::is_object).unwrap_or_else(|| json!({"output":content}));
                     json!({"functionResponse":{"id":id,"name":name,"response":result}})
                 }
-                InputBlock::ResponsesToolCall { .. } | InputBlock::ResponsesToolResult { .. } =>
+                InputBlock::ResponsesToolCall { .. } | InputBlock::ResponsesToolResult { .. } | InputBlock::ResponsesAgentMessage { .. } =>
                     return Err(RelayError::Unsupported("native Responses tool item")),
             });
             }

@@ -567,6 +567,31 @@ pub(super) fn validate_responses_tool_result_decoration(
     ))
 }
 
+/// Validate only newly admitted plaintext agent message objects against
+/// duplicate keys in original input, not unrelated wire schemas.
+pub(super) fn validate_responses_agent_message_members(
+    body: &[u8],
+) -> Result<(), super::RelayError> {
+    fn unique(body: &[u8]) -> Option<()> {
+        let Members(root) = serde_json::from_slice(body).ok()?;
+        let (_, input) = root.into_iter().find(|(key, _)| key == "input")?;
+        for item in serde_json::from_str::<Vec<&RawValue>>(input.get()).ok()? {
+            let Members(fields) = serde_json::from_str(item.get()).ok()?;
+            if fields.iter().any(|(key, value)| {
+                key == "type"
+                    && serde_json::from_str::<String>(value.get())
+                        .is_ok_and(|kind| kind == "agent_message")
+            }) {
+                super::unique_json::parse(item.get().as_bytes()).ok()?;
+            }
+        }
+        Some(())
+    }
+    unique(body).ok_or(super::RelayError::Invalid(
+        "invalid or ambiguous Responses agent message",
+    ))
+}
+
 /// Validated stateless tool results pair by call_id; do not send SDK item
 /// identity or status to a provider even when using the same raw wire.
 pub(super) fn remove_responses_tool_result_decoration(body: &[u8]) -> serde_json::Result<Vec<u8>> {
