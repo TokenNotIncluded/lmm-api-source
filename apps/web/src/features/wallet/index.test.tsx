@@ -504,7 +504,37 @@ test('native recharge stays disabled for unavailable or unreadable wallet facts 
   }
 })
 
-test('wallet links to the official credit listing next to the balance without loading checkout', async () => {
+test('wallet puts purchase beside the header actions and leaves old receipts to history and callbacks', async () => {
+  const { saveNativeCheckout, readNativeCheckout } =
+    await import('./lib/native-checkout')
+  const owner = JSON.stringify([7, 'native-wallet-scope'])
+  const channel = {
+    id: '1',
+    provider: 'stripe',
+    environment: 'test',
+    currency: 'USD',
+  } as const
+  const request = {
+    request_key: 'synthetic-old-wallet-payment',
+    channel_id: channel.id,
+    amount_minor: '1000',
+    currency: channel.currency,
+  }
+  const quote = {
+    ...request,
+    account_id: '7',
+    order_id: 'top_42042',
+    provider: channel.provider,
+    environment: channel.environment,
+    credit_units: '5000000',
+    credit_unit: 'credit_500k_usd',
+  } as const
+  saveNativeCheckout(
+    owner,
+    { channel, request, quote, submitted: true },
+    window.sessionStorage
+  )
+
   const { container, reads, queryClient } = await renderWallet(true, {
     quota: 199671,
     user: {
@@ -527,7 +557,7 @@ test('wallet links to the official credit listing next to the balance without lo
     /Add funds|Wallet top-up|Review payment/
   )
   const balance = container.querySelector('#wallet-balance')
-  const purchase = balance?.querySelector<HTMLAnchorElement>(
+  const purchase = container.querySelector<HTMLAnchorElement>(
     'a[href="/store/products/wallet-topup"]'
   )
   assert.ok(purchase)
@@ -539,13 +569,31 @@ test('wallet links to the official credit listing next to the balance without lo
     hint?.textContent?.trim(),
     'Choose an amount in the shop and review it before paying.'
   )
-  assert.ok(balance?.contains(hint))
+  assert.equal(balance?.contains(purchase), false)
+  assert.ok(hint?.classList.contains('sr-only'))
+  const actions = purchase.parentElement
+  assert.ok(actions)
+  assert.match(actions.textContent ?? '', /Order History/)
+  assert.equal(
+    container.querySelectorAll('a[href="/store/products/wallet-topup"]').length,
+    1
+  )
   purchase.focus()
   assert.equal(document.activeElement, purchase)
   assert.equal(
     reads.some((path) => path.startsWith('/api/store/products')),
     false
   )
+  assert.doesNotMatch(container.textContent ?? '', /top_42042/)
+  assert.equal(
+    reads.some((path) => path.startsWith('/api/user/payments/checkout/')),
+    false
+  )
+  assert.equal(
+    readNativeCheckout(owner, window.sessionStorage)?.quote?.order_id,
+    'top_42042'
+  )
+  assert.match(container.textContent ?? '', /Order History/)
   assert.match(container.textContent ?? '', /Transfer/)
   queryClient.clear()
 })

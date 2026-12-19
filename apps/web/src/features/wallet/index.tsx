@@ -95,6 +95,26 @@ function NativeWallet({
         <SectionPageLayout.Title>{t('Wallet')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           <div className='flex min-w-0 flex-wrap items-center gap-2'>
+            {canUseWallet && (
+              <>
+                <a
+                  href={`/store/products/${WALLET_PRODUCT_ID}`}
+                  aria-describedby={purchaseHintId}
+                  className={cn(
+                    buttonVariants(),
+                    'h-auto min-h-11 max-w-full py-2.5 whitespace-normal'
+                  )}
+                >
+                  <Plus aria-hidden='true' />
+                  {t('Purchase credits')}
+                </a>
+                <span id={purchaseHintId} className='sr-only'>
+                  {t(
+                    'Choose an amount in the shop and review it before paying.'
+                  )}
+                </span>
+              </>
+            )}
             {!paymentReturn && (
               <Button
                 variant='outline'
@@ -153,37 +173,8 @@ function NativeWallet({
                   {t('Transfer')}
                 </Button>
               }
-              balanceTopup={
-                canUseWallet && (
-                  <div className='mt-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2'>
-                    <a
-                      href={`/store/products/${WALLET_PRODUCT_ID}`}
-                      aria-describedby={purchaseHintId}
-                      className={cn(
-                        buttonVariants(),
-                        'h-auto min-h-11 max-w-full py-2.5 whitespace-normal'
-                      )}
-                    >
-                      <Plus aria-hidden='true' />
-                      {t('Purchase credits')}
-                    </a>
-                    <p
-                      id={purchaseHintId}
-                      className='text-muted-foreground min-w-0 flex-1 basis-44 text-sm'
-                    >
-                      {t(
-                        'Choose an amount in the shop and review it before paying.'
-                      )}
-                    </p>
-                  </div>
-                )
-              }
             />
-            {nativeCreditsAvailable ? (
-              paymentReturn ? null : (
-                <WalletOrderStatus onUpdated={() => void refresh()} />
-              )
-            ) : (
+            {!nativeCreditsAvailable ? (
               <p
                 role='status'
                 className='text-muted-foreground text-sm leading-6'
@@ -192,7 +183,7 @@ function NativeWallet({
                   'Wallet data is unavailable. Payments and transfers are disabled until it is restored.'
                 )}
               </p>
-            )}
+            ) : null}
             <div className='wallet-rewards space-y-2 empty:hidden'>
               {user ? (
                 <ConsoleDisclosure
