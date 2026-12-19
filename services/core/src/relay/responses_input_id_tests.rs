@@ -59,6 +59,16 @@ fn complete_input_message_ids_follow_their_own_roles_and_order_only_on_responses
 fn responses_input_id_requires_a_complete_message_and_never_resolves_references() {
     let full = json!({"role":"user","id":"a".repeat(128),"content":"complete"});
     assert!(parsed(json!([full.clone()])).is_ok());
+    // An inline completed input can be replayed without resolving a stored item.
+    let completed =
+        parsed(json!([{"role":"user","content":"x","id":"msg_valid","status":"completed"}]))
+            .unwrap();
+    let provider = completed
+        .upstream_to(UpstreamProtocol::Responses, "m")
+        .unwrap();
+    assert_eq!(provider["input"][1]["id"], "msg_valid");
+    assert_eq!(provider["input"][1]["content"][0]["text"], "x");
+
     for id in [
         Value::Null,
         json!(42),
@@ -68,7 +78,10 @@ fn responses_input_id_requires_a_complete_message_and_never_resolves_references(
     ] {
         let mut bad = full.clone();
         bad["id"] = id;
-        assert!(parsed(json!([bad])).is_err());
+        assert!(
+            parsed(json!([bad.clone()])).is_err(),
+            "unexpectedly accepted {bad}"
+        );
     }
     for bad in [
         json!({"type":"item_reference","id":"msg_valid"}),
@@ -76,9 +89,13 @@ fn responses_input_id_requires_a_complete_message_and_never_resolves_references(
         json!({"role":"developer","content":[],"id":"msg_valid"}),
         json!({"role":"system","content":"","id":"msg_valid"}),
         json!({"role":"user","content":"x","id":"msg_valid","phase":"commentary"}),
-        json!({"role":"user","content":"x","id":"msg_valid","status":"completed"}),
+        json!({"role":"user","content":"x","id":"msg_valid","status":"in_progress"}),
+        json!({"role":"user","content":"x","id":"msg_valid","status":"incomplete"}),
         json!({"role":"tool","content":"x","id":"msg_valid"}),
     ] {
-        assert!(parsed(json!([bad])).is_err());
+        assert!(
+            parsed(json!([bad.clone()])).is_err(),
+            "unexpectedly accepted {bad}"
+        );
     }
 }

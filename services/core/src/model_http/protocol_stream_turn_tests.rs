@@ -440,7 +440,11 @@ async fn protocol_stream_turn_pg_parallel_calls_and_results_across_both_wires(po
             first(wire),
         )
         .await;
-        assert_eq!(events.last().unwrap()["type"], wire.done());
+        assert_eq!(
+            events.last().unwrap()["type"],
+            wire.done(),
+            "{wire:?}: {events:?}"
+        );
         let calls = visible_calls(wire, &events);
         assert_eq!(calls.len(), 2);
         let ids = calls
@@ -460,7 +464,11 @@ async fn protocol_stream_turn_pg_parallel_calls_and_results_across_both_wires(po
             second(wire, &ids),
         )
         .await;
-        assert_eq!(tail.last().unwrap()["type"], wire.done());
+        assert_eq!(
+            tail.last().unwrap()["type"],
+            wire.done(),
+            "{wire:?}: {tail:?}"
+        );
         assert!(
             tail.iter()
                 .any(|event| event["delta"] == "Both tools completed."
@@ -483,6 +491,12 @@ async fn protocol_stream_turn_pg_parallel_calls_and_results_across_both_wires(po
         for id in [first_id, second_id] {
             let charge = gateway.bridge.charging.resolve(&id).await.unwrap().unwrap();
             assert_eq!(charge.state, "settled", "{wire:?} {id}");
+            if matches!(upstream.state.wire, Wire::Responses) {
+                assert!(
+                    charge.usage.cache_creation.is_none(),
+                    "Responses provider did not report cache writes"
+                );
+            }
         }
     }
     role.cleanup().await;
