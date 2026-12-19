@@ -1,0 +1,45 @@
+name: Signup default routing isolated regression
+on:
+  push:
+    branches: [test/lmm-signup-default-groups-20261219]
+permissions:
+  contents: read
+jobs:
+  signup-default-routing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain and protobuf compiler
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Check Core build and formatting
+        working-directory: services/core
+        run: |
+          cargo +1.100.0 fmt --check
+          cargo +1.100.0 check --locked --lib
+      - name: Test signup group materialization against isolated PostgreSQL
+        working-directory: services/core
+        run: |
+          cargo +1.100.0 test --locked --lib identity::auth::signup_materializes_only_configured_active_groups -- --exact --nocapture | tee "$RUNNER_TEMP/signup-default-routing.log"
+          grep -F 'test result: ok. 1 passed; 0 failed;' "$RUNNER_TEMP/signup-default-routing.log"

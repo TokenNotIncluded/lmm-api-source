@@ -338,7 +338,7 @@ impl IdentityStore {
         } else {
             None
         })?;
-        let user = auth::create_user(connection).await?;
+        let user = auth::create_signup_user(connection).await?;
         // go-v0.2.118: prefer the mapped username only when it fits the
         // byte-based 20-byte limit and has never been occupied (including
         // disabled/imported users). The generated name remains provider-scoped.

@@ -154,7 +154,7 @@ impl IdentityStore {
         let c = mutation.connection();
         self.require_live_password_registration(c).await?;
         // Reuse registration serialization, personal account and billing defaults.
-        let user = auth::create_user(c).await?;
+        let user = auth::create_signup_user(c).await?;
         // Proof verification precedes the registration lock. Recheck namespace
         // occupancy after acquiring it, including a concurrent registration.
         let occupied: bool = sqlx::query_scalar(

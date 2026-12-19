@@ -47,6 +47,92 @@ pub(super) async fn create_user(c: &mut PgConnection) -> Result<i64> {
     .await?;
     Ok(id)
 }
+/// Materialize the operator's opt-in defaults during public account creation.
+/// Existing explicit assignment and revocation semantics remain authoritative.
+pub(super) async fn create_signup_user(c: &mut PgConnection) -> Result<i64> {
+    let defaults = crate::config::default_routing_groups().map_err(|_| IdentityError::Storage)?;
+    let id = create_user(c).await?;
+    if let Some(defaults) = defaults.filter(|groups| !groups.is_empty()) {
+        grant_signup_groups(c, id, &defaults).await?;
+    }
+    Ok(id)
+}
+
+async fn grant_signup_groups(c: &mut PgConnection, user: i64, defaults: &[String]) -> Result<()> {
+    let inserted = sqlx::query(
+        "INSERT INTO core_identity.user_routing_groups(user_id,group_name,enabled,source_reference)
+         SELECT $1,g.name,TRUE,'registration:configured-default-groups'
+         FROM public.routing_active_release v
+         JOIN public.routing_groups g ON g.version=v.config_version AND g.enabled
+         WHERE v.singleton AND g.name=ANY($2)",
+    )
+    .bind(user)
+    .bind(defaults)
+    .execute(c)
+    .await?
+    .rows_affected();
+    if inserted == 0 {
+        return Err(IdentityError::Storage);
+    }
+    Ok(())
+}
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn signup_materializes_only_configured_active_groups(pool: PgPool) {
+    crate::core_schema::init(&pool).await.unwrap();
+    sqlx::query("SELECT public.routing_stage_prices('{\"version\":1,\"rules\":[]}'::jsonb)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT public.routing_publish_config(
+            '{\"version\":1,\"groups\":[
+                {\"name\":\"signup-allowed\",\"enabled\":true},
+                {\"name\":\"signup-off\",\"enabled\":false},
+                {\"name\":\"private\",\"enabled\":true}
+            ],\"routes\":[],\"upstreams\":[],\"aliases\":[]}'::jsonb,1,NULL,NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let user = create_user(&mut tx).await.unwrap();
+    grant_signup_groups(
+        &mut tx,
+        user,
+        &[
+            "signup-allowed".into(),
+            "signup-off".into(),
+            "missing".into(),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        super::routing_group_names_in_transaction(&mut tx, user)
+            .await
+            .unwrap(),
+        vec!["signup-allowed"]
+    );
+    sqlx::query("UPDATE core_identity.user_routing_groups SET enabled=FALSE WHERE user_id=$1")
+        .bind(user)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(
+        super::routing_group_names_in_transaction(&mut tx, user)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let other = create_user(&mut tx).await.unwrap();
+    assert!(matches!(
+        grant_signup_groups(&mut tx, other, &["missing".into()]).await,
+        Err(IdentityError::Storage)
+    ));
+    tx.rollback().await.unwrap();
+}
+
 pub(super) async fn issue_session(
     c: &mut PgConnection,
     user_id: i64,
@@ -397,7 +483,7 @@ impl IdentityStore {
         let hash = self.hash_password(request.password.clone()).await?;
         let mut tx = self.pool.begin().await?;
         self.require_live_password_registration(&mut tx).await?;
-        let user_id = create_user(&mut tx).await?;
+        let user_id = create_signup_user(&mut tx).await?;
         sqlx::query("INSERT INTO core_identity.password_logins(login_name,user_id,password_hash) VALUES ($1,$2,$3)")
             .bind(name).bind(user_id).bind(hash).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO core_identity.user_profiles(user_id,username,display_name) SELECT user_id,login_name,login_name FROM core_identity.password_logins WHERE user_id=$1")

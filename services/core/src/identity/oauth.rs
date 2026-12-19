@@ -351,7 +351,7 @@ impl IdentityStore {
             None => {
                 self.require_live_oauth_registration(tx, "google").await?;
                 self.require_registration_email(identity.verified_email())?;
-                let id = auth::create_user(tx).await?;
+                let id = auth::create_signup_user(tx).await?;
                 sqlx::query("INSERT INTO core_identity.user_profiles(user_id,username,display_name,password_login_allowed,email) VALUES ($1,$2,$2,FALSE,$3)")
                     .bind(id).bind(format!("g_{}",&new_secret("")?[..18])).bind(identity.verified_email().unwrap_or("")).execute(&mut *tx).await?;
                 sqlx::query("INSERT INTO core_identity.oauth_identities(issuer,subject,user_id) VALUES ($1,$2,$3)")

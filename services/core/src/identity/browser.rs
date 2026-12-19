@@ -140,7 +140,7 @@ impl BrowserAuth {
         self.store
             .require_live_password_registration(&mut tx)
             .await?;
-        let user = auth::create_user(&mut tx).await?;
+        let user = auth::create_signup_user(&mut tx).await?;
         let conflict: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM core_identity.user_profiles WHERE username=$1 OR (email_login_allowed AND email<>'' AND email=$1))")
             .bind(username).fetch_one(&mut *tx).await?;
         if conflict {
