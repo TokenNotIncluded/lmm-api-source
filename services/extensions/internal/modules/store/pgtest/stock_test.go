@@ -57,6 +57,19 @@ func TestPostgresLegacyStockFiniteInventory(t *testing.T) {
 	if strings.Contains(raw, "SYNTHETIC-CODE") || strings.Contains(raw, "ciphertext") {
 		t.Fatal("private inventory leaked")
 	}
+	for _, item := range list["items"].([]map[string]any) {
+		invoke("seller", store.LegacyRequest{Action: "stock_remove", ID: id, StockID: item["id"].(string)})
+	}
+	generate := store.LegacyRequest{Action: "stock_generate", ID: id, Body: body(map[string]any{"count": 2, "request_key": "generate-once"})}
+	first := invoke("seller", generate)
+	cards, ok := first["items"].([]string)
+	if first["generated"] != true || !ok || len(cards) != 2 || cards[0] == cards[1] {
+		t.Fatal("failed to receive distinct new cards")
+	}
+	replay := invoke("seller", generate)
+	if _, ok := replay["items"]; replay["generated"] != false || ok {
+		t.Fatal("generator replay exposed plaintext")
+	}
 	invoke("seller", store.LegacyRequest{Action: "submit_product", ID: id})
 	invoke("admin", store.LegacyRequest{Action: "review_product", ID: id, Body: body(map[string]any{"approve": true})})
 	invoke("buyer", store.LegacyRequest{Action: "accept_disclaimer", Body: body(map[string]any{"version": "merchant-store-v1", "accepted": true})})
@@ -75,32 +88,70 @@ func TestPostgresLegacyStockFiniteInventory(t *testing.T) {
 		t.Fatal("missing key advertised purchases")
 	}
 	var wg sync.WaitGroup
-	results := make(chan error, 6)
+	type checkoutResult struct {
+		value any
+		err   error
+	}
+	results := make(chan checkoutResult, 6)
 	for i := 0; i < 6; i++ {
 		r := makeOrder(fmt.Sprintf("order-%d", i))
 		wg.Add(1)
-		go func() { defer wg.Done(); _, e := call("buyer", r); results <- e }()
+		go func() {
+			defer wg.Done()
+			v, e := call("buyer", r)
+			results <- checkoutResult{value: v, err: e}
+		}()
 	}
 	wg.Wait()
 	close(results)
-	successes := 0
-	for e := range results {
-		if e == nil {
-			successes++
-		} else if !errors.Is(e, store.ErrSoldOut) {
-			t.Fatal("unexpected checkout rejection", e)
+	var orderIDs []string
+	for result := range results {
+		if result.err == nil {
+			orderIDs = append(orderIDs, result.value.(map[string]any)["order"].(map[string]any)["id"].(string))
+		} else if !errors.Is(result.err, store.ErrSoldOut) {
+			t.Fatal("unexpected checkout rejection", result.err)
 		}
 	}
-	if successes != 2 {
-		t.Fatalf("finite inventory issued %d orders", successes)
+	if len(orderIDs) != 2 {
+		t.Fatalf("finite inventory issued %d orders", len(orderIDs))
 	}
 	var count, distinct int
 	must(t, db.QueryRow(`SELECT count(*),count(DISTINCT body->>'order_id') FROM lmm_store.stock_items WHERE body->>'variant_id'=$1 AND body->>'state'='reserved'`, variant).Scan(&count, &distinct))
 	if count != 2 || distinct != 2 {
 		t.Fatalf("stock assigned more than once count=%d orders=%d", count, distinct)
 	}
+	received := map[string]bool{}
+	for _, orderID := range orderIDs {
+		invoke("buyer", store.LegacyRequest{Action: "pay_order", ID: orderID, Body: json.RawMessage(`{}`)})
+		link := invoke("buyer", store.LegacyRequest{Action: "pickup_link", ID: orderID})["pickup_url"].(string)
+		token := strings.TrimPrefix(link, "/store/claim/")
+		pickup, err := s.Pickup(ctx, "buyer", 2, token, "", true)
+		must(t, err)
+		items := pickup["items"].([]string)
+		if len(items) != 1 || received[items[0]] {
+			t.Fatal("buyer did not receive one distinct stock unit")
+		}
+		received[items[0]] = true
+	}
+	if !received[cards[0]] || !received[cards[1]] {
+		t.Fatal("pre-generated cards differ from buyer delivery")
+	}
 	_, err = call("outsider", store.LegacyRequest{Action: "stock_list", ID: id, Limit: 20})
 	if !errors.Is(err, store.ErrForbidden) {
 		t.Fatal("foreign seller inventory read", err)
 	}
+}
+
+// Seed supported stock through the production merchant entry point.
+func seedMerchantCards(t *testing.T, ctx context.Context, service *store.Service, product, content string, count int) {
+	t.Helper()
+	must(t, service.WithStockKey(make([]byte, 32)))
+	items := make([]string, count)
+	for i := range items {
+		items[i] = content
+	}
+	input, err := json.Marshal(map[string]any{"items": items, "request_key": "fixture-stock"})
+	must(t, err)
+	_, err = service.Legacy(ctx, "seller", store.Account{Kind: "personal", ID: 1}, store.LegacyRequest{Action: "stock_add", ID: product, Body: input})
+	must(t, err)
 }

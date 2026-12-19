@@ -34,9 +34,10 @@ func TestPostgresCategoriesAndBuyerLimits(t *testing.T) {
 	}
 	category := invoke("admin", store.LegacyRequest{Action: "save_category", Body: body(map[string]any{"name": "Synthetic category", "sort_order": 2, "active": true})}).(store.Category)
 	terms := invoke("seller", store.LegacyRequest{Action: "save_terms", Body: body(map[string]any{"content": "Synthetic category terms", "expected_version": ""})}).(map[string]any)
-	input := map[string]any{"title": "Category product", "description": "Synthetic description", "image_urls": []string{}, "contact": "", "links": []any{}, "category_id": category.ID, "price_quota": int64(500001), "template": "fixed-content", "fixed_content": "Private synthetic material", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true, "max_quantity_per_order": 2, "max_quantity_per_buyer": 3}
+	input := map[string]any{"title": "Category product", "description": "Synthetic description", "image_urls": []string{}, "contact": "", "links": []any{}, "category_id": category.ID, "price_quota": int64(500001), "template": "card-key", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true, "max_quantity_per_order": 2, "max_quantity_per_buyer": 3}
 	product := invoke("seller", store.LegacyRequest{Action: "save_product", Body: body(input)}).(map[string]any)
 	id := product["id"].(string)
+	seedMerchantCards(t, ctx, s, id, "Private synthetic material", 5)
 	invoke("seller", store.LegacyRequest{Action: "submit_product", ID: id})
 	invoke("admin", store.LegacyRequest{Action: "review_product", ID: id, Body: body(map[string]any{"approve": true, "note": ""})})
 	rows, err := s.PublicCatalogueQuery(ctx, store.CatalogueQuery{CategoryID: category.ID, Limit: 10})

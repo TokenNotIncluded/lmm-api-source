@@ -22,6 +22,7 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 	ledger := &recoveryPort{receipts: map[string]store.Receipt{}}
 	service, err := store.New(repo, legacyAuthority{}, ledger)
 	must(t, err)
+	must(t, service.WithStockKey(make([]byte, 32)))
 	body := func(v any) json.RawMessage { raw, err := json.Marshal(v); must(t, err); return raw }
 	invoke := func(token string, r store.LegacyRequest) any {
 		t.Helper()
@@ -35,8 +36,9 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 	wantEffects := 0
 	for _, required := range []bool{false, true} {
 		t.Run(fmt.Sprintf("login-required-%t", required), func(t *testing.T) {
-			product := invoke("seller", store.LegacyRequest{Action: "save_product", Body: body(map[string]any{"title": "Synthetic bearer pickup", "price_quota": 500001, "template": "fixed-content", "fixed_content": "PRIVATE durable delivery", "payment_methods": []string{"balance"}, "pickup_login_required": required, "pickup_code_required": true})}).(map[string]any)
+			product := invoke("seller", store.LegacyRequest{Action: "save_product", Body: body(map[string]any{"title": "Synthetic bearer pickup", "price_quota": 500001, "template": "card-key", "payment_methods": []string{"balance"}, "pickup_login_required": required, "pickup_code_required": true})}).(map[string]any)
 			id := product["id"].(string)
+			seedMerchantCards(t, ctx, service, id, "PRIVATE durable delivery", 2)
 			invoke("seller", store.LegacyRequest{Action: "submit_product", ID: id})
 			invoke("admin", store.LegacyRequest{Action: "review_product", ID: id, Body: body(map[string]any{"approve": true})})
 			row, err := service.LocateProduct(ctx, id)
@@ -46,6 +48,8 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 			orderView := created["order"].(map[string]any)
 			orderID := orderView["id"].(string)
 			invoke("buyer", store.LegacyRequest{Action: "pay_order", ID: orderID, Body: body(map[string]any{})})
+			_, err = service.FinalizeDelivery(ctx, row.ShopID, orderID)
+			must(t, err)
 			payment, err := repo.FindOrder(ctx, orderID)
 			must(t, err)
 			must(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM lmm_store.money_operations").Scan(&wantCount))
@@ -68,6 +72,7 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 			must(t, err)
 			service, err = store.New(repo, legacyAuthority{}, ledger)
 			must(t, err)
+			must(t, service.WithStockKey(make([]byte, 32)))
 			metadata, err := service.Pickup(ctx, "", 0, token, "", false)
 			must(t, err)
 			if metadata["pickup_login_required"] != required || metadata["pickup_login_satisfied"] != !required {
@@ -83,7 +88,7 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 				}
 			} else {
 				must(t, err)
-				if claim["fixed_content"] != "PRIVATE durable delivery" {
+				if len(claim["items"].([]string)) != 1 || claim["items"].([]string)[0] != "PRIVATE durable delivery" {
 					t.Fatal("anonymous pickup lost persisted delivery")
 				}
 			}
@@ -92,6 +97,7 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 			must(t, err)
 			service, err = store.New(repo, legacyAuthority{}, ledger)
 			must(t, err)
+			must(t, service.WithStockKey(make([]byte, 32)))
 			metadata, err = service.Pickup(ctx, "", 0, token, "", false)
 			must(t, err)
 			if metadata["pickup_login_required"] != true {
@@ -103,7 +109,7 @@ func TestPostgresAnonymousPickupFrozenPolicyAndLegacyFallback(t *testing.T) {
 			}
 			claim, err = service.Pickup(ctx, "buyer", 2, token, "Synthetic-pickup-123", true)
 			must(t, err)
-			if claim["fixed_content"] != "PRIVATE durable delivery" {
+			if len(claim["items"].([]string)) != 1 || claim["items"].([]string)[0] != "PRIVATE durable delivery" {
 				t.Fatal("old order owner lost delivery")
 			}
 			persisted, err := repo.FindOrder(ctx, orderID)

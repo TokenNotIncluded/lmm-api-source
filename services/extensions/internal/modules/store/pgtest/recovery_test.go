@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -110,8 +111,9 @@ func TestPostgresLostAcknowledgmentRecoveryWithoutUserCredential(t *testing.T) {
 		return v
 	}
 	terms := call("seller", store.LegacyRequest{Action: "save_terms", Body: body(map[string]any{"content": "Synthetic delivery terms", "expected_version": ""})}).(map[string]any)
-	p := call("seller", store.LegacyRequest{Action: "save_product", Body: body(map[string]any{"title": "Synthetic Recovery", "description": "Recovery fixture", "price_quota": 500001, "template": "fixed-content", "fixed_content": "Synthetic delivered secret", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true})}).(map[string]any)
+	p := call("seller", store.LegacyRequest{Action: "save_product", Body: body(map[string]any{"title": "Synthetic Recovery", "description": "Recovery fixture", "price_quota": 500001, "template": "card-key", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true})}).(map[string]any)
 	id := p["id"].(string)
+	seedMerchantCards(t, ctx, s, id, "Synthetic delivered secret", 4)
 	call("seller", store.LegacyRequest{Action: "submit_product", ID: id})
 	call("admin", store.LegacyRequest{Action: "review_product", ID: id, Body: body(map[string]any{"approve": true})})
 	row, err := s.LocateProduct(ctx, id)
@@ -129,12 +131,13 @@ func TestPostgresLostAcknowledgmentRecoveryWithoutUserCredential(t *testing.T) {
 		must(t, db.QueryRow(`SELECT body FROM lmm_store.orders WHERE shop_id=$1 AND id=$2`, c.ShopID, c.OrderID).Scan(&raw))
 		var current store.Order
 		must(t, json.Unmarshal(raw, &current))
-		if !current.Delivered || current.Delivery != "Synthetic delivered secret" || current.State != store.SettlementPending {
+		if !current.Delivered || !strings.HasPrefix(current.Delivery, "stock-items:v1:") || current.State != store.SettlementPending {
 			t.Fatal("capture happened before durable delivery")
 		}
 	}
 	restarted, err := store.New(repo, auth, port)
 	must(t, err)
+	must(t, restarted.WithStockKey(make([]byte, 32)))
 	must(t, restarted.RecoverDeliveries(ctx))
 	current, err := repo.FindOrder(ctx, o.ID)
 	must(t, err)
@@ -143,6 +146,7 @@ func TestPostgresLostAcknowledgmentRecoveryWithoutUserCredential(t *testing.T) {
 	}
 	restarted, err = store.New(repo, auth, port)
 	must(t, err)
+	must(t, restarted.WithStockKey(make([]byte, 32)))
 	must(t, restarted.RecoverDeliveries(ctx))
 	current, err = repo.FindOrder(ctx, o.ID)
 	must(t, err)

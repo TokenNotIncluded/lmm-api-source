@@ -43,6 +43,7 @@ func TestPostgresConfigurableMinimumUnitPrice(t *testing.T) {
 	}}
 	svc, err := store.New(repo, priceAuthority{}, ledger)
 	must(t, err)
+	must(t, svc.WithStockKey(make([]byte, 32)))
 	call := func(token, action, id string, payload any) (any, error) {
 		t.Helper()
 		var body json.RawMessage
@@ -84,7 +85,7 @@ func TestPostgresConfigurableMinimumUnitPrice(t *testing.T) {
 		}
 	}
 	product := func(price int64) map[string]any {
-		return map[string]any{"title": "Price boundary", "description": "Synthetic listing", "price_quota": price, "template": "fixed-content", "fixed_content": "Synthetic delivery", "payment_methods": []string{"balance"}, "pickup_login_required": true}
+		return map[string]any{"title": "Price boundary", "description": "Synthetic listing", "price_quota": price, "template": "card-key", "payment_methods": []string{"balance"}, "pickup_login_required": true}
 	}
 	assertFloor(500000)
 	config, err := svc.PublicConfig(ctx)
@@ -103,14 +104,16 @@ func TestPostgresConfigurableMinimumUnitPrice(t *testing.T) {
 	// Reading through a newly constructed service exercises durable state.
 	svc, err = store.New(repo, priceAuthority{}, ledger)
 	must(t, err)
+	must(t, svc.WithStockKey(make([]byte, 32)))
 	assertFloor(0)
 	reject("seller", "save_product", "", product(0), store.ErrInvalid)
 	require("seller", "save_product", "", product(1))
 	terms := require("seller", "save_terms", "", map[string]any{"content": "Synthetic price terms", "expected_version": ""})
 	id := require("seller", "save_product", "", product(25))["id"].(string)
+	seedMerchantCards(t, ctx, svc, id, "Synthetic delivery", 8)
 	require("root", "set_minimum_price", "", policy(26))
 	reject("seller", "submit_product", id, nil, store.ErrInvalid)
-	reject("seller", "create_variant", id, map[string]any{"name": "Under floor", "price_quota": 25, "enabled": true, "template": "fixed-content", "fixed_content": "synthetic"}, store.ErrInvalid)
+	reject("seller", "create_variant", id, map[string]any{"name": "Under floor", "price_quota": 25, "enabled": true, "template": "card-key"}, store.ErrInvalid)
 	require("root", "set_minimum_price", "", policy(25))
 	require("seller", "submit_product", id, nil)
 	require("admin", "review_product", id, map[string]any{"approve": true})
@@ -127,6 +130,7 @@ func TestPostgresConfigurableMinimumUnitPrice(t *testing.T) {
 	window := &priceWindowRepository{Postgres: repo, shop: row.ShopID, reprice: func() { require("root", "set_minimum_price", "", policy(26)) }}
 	svc, err = store.New(window, priceAuthority{}, ledger)
 	must(t, err)
+	must(t, svc.WithStockKey(make([]byte, 32)))
 	order["request_key"] = "synthetic-floor-new"
 	reject("buyer", "create_order", "", order, store.ErrInvalid)
 	assertFloor(26)
@@ -170,6 +174,7 @@ func TestPostgresMinimumUnitPriceSerializesConcurrentConfig(t *testing.T) {
 	ctx := context.Background()
 	svc, err := store.New(repo, priceAuthority{}, &funds{seen: map[string]store.Receipt{}})
 	must(t, err)
+	must(t, svc.WithStockKey(make([]byte, 32)))
 	done := make(chan error, 1)
 	err = repo.Within(ctx, "synthetic-price-reader", func(tx store.Tx) error {
 		initial, e := tx.MinimumUnitPrice()

@@ -40,8 +40,9 @@ func TestPostgresLegacyCheckoutRereadsPriceBeforeReservation(t *testing.T) {
 		return v
 	}
 	terms := call("seller", store.LegacyRequest{Action: "save_terms", Body: body(map[string]any{"content": "Synthetic changing price terms", "expected_version": ""})}).(map[string]any)
-	p := call("seller", store.LegacyRequest{Action: "save_product", Body: body(map[string]any{"title": "Synthetic Repriced", "description": "Concurrent price window fixture", "price_quota": 500001, "template": "fixed-content", "fixed_content": "Synthetic private material", "payment_methods": []string{"balance"}, "pickup_login_required": true})}).(map[string]any)
+	p := call("seller", store.LegacyRequest{Action: "save_product", Body: body(map[string]any{"title": "Synthetic Repriced", "description": "Concurrent price window fixture", "price_quota": 500001, "template": "card-key", "payment_methods": []string{"balance"}, "pickup_login_required": true})}).(map[string]any)
 	id := p["id"].(string)
+	seedMerchantCards(t, ctx, s, id, "Synthetic private material", 4)
 	call("seller", store.LegacyRequest{Action: "submit_product", ID: id})
 	call("admin", store.LegacyRequest{Action: "review_product", ID: id, Body: body(map[string]any{"approve": true})})
 	call("buyer", store.LegacyRequest{Action: "accept_disclaimer", Body: body(map[string]any{"version": "merchant-store-v1", "accepted": true})})
@@ -57,6 +58,7 @@ func TestPostgresLegacyCheckoutRereadsPriceBeforeReservation(t *testing.T) {
 	}}
 	racing, err := store.New(window, legacyAuthority{}, ledger)
 	must(t, err)
+	must(t, racing.WithStockKey(make([]byte, 32)))
 	_, err = racing.Legacy(ctx, "buyer", store.Account{Kind: "personal", ID: 2}, store.LegacyRequest{Action: "create_order", Body: body(map[string]any{"product_id": id, "quantity": 2, "payment_method": "balance", "request_key": "synthetic-reprice-window", "disclaimer_version": "merchant-store-v1", "seller_terms_version": terms["version"], "accept_seller_terms": true})})
 	if !changed || !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("unsafe real transaction price was accepted: changed=%v err=%v", changed, err)
