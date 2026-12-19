@@ -248,3 +248,121 @@ fn sdk_fields_anthropic_nullable_controls_and_custom_tools_keep_schema() {
     body["tools"][0]["type"] = json!("web_search_20250305");
     assert!(claude(&body).is_err());
 }
+
+fn complete_tool_result_body() -> Value {
+    json!({"model":"tool-fixture","max_output_tokens":32,"input":[
+        {"role":"user","content":"fixture"},
+        {"type":"function_call","id":"fc_fixture","status":"completed","name":"read","arguments":"{\"id\":\"retain nested argument\"}","call_id":"call_fixture"},
+        {"type":"function_call_output","id":"fco_fixture","status":"completed","call_id":"call_fixture","output":"literal tool result"}
+    ]})
+}
+
+#[test]
+fn inline_function_result_item_metadata_is_not_the_tool_pairing_authority() {
+    for item_id in [json!("fco_fixture"), Value::Null] {
+        let mut body = complete_tool_result_body();
+        body["input"][2]["id"] = item_id;
+        let raw = serde_json::to_vec(&body).unwrap();
+        let mut request = parse(&body).unwrap();
+        let project = |json: &Value| {
+            let result = json["input"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["type"] == "function_call_output")
+                .unwrap();
+            assert_eq!(result["call_id"], "call_fixture");
+            assert_eq!(result["output"], "literal tool result");
+            assert!(result.get("id").is_none() && result.get("status").is_none());
+        };
+        project(
+            &request
+                .upstream_to(UpstreamProtocol::Responses, "tool-fixture")
+                .unwrap(),
+        );
+        let chat = request
+            .upstream_to(UpstreamProtocol::Chat, "provider")
+            .unwrap();
+        let result = chat["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["role"] == "tool")
+            .unwrap();
+        assert_eq!(result["tool_call_id"], "call_fixture");
+        assert_eq!(result["content"], "literal tool result");
+        assert!(result.get("id").is_none() && result.get("status").is_none());
+
+        request
+            .set_http_passthrough_body(raw.clone().into())
+            .unwrap();
+        let route = Route::new(
+            "fixture".into(),
+            UpstreamProtocol::Responses,
+            "https://fixture.invalid/v1/responses",
+            "tool-fixture".into(),
+            "synthetic",
+            1,
+        )
+        .unwrap()
+        .with_payload_policy(crate::routing::PayloadPolicy::Passthrough);
+        let encoded = request.passthrough_body(&route).unwrap();
+        let output: Value = serde_json::from_slice(&encoded).unwrap();
+        project(&output);
+        assert_eq!(output["input"][1], body["input"][1]);
+        assert_eq!(
+            request.legacy_precharge_body.as_deref(),
+            Some(raw.as_slice())
+        );
+    }
+}
+
+#[test]
+fn inline_function_result_item_metadata_cannot_admit_orphan_or_incomplete_history() {
+    let base = complete_tool_result_body();
+    for (key, val) in [
+        ("id", json!(17)),
+        ("id", json!("bad ID")),
+        ("id", json!("a".repeat(129))),
+        ("status", json!("in_progress")),
+        ("status", json!("incomplete")),
+        ("call_id", json!("fco_fixture")),
+        ("unexpected", json!(true)),
+        (
+            "output",
+            json!([{"type":"input_text","text":"rich output is independently unsupported"}]),
+        ),
+    ] {
+        let mut body = base.clone();
+        body["input"][2][key] = val;
+        assert!(parse(&body).is_err(), "{body}");
+    }
+    for field in ["output", "call_id"] {
+        let mut body = base.clone();
+        body["input"][2].as_object_mut().unwrap().remove(field);
+        assert!(parse(&body).is_err(), "{body}");
+    }
+    let mut duplicate = base.clone();
+    duplicate["input"].as_array_mut().unwrap().push(json!({
+        "type":"function_call_output","id":"different_item_id","call_id":"call_fixture","output":"duplicate"
+    }));
+    assert!(matches!(
+        parse(&duplicate),
+        Err(RelayError::Invalid("orphan or duplicate tool result"))
+    ));
+    let mut referenced = base.clone();
+    referenced["input"][2] = json!({"type":"item_reference","id":"fco_fixture"});
+    assert!(parse(&referenced).is_err());
+    let raw_dupe = serde_json::to_string(&base).unwrap().replace(
+        r#""id":"fco_fixture""#,
+        r#""id":"fco_fixture","id":"different""#,
+    );
+    assert!(
+        Request::parse_deferred_openai(
+            ClientProtocol::Responses,
+            raw_dupe.as_bytes(),
+            &Limits::default()
+        )
+        .is_err()
+    );
+}

@@ -133,6 +133,7 @@ pub struct Request {
     openai_user: Option<Value>,
     sdk_projection_required: bool,
     ignored_responses_originator: bool,
+    strip_responses_tool_result_decoration: bool,
     pub(crate) ignored_gemini_body_model: bool,
     responses_assistant_phases: Vec<Option<&'static str>>,
     has_display_summary: bool,
@@ -771,6 +772,13 @@ impl Request {
             )
             .map_err(|_| RelayError::RouteUnavailable)?
             .into()
+        } else {
+            body
+        };
+        let body = if self.strip_responses_tool_result_decoration {
+            super::schema_order::remove_responses_tool_result_decoration(&body)
+                .map_err(|_| RelayError::RouteUnavailable)?
+                .into()
         } else {
             body
         };
@@ -1463,6 +1471,7 @@ impl Request {
         let mut messages = Vec::new();
         let mut responses_assistant_phases = Vec::new();
         let mut has_display_summary = false;
+        let mut strip_responses_tool_result_decoration = false;
         if let Some(s) = v.get("instructions").filter(|v| !v.is_null()) {
             messages.push(Message {
                 responses_input_id: None,
@@ -1712,7 +1721,12 @@ impl Request {
                                 }
                             }
                             "function_call_output" => {
-                                keys(i, &["type", "call_id", "output"])?;
+                                keys(i, &["type", "call_id", "output", "id", "status"])?;
+                                validate_replayed_output(i)?;
+                                // A complete inline result is paired only via call_id.
+                                // Its SDK item ID/status are not references or tool input.
+                                strip_responses_tool_result_decoration |=
+                                    i.get("id").is_some() || i.get("status").is_some();
                                 messages.push(Message {
                                     responses_input_id: None,
                                     role: Role::Tool,
@@ -1869,6 +1883,7 @@ impl Request {
             openai_user: v.get("user").filter(|v| !v.is_null()).cloned(),
             sdk_projection_required: false,
             ignored_responses_originator: false,
+            strip_responses_tool_result_decoration,
             ignored_gemini_body_model: false,
             anthropic_metadata: None,
             anthropic_output_schema: None,
