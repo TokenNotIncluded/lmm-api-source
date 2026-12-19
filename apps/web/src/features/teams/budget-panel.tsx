@@ -97,6 +97,10 @@ function SpendingBudgets({
     queryFn: ({ signal }) => listBudgets(scope, team?.id, signal),
     retry: false,
   })
+  const budgetUnavailable =
+    query.isError &&
+    query.error instanceof TeamFailure &&
+    query.error.kind === 'not_found'
   const [editor, setEditor] = useState<Editor>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -160,6 +164,7 @@ function SpendingBudgets({
     event.preventDefault()
     if (
       !editor ||
+      !query.isSuccess ||
       saving.current ||
       !currentTeamScope(scope) ||
       !validCreditLimit(editor.limit) ||
@@ -216,15 +221,17 @@ function SpendingBudgets({
           <h3 className='text-base font-semibold'>
             {t(team ? 'Spending limits' : 'Personal budget')}
           </h3>
-          <p className='text-muted-foreground text-sm leading-relaxed'>
-            {t(
-              team
-                ? 'Budget limits new spending without changing the account balance.'
-                : 'Your spending limit includes your personal and team spending. It does not change any account balance.'
-            )}
-          </p>
+          {query.isSuccess && (
+            <p className='text-muted-foreground text-sm leading-relaxed'>
+              {t(
+                team
+                  ? 'Budget limits new spending without changing the account balance.'
+                  : 'Your spending limit includes your personal and team spending. It does not change any account balance.'
+              )}
+            </p>
+          )}
         </div>
-        {canCreate && (
+        {canCreate && !budgetUnavailable && (
           <Button
             variant='outline'
             disabled={query.isPending || query.isError || busy}
@@ -242,7 +249,13 @@ function SpendingBudgets({
       ) : query.isError ? (
         <Alert role='alert'>
           <AlertDescription className='flex flex-wrap items-center justify-between gap-3'>
-            <span>{t('Could not load spending limits')}</span>
+            <span>
+              {budgetUnavailable
+                ? t(
+                    'Spending limits are unavailable here. No new limit can be set.'
+                  )
+                : t('Could not load spending limits')}
+            </span>
             <Button
               variant='outline'
               size='sm'

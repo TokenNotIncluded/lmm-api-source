@@ -546,3 +546,138 @@ test('budget saves reject an unlimited or stale response after writing a finite 
   }
   assert.equal(calls, 2)
 })
+
+test('creation availability is private, strict, and distinguishable from an ordinary conflict', async () => {
+  const { teamCreationStatus } = await import('./api')
+  login()
+  let calls = 0
+  let result: unknown = { can_create: false }
+  api.defaults.adapter = async (config) => {
+    calls++
+    assert.deepEqual(config.authScope, scope)
+    assert.equal(config.url, '/core/v1/teams/creation-status')
+    return { config, data: result, headers: {}, status: 200, statusText: 'OK' }
+  }
+  assert.deepEqual(await teamCreationStatus(scope), { can_create: false })
+  result = { can_create: 'false' }
+  await assert.rejects(teamCreationStatus(scope), /unavailable/)
+  assert.equal(calls, 2)
+  let code = 'identity_conflict'
+  api.defaults.adapter = async (config) => {
+    calls++
+    throw Object.assign(new Error('Conflict'), {
+      response: { status: 409, data: { error: { code } } },
+    })
+  }
+  await assert.rejects(createTeam(scope, 'Synthetic'), /conflict/)
+  code = 'team_creation_limit_reached'
+  await assert.rejects(createTeam(scope, 'Synthetic'), /creation_limit/)
+  await assert.rejects(
+    updateMember(
+      scope,
+      101,
+      { user_id: 502, role: 'member', can_spend: false, membership_version: 1 },
+      'admin',
+      true
+    ),
+    /conflict/
+  )
+  assert.equal(calls, 5)
+})
+
+test('role, invitation and credential lifecycle clients target their selected team and exact generation', async () => {
+  const {
+    listMembers,
+    listInvitations,
+    listKeys,
+    renameTeam,
+    inviteMember,
+    transferTeam,
+    closeTeam,
+    revokeTeamKey,
+  } = await import('./api')
+  login()
+  const team = {
+    id: 101,
+    account_id: 201,
+    created_by_user_id: 501,
+    version: 7,
+    name: 'Synthetic team',
+    role: 'owner' as const,
+    membership_version: 0,
+    can_spend: true,
+  }
+  const invitation: Invitation = {
+    id: 41,
+    team_id: 101,
+    recipient_user_id: 502,
+    role: 'member',
+    can_spend: false,
+    status: 'pending',
+    expires_at: 2000000000,
+  }
+  type Expected = [string, string, unknown, number, unknown]
+  const expected: Expected[] = [
+    ['get', '/core/v1/teams/101/members?after=4', undefined, 200, []],
+    ['get', '/core/v1/teams/101/invites?after=4', undefined, 200, []],
+    ['get', '/core/v1/invites?after=3', undefined, 200, []],
+    ['get', '/core/v1/teams/101/keys?after=1', undefined, 200, []],
+    [
+      'patch',
+      '/core/v1/teams/101',
+      { name: 'Renamed', expected_version: 7 },
+      204,
+      '',
+    ],
+    [
+      'post',
+      '/core/v1/teams/101/invites',
+      {
+        recipient_user_id: 502,
+        role: 'member',
+        can_spend: false,
+        ttl_seconds: 86400,
+      },
+      201,
+      { id: 41, secret: 'test-only' },
+    ],
+    ['post', '/core/v1/invites/41/accept', undefined, 200, { team_id: 101 }],
+    ['post', '/core/v1/invites/41/reject', undefined, 204, ''],
+    ['delete', '/core/v1/invites/41', undefined, 204, ''],
+    [
+      'post',
+      '/core/v1/teams/101/owner',
+      { new_owner_user_id: 502, expected_version: 7 },
+      204,
+      '',
+    ],
+    ['delete', '/core/v1/credentials/37', undefined, 204, ''],
+    ['delete', '/core/v1/teams/101?version=7', undefined, 204, ''],
+  ]
+  api.defaults.adapter = async (config) => {
+    const frame = expected.shift()
+    assert.ok(frame, 'unexpected extra request')
+    const [method, url, body, status, data] = frame
+    assert.equal(config.method, method)
+    assert.equal(config.url, url)
+    assert.deepEqual(config.authScope, scope)
+    assert.deepEqual(
+      config.data == null ? undefined : JSON.parse(String(config.data)),
+      body
+    )
+    return { config, status, data, headers: {}, statusText: 'Synthetic' }
+  }
+  await listMembers(scope, 101, 4)
+  await listInvitations(scope, 101, 4)
+  await listInvitations(scope, undefined, 3)
+  await listKeys(scope, 101, 1)
+  await renameTeam(scope, team, 'Renamed')
+  await inviteMember(scope, 101, 502, 'member', false)
+  await respondToInvite(scope, invitation, 'accept')
+  await respondToInvite(scope, invitation, 'reject')
+  await respondToInvite(scope, invitation, 'withdraw')
+  await transferTeam(scope, team, 502)
+  await revokeTeamKey(scope, 37)
+  await closeTeam(scope, team)
+  assert.deepEqual(expected, [])
+})

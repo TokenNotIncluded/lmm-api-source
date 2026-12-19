@@ -43,6 +43,7 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
   const prefix = ['native-teams', scope.userId, scope.sessionId] as const
   const [teamId, setTeamId] = useState<number>()
   const [createOpen, setCreateOpen] = useState(false)
+  const [creationUsed, setCreationUsed] = useState(false)
   const [newName, setNewName] = useState('')
   const [after, setAfter] = useState(0)
   const [inboxAfter, setInboxAfter] = useState(0)
@@ -61,10 +62,24 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
       teams.listInvitations(scope, undefined, inboxAfter, signal),
     retry: false,
   })
+  const creation = useQuery({
+    queryKey: [...prefix, 'creation-status'],
+    queryFn: ({ signal }) => teams.teamCreationStatus(scope, signal),
+    retry: false,
+  })
+  // A server-confirmed used slot is definitive even if this page does not list
+  // the original team (e.g. transfer, closure or another page).
+  const creationBlocked =
+    creationUsed ||
+    creation.data?.can_create === false ||
+    list.data?.some((team) => team.created_by_user_id === scope.userId) === true
+  const quotaNotice = t(
+    'You have already created a team. You can still join other teams by invitation.'
+  )
   const selected =
     list.data?.find((team) => team.id === teamId) ?? list.data?.[0]
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>, creating = false) {
     if (write.current || !teams.currentTeamScope(scope)) return
     write.current = true
     setBusy(true)
@@ -79,14 +94,23 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
       if (!teams.currentTeamScope(scope)) return
       const kind = error instanceof teams.TeamFailure ? error.kind : 'unknown'
       setPending(undefined)
+      if (creating && kind === 'creation_limit') setCreationUsed(true)
       setNotice(
-        t(
-          kind === 'unknown'
-            ? 'Save result is unknown. Check the original operation before continuing.'
+        kind === 'creation_limit'
+          ? quotaNotice
+          : kind === 'unknown'
+            ? t(
+                'Save result is unknown. Check the original operation before continuing.'
+              )
             : kind === 'conflict'
-              ? 'Reload the page to try again.'
-              : 'Request failed'
-        )
+              ? creating
+                ? t(
+                    'The server declined to create this team. Check My teams before trying again.'
+                  )
+                : t(
+                    'This change could not be applied. Review the latest team details before trying again.'
+                  )
+              : t('Request failed')
       )
       await client.invalidateQueries({ queryKey: prefix })
     } finally {
@@ -103,16 +127,25 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
             {t('Manage team access, API keys, and spending in one place.')}
           </p>
         </div>
-        <Button disabled={busy} onClick={() => setCreateOpen(true)}>
+        <Button
+          disabled={busy || creationBlocked}
+          onClick={() => {
+            setNotice('')
+            setCreateOpen(true)
+          }}
+        >
           <Plus className='size-4' />
           {t('Create team')}
         </Button>
       </header>
-      {notice && (
-        <Alert role='alert'>
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
-      )}
+      {creationBlocked && !createOpen && <p role='status'>{quotaNotice}</p>}
+      {notice &&
+        !createOpen &&
+        !(creationBlocked && notice === quotaNotice) && (
+          <Alert role='alert'>
+            <AlertDescription>{notice}</AlertDescription>
+          </Alert>
+        )}
       {list.isPending ? (
         <p role='status'>{t('Loading')}</p>
       ) : list.isError ? (
@@ -135,9 +168,11 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
               <Users className='text-muted-foreground mt-1 size-6 shrink-0' />
               <div className='space-y-2'>
                 <p className='font-medium'>{t('No teams yet')}</p>
-                <p className='text-muted-foreground text-sm'>
-                  {t('Create a team to share access and set spending limits.')}
-                </p>
+                {!creationBlocked && (
+                  <p className='text-muted-foreground text-sm'>
+                    {t('Create a team to share access.')}
+                  </p>
+                )}
               </div>
             </div>
           ) : (
@@ -237,21 +272,24 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
           <DialogHeader>
             <DialogTitle>{t('Create team')}</DialogTitle>
             <DialogDescription>
-              {t('Create a team to share access and set spending limits.')}
+              {t(
+                'Each account can create one team in total. Transferring or closing it does not reset the limit.'
+              )}
             </DialogDescription>
           </DialogHeader>
           <form
             className='space-y-5'
             onSubmit={(event) => {
               event.preventDefault()
-              if (!newName.trim() || busy) return
+              if (!newName.trim() || busy || creationBlocked) return
               void run(async () => {
                 const created = await teams.createTeam(scope, newName.trim())
+                setCreationUsed(true)
                 setTeamId(created.id)
                 setAfter(0)
                 setCreateOpen(false)
                 setNewName('')
-              })
+              }, true)
             }}
           >
             <div className='space-y-2'>
@@ -266,9 +304,9 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
                 onChange={(event) => setNewName(event.target.value)}
               />
             </div>
-            {notice && (
+            {(notice || creationBlocked) && (
               <Alert role='alert'>
-                <AlertDescription>{notice}</AlertDescription>
+                <AlertDescription>{notice || quotaNotice}</AlertDescription>
               </Alert>
             )}
             <DialogFooter>
@@ -280,7 +318,10 @@ function Workspace({ scope }: { scope: teams.TeamScope }) {
               >
                 {t('Cancel')}
               </Button>
-              <Button type='submit' disabled={busy || !newName.trim()}>
+              <Button
+                type='submit'
+                disabled={busy || creationBlocked || !newName.trim()}
+              >
                 {t(busy ? 'Creating...' : 'Create team')}
               </Button>
             </DialogFooter>
@@ -357,12 +398,12 @@ function Pager({
 function InviteRows({
   items,
   busy,
-  outgoing = false,
+  outgoing,
   onAction,
 }: {
   items: teams.Invitation[]
   busy: boolean
-  outgoing?: boolean
+  outgoing?: 'owner' | 'admin'
   onAction: (
     invite: teams.Invitation,
     action: 'accept' | 'reject' | 'withdraw'
@@ -401,38 +442,39 @@ function InviteRows({
               ).format(invite.expires_at * 1000)}
             </p>
           </div>
-          {invite.status === 'pending' && (
-            <div className='flex gap-2'>
-              {outgoing ? (
-                <Button
-                  size='sm'
-                  variant='outline'
-                  disabled={busy}
-                  onClick={() => onAction(invite, 'withdraw')}
-                >
-                  {t('Withdraw')}
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    size='sm'
-                    disabled={busy}
-                    onClick={() => onAction(invite, 'accept')}
-                  >
-                    {t('Accept')}
-                  </Button>
+          {invite.status === 'pending' &&
+            (!outgoing || outgoing === 'owner' || invite.role === 'member') && (
+              <div className='flex gap-2'>
+                {outgoing ? (
                   <Button
                     size='sm'
                     variant='outline'
                     disabled={busy}
-                    onClick={() => onAction(invite, 'reject')}
+                    onClick={() => onAction(invite, 'withdraw')}
                   >
-                    {t('Reject')}
+                    {t('Withdraw')}
                   </Button>
-                </>
-              )}
-            </div>
-          )}
+                ) : (
+                  <>
+                    <Button
+                      size='sm'
+                      disabled={busy}
+                      onClick={() => onAction(invite, 'accept')}
+                    >
+                      {t('Accept')}
+                    </Button>
+                    <Button
+                      size='sm'
+                      variant='outline'
+                      disabled={busy}
+                      onClick={() => onAction(invite, 'reject')}
+                    >
+                      {t('Reject')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
         </div>
       ))}
     </div>
@@ -590,6 +632,7 @@ function TeamDetail({
                   {t('Allow spending')}
                 </Label>
                 <Button
+                  type='submit'
                   disabled={
                     busy ||
                     !Number.isSafeInteger(recipientId) ||
@@ -604,7 +647,7 @@ function TeamDetail({
               ) : (
                 <InviteRows
                   items={invitations.data ?? []}
-                  outgoing
+                  outgoing={team.role === 'owner' ? 'owner' : 'admin'}
                   busy={busy}
                   onAction={(invite, action) =>
                     void run(() => teams.respondToInvite(scope, invite, action))
@@ -718,7 +761,21 @@ function TeamDetail({
                 className='flex flex-wrap items-end gap-3'
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void run(() => teams.renameTeam(scope, team, name))
+                  const reviewedName = name.trim()
+                  if (!reviewedName || reviewedName === team.name || busy)
+                    return
+                  confirm({
+                    label: t('Team name'),
+                    detail:
+                      team.name +
+                      ' → ' +
+                      reviewedName +
+                      '. ' +
+                      t(
+                        'Renaming the team or transferring ownership invalidates existing team keys and pending invitations.'
+                      ),
+                    run: () => teams.renameTeam(scope, team, reviewedName),
+                  })
                 }}
               >
                 <div className='min-w-48 flex-1 space-y-2'>
@@ -731,6 +788,7 @@ function TeamDetail({
                   />
                 </div>
                 <Button
+                  type='submit'
                   disabled={busy || !name.trim() || name.trim() === team.name}
                 >
                   {t('Save')}
@@ -858,7 +916,7 @@ function MemberRow({
             onClick={() =>
               confirm({
                 label: t('Transfer ownership'),
-                detail: `${team.name} → ${member.user_id}`,
+                detail: `${team.name} → ${member.user_id}. ${t('Renaming the team or transferring ownership invalidates existing team keys and pending invitations.')}`,
                 run: () => teams.transferTeam(scope, team, member.user_id),
               })
             }
