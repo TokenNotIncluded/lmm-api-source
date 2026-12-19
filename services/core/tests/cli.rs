@@ -776,8 +776,8 @@ async fn assembled_service_exposes_web_auth_and_explicit_capabilities_without_go
     let assigned = sqlx::query_as::<_, (String, bool, String)>(
         "SELECT g.group_name,g.enabled,g.source_reference
          FROM core_identity.user_routing_groups g
-         JOIN core_identity.password_logins p ON p.user_id=g.user_id
-         WHERE p.login_name='runtime_user' ORDER BY g.group_name",
+         JOIN core_identity.user_profiles p ON p.user_id=g.user_id
+         WHERE p.username='runtime_user' ORDER BY g.group_name",
     )
     .fetch_all(&pool)
     .await
