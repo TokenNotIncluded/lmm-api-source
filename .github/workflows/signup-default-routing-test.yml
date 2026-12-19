@@ -1,114 +1,44 @@
-name: Signup default routing isolated regression
+name: Nested Responses originator isolated regression
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  signup-default-routing:
+  protocol-compatibility:
+    name: Nested Responses originator
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 30
     env:
-      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       CARGO_BUILD_JOBS: '2'
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
-      RUST_TEST_THREADS: '1'
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Install pinned toolchain and protobuf compiler
         run: |
           rustup toolchain install 1.100.0 --profile minimal --component rustfmt
           sudo apt-get update
           sudo apt-get install --no-install-recommends --yes protobuf-compiler
-      - name: Check Core build and formatting
-        working-directory: services/core
-        run: |
-          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/config.rs src/identity/{auth,browser,email_business,external_login,oauth}.rs src/identity/federated/flows.rs src/relay.rs src/relay/decode.rs src/relay/decode/zconv.rs src/relay/diagnostics.rs
-          cargo +1.100.0 check --locked --lib
-      - name: Test signup group materialization against isolated PostgreSQL
-        working-directory: services/core
-        run: |
-          cargo +1.100.0 test --locked --lib identity::auth::signup_materializes_only_configured_active_groups -- --exact --nocapture | tee "$RUNNER_TEMP/signup-default-routing.log"
-          grep -F 'test result: ok. 1 passed; 0 failed;' "$RUNNER_TEMP/signup-default-routing.log"
-
-      - name: Test client context compatibility without upstream inference
-        working-directory: services/core
+      - name: Verify immutable source and run named tests
         run: |
           set -euo pipefail
-          cargo +1.100.0 test --locked --lib relay::request::client_context_tests -- --nocapture | tee "$RUNNER_TEMP/context-warning.log"
-          grep -F 'test result: ok. 2 passed; 0 failed;' "$RUNNER_TEMP/context-warning.log"
-
-      - name: Test team lifecycle, authorization, and concurrent creation with PostgreSQL
-        if: github.ref_name == 'test/lmm-teams-contract-20261219'
-        working-directory: services/core
-        run: |
-          set -euo pipefail
-          cargo +1.100.0 test --locked --test identity_http --test identity_native --test identity_store -- --color=never | tee "$RUNNER_TEMP/teams-identity.log"
-          grep -F 'team_creation_quota_survives_transfer_and_close_and_is_not_a_stale_edit ... ok' "$RUNNER_TEMP/teams-identity.log"
-      - name: Exercise signed-in recovery status on the real auth endpoint
-        if: github.ref_name == 'test/lmm-recovery-email-20261219'
-        working-directory: services/core
-        run: |
-          set -euo pipefail
-          name=recovery_email_status_is_self_only_and_requires_current_verified_authority
-          cargo +1.100.0 test --locked --test legacy_auth "$name" -- --exact --color=never | tee "$RUNNER_TEMP/recovery-email.log"
-          grep -Fx "test $name ... ok" "$RUNNER_TEMP/recovery-email.log"
-      - name: Exercise personal budget HTTP isolation, CAS, and charging projection
-        if: github.ref_name == 'test/lmm-personal-budget-20261219'
-        working-directory: services/core
-        run: |
-          set -euo pipefail
-          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/identity/budgets.rs
-          name=personal_budget_http_isolated_cas_and_usage
-          cargo +1.100.0 test --locked --test identity_http "$name" -- --exact --color=never | tee "$RUNNER_TEMP/personal-budget.log"
-          grep -Fx "test $name ... ok" "$RUNNER_TEMP/personal-budget.log"
-      - name: Test configured public signup through a real Core process and restricted role
-        working-directory: services/core
-        run: |
-          set -euo pipefail
-          name=assembled_service_exposes_web_auth_and_explicit_capabilities_without_go
-          cargo +1.100.0 test --locked --test cli "$name" -- --exact --color=never | tee "$RUNNER_TEMP/signup-runtime-http.log"
-          grep -Fx "test $name ... ok" "$RUNNER_TEMP/signup-runtime-http.log"
-  core-package:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
-        with:
-          persist-credentials: false
-      - name: Build only the Core binary using the pinned compiler stage
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          docker buildx build -f deployment/docker/core.Dockerfile --target binaries --output type=local,dest=out/core .
-      - name: Verify and record the native archive and compiler output
-        run: |
-          set -euo pipefail
-          SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-          export SOURCE_DATE_EPOCH
-          python3 scripts/build-distribution.py build --component core --version 0.1.0-preview --revision "$GITHUB_SHA" --platform linux-amd64 --input out/core
-          python3 scripts/build-distribution.py verify out/distributions/*.tar.gz --revision "$GITHUB_SHA"
-          (cd out/distributions && sha256sum --check ./*.sha256)
-          out/core/lmm-core schema-manifest > out/distributions/core-schema.json
-          readelf -d out/core/lmm-core > out/distributions/core-dynamic.txt
-          readelf --version-info out/core/lmm-core > out/distributions/core-versions.txt
-          sha256sum out/core/lmm-core > out/distributions/core-binary.sha256
-          git cat-file commit "$GITHUB_SHA" > out/distributions/source-commit.txt
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: lmm-core-signup-preview-${{ github.sha }}
-          path: out/distributions/*
-          if-no-files-found: error
-          retention-days: 7
+          base=ab32f07ac340facf9b50f21de9c8839c85aefbe0
+          rev=0cfdb452c48c65f8b1ebf5ef21a4137db827ea42
+          tree=1c0e581edd218dbd83f674da402d9bab9c5cc41b
+          filter=originator
+          names=(responses_nested_originator_is_local_and_preserves_unrelated_wire_fields responses_originator_is_local_metadata_for_adapt_and_raw_routes responses_originator_does_not_relax_other_request_validation opaque_responses_originator_is_not_sent_to_the_provider)
+          test "$(git show -s --format=%P "$rev")" = "$base"
+          test "$(git rev-parse "$rev^{tree}")" = "$tree"
+          git diff --check "$base" "$rev"
+          git switch --detach "$rev"
+          test "$(git rev-parse HEAD)" = "$rev"
+          test -z "$(git status --porcelain)"
+          cd services/core
+          cargo +1.100.0 test --locked --lib "$filter" -- --color=never | tee "$RUNNER_TEMP/protocol-compat.log"
+          for name in "${names[@]}"; do
+            grep -E "^test [a-z_:]*$name \.\.\. ok$" "$RUNNER_TEMP/protocol-compat.log"
+          done
