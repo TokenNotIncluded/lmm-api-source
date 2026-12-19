@@ -155,3 +155,42 @@ func seedMerchantCards(t *testing.T, ctx context.Context, service *store.Service
 	_, err = service.Legacy(ctx, "seller", store.Account{Kind: "personal", ID: 1}, store.LegacyRequest{Action: "stock_add", ID: product, Body: input})
 	must(t, err)
 }
+
+func TestPostgresHistoricalFixedContentPickupSurvivesCardOnly(t *testing.T) {
+	db := legacyDatabase(t)
+	repo, err := store.NewPostgres(db)
+	must(t, err)
+	service, err := store.New(repo, legacyAuthority{}, nil)
+	must(t, err)
+	ctx := context.Background()
+	const shopID = "historical-shop"
+	const productID = "historical-product"
+	const variantID = "historical-variant"
+	const secret = "SYNTHETIC_HISTORICAL_DELIVERY"
+	buyer := store.Account{Kind: "personal", ID: 2}
+	seller := store.Account{Kind: "personal", ID: 1}
+	ownerOnly := true
+	orderID := store.ID("historical-checkout-before-card-only")
+	totals := store.Price{Amount: 500000, Unit: "credits"}
+	must(t, repo.Within(ctx, shopID, func(tx store.Tx) error {
+		if err := tx.Put("shops", shopID, store.Shop{ID: shopID, Owner: seller, Title: "Historical seller"}); err != nil {
+			return err
+		}
+		return tx.Put("orders", orderID, store.Order{
+			ID: orderID, Quantity: 1, VariantID: variantID, Buyer: buyer, Seller: seller, CreatedBy: buyer.ID,
+			UnitPrice: totals, Total: totals, State: store.Settled, Delivered: true, Delivery: secret,
+			Legacy: &store.LegacyOrderMetadata{ProductID: productID, PaymentMethod: "balance", DeliveryTemplate: "fixed-content", PickupLoginRequired: &ownerOnly},
+		})
+	}))
+	value, err := service.Legacy(ctx, "buyer", buyer, store.LegacyRequest{Action: "pickup_link", ID: orderID})
+	must(t, err)
+	token := strings.TrimPrefix(value.(map[string]any)["pickup_url"].(string), "/store/claim/")
+	if _, err := service.Pickup(ctx, "seller", 1, token, "", true); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("seller cannot collect the buyer's historical order", err)
+	}
+	got, err := service.Pickup(ctx, "buyer", 2, token, "", true)
+	must(t, err)
+	if got["fixed_content"] != secret {
+		t.Fatal("historical fixed delivery lost buyer pickup")
+	}
+}
