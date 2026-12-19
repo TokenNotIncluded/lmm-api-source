@@ -1,0 +1,36 @@
+name: Main-fit focused parser compatibility
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parser-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          ref: 210a9e4f99c05d9a8ef694959c35e7b47f948e03
+      - name: Install pinned toolchain and protobuf compiler
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Verify exact product and all six tests
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 210a9e4f99c05d9a8ef694959c35e7b47f948e03
+          test "$(git rev-parse 'HEAD^{tree}')" = 2836649c9a712ce4372f088fbc5d214f3d0c504f
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/{model_http.rs,model_http/responses_native.rs,relay/{native_gemini,request,schema_order,tests}.rs}
+          cargo +1.100.0 test --locked --lib originator -- --color=never | tee "$RUNNER_TEMP/originator.log"
+          grep -F 'test result: ok. 4 passed; 0 failed;' "$RUNNER_TEMP/originator.log"
+          cargo +1.100.0 test --locked --lib magpie_gemini -- --color=never | tee "$RUNNER_TEMP/magpie-gemini.log"
+          grep -F 'test result: ok. 2 passed; 0 failed;' "$RUNNER_TEMP/magpie-gemini.log"
