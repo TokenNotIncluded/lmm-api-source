@@ -4859,6 +4859,7 @@
     "Filter by tag": "タグで絞り込む",
     "Filter by task ID": "タスクIDでフィルター",
     "Filter by team {{name}}": "チーム「{{name}}」で絞り込む",
+    "Filter by this model": "このモデルで絞り込む",
     "Filter by token name": "トークン名でフィルター",
     "Filter by username": "ユーザー名でフィルター",
     "Filter by username, name or email...": "ユーザー名、名前またはメールアドレスでフィルター...",

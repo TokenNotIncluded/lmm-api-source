@@ -4859,6 +4859,7 @@
     "Filter by tag": "Фильтр по тегу",
     "Filter by task ID": "Фильтр по ID задачи",
     "Filter by team {{name}}": "Отфильтровать по команде {{name}}",
+    "Filter by this model": "Фильтровать по этой модели",
     "Filter by token name": "Фильтр по имени токена",
     "Filter by username": "Фильтр по имени пользователя",
     "Filter by username, name or email...": "Фильтр по имени пользователя, имени или email...",

@@ -4859,6 +4859,7 @@
     "Filter by tag": "按标签筛选",
     "Filter by task ID": "按任务 ID 筛选",
     "Filter by team {{name}}": "按团队「{{name}}」筛选",
+    "Filter by this model": "按此模型筛选",
     "Filter by token name": "按 Token 名称筛选",
     "Filter by username": "按用户名筛选",
     "Filter by username, name or email...": "按用户名、姓名或邮箱筛选...",

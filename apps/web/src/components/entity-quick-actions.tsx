@@ -8,7 +8,10 @@ import { toast } from 'sonner'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
@@ -55,7 +58,22 @@ export function EntityQuickActions({
           aria-hidden='true'
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent onClick={(event) => event.stopPropagation()}>
+      <DropdownMenuContent
+        className={
+          kind === 'model' ? 'w-80 max-w-[calc(100vw-2rem)] min-w-0' : undefined
+        }
+        onClick={(event) => event.stopPropagation()}
+      >
+        {kind === 'model' && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className='text-foreground font-mono whitespace-normal [overflow-wrap:anywhere] select-text'>
+                {label}
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {onDetails && (
           <DropdownMenuItem onSelect={onDetails}>
             {t('Details')}
@@ -71,7 +89,7 @@ export function EntityQuickActions({
           }
         >
           <ListFilter className='size-4' />
-          {t('View logs')}
+          {kind === 'model' ? t('Filter by this model') : t('View logs')}
         </DropdownMenuItem>
         {isAdmin && kind === 'username' && (
           <DropdownMenuItem
@@ -95,7 +113,7 @@ export function EntityQuickActions({
           }}
         >
           <Copy className='size-4' />
-          {t('Copy')}
+          {kind === 'model' ? t('Copy model name') : t('Copy')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

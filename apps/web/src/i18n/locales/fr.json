@@ -4859,6 +4859,7 @@
     "Filter by tag": "Filtrer par tag",
     "Filter by task ID": "Filtrer par ID de tâche",
     "Filter by team {{name}}": "Filtrer par l’équipe {{name}}",
+    "Filter by this model": "Filtrer par ce modèle",
     "Filter by token name": "Filtrer par nom de jeton",
     "Filter by username": "Filtrer par nom d'utilisateur",
     "Filter by username, name or email...": "Filtrer par nom d'utilisateur, nom ou e-mail...",
