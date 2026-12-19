@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,8 +153,22 @@ func TestPostgresConfigurableMinimumUnitPrice(t *testing.T) {
 	if replay["created"] != false || original["id"] != first["id"] || original["price_quota"] != int64(50) {
 		t.Fatal("price change altered the existing order")
 	}
-	paid := require("buyer", "pay_order", first["id"].(string), map[string]any{})
-	if paid["status"] != "paid" || ledger.payEffects != 1 || ledger.captureEffects != 1 {
+	orderID := first["id"].(string)
+	paid := require("buyer", "pay_order", orderID, map[string]any{})
+	if paid["status"] != "paid" || ledger.payEffects != 1 || ledger.captureEffects != 0 {
+		t.Fatal("original card order did not authorize the frozen amount exactly once")
+	}
+	link := require("buyer", "pickup_link", orderID, nil)["pickup_url"].(string)
+	token := strings.TrimPrefix(link, "/store/claim/")
+	for range 2 {
+		picked, err := svc.Pickup(ctx, "buyer", 2, token, "", true)
+		must(t, err)
+		items, ok := picked["items"].([]string)
+		if !ok || len(items) != 2 || items[0] != "Synthetic delivery" || items[1] != "Synthetic delivery" {
+			t.Fatal("replay did not deliver the original two reserved cards")
+		}
+	}
+	if ledger.payEffects != 1 || ledger.captureEffects != 1 {
 		t.Fatal("original order failed to pay and deliver exactly once")
 	}
 

@@ -19,7 +19,8 @@ func TestPostgresLegacyStockFiniteInventory(t *testing.T) {
 	db := legacyDatabase(t)
 	repo, err := store.NewPostgres(db)
 	must(t, err)
-	s, err := store.New(repo, legacyAuthority{}, &funds{seen: map[string]store.Receipt{}})
+	ledger := &recoveryPort{receipts: map[string]store.Receipt{}}
+	s, err := store.New(repo, legacyAuthority{}, ledger)
 	must(t, err)
 	key := make([]byte, 32)
 	must(t, s.WithStockKey(key))
@@ -133,6 +134,16 @@ func TestPostgresLegacyStockFiniteInventory(t *testing.T) {
 			t.Fatal("buyer did not receive one distinct stock unit")
 		}
 		received[items[0]] = true
+		invoke("buyer", store.LegacyRequest{Action: "pay_order", ID: orderID, Body: json.RawMessage(`{}`)})
+		replayed, err := s.Pickup(ctx, "buyer", 2, token, "", true)
+		must(t, err)
+		same := replayed["items"].([]string)
+		if len(same) != 1 || same[0] != items[0] {
+			t.Fatal("buyer replay changed the assigned card")
+		}
+	}
+	if ledger.payEffects != 2 || ledger.captureEffects != 2 {
+		t.Fatal("buyer replay added or lost a payment or settlement")
 	}
 	if !received[cards[0]] || !received[cards[1]] {
 		t.Fatal("pre-generated cards differ from buyer delivery")
