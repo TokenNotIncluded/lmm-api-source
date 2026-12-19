@@ -1,0 +1,36 @@
+name: Verified Standard supplier wire regressions
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parser-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          ref: 2e28ca4826f5413985c1977c17203ea4095717d7
+      - name: Install pinned toolchain and protobuf compiler
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Verify exact product and three named tests
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 2e28ca4826f5413985c1977c17203ea4095717d7
+          test "$(git rev-parse 'HEAD^{tree}')" = ff96da7fee7329fce6c9945eeffc7bac6b5650bc
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/relay/request.rs
+          for selector in official_standard_egress_is_pinned_for_typed_and_raw_openai_and_messages official_standard_pin_does_not_infer_proxy_semantics official_standard_receipt_rejects_contradictory_reported_grades_without_repricing tier_fields_are_ignored_by_default_and_require_a_priced_attempt_when_enabled native_anthropic_drops_speed_from_cached_and_uncached_requests; do
+            cargo +1.100.0 test --locked --lib "$selector" -- --color=never | tee "$RUNNER_TEMP/$selector.log"
+            grep -F 'test result: ok. 1 passed; 0 failed;' "$RUNNER_TEMP/$selector.log"
+          done
