@@ -1,0 +1,64 @@
+name: OpenCode wallet snapshot (isolated candidate)
+on:
+  push:
+    branches: [verify/opencode-wallet-budget-main-1ea7c392-20261219]
+permissions:
+  contents: read
+jobs:
+  wallet:
+    name: Verify isolated wallet snapshot on PostgreSQL 18
+    if: github.repository == 'TokenNotIncluded/lmm-api-source' && github.ref == 'refs/heads/verify/opencode-wallet-budget-main-1ea7c392-20261219'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: '28e463bc48544aa18b43a4641c5846e81aa84f09'
+          persist-credentials: false
+      - name: Require exact candidate tree before tests
+        run: |
+          test "$(git rev-parse HEAD)" = '28e463bc48544aa18b43a4641c5846e81aa84f09'
+          test "$(git rev-parse HEAD^{tree})" = '35e253675db64c4a248e4a6bf6240cc7e0accdcc'
+      - name: Install pinned Rust and protobuf compiler
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends protobuf-compiler
+      - name: Verify browser, stored-cap and configuration regressions
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          for gate in \
+            identity::grants::protocol::tests::wallet_snapshot_is_an_opt_in_for_opencode_and_remains_finite \
+            legacy_auth::oauth2::tests::opencode_snapshot_consent_is_editable_and_cannot_approve_zero \
+            config::tests::provider_toml_ceilings_require_known_clients_and_a_model_service
+          do
+            cargo +1.100.0 test --locked --lib "$gate" -- --exact | tee "$RUNNER_TEMP/wallet-unit.log"
+            grep -Fqx "test $gate ... ok" "$RUNNER_TEMP/wallet-unit.log"
+          done
+      - name: Verify wallet recheck, minimum, zero and legacy grant rollback in disposable PostgreSQL
+        if: ${{ !cancelled() }}
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          gate=opencode_wallet_budget_rechecks_available_funds_and_keeps_prior_grants
+          cargo +1.100.0 test --locked --test oauth2_provider_clients "$gate" -- --exact | tee "$RUNNER_TEMP/wallet-pg.log"
+          grep -Fqx "test $gate ... ok" "$RUNNER_TEMP/wallet-pg.log"
+      - name: Check Rust formatting
+        if: ${{ !cancelled() }}
+        working-directory: services/core
+        run: cargo +1.100.0 fmt --all --check
