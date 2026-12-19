@@ -113,6 +113,9 @@ function StoreOrders({ user }: { user: AuthUser }) {
           >
             {t('Billing History')}
           </Button>
+          <Button variant='ghost' size='sm' render={<a href='/store/git' />}>
+            {t('Legacy Git orders and vouchers')}
+          </Button>
         </div>
       )}
       {selectedId && (
@@ -362,12 +365,16 @@ function AuthenticatedStoreOrderRow({
         </>
       )}
       <StoreError error={error} />
-      {!relayOnly && !native && order.buyer_id > 0 && order.buyer_id !== order.seller_id && (
-        <StoreContactButton orderId={order.id} buyer={buyer} />
-      )}
+      {!relayOnly &&
+        !native &&
+        order.buyer_id > 0 &&
+        order.buyer_id !== order.seller_id && (
+          <StoreContactButton orderId={order.id} buyer={buyer} />
+        )}
       {!native && buyer && (
         <div className='flex flex-wrap items-center gap-2'>
-          {(order.status === 'paid' || (!relayOnly && order.status === 'refund_pending')) && (
+          {(order.status === 'paid' ||
+            (!relayOnly && order.status === 'refund_pending')) && (
             <Button
               size='sm'
               disabled={busy}

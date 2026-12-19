@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
 import { api, type ApiRequestConfig } from '@/lib/api'
 
-import type { AuthScope, Delivery, FileRecord, GitStoreConfig, Order, OrderInput, Page, Product, ProductRecord, ProductInput, Quote, VoucherBatch, MerchantPayment, MerchantPaymentInput } from './types'
+import type { AuthScope, Delivery, FileRecord, MerchantPayment, MerchantPaymentInput, Order, Page, Product } from './types'
 
 const root = '/api/gitstore'
 type Envelope<T> = { success: boolean; data?: T; message?: string }
@@ -40,18 +40,8 @@ const id = encodeURIComponent
 export const gitStoreApi = {
   merchantPayment: (scope: AuthScope) => request<MerchantPayment>(scope, 'get', '/api/git-store/merchant/payment'),
   saveMerchantPayment: (scope: AuthScope, input: MerchantPaymentInput) => request<MerchantPayment>(scope, 'put', '/api/git-store/merchant/payment', input),
-  config: (scope: AuthScope, sellerId?: number) => request<GitStoreConfig>(scope, 'get', '/config', undefined, { params: sellerId ? { seller_id: sellerId } : {} }),
-  products: (scope: AuthScope, own = false, after = '') => request<Page<Product>>(scope, 'get', '/products', undefined, { params: { own, after, limit: 50 } }),
-  saveProduct: (scope: AuthScope, input: ProductInput) => request<ProductRecord>(scope, 'post', '/products', input),
-  upload: (scope: AuthScope, file: File, key: string) => request<FileRecord>(scope, 'post', '/files', file, {
-    params: { filename: file.name, content_type: file.type || 'application/octet-stream' },
-    headers: { 'Content-Type': file.type || 'application/octet-stream', 'Idempotency-Key': key },
-    timeout: 60_000,
-  }),
+  legacyMerchantProducts: (scope: AuthScope, after = '') => request<Page<Product>>(scope, 'get', '/products', undefined, { params: { own: true, after, limit: 50 } }),
   stock: (scope: AuthScope, productId: string, items: string[], key: string) => request<unknown>(scope, 'post', `/products/${id(productId)}/stock`, { items, request_key: key }),
-  issue: (scope: AuthScope, productId: string, count: number, key: string) => request<VoucherBatch>(scope, 'post', `/products/${id(productId)}/vouchers`, { quantity: 1, count, request_key: key }),
-  quote: (scope: AuthScope, productId: string, quantity: number, paymentMethod: string) => request<Quote>(scope, 'get', `/products/${id(productId)}/quote`, undefined, { params: { quantity, payment_method: paymentMethod } }),
-  order: (scope: AuthScope, input: OrderInput) => request<Delivery>(scope, 'post', '/orders', input),
   redeem: (scope: AuthScope, code: string, key: string) => request<Delivery>(scope, 'post', '/redeem', { code, request_key: key }),
   orders: (scope: AuthScope, after = '') => request<Page<Order>>(scope, 'get', '/orders', undefined, { params: { after, limit: 50 } }),
   delivery: (scope: AuthScope, orderId: string) => request<Delivery>(scope, 'get', `/orders/${id(orderId)}`),

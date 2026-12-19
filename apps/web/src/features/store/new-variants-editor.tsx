@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
 
+import { CONSIGNMENT_TEMPLATE } from './consignment-policy'
 import { DELIVERY_TEMPLATES } from './delivery-template'
 import { useStoreMoneyDraft } from './money'
 import { STORE_MAX_VARIANTS, type StoreNewVariantDraft } from './new-variants'
@@ -17,12 +17,10 @@ import { STORE_PUBLISHING_COPY as copy } from './publishing-copy'
 export function StoreNewVariantsEditor({
   variants,
   disabled,
-  fixedContentSupported,
   onChange,
 }: {
   variants: StoreNewVariantDraft[]
   disabled: boolean
-  fixedContentSupported: boolean
   onChange: (variants: StoreNewVariantDraft[]) => void
 }) {
   const { t } = useTranslation()
@@ -52,7 +50,7 @@ export function StoreNewVariantsEditor({
                 key: crypto.randomUUID(),
                 name: '',
                 price_quota: Number.NaN,
-                template: 'card-key',
+                template: CONSIGNMENT_TEMPLATE,
                 enabled: true,
               },
             ])
@@ -68,7 +66,6 @@ export function StoreNewVariantsEditor({
           value={variant}
           index={index + 2}
           disabled={disabled}
-          fixedContentSupported={fixedContentSupported}
           onChange={(value) =>
             onChange(
               variants.map((row) => (row.key === variant.key ? value : row))
@@ -87,14 +84,12 @@ function StoreNewVariantRow({
   value,
   index,
   disabled,
-  fixedContentSupported,
   onChange,
   onRemove,
 }: {
   value: StoreNewVariantDraft
   index: number
   disabled: boolean
-  fixedContentSupported: boolean
   onChange: (value: StoreNewVariantDraft) => void
   onRemove: () => void
 }) {
@@ -176,30 +171,10 @@ function StoreNewVariantRow({
           </div>
         </div>
         <div className='space-y-2'>
-          <Label htmlFor={`${id}-template`}>{t('Delivery template')}</Label>
-          <select
-            id={`${id}-template`}
-            data-variant-template
-            className='bg-muted h-11 w-full rounded-xl px-3 text-sm'
-            value={value.template}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                template: event.target
-                  .value as StoreNewVariantDraft['template'],
-              })
-            }
-          >
-            {Object.entries(DELIVERY_TEMPLATES)
-              .filter(
-                ([key]) => key !== 'fixed-content' || fixedContentSupported
-              )
-              .map(([key, template]) => (
-                <option key={key} value={key}>
-                  {t(template.label)}
-                </option>
-              ))}
-          </select>
+          <p className='text-sm font-medium'>{t('Delivery template')}</p>
+          <p className='text-sm' data-variant-template>
+            {t(DELIVERY_TEMPLATES[CONSIGNMENT_TEMPLATE].label)}
+          </p>
         </div>
         <label className='flex items-center justify-between gap-3 text-sm'>
           {t('Variant enabled')}
@@ -210,24 +185,6 @@ function StoreNewVariantRow({
           />
         </label>
       </div>
-      {value.template === 'fixed-content' && (
-        <div className='space-y-2'>
-          <Label htmlFor={`${id}-content`}>{t('Delivery content')}</Label>
-          <Textarea
-            id={`${id}-content`}
-            data-variant-content
-            rows={4}
-            required
-            value={value.fixed_content ?? ''}
-            onChange={(event) =>
-              onChange({ ...value, fixed_content: event.target.value })
-            }
-          />
-          <p className='text-muted-foreground text-xs leading-5'>
-            {t(DELIVERY_TEMPLATES[value.template].help)}
-          </p>
-        </div>
-      )}
     </fieldset>
   )
 }
