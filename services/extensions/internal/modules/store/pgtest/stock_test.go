@@ -23,6 +23,7 @@ func TestPostgresLegacyStockFiniteInventory(t *testing.T) {
 	must(t, err)
 	key := make([]byte, 32)
 	must(t, s.WithStockKey(key))
+	must(t, s.LimitNewPurchasesToCardKeys(nil))
 	ctx := context.Background()
 	body := func(v any) json.RawMessage { b, e := json.Marshal(v); must(t, e); return b }
 	call := func(token string, r store.LegacyRequest) (any, error) {
@@ -146,6 +147,7 @@ func TestPostgresLegacyStockFiniteInventory(t *testing.T) {
 func seedMerchantCards(t *testing.T, ctx context.Context, service *store.Service, product, content string, count int) {
 	t.Helper()
 	must(t, service.WithStockKey(make([]byte, 32)))
+	must(t, service.LimitNewPurchasesToCardKeys(nil))
 	items := make([]string, count)
 	for i := range items {
 		items[i] = content
@@ -162,6 +164,7 @@ func TestPostgresHistoricalFixedContentPickupSurvivesCardOnly(t *testing.T) {
 	must(t, err)
 	service, err := store.New(repo, legacyAuthority{}, nil)
 	must(t, err)
+	must(t, service.LimitNewPurchasesToCardKeys(nil))
 	ctx := context.Background()
 	const shopID = "historical-shop"
 	const productID = "historical-product"
