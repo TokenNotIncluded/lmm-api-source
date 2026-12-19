@@ -408,6 +408,14 @@ describe('ForgeHome configured destinations', () => {
       assert.equal(rendered.router.state.location.pathname, '/ssmcp')
       assert.equal(rendered.container.querySelector('h1')?.textContent, 'SSMCP')
       assert.equal(rendered.container.textContent?.includes('ssmcpd'), false)
+      const installer = rendered.container.querySelector<HTMLTextAreaElement>(
+        '[role="tabpanel"]:not([hidden]) textarea[readonly]'
+      )
+      assert.ok(installer)
+      assert.equal(
+        installer.value,
+        "curl -q --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://github.com/LIghtJUNction/ssmcp/releases/latest/download/install.sh | sh"
+      )
     } finally {
       globalThis.fetch = originalFetch
       await unmountHome(rendered)

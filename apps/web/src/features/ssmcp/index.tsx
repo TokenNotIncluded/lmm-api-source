@@ -36,7 +36,7 @@ import { RelayTraffic } from './traffic'
 
 const projectUrl = 'https://github.com/LIghtJUNction/ssmcp'
 const installers = `${projectUrl}/releases/latest/download`
-const installUnix = `curl -fsSL ${installers}/install.sh | sh -s -- --version latest --dir "$HOME/.local/opt/ssmcp/bin" && export PATH="$HOME/.local/opt/ssmcp/bin:$PATH"`
+const installUnix = `curl -q --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL ${installers}/install.sh | sh`
 const installWindows = String.raw`$f = "$env:TEMP\ssmcp-$([guid]::NewGuid()).ps1"; try { irm 'https://github.com/LIghtJUNction/ssmcp/releases/latest/download/install.ps1' -OutFile $f -ErrorAction Stop; & $f } finally { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }`
 
 function CopyField({
