@@ -517,12 +517,16 @@ mod originator_tests {
 
     #[test]
     fn opaque_responses_originator_is_not_sent_to_the_provider() {
-        let raw = br#"{"model":"real","originator":"codex_cli_rs","input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
+        let raw = br#"{"model":"real","originator":"codex_cli_rs","client_metadata":{"originator":"codex_exec","turn_id":"fixture-turn"},"input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
         let request = Request::parse(Kind::ResponsesContext, raw).unwrap();
         assert!(request.opaque());
         let payload: serde_json::Value =
             serde_json::from_slice(&request.wire("upstream").unwrap()).unwrap();
         assert!(payload.get("originator").is_none());
+        assert_eq!(
+            payload["client_metadata"],
+            serde_json::json!({"turn_id":"fixture-turn"})
+        );
         assert_eq!(payload["model"], "upstream");
         assert_eq!(
             payload["input"][0]["encrypted_content"],
