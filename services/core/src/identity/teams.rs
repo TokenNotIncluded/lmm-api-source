@@ -65,23 +65,51 @@ impl IdentityStore {
         tx.commit().await?;
         Ok(teams)
     }
-    pub async fn create_team(&self, secret: &str) -> Result<i64> {
-        self.create_named_team(secret, "Team").await
+    /// The immutable creator slot is independent of active teams and current ownership.
+    pub(crate) async fn can_create_team(&self, secret: &str) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .execute(&mut *tx)
+            .await?;
+        let actor = authenticate(&mut tx, secret, false).await?;
+        if actor.credential_kind != CredentialKind::Session {
+            return Err(IdentityError::Forbidden);
+        }
+        let available = sqlx::query_scalar(
+            "SELECT NOT EXISTS(SELECT FROM core_identity.teams WHERE created_by_user_id=$1)",
+        )
+        .bind(actor.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(available)
     }
 
-    pub(crate) async fn create_named_team(&self, secret: &str, name: &str) -> Result<i64> {
+    pub async fn create_team(&self, secret: &str) -> Result<i64> {
+        self.create_named_team(secret, "Team")
+            .await?
+            .ok_or(IdentityError::Conflict)
+    }
+
+    /// Only a consumed creator slot returns None. Other conflicts retain their normal meaning.
+    pub(crate) async fn create_named_team(&self, secret: &str, name: &str) -> Result<Option<i64>> {
         let name = validated_team_name(name)?;
         let mut tx = self.pool.begin().await?;
         let actor = session(&mut tx, secret).await?;
         let account_id = new_account(&mut tx, "team").await?;
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO core_identity.teams(account_id,owner_user_id,created_by_user_id,name) VALUES ($1,$2,$2,$3) RETURNING id",
+        let id: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO core_identity.teams(account_id,owner_user_id,created_by_user_id,name) VALUES ($1,$2,$2,$3) ON CONFLICT (created_by_user_id) DO NOTHING RETURNING id",
         )
         .bind(account_id)
         .bind(actor.user_id)
         .bind(name)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
+        let Some(id) = id else {
+            // Discard the candidate team account and billing policy as well.
+            tx.rollback().await?;
+            return Ok(None);
+        };
         audit(
             &mut tx,
             &actor,
@@ -90,7 +118,7 @@ impl IdentityStore {
         )
         .await?;
         tx.commit().await?;
-        Ok(id)
+        Ok(Some(id))
     }
     pub async fn invite(
         &self,

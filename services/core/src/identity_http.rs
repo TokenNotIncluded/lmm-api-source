@@ -34,6 +34,7 @@ pub fn router(store: IdentityStore) -> Router {
         )
         .route("/core/v1/credentials/{id}", delete(revoke))
         .route("/core/v1/teams", get(list_teams).post(create_team))
+        .route("/core/v1/teams/creation-status", get(team_creation_status))
         .route(
             "/core/v1/teams/{id}/invites",
             post(invite).get(lifecycle::team_invites),
@@ -174,6 +175,13 @@ async fn list_teams(
         store.list_teams(bearer(&headers)?, query.after).await?,
     ))
 }
+async fn team_creation_status(
+    State(store): State<IdentityStore>,
+    headers: HeaderMap,
+) -> Result<Json<Value>> {
+    let can_create = store.can_create_team(bearer(&headers)?).await?;
+    Ok(Json(json!({"can_create":can_create})))
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateTeamRequest {
@@ -202,11 +210,17 @@ async fn create_team(
             Err(rejection) => return Ok(rejection.into_response()),
         }
     };
-    let id = match name {
-        Some(name) => store.create_named_team(secret, &name).await?,
-        None => store.create_team(secret).await?,
-    };
-    Ok((StatusCode::CREATED, Json(json!({"id":id}))).into_response())
+    match store
+        .create_named_team(secret, name.as_deref().unwrap_or("Team"))
+        .await?
+    {
+        Some(id) => Ok((StatusCode::CREATED, Json(json!({"id":id}))).into_response()),
+        None => Ok((
+            StatusCode::CONFLICT,
+            Json(json!({"error":{"code":"team_creation_limit_reached"}})),
+        )
+            .into_response()),
+    }
 }
 async fn invite(
     State(store): State<IdentityStore>,
