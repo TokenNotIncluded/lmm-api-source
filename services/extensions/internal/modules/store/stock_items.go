@@ -38,13 +38,14 @@ type StockItem struct {
 }
 
 const (
-	stockAvailable = "available"
-	stockReserved  = "reserved"
-	stockDelivered = "delivered"
-	stockRefunded  = "refunded"
-	stockRemoved   = "removed"
-	maxStockImport = 10000
-	maxStockItem   = 32768
+	stockAvailable   = "available"
+	stockReserved    = "reserved"
+	stockDelivered   = "delivered"
+	stockRefunded    = "refunded"
+	stockRemoved     = "removed"
+	maxStockImport   = 10000
+	maxStockGenerate = 100
+	maxStockItem     = 32768
 )
 
 type stockCipher struct{ aead cipher.AEAD }
@@ -344,7 +345,21 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 	}
 	var items []string
 	var requestKey string
-	if r.Action == "stock_add" {
+	var count int
+	generating := r.Action == "stock_generate"
+	if generating {
+		if s.stock == nil {
+			return nil, ErrUnavailable
+		}
+		var in struct {
+			Count      int    `json:"count"`
+			RequestKey string `json:"request_key"`
+		}
+		if len(r.Body) > 4<<10 || legacyDecode(r.Body, &in) != nil || in.Count < 1 || in.Count > maxStockGenerate || !Key(in.RequestKey) {
+			return nil, ErrInvalid
+		}
+		count, requestKey = in.Count, in.RequestKey
+	} else if r.Action == "stock_add" {
 		if s.stock == nil {
 			return nil, ErrUnavailable
 		}
@@ -361,6 +376,7 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 			return nil, ErrInvalid
 		}
 		items, requestKey = in.Items, in.RequestKey
+		count = len(items)
 	} else if r.Action == "stock_list" && (r.Offset < 0 || r.Offset > 100000 || !Page(r.Limit)) {
 		return nil, ErrInvalid
 	}
@@ -373,7 +389,8 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 		if v.ProductID != row.Product.ID || v.Legacy == nil {
 			return ErrNotFound
 		}
-		if !stockTemplate(v.Legacy.Template) {
+		if !stockTemplate(v.Legacy.Template) ||
+			((r.Action == "stock_add" || generating) && v.Legacy.Template != "card-key") {
 			return ErrInvalid
 		}
 		switch r.Action {
@@ -388,9 +405,13 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 			}
 			out = legacyPage(views, len(views), r.Offset, r.Limit)
 			return nil
-		case "stock_add":
+		case "stock_add", "stock_generate":
 			commandID := ID("legacy-stock-add-v1", v.ID, requestKey)
 			hash := ID(items)
+			if generating {
+				commandID = ID("stock-generate-v1", v.ID, requestKey)
+				hash = ID(count)
+			}
 			if requestKey != "" {
 				var prior replay
 				if err := tx.Get("commands", commandID, &prior); err == nil {
@@ -402,8 +423,18 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 					return err
 				}
 			}
-			if !v.TrackStock || v.StockSequence > math.MaxInt64-int64(len(items)) || v.Stock > math.MaxInt64-int64(len(items)) {
+			if !v.TrackStock || v.StockSequence > math.MaxInt64-int64(count) || v.Stock > math.MaxInt64-int64(count) {
 				return ErrConflict
+			}
+			if generating {
+				items = make([]string, count)
+				for i := range items {
+					var random [24]byte
+					if _, err := rand.Read(random[:]); err != nil {
+						return err
+					}
+					items[i] = "LMM-CARD-" + base64.RawURLEncoding.EncodeToString(random[:])
+				}
 			}
 			now := time.Now().Unix()
 			ids := make([]string, 0, len(items))
@@ -436,9 +467,16 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 				}
 			}
 			v.Stock += int64(len(items))
-			out = map[string]any{"added": len(items)}
+			receipt := map[string]any{"added": count}
+			out = receipt
+			if generating {
+				receipt["generated"] = false
+				out = map[string]any{"added": count, "generated": true, "items": items}
+			}
 			if requestKey != "" {
-				result, err := json.Marshal(out)
+				// Persist only metadata. Lost responses can be retried with the
+				// same key without minting new stock or exposing plaintext again.
+				result, err := json.Marshal(receipt)
 				if err != nil {
 					return err
 				}
@@ -473,10 +511,13 @@ func (s *Service) legacyStock(ctx context.Context, actor Account, r LegacyReques
 		if err := tx.Get("products", row.Product.ID, &p); err != nil {
 			return err
 		}
+		if p.Legacy == nil || p.Legacy.Status == "deleted" {
+			return ErrNotFound
+		}
 		return putLegacyProduct(tx, &p, row.Owner)
 	})
-	if errors.Is(err, ErrNotFound) && r.Action == "stock_remove" {
-		return nil, ErrNotFound
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	return out, nil
 }
