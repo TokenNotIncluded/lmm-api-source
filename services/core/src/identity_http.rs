@@ -5,7 +5,7 @@ mod oauth_client_registry;
 use crate::{
     accounts::{Account, AccountKind},
     funding::FundingPolicy,
-    identity::{IdentityError, IdentityStore, InviteRequest},
+    identity::{IdentityError, IdentityStore, InviteRequest, PersonalBudgetInput},
 };
 use axum::{
     Json, Router,
@@ -28,6 +28,10 @@ pub fn router(store: IdentityStore) -> Router {
         .merge(oauth_client_registry::routes())
         .route("/core/v1/identity", get(identity))
         .route("/core/v1/keys", post(issue_key))
+        .route(
+            "/core/v1/budgets",
+            get(personal_budgets).put(save_personal_budget),
+        )
         .route(
             "/core/v1/keys/{id}/commerce-scope",
             axum::routing::put(commerce_scope),
@@ -67,6 +71,23 @@ async fn commerce_scope(
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
+async fn personal_budgets(
+    State(store): State<IdentityStore>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse> {
+    Ok(Json(store.personal_budgets(bearer(&headers)?).await?))
+}
+
+async fn save_personal_budget(
+    State(store): State<IdentityStore>,
+    headers: HeaderMap,
+    Json(input): Json<PersonalBudgetInput>,
+) -> Result<impl IntoResponse> {
+    Ok(Json(
+        store.save_personal_budget(bearer(&headers)?, &input).await?,
+    ))
+}
+
 async fn no_store(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     response

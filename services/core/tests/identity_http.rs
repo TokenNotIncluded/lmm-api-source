@@ -405,3 +405,190 @@ async fn team_creation_quota_survives_transfer_and_close_and_is_not_a_stale_edit
     );
     creation_status(&app, &receiver.secret, true).await;
 }
+
+#[path = "common/runtime.rs"]
+mod budget_runtime;
+
+#[sqlx::test(migrations = false)]
+async fn personal_budget_http_isolated_cas_and_usage(pool: PgPool) {
+    lmm_core::core_schema::init(&pool).await.unwrap();
+    let store = IdentityStore::from_pool(pool.clone());
+    let a = store.bootstrap_user(91, 0).await.unwrap();
+    let b = store.bootstrap_user(92, 0).await.unwrap();
+    let funding = store.authorize(&a.secret).await.unwrap().owner_account_id;
+    let role = budget_runtime::RuntimeRole::create(&pool).await;
+    role.optional("web_identity").await;
+    let app = identity_http::router(IdentityStore::from_pool(role.pool.clone()));
+    let path = "/core/v1/budgets";
+    let a_token = Some(a.secret.as_str());
+    let b_token = Some(b.secret.as_str());
+    let none = call(&app, "GET", path, None, None).await;
+    assert_eq!(none.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(none.headers()["cache-control"], "no-store");
+    let empty = call(&app, "GET", path, a_token, None).await;
+    assert_eq!(empty.status(), StatusCode::OK);
+    assert_eq!(json_body(empty).await, json!({"version":1,"items":[]}));
+    let key = call(
+        &app,
+        "POST",
+        "/core/v1/keys",
+        a_token,
+        Some(json!({"owner":{"kind":"personal","id":91},"ttl_seconds":3600})),
+    )
+    .await;
+    assert_eq!(key.status(), StatusCode::CREATED);
+    let key = json_body(key).await;
+    let key_token = key["secret"].as_str().unwrap();
+    for method in ["GET", "PUT"] {
+        let request = (method == "PUT")
+            .then(|| json!({"period":"day","limit_credits":"1","expected_revision":null}));
+        assert_eq!(
+            call(&app, method, path, Some(key_token), request)
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    for invalid in [
+        json!({"period":"day","limit_credits":"11"}),
+        json!({"period":"day","limit_credits":"11","expected_revision":null,"user_id":92}),
+        json!({"period":"day","limit_credits":"11","expected_revision":null,"scope":"member"}),
+        json!({"period":"lifetime","limit_credits":"11","expected_revision":null}),
+        json!({"period":"day","limit_credits":"-1","expected_revision":null}),
+        json!({"period":"day","limit_credits":"01","expected_revision":null}),
+        json!({"period":"day","limit_credits":"9223372036854775808","expected_revision":null}),
+        json!({"period":"day","limit_credits":"11","expected_revision":9007199254740991i64}),
+    ] {
+        assert!(
+            call(&app, "PUT", path, a_token, Some(invalid))
+                .await
+                .status()
+                .is_client_error()
+        );
+    }
+    let first_draft = json!({"period":"day","limit_credits":"100","expected_revision":null});
+    let first = call(&app, "PUT", path, a_token, Some(first_draft.clone())).await;
+    assert_eq!(first.status(), StatusCode::OK);
+    let first = json_body(first).await;
+    assert_eq!(first["scope"], "self");
+    assert!(first["account_id"].is_null());
+    assert_eq!(first["user_id"], 91);
+    assert_eq!(first["issuer_user_id"], 91);
+    assert_eq!(first["revision"], 1);
+    assert_eq!(first["remaining_credits"], "100");
+    assert_eq!(
+        first["window_end"].as_i64().unwrap() - first["window_start"].as_i64().unwrap(),
+        86400
+    );
+    let replay = call(&app, "PUT", path, a_token, Some(first_draft)).await;
+    assert_eq!(replay.status(), StatusCode::OK);
+    assert_eq!(json_body(replay).await, first);
+    let other = call(&app, "GET", path, b_token, None).await;
+    assert_eq!(json_body(other).await, json!({"version":1,"items":[]}));
+    let foreign_edit = json!({"period":"day","limit_credits":"777","expected_revision":1});
+    assert_eq!(
+        call(&app, "PUT", path, b_token, Some(foreign_edit))
+            .await
+            .status(),
+        StatusCode::CONFLICT
+    );
+
+    // An uneditable rule of a different issuer and non-budget policy stay
+    // intact. The production API only changes the owner's one self rule.
+    let mut facts = pool.begin().await.unwrap();
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+        .execute(&mut *facts)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO core_charging.budgets(scope,user_id,issuer_user_id,period,limit_credits) VALUES ('self',91,92,'day',7)")
+        .execute(&mut *facts).await.unwrap();
+    let key_id: i64 = key["id"].as_i64().unwrap();
+    sqlx::query(
+        "INSERT INTO core_charging.requests(
+            id,actor_user_id,key_id,owner_account_id,payer_account_id,
+            fingerprint,worker_digest,spec_digest,price,authorized_at,lease_until,hard_deadline,
+            state,reserved,settled,refunded,outcome
+         ) VALUES
+          ('personal-cap-held',91,$1,$2,$2,decode(repeat('00',32),'hex'),
+           decode(repeat('01',32),'hex'),decode(repeat('02',32),'hex'),'{}',
+           $3,$3+300,$3+600,'reconcile',30,0,0,NULL),
+          ('personal-cap-settled',91,$1,$2,$2,decode(repeat('03',32),'hex'),
+           decode(repeat('01',32),'hex'),decode(repeat('02',32),'hex'),'{}',
+           $3,$3+300,$3+600,'settled',23,20,3,'completed')",
+    )
+    .bind(key_id)
+    .bind(funding)
+    .bind(first["window_start"].as_i64().unwrap())
+    .execute(&mut *facts)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO core_charging.external_consumption(
+            id,domain,actor_user_id,key_id,payer_account_id,authorized_at,amount_credits,refunded)
+         VALUES ('personal-cap-external','toolmarket',91,$1,$2,$3,11,2)",
+    )
+    .bind(key_id)
+    .bind(funding)
+    .bind(first["window_start"].as_i64().unwrap())
+    .execute(&mut *facts)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO core_charging.budget_opening_consumption(
+            scope,user_id,period,start_at,end_at,consumed_credits,import_reference)
+         VALUES ('self',91,'day',$1,$2,5,'self-budget-test-opening')",
+    )
+    .bind(first["window_start"].as_i64().unwrap())
+    .bind(first["window_end"].as_i64().unwrap())
+    .execute(&mut *facts)
+    .await
+    .unwrap();
+
+    facts.commit().await.unwrap();
+
+    let (left, right) = tokio::join!(
+        call(
+            &app,
+            "PUT",
+            path,
+            a_token,
+            Some(json!({"period":"day","limit_credits":"40","expected_revision":1}))
+        ),
+        call(
+            &app,
+            "PUT",
+            path,
+            a_token,
+            Some(json!({"period":"day","limit_credits":"41","expected_revision":1}))
+        )
+    );
+    let (winner, loser) = if left.status() == StatusCode::OK {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(winner.status(), StatusCode::OK);
+    assert_eq!(loser.status(), StatusCode::CONFLICT);
+    let changed = json_body(winner).await;
+    assert_eq!(changed["id"], first["id"]);
+    assert_eq!(changed["revision"], 2);
+    assert_eq!(changed["consumed_credits"], "31");
+    assert_eq!(changed["reserved_credits"], "30");
+    assert_eq!(changed["remaining_credits"], "0");
+    let listed = call(&app, "GET", path, a_token, None).await;
+    assert_eq!(
+        json_body(listed).await,
+        json!({"version":1,"items":[changed]})
+    );
+    let preserved: (i64, i64) = sqlx::query_as("SELECT limit_credits,revision FROM core_charging.budgets WHERE scope='self' AND user_id=91 AND issuer_user_id=92")
+        .fetch_one(&pool).await.unwrap();
+    assert_eq!(preserved, (7, 1));
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core_charging.policy_events WHERE actor_user_id=91",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
+    role.cleanup().await;
+}

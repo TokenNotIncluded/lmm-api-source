@@ -1,7 +1,7 @@
 name: Signup default routing isolated regression
 on:
   push:
-    branches: [test/lmm-signup-default-groups-20261219, test/lmm-context-warning-20261219, test/lmm-teams-contract-20261219, test/lmm-recovery-email-20261219]
+    branches: [test/lmm-signup-default-groups-20261219, test/lmm-context-warning-20261219, test/lmm-teams-contract-20261219, test/lmm-recovery-email-20261219, test/lmm-personal-budget-20261219]
 permissions:
   contents: read
 jobs:
@@ -66,6 +66,15 @@ jobs:
           name=recovery_email_status_is_self_only_and_requires_current_verified_authority
           cargo +1.100.0 test --locked --test legacy_auth "$name" -- --exact --color=never | tee "$RUNNER_TEMP/recovery-email.log"
           grep -Fx "test $name ... ok" "$RUNNER_TEMP/recovery-email.log"
+      - name: Exercise personal budget HTTP isolation, CAS, and charging projection
+        if: github.ref_name == 'test/lmm-personal-budget-20261219'
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/identity/budgets.rs
+          name=personal_budget_http_isolated_cas_and_usage
+          cargo +1.100.0 test --locked --test identity_http "$name" -- --exact --color=never | tee "$RUNNER_TEMP/personal-budget.log"
+          grep -Fx "test $name ... ok" "$RUNNER_TEMP/personal-budget.log"
       - name: Test configured public signup through a real Core process and restricted role
         working-directory: services/core
         run: |
