@@ -171,12 +171,17 @@ pub(super) async fn load(
     let mut attempts: HashMap<String, Vec<channel_projection::AttemptEvent>> = HashMap::new();
     if administrator {
         for row in sqlx::query(channel_projection::BATCH_ATTEMPTS)
-            .bind(&ids).fetch_all(&mut *connection).await?
+            .bind(&ids)
+            .fetch_all(&mut *connection)
+            .await?
         {
-            attempts.entry(row.try_get("request_id")?).or_default().push(channel_projection::AttemptEvent {
-                event_id: row.try_get("event_id")?,
-                detail: row.try_get("detail")?,
-            });
+            attempts
+                .entry(row.try_get("request_id")?)
+                .or_default()
+                .push(channel_projection::AttemptEvent {
+                    event_id: row.try_get("event_id")?,
+                    detail: row.try_get("detail")?,
+                });
         }
     }
     let mut output = HashMap::new();
