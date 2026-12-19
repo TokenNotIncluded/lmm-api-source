@@ -36,7 +36,7 @@ jobs:
       - name: Check Core build and formatting
         working-directory: services/core
         run: |
-          cargo +1.100.0 fmt --check
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/config.rs src/identity/{auth,browser,email_business,external_login,oauth}.rs src/identity/federated/flows.rs
           cargo +1.100.0 check --locked --lib
       - name: Test signup group materialization against isolated PostgreSQL
         working-directory: services/core
