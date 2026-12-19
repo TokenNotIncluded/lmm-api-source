@@ -42,6 +42,34 @@ test('native identity and financial units remain exact strings beyond JS-safe ID
   expect(nativeUserSchema.safeParse(maximum).success).toBe(true)
 })
 
+test('accepts the live Core wallet fields in a users page without dropping validation', () => {
+  const legacy = nativeUserFixture()
+  if (legacy.wallet.status !== 'available') {
+    throw new Error('synthetic fixture contract')
+  }
+  const row = {
+    ...legacy,
+    wallet: {
+      ...legacy.wallet,
+      wallet_units: '9',
+      sales_credit_units: '42',
+      transferable_units: '9',
+    },
+  }
+  const parsed = nativeUsersResponseSchema.parse(nativeListFixture([row]))
+  expect(parsed.items[0].wallet).toEqual(row.wallet)
+  expect(nativeUsersResponseSchema.parse(nativeListFixture([legacy])).items[0]).toEqual(legacy)
+  for (const change of [
+    { sales_credit_units: '-1' },
+    { transferable_units: '9007199254740992' },
+    { unexpected_wallet_field: '1' },
+  ]) {
+    expect(nativeUsersResponseSchema.safeParse(nativeListFixture([
+      { ...row, wallet: { ...row.wallet, ...change } },
+    ])).success).toBe(false)
+  }
+})
+
 test('malformed, fractional, unsafe or negative-magnitude money is a validation failure, never an exception or zero', () => {
   for (const value of [
     'NaN',

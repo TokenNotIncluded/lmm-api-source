@@ -165,6 +165,9 @@ export const nativeWalletSchema = z.discriminatedUnion('status', [
       unit: z.literal('core_credit'),
       available_units: units,
       wallet_units: magnitude,
+      // Core now projects these independently; older nodes omit both.
+      sales_credit_units: magnitude.optional(),
+      transferable_units: magnitude.optional(),
       reserved_units: magnitude,
       debt_units: magnitude,
       money_basis: z.literal('unknown'),
