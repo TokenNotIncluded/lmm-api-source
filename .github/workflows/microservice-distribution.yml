@@ -156,15 +156,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends protobuf-compiler
 
+          # The offline-upgrade tests reject *all* target database sessions;
+          # keep the disposable engine free of incidental autovacuum clients
+          # while retaining every production fence and assertion.
           db=$(docker run --detach --rm --publish 127.0.0.1::5432 \
             --env POSTGRES_PASSWORD=postgres \
-            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
+            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 -c autovacuum=off)
           trap 'docker rm --force "$db" >/dev/null; rm -rf -- "$CARGO_TARGET_DIR"' EXIT
           for _ in {1..60}; do
             if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q; then break; fi
             sleep 1
           done
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
+          test "$(docker exec "$db" psql -U postgres -d postgres -Atqc 'SHOW autovacuum')" = off
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
 
