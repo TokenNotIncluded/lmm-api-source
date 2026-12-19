@@ -60,16 +60,16 @@ impl Wire {
     fn reply(self) -> Value {
         match self {
             Self::Responses => {
-                json!({"id":"resp_interop","object":"response","model":MODEL,"status":"completed","output":[{"id":"msg_interop","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":MARKER,"annotations":[]}]}],"usage":{"input_tokens":17,"output_tokens":3,"total_tokens":20,"input_tokens_details":{"cached_tokens":0}}})
+                json!({"id":"resp_interop","object":"response","model":MODEL,"status":"completed","output":[{"id":"msg_interop","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":MARKER,"annotations":[]}]}],"usage":{"input_tokens":17,"output_tokens":3,"total_tokens":20,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}})
             }
             Self::Messages => {
-                json!({"id":"msg_interop","type":"message","model":MODEL,"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":MARKER}],"usage":{"input_tokens":17,"output_tokens":3,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}})
+                json!({"id":"msg_interop","type":"message","model":MODEL,"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":MARKER}],"usage":{"input_tokens":17,"output_tokens":3,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output_tokens_details":{"thinking_tokens":0}}})
             }
             Self::Chat => {
-                json!({"id":"chatcmpl-interop","object":"chat.completion","model":MODEL,"choices":[{"index":0,"message":{"role":"assistant","content":MARKER},"finish_reason":"stop"}],"usage":{"prompt_tokens":17,"completion_tokens":3,"total_tokens":20,"prompt_tokens_details":{"cached_tokens":0}}})
+                json!({"id":"chatcmpl-interop","object":"chat.completion","model":MODEL,"choices":[{"index":0,"message":{"role":"assistant","content":MARKER},"finish_reason":"stop"}],"usage":{"prompt_tokens":17,"completion_tokens":3,"total_tokens":20,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0}}})
             }
             Self::Gemini => {
-                json!({"responseId":"gemini-interop","modelVersion":MODEL,"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":MARKER}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":17,"candidatesTokenCount":3,"totalTokenCount":20,"cachedContentTokenCount":0}})
+                json!({"responseId":"gemini-interop","modelVersion":MODEL,"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":MARKER}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":17,"candidatesTokenCount":3,"totalTokenCount":20,"cachedContentTokenCount":0,"thoughtsTokenCount":0}})
             }
         }
     }
@@ -176,7 +176,7 @@ async fn call(
     secret: &str,
     id: &str,
     body: impl Into<Body>,
-) -> (StatusCode, Value) {
+) -> (StatusCode, Value, Option<String>) {
     let request = HttpRequest::builder()
         .method("POST")
         .uri(wire.path())
@@ -187,6 +187,11 @@ async fn call(
         .unwrap();
     let response = gateway.router().oneshot(request).await.unwrap();
     let status = response.status();
+    let request_id = response
+        .headers()
+        .get("x-request-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
     let payload = serde_json::from_slice(&bytes).unwrap_or_else(|err| {
         panic!(
@@ -201,7 +206,7 @@ async fn call(
     })
     .await
     .expect("relay did not finalize");
-    (status, payload)
+    (status, payload, request_id)
 }
 
 #[sqlx::test(migrations = false)]
@@ -227,7 +232,7 @@ async fn protocol_interop_pg_real_json_ingress_egress_matrix(pool: PgPool) {
                 Wire::Gemini => input["model"] = json!(MODEL),
                 _ => {}
             }
-            let (status, output) = call(
+            let (status, output, request_id) = call(
                 &gateway,
                 source,
                 &f.key,
@@ -237,6 +242,23 @@ async fn protocol_interop_pg_real_json_ingress_egress_matrix(pool: PgPool) {
             .await;
             assert_eq!(status, StatusCode::OK, "{source:?}->{target:?}: {output}");
             source.assert_reply(&output, target);
+            let receipt = gateway
+                .bridge
+                .charging
+                .resolve(&request_id.unwrap())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                (
+                    receipt.state.as_str(),
+                    receipt.settled,
+                    receipt.usage.input,
+                    receipt.usage.output
+                ),
+                ("settled", 375, 17, 3),
+                "{source:?}->{target:?}"
+            );
             let hits = supplier.state.hits.lock().unwrap();
             assert_eq!(hits.len(), source_idx + 1, "{source:?}->{target:?}");
             let (path, body) = &hits[source_idx];
@@ -287,7 +309,8 @@ async fn protocol_interop_pg_rejects_real_semantic_controls_before_egress(pool: 
     ] {
         let mut body = Wire::Responses.body();
         body[field] = value;
-        let (status, output) = call(&gateway, Wire::Responses, &f.key, tag, body.to_string()).await;
+        let (status, output, _) =
+            call(&gateway, Wire::Responses, &f.key, tag, body.to_string()).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{tag}: {output}");
         assert_eq!(
             output["error"]["code"], "unsupported_feature",
@@ -296,7 +319,7 @@ async fn protocol_interop_pg_rejects_real_semantic_controls_before_egress(pool: 
         assert!(supplier.state.hits.lock().unwrap().is_empty(), "{tag}");
     }
     let duplicate = r#"{"model":"interop-fixture","input":"fixture","max_output_tokens":64,"reasoning":{"effort":"high","effort":"low"}}"#;
-    let (status, output) = call(&gateway, Wire::Responses, &f.key, "duplicate", duplicate).await;
+    let (status, output, _) = call(&gateway, Wire::Responses, &f.key, "duplicate", duplicate).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{output}");
     assert!(supplier.state.hits.lock().unwrap().is_empty());
 }
@@ -320,7 +343,7 @@ async fn protocol_interop_pg_preserves_media_and_rejects_cross_wire_options(pool
     );
     let mut chat = Wire::Chat.body();
     chat["messages"][0]["content"] = json!([{"type":"text","text":PROMPT},{"type":"image_url","image_url":{"url":format!("data:image/png;base64,{DATA}")}}]);
-    let (status, payload) = call(
+    let (status, payload, _) = call(
         &anth,
         Wire::Chat,
         &f.key,
@@ -345,7 +368,7 @@ async fn protocol_interop_pg_preserves_media_and_rejects_cross_wire_options(pool
     );
     let mut responses = Wire::Responses.body();
     responses["input"] = json!([{"role":"user","content":[{"type":"input_text","text":PROMPT},{"type":"input_image","image_url":format!("data:image/png;base64,{DATA}")}]}]);
-    let (status, payload) = call(
+    let (status, payload, _) = call(
         &gem,
         Wire::Responses,
         &f.key,
@@ -367,7 +390,7 @@ async fn protocol_interop_pg_preserves_media_and_rejects_cross_wire_options(pool
     ] {
         let mut response = Wire::Responses.body();
         response["max_output_tokens"] = json!(cap);
-        let (status, payload) =
+        let (status, payload, _) =
             call(&gem, Wire::Responses, &f.key, name, response.to_string()).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {payload}");
         assert!(
@@ -380,7 +403,7 @@ async fn protocol_interop_pg_preserves_media_and_rejects_cross_wire_options(pool
     }
     let mut chat = Wire::Chat.body();
     chat["max_completion_tokens"] = json!(64);
-    let (status, payload) = call(
+    let (status, payload, _) = call(
         &gem,
         Wire::Chat,
         &f.key,
@@ -400,7 +423,7 @@ async fn protocol_interop_pg_preserves_media_and_rejects_cross_wire_options(pool
         .remove("max_completion_tokens");
     chat["parallel_tool_calls"] = json!(false);
     chat["tools"] = json!([{"type":"function","function":{"name":"fixture","parameters":{"type":"object","properties":{}}}}]);
-    let (status, payload) = call(
+    let (status, payload, _) = call(
         &gem,
         Wire::Chat,
         &f.key,

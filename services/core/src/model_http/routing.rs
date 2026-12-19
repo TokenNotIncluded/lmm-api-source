@@ -457,6 +457,15 @@ impl Bridge {
         .with_payload_policy(attempt.payload_policy())
         .with_cache_creation_mode(price.tiered.as_ref().and_then(|t| t.cache_creation_mode))
         .with_availability_guard(Arc::new(move || availability.is_available()));
+        route.absent_cache_write_is_zero = !passthrough
+            && upstream != crate::relay::UpstreamProtocol::Anthropic
+            && request.client == ClientProtocol::Anthropic
+            && client_protocol_for_upstream(upstream) == attempt.protocol()
+            && self
+                .provider_policy
+                .reservation_metadata(&attempt)?
+                .1
+                .missing_cache_creation_tokens_is_zero;
         route.overrides = attempt.overrides.clone();
         route.model_attempt = Some(attempt.clone());
         if passthrough {
@@ -482,6 +491,16 @@ impl Bridge {
             },
             route,
         ))
+    }
+}
+
+fn client_protocol_for_upstream(protocol: crate::relay::UpstreamProtocol) -> Protocol {
+    use crate::relay::UpstreamProtocol;
+    match protocol {
+        UpstreamProtocol::Chat => Protocol::OpenAiChat,
+        UpstreamProtocol::Responses => Protocol::OpenAiResponses,
+        UpstreamProtocol::Anthropic => Protocol::AnthropicMessages,
+        UpstreamProtocol::Gemini => Protocol::Gemini,
     }
 }
 

@@ -34,6 +34,7 @@ pub(crate) struct Encoder {
     stop_sequence: Option<String>,
     usage: Usage,
     anthropic_input_tokens: Option<u64>,
+    pub(super) absent_cache_write_is_zero: bool,
     initial_anthropic_input: bool,
     finish: Option<FinishReason>,
     bytes: usize,
@@ -94,6 +95,7 @@ impl Encoder {
             stop_sequence: None,
             usage: Usage::default(),
             anthropic_input_tokens: None,
+            absent_cache_write_is_zero: false,
             initial_anthropic_input: false,
             finish: None,
             bytes: 0,
@@ -844,6 +846,39 @@ mod writer_contract_tests {
         assert!(encoder.consume(Event::Done).unwrap().is_empty());
         encoder.terminal().unwrap().concat()
     }
+    #[test]
+    fn anthropic_output_projection_only_uses_proven_absent_cache_write() {
+        for streaming in [false, true] {
+            let mut e = encoder(ClientProtocol::Anthropic, streaming);
+            e.usage.input_tokens = Some(17);
+            e.usage.output_tokens = Some(3);
+            e.usage.cached_input_tokens = Some(2);
+            assert!(matches!(
+                e.native_usage(),
+                Err(RelayError::Protocol("missing cache creation usage"))
+            ));
+            e.absent_cache_write_is_zero = true;
+            let projected = e.native_usage().unwrap();
+            assert_eq!(projected["input_tokens"], 15);
+            assert!(projected.get("cache_creation_input_tokens").is_none());
+            assert_eq!(e.usage().cache_creation_input_tokens, None);
+            e.usage.openai_cache_write_details = Some(crate::relay::OpenAiCacheWriteDetails {
+                ttl_30m_tokens: Some(1),
+                ttl_12h_tokens: None,
+            });
+            assert!(matches!(
+                e.native_usage(),
+                Err(RelayError::Protocol("missing cache creation usage"))
+            ));
+            e.usage.openai_cache_write_details = None;
+            e.usage.cache_creation_input_tokens = Some(3);
+            let projected = e.native_usage().unwrap();
+            assert_eq!(projected["input_tokens"], 12);
+            assert_eq!(projected["cache_creation_input_tokens"], 3);
+            assert_eq!(e.usage().cache_creation_input_tokens, Some(3));
+        }
+    }
+
     #[test]
     fn stream_pending_output_preserves_large_deltas() {
         for content in ["x".repeat(16 * 1024), "\u{1}".repeat(16 * 1024)] {

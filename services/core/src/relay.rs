@@ -1331,6 +1331,9 @@ impl Worker {
             route.payload_policy,
             crate::routing::PayloadPolicy::LegacyOpenRouterChatUsageV1
         ));
+        // Use the final selected attempt's immutable observation contract, not
+        // the first attempted route or any choice made by the upstream body.
+        self.encoder.absent_cache_write_is_zero = route.absent_cache_write_is_zero;
         decoder.check_service_tier_headers(response.headers())?;
         if self.request.stream {
             self.stop_keepalive().await?;

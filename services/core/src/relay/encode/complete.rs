@@ -89,6 +89,12 @@ impl Encoder {
             } else {
                 let write = usage
                     .effective_cache_creation_input_tokens()?
+                    .or_else(|| {
+                        (self.absent_cache_write_is_zero
+                            && usage.cache_creation_details.is_none()
+                            && usage.openai_cache_write_details.is_none())
+                        .then_some(0)
+                    })
                     .ok_or(RelayError::Protocol("missing cache creation usage"))?;
                 usage
                     .input_tokens

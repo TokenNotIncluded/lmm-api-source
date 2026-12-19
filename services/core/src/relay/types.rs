@@ -467,6 +467,8 @@ pub struct Route {
     pub(crate) endpoint: Url,
     pub(crate) credential: HeaderValue,
     pub(crate) cache_creation_mode: Option<CacheCreationMode>,
+    /// Projection-only fact from the same reviewed provider contract used for reservation.
+    pub(crate) absent_cache_write_is_zero: bool,
     pub(crate) payload_policy: crate::routing::PayloadPolicy,
     availability: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     pub(crate) overrides: Option<crate::routing::model_policy::ChannelOverrides>,
@@ -598,6 +600,7 @@ impl Route {
             credential,
             price_version,
             cache_creation_mode: None,
+            absent_cache_write_is_zero: false,
             payload_policy: crate::routing::PayloadPolicy::Adapt,
             model_attempt: None,
             overrides: None,
