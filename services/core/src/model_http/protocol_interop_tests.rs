@@ -300,3 +300,121 @@ async fn protocol_interop_pg_rejects_real_semantic_controls_before_egress(pool: 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{output}");
     assert!(supplier.state.hits.lock().unwrap().is_empty());
 }
+
+#[sqlx::test(migrations = false)]
+async fn protocol_interop_pg_preserves_media_and_rejects_cross_wire_options(pool: PgPool) {
+    // Small deterministic fixture tokens: projection proves bytes and MIME, not image decoding.
+    const DATA: &str = "AQID";
+    let f = native_http::test_support::fixture(pool, 100_000, &[MODEL]).await;
+    let role = RuntimeRole::create(&f.pool).await;
+    role.optional("core_charging").await;
+    role.optional("core_model").await;
+    let messages = Supplier::start(Wire::Messages).await;
+    let anth = text_request_tests::gateway(
+        &role.pool,
+        &messages.base,
+        Wire::Messages.target(),
+        &[MODEL],
+        1,
+        false,
+    );
+    let mut chat = Wire::Chat.body();
+    chat["messages"][0]["content"] = json!([{"type":"text","text":PROMPT},{"type":"image_url","image_url":{"url":format!("data:image/png;base64,{DATA}")}}]);
+    let (status, payload) = call(
+        &anth,
+        Wire::Chat,
+        &f.key,
+        "media-chat-messages",
+        chat.to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{payload}");
+    let forwarded = messages.state.hits.lock().unwrap()[0].1["messages"][0]["content"][1].clone();
+    assert_eq!(forwarded["type"], "image");
+    assert_eq!(forwarded["source"]["media_type"], "image/png");
+    assert_eq!(forwarded["source"]["data"], DATA);
+
+    let gemini = Supplier::start(Wire::Gemini).await;
+    let gem = text_request_tests::gateway(
+        &role.pool,
+        &gemini.base,
+        Wire::Gemini.target(),
+        &[MODEL],
+        1,
+        false,
+    );
+    let mut responses = Wire::Responses.body();
+    responses["input"] = json!([{"role":"user","content":[{"type":"input_text","text":PROMPT},{"type":"input_image","image_url":format!("data:image/png;base64,{DATA}")}]}]);
+    let (status, payload) = call(
+        &gem,
+        Wire::Responses,
+        &f.key,
+        "media-responses-gemini",
+        responses.to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{payload}");
+    let forwarded =
+        gemini.state.hits.lock().unwrap()[0].1["contents"][0]["parts"][1]["inlineData"].clone();
+    assert_eq!(forwarded["mimeType"], "image/png");
+    assert_eq!(forwarded["data"], DATA);
+
+    // No desired semantics can be lost: reject conflicting/global bounds and
+    // Gemini's inability to ensure serial execution before touching the supplier.
+    for (name, cap, expected) in [
+        ("over-cap", 1001, "invalid output token limit"),
+        ("under-min", 15, "max_output_tokens must be at least 16"),
+    ] {
+        let mut response = Wire::Responses.body();
+        response["max_output_tokens"] = json!(cap);
+        let (status, payload) =
+            call(&gem, Wire::Responses, &f.key, name, response.to_string()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {payload}");
+        assert!(
+            payload["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(expected),
+            "{payload}"
+        );
+    }
+    let mut chat = Wire::Chat.body();
+    chat["max_completion_tokens"] = json!(64);
+    let (status, payload) = call(
+        &gem,
+        Wire::Chat,
+        &f.key,
+        "conflicting-output-caps",
+        chat.to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
+    assert!(
+        payload["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting output limits")
+    );
+    chat.as_object_mut()
+        .unwrap()
+        .remove("max_completion_tokens");
+    chat["parallel_tool_calls"] = json!(false);
+    chat["tools"] = json!([{"type":"function","function":{"name":"fixture","parameters":{"type":"object","properties":{}}}}]);
+    let (status, payload) = call(
+        &gem,
+        Wire::Chat,
+        &f.key,
+        "gemini-serial-tools",
+        chat.to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
+    assert!(
+        payload["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Gemini cannot enforce serial tool calls")
+    );
+    assert_eq!(gemini.state.hits.lock().unwrap().len(), 1);
+    assert_eq!(messages.state.hits.lock().unwrap().len(), 1);
+}
