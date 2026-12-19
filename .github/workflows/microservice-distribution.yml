@@ -141,6 +141,16 @@ jobs:
         run: |
           echo "SOURCE_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+      - name: Restore Core regression dependencies
+        id: core-regression-cache
+        if: matrix.component == 'core'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ${{ runner.temp }}/openrouter-wallet-target
+          key: core-regression-deps-v1-ubuntu2404-${{ runner.arch }}-rust1.100.0-${{ hashFiles('services/core/Cargo.lock', 'services/core/Cargo.toml') }}
       - name: Require OpenRouter streaming and wallet receipts for the Core archive
         if: matrix.component == 'core'
         working-directory: services/core
@@ -155,16 +165,22 @@ jobs:
           sudo --preserve-env=GITHUB_ACTIONS python3 ../../scripts/prepare-ci-apt.py
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends protobuf-compiler
+          # Only reuse dependencies; always compile and run this revision's own tests.
+          cargo +1.100.0 clean -p lmm-core
 
+          # The offline-upgrade tests reject *all* target database sessions;
+          # keep the disposable engine free of incidental autovacuum clients
+          # while retaining every production fence and assertion.
           db=$(docker run --detach --rm --publish 127.0.0.1::5432 \
             --env POSTGRES_PASSWORD=postgres \
-            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873)
-          trap 'docker rm --force "$db" >/dev/null; rm -rf -- "$CARGO_TARGET_DIR"' EXIT
+            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 -c autovacuum=off)
+          trap 'docker rm --force "$db" >/dev/null' EXIT
           for _ in {1..60}; do
             if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q; then break; fi
             sleep 1
           done
           docker exec "$db" pg_isready -h 127.0.0.1 -U postgres -q
+          test "$(docker exec "$db" psql -U postgres -d postgres -Atqc 'SHOW autovacuum')" = off
           address=$(docker port "$db" 5432/tcp)
           export DATABASE_URL="postgres://postgres:postgres@$address/postgres"
 
@@ -243,6 +259,16 @@ jobs:
           if grep -Fq "fn admin_password_reset_revokes_sessions_and_replaces_the_login_password" tests/admin_management.rs; then
             require_test admin_password_reset_revokes_sessions_and_replaces_the_login_password --test admin_management
           fi
+          cargo +1.100.0 clean -p lmm-core
+      - name: Save Core regression dependencies
+        if: matrix.component == 'core' && steps.core-regression-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ${{ runner.temp }}/openrouter-wallet-target
+          key: ${{ steps.core-regression-cache.outputs.cache-primary-key }}
       - name: Reuse the qualified Core for this exact source and compiler
         id: qualified
         if: matrix.component == 'core'
