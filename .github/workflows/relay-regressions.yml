@@ -91,6 +91,8 @@ jobs:
             gemini_long_decode_keeps_continuation_token_and_maps_finish_reasons
             route_failover_pg_safe_failures_keep_one_frozen_bill
             route_failover_pg_unknown_and_partial_tool_results_never_replay
+            protocol_stream_turn_pg_parallel_calls_and_results_across_both_wires
+            protocol_stream_turn_pg_interrupted_tool_has_no_success_terminal_or_settlement
             ws06_official_exact_rejects_before_handshake_and_unknown_usage_holds
             ws_reported_tier_difference_settles_once_at_the_frozen_price
             reports_only_unknown_or_mismatched_tiers
