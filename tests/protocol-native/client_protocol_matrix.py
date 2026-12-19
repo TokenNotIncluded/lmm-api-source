@@ -63,7 +63,9 @@ class H(http.server.BaseHTTPRequestHandler):
   if route == '/v1/messages/count_tokens': return self.json({'input_tokens':12})
   if route == '/v1/responses':
    r=response(model)
-   if not b.get('stream'): return self.json(r)
+   if not b.get('stream'):
+    rows[-1]['completed_fixture_reply']=True
+    return self.json(r)
    if wants_tool:
     args=json.dumps(tool_args)
     item=dict(type='function_call',id='fc_fixture_0',call_id=CALL,name=tool,arguments=args,status='completed')
@@ -89,7 +91,9 @@ class H(http.server.BaseHTTPRequestHandler):
   elif route == '/v1/messages':
    usage={'input_tokens':12,'output_tokens':4,'cache_creation_input_tokens':0,'cache_read_input_tokens':0}
    msg=dict(id='msg_fixture_text',type='message',role='assistant',model=model,content=[],stop_reason=None,stop_sequence=None,usage=dict(usage,output_tokens=0))
-   if not b.get('stream'): return self.json(dict(msg,content=[{'type':'text','text':MARK}],stop_reason='end_turn',usage=usage))
+   if not b.get('stream'):
+    rows[-1]['completed_fixture_reply']=True
+    return self.json(dict(msg,content=[{'type':'text','text':MARK}],stop_reason='end_turn',usage=usage))
    if wants_tool:
     args=json.dumps(tool_args)
     msg['id']='msg_fixture_tool'
@@ -103,6 +107,7 @@ class H(http.server.BaseHTTPRequestHandler):
      ('message_delta',{'delta':{'stop_reason':'end_turn','stop_sequence':None},'usage':usage}),('message_stop',{})]
   else: return self.json({'error':{'message':'unexpected fixture path'}},404)
   raw=''.join(f"event: {name}\ndata: {json.dumps(dict(value,type=name,sequence_number=i) if route=='/v1/responses' else dict(value,type=name))}\n\n" for i,(name,value) in enumerate(events)).encode()
+  rows[-1]['completed_fixture_reply']=True
   self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
 def base_env(root):
  keys=('PATH','SystemRoot','SYSTEMROOT','WINDIR','PATHEXT','ComSpec','LANG','LC_ALL')
@@ -156,8 +161,15 @@ def run(which, path, launcher, url, root, tools, external):
  before=len(rows)
  p=subprocess.run([path,*launcher,*args],cwd=root/'work',env=env,stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=95 if which.startswith('magpie-') else 60)
  hits=rows[before:]
- ok=p.returncode==0 and ('✓' in p.stdout if which.startswith('magpie-') else MARK in p.stdout) and (
-   external or any(i['route'] in ('/v1/messages','/v1/responses') for i in hits))
+ if which.startswith('magpie-'):
+  # The native CLI exits nonzero for any failed provider Result. Do not look for
+  # localized/colored terminal glyphs: check the matching completed mock reply.
+  expected='/v1/responses' if which=='magpie-responses' else '/v1/messages'
+  ok=p.returncode==0 and (external or any(i.get('completed_fixture_reply') and
+    i['route']==expected and i['model']==MODEL for i in hits))
+ else:
+  ok=p.returncode==0 and MARK in p.stdout and (
+    external or any(i.get('completed_fixture_reply') and i['route'] in ('/v1/messages','/v1/responses') for i in hits))
  if tools and not external:
   ok=ok and sum(i.get('tool_result',False) for i in hits)==1
  failure=None
