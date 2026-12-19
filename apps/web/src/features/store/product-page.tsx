@@ -1,6 +1,12 @@
 /* Copyright (C) 2026 LIghtJUNction; SPDX-License-Identifier: AGPL-3.0-or-later */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type SetStateAction,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -470,6 +476,10 @@ function ResolvedStoreCheckout({
       }
     }
   }, [recovery.order, actorScope, user?.id, client, guest.session])
+  const recoveryActionRef = useRef(false)
+  const [recoveryAction, setRecoveryAction] = useState<
+    'check' | 'retry' | null
+  >(null)
   const recoveryBusy = busy || recovery.loading || config.isPending
   const settled =
     recovery.record?.state === 'known' && !!recovery.record.orderId
@@ -554,11 +564,14 @@ function ResolvedStoreCheckout({
     if (
       (!retry && (!valid || !config.data || recovery.record)) ||
       recoveryBusy ||
+      recoveryActionRef.current ||
       (!user && !guest.session) ||
       checkoutCount === undefined
     ) {
       return
     }
+    recoveryActionRef.current = true
+    if (retry) setRecoveryAction('retry')
     setBusy(true)
     setError(null)
     try {
@@ -643,6 +656,24 @@ function ResolvedStoreCheckout({
         await sellerTerms.refresh()
       }
     } finally {
+      recoveryActionRef.current = false
+      setRecoveryAction(null)
+      setBusy(false)
+    }
+  }
+  async function checkOrder() {
+    if (recoveryBusy || recoveryActionRef.current) return
+    recoveryActionRef.current = true
+    setRecoveryAction('check')
+    setBusy(true)
+    setError(null)
+    try {
+      await recovery.recover()
+    } catch (issue) {
+      setError(issue)
+    } finally {
+      recoveryActionRef.current = false
+      setRecoveryAction(null)
       setBusy(false)
     }
   }
@@ -696,9 +727,9 @@ function ResolvedStoreCheckout({
     return <StoreNativeProduct product={product} />
   }
   return (
-    <aside className='bg-card space-y-4 rounded-lg border p-5 lg:sticky lg:top-24'>
+    <aside className='bg-card space-y-4 rounded-xl border p-4 sm:p-5 lg:sticky lg:top-24'>
       <div className='space-y-1'>
-        <div className='text-xl font-semibold'>
+        <div className='text-2xl font-semibold tabular-nums'>
           {(result?.order.unit_price_quota ?? unitPrice) === undefined ? (
             '—'
           ) : (
@@ -714,38 +745,57 @@ function ResolvedStoreCheckout({
               })}
         </p>
       </div>
-      <StoreError error={error || recovery.error || guestDetailError} />
+      <StoreError
+        error={
+          recovery.record && !result
+            ? guestDetailError
+            : error || recovery.error || guestDetailError
+        }
+      />
       {!config.data && (
         <StoreError error={config.error} retry={() => void config.refetch()} />
       )}
       {recovery.record && !result && (
-        <div className='space-y-2 rounded-md border p-3 text-sm'>
-          {!error && !recovery.error && <p>{t(accessCopy.orderUnknown)}</p>}
-          {(recoverySupported || recovery.record.orderId) && (
-            <Button
-              variant='outline'
-              disabled={recoveryBusy}
-              onClick={() => {
-                setBusy(true)
-                setError(null)
-                void recovery
-                  .recover()
-                  .catch(setError)
-                  .finally(() => setBusy(false))
-              }}
-            >
-              {t(accessCopy.orderCheck)}
-            </Button>
-          )}
-          {recovery.record.state === 'unknown' && (
-            <Button
-              variant='outline'
-              disabled={recoveryBusy}
-              onClick={() => void checkout(false, true)}
-            >
-              {t(accessCopy.orderRetry)}
-            </Button>
-          )}
+        <div className='bg-muted/30 space-y-3 rounded-lg border p-4'>
+          <p
+            role='status'
+            className='text-muted-foreground text-sm leading-relaxed'
+          >
+            {t(
+              recoveryAction === 'retry'
+                ? 'Retrying...'
+                : recoveryAction === 'check' || recovery.loading
+                  ? 'Checking…'
+                  : recovery.absent
+                    ? accessCopy.orderAbsent
+                    : accessCopy.orderUnknown
+            )}
+          </p>
+          <StoreError error={error || recovery.error} />
+          <div className='flex flex-wrap gap-2'>
+            {(recoverySupported || recovery.record.orderId) && (
+              <Button
+                size='sm'
+                variant={recovery.absent ? 'outline' : 'default'}
+                disabled={recoveryBusy}
+                onClick={() => void checkOrder()}
+              >
+                {t(accessCopy.orderCheck)}
+              </Button>
+            )}
+            {recovery.record.state === 'unknown' && (
+              <Button
+                size='sm'
+                variant={
+                  recovery.absent || !recoverySupported ? 'default' : 'outline'
+                }
+                disabled={recoveryBusy}
+                onClick={() => void checkout(false, true)}
+              >
+                {t(accessCopy.orderRetry)}
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {guestAllowed && (

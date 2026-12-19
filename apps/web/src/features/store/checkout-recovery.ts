@@ -73,6 +73,7 @@ export function useStoreCheckoutRecovery({
       : ''
   const order = orderActor === expectedActor ? storedOrder : null
   const [loading, setLoading] = useState(Boolean(userId || guest))
+  const [absentKey, setAbsentKey] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
   const capture = useCallback(() => {
     const auth = useAuthStore.getState().auth
@@ -145,6 +146,8 @@ export function useStoreCheckoutRecovery({
       const credentials = capture()
       const head = saved ?? recordRef.current
       if (!head) return null
+      setAbsentKey(null)
+      setError(null)
       let full: StoreOrder | null = null
       if (!supported && !head.orderId) {
         setError(new Error(copy.orderUnknown))
@@ -167,7 +170,8 @@ export function useStoreCheckoutRecovery({
         setError(null)
         return full
       }
-      setError(new Error(copy.orderAbsent))
+      if (!head.orderId && head.state === 'unknown')
+        setAbsentKey(head.requestKey)
       return null
     },
     [capture, journal, supported, publishOrder]
@@ -189,6 +193,7 @@ export function useStoreCheckoutRecovery({
   ) {
     setInitialization({ productId, userId, guest, supported, onOrderAccepted })
     setRecord(null)
+    setAbsentKey(null)
     setOrder(null)
     setError(null)
     setLoading(Boolean(userId || guest))
@@ -230,7 +235,10 @@ export function useStoreCheckoutRecovery({
     const credentials = capture()
     const head = recordRef.current
     let prepared
-    if (retry && head) {
+    setAbsentKey(null)
+    setError(null)
+    if (retry) {
+      if (!head) throw new StoreCheckoutIntentError('needs-recovery')
       // The original versions are replay facts, never consent to updated terms.
       const exact = {
         ...storeCheckoutReplayFields(head),
@@ -413,6 +421,10 @@ export function useStoreCheckoutRecovery({
     order,
     loading,
     error,
+    absent:
+      !!record &&
+      record.actor === expectedActor &&
+      record.requestKey === absentKey,
     submit,
     recover,
     refreshOrder,
