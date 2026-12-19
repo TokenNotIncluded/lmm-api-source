@@ -37,6 +37,137 @@ mod vscode_rejection;
 
 const ISSUER: &str = "https://pi-issuer.example.test";
 
+#[sqlx::test(migrations = false)]
+async fn opencode_wallet_budget_rechecks_available_funds_and_keeps_prior_grants(pool: PgPool) {
+    use lmm_core::{
+        billing::ledger::{Action, Request as LedgerRequest},
+        identity::grants::{ConsentPage, LmmIssuer},
+    };
+
+    async fn prompt(f: &pi::Fixture, issuer: &LmmIssuer) -> ConsentPage {
+        let mut request = f.request();
+        request.client_id = "lmm-opencode".into();
+        request.scope = "catalog:read balance:read usage:read models:invoke".into();
+        let first = issuer.begin(request).await.unwrap();
+        issuer
+            .continue_authorization(&first.binding, &first.csrf, Some(&f.refresh))
+            .await
+            .unwrap()
+    }
+
+    async fn hold(f: &pi::Fixture, operation_key: &str, amount: i64) {
+        f.ledger
+            .execute(&LedgerRequest {
+                scope: "opencode-wallet-budget-test".into(),
+                operation_key: operation_key.into(),
+                actor_user_id: Some(f.user),
+                reason: "Synthetic concurrent wallet reservation".into(),
+                action: Action::Reserve {
+                    account_id: f.account,
+                    amount_units: amount.try_into().unwrap(),
+                },
+            })
+            .await
+            .unwrap();
+    }
+
+    pi::with_provider_fixture(pool, |f| async move {
+        let previous_grant = f.token_for_client("lmm-opencode", 40).await;
+        let static_policy = LmmProfile::new(ISSUER, vec!["allowed".into()])
+            .unwrap()
+            .with_provider_budget_limit("lmm-opencode", 50)
+            .unwrap();
+        let policy = static_policy
+            .clone()
+            .with_opencode_wallet_snapshot_budget()
+            .unwrap();
+        let issuer = f
+            .issuer_for_profile(policy, pi::ManagedKeyring::Missing)
+            .await;
+        let initial = f.ledger.balance(f.account).await.unwrap().available_units;
+        assert!(initial > 300);
+        let consent = prompt(&f, &issuer).await;
+        assert!(consent.budget_uses_wallet_snapshot);
+        assert_eq!(consent.maximum_budget_credits, Some(initial));
+
+        hold(&f, "funds-before-approval", initial - 300).await;
+        assert!(
+            issuer
+                .consent_with_budget(
+                    &consent.binding,
+                    &consent.csrf,
+                    Some(&f.refresh),
+                    true,
+                    Some(initial),
+                )
+                .await
+                .is_err()
+        );
+        for invalid in [None, Some(0)] {
+            let consent = prompt(&f, &issuer).await;
+            assert_eq!(consent.maximum_budget_credits, Some(300));
+            assert!(
+                issuer
+                    .consent_with_budget(
+                        &consent.binding, &consent.csrf, Some(&f.refresh), true, invalid
+                    )
+                    .await
+                    .is_err()
+            );
+        }
+        for accepted in [1, 250] {
+            let consent = prompt(&f, &issuer).await;
+            issuer
+                .consent_with_budget(
+                    &consent.binding,
+                    &consent.csrf,
+                    Some(&f.refresh),
+                    true,
+                    Some(accepted),
+                )
+                .await
+                .unwrap();
+        }
+        let approved: Vec<i64> = sqlx::query_scalar(
+            "SELECT budget_credits FROM core_oauth.families WHERE client_id='lmm-opencode' ORDER BY budget_credits"
+        )
+        .fetch_all(&f.owner)
+        .await
+        .unwrap();
+        assert_eq!(approved, vec![1, 40, 250]);
+        assert_eq!(
+            f.ledger.balance(f.account).await.unwrap().available_units,
+            300
+        );
+
+        hold(&f, "zero-spendable", 300).await;
+        let consent = prompt(&f, &issuer).await;
+        assert_eq!(consent.maximum_budget_credits, Some(0));
+        assert!(
+            issuer
+                .consent_with_budget(
+                    &consent.binding, &consent.csrf, Some(&f.refresh), true, Some(1)
+                )
+                .await
+                .is_err()
+        );
+        let consent = prompt(&f, &issuer).await;
+        issuer
+            .consent_with_budget(&consent.binding, &consent.csrf, Some(&f.refresh), false, None)
+            .await
+            .unwrap();
+
+        let restored = f
+            .issuer_for_profile(static_policy, pi::ManagedKeyring::Missing)
+            .await;
+        let consent = prompt(&f, &restored).await;
+        assert!(!consent.budget_uses_wallet_snapshot);
+        assert_eq!(consent.maximum_budget_credits, Some(50));
+        assert!(restored.catalog(&previous_grant.access_token).await.is_ok());
+    })
+    .await;
+}
+
 async fn refresh_http(f: &pi::Fixture, client: &str, refresh: &str) -> reqwest::Response {
     f.client
         .post(format!("{}/api/oauth2/token", f.base))

@@ -28,6 +28,7 @@ pub struct ConsentPage {
     /// Canonical loopback callback from the validated authorization request.
     pub redirect_uri: String,
     pub maximum_budget_credits: Option<i64>,
+    pub budget_uses_wallet_snapshot: bool,
     pub groups: Vec<String>,
     pub installation_id: Option<String>,
     pub display_label: Option<String>,
@@ -277,6 +278,12 @@ impl LmmIssuer {
             .bind(identity.map(|v|v.sid.as_str())).bind(granted)
             .bind(predecessor.map(digest).transpose()?).bind(&request.client_id).bind(request.scope.split(' ').map(str::to_owned).collect::<Vec<_>>()).fetch_optional(&mut *c).await?
             .ok_or(IdentityError::Unauthorized)?;
+        let maximum_budget_credits = if protocol::is_model_client(&request.client_id) {
+            self.browser_budget_ceiling(c, &request.client_id, identity.map(|actor| actor.user))
+                .await?
+        } else {
+            None
+        };
         let account = if let Some(identity) = identity {
             Some(
                 sqlx::query_scalar(
@@ -298,16 +305,42 @@ impl LmmIssuer {
             account,
             client_id: request.client_id.clone(),
             redirect_uri: request.redirect_uri.clone(),
-            maximum_budget_credits: if protocol::is_model_client(&request.client_id) {
-                self.profile.model_budget_limit(&request.client_id)
-            } else {
-                None
-            },
+            maximum_budget_credits,
+            budget_uses_wallet_snapshot: self
+                .profile
+                .uses_wallet_snapshot_budget(&request.client_id),
             groups: groups.to_vec(),
             installation_id: None,
             display_label,
         })
     }
+    async fn browser_budget_ceiling(
+        &self,
+        c: &mut PgConnection,
+        client: &str,
+        user: Option<i64>,
+    ) -> Result<Option<i64>> {
+        let configured = self.profile.model_budget_limit(client);
+        let (true, Some(user), Some(_)) = (
+            self.profile.uses_wallet_snapshot_budget(client),
+            user,
+            configured,
+        ) else {
+            return Ok(configured);
+        };
+        // Native personal session is verified by the caller. The wallet quota
+        // excludes holds and accounts for debt; core-charging can spend sales
+        // credits. This read does not reserve or charge anything.
+        let available = match crate::financial_profile::read_wallet(c, user).await {
+            Ok(wallet) => wallet.quota,
+            Err(crate::financial_profile::ProfileError::Unavailable) => 0,
+            Err(_) => return Err(IdentityError::Storage),
+        };
+        Ok(Some(
+            available.clamp(0, protocol::MAX_WALLET_SNAPSHOT_BUDGET),
+        ))
+    }
+
     pub(super) async fn consume(
         &self,
         c: &mut PgConnection,
@@ -490,8 +523,8 @@ impl LmmIssuer {
         let scopes: Vec<String> = row.try_get("granted_scopes")?;
         let (purpose, budget) = if protocol::is_model_client(&client) {
             let maximum = self
-                .profile
-                .model_budget_limit(&client)
+                .browser_budget_ceiling(&mut tx, &client, allow.then_some(identity.user))
+                .await?
                 .ok_or(IdentityError::Forbidden)?;
             if allow && budget_credits.is_none_or(|v| v <= 0 || v > maximum) {
                 tx.commit().await?;

@@ -34,6 +34,8 @@ pub(super) fn is_managed_client(client: &str) -> bool {
     managed_application(client).is_some()
 }
 const MAX_GROUPS: usize = 64;
+pub(super) const MAX_WALLET_SNAPSHOT_BUDGET: i64 = 9_007_199_254_740_991;
+const OPENCODE_CLIENT: &str = "lmm-opencode";
 
 /// Historical model-source identity, independent of current issuance settings.
 pub(super) fn is_model_client(client: &str) -> bool {
@@ -48,6 +50,7 @@ pub struct LmmProfile {
     groups: BTreeSet<String>,
     pi_max_credits: Option<i64>,
     provider_max_credits: BTreeMap<String, i64>,
+    opencode_wallet_snapshot_budget: bool,
     managed_max_credits: Option<i64>,
     magpie_max_credits: Option<i64>,
     isolated_loopback_test: bool,
@@ -99,6 +102,7 @@ impl LmmProfile {
             groups: allowed,
             pi_max_credits: None,
             provider_max_credits: BTreeMap::new(),
+            opencode_wallet_snapshot_budget: false,
             managed_max_credits: None,
             magpie_max_credits: None,
             isolated_loopback_test,
@@ -134,6 +138,17 @@ impl LmmProfile {
         self.provider_max_credits.insert(client.to_owned(), maximum);
         Ok(self)
     }
+    /// Explicit policy for this one already-enabled client.
+    pub fn with_opencode_wallet_snapshot_budget(mut self) -> Result<Self> {
+        if self.model_budget_limit(OPENCODE_CLIENT).is_none() {
+            return Err(IdentityError::Invalid);
+        }
+        self.opencode_wallet_snapshot_budget = true;
+        Ok(self)
+    }
+    pub(super) fn uses_wallet_snapshot_budget(&self, client: &str) -> bool {
+        client == OPENCODE_CLIENT && self.opencode_wallet_snapshot_budget
+    }
     pub fn with_managed_budget_limit(mut self, maximum: i64) -> Result<Self> {
         if !(1..=9_007_199_254_740_991).contains(&maximum) {
             return Err(IdentityError::Invalid);
@@ -158,9 +173,16 @@ impl LmmProfile {
         }
     }
     pub(super) fn validate_model_budget(&self, client: &str, budget: Option<i64>) -> Result<i64> {
-        let maximum = self
+        let configured = self
             .model_budget_limit(client)
             .ok_or(IdentityError::Forbidden)?;
+        // Wallet-snapshot issuance already verifies the approved finite amount.
+        // Delegation checks that persisted amount, never recalculates or raises it.
+        let maximum = if self.uses_wallet_snapshot_budget(client) {
+            MAX_WALLET_SNAPSHOT_BUDGET
+        } else {
+            configured
+        };
         match budget {
             Some(value) if (1..=maximum).contains(&value) => Ok(value),
             _ => Err(IdentityError::Unauthorized),
@@ -556,6 +578,43 @@ mod tests {
         for client in ["unknown", "lmm-pi", "lmm-cc-switch", "lmm-dsh "] {
             assert!(base.clone().with_provider_budget_limit(client, 70).is_err());
         }
+    }
+    #[test]
+    fn wallet_snapshot_is_an_opt_in_for_opencode_and_remains_finite() {
+        let base = LmmProfile::new("https://issuer.example.test", vec!["allowed".into()]).unwrap();
+        assert!(base.clone().with_opencode_wallet_snapshot_budget().is_err());
+        let base = base
+            .with_provider_budget_limit("lmm-opencode", 50)
+            .unwrap()
+            .with_provider_budget_limit("lmm-dsh", 70)
+            .unwrap();
+        assert!(
+            base.validate_model_budget("lmm-opencode", Some(225))
+                .is_err()
+        );
+        let opted_in = base.with_opencode_wallet_snapshot_budget().unwrap();
+        for approved in [1, 40, 225] {
+            assert_eq!(
+                opted_in
+                    .validate_model_budget("lmm-opencode", Some(approved))
+                    .unwrap(),
+                approved
+            );
+        }
+        for invalid in [
+            None,
+            Some(0),
+            Some(-1),
+            Some(MAX_WALLET_SNAPSHOT_BUDGET + 1),
+        ] {
+            assert!(
+                opted_in
+                    .validate_model_budget("lmm-opencode", invalid)
+                    .is_err()
+            );
+        }
+        assert!(!opted_in.uses_wallet_snapshot_budget("lmm-dsh"));
+        assert!(opted_in.validate_model_budget("lmm-dsh", Some(71)).is_err());
     }
     #[test]
     fn stored_handles_preserve_hex_contract_without_accepting_bearer_aliases() {
