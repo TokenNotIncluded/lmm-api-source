@@ -11,7 +11,7 @@ use axum::{
     routing::get,
 };
 use serde_json::{Value, json};
-use sqlx::{PgPool, Postgres, Row, Transaction};
+use sqlx::{Acquire, PgPool, Postgres, Row, Transaction};
 use std::{
     collections::{BTreeMap, VecDeque},
     net::SocketAddr,
@@ -37,6 +37,9 @@ pub(crate) fn router_with_prices(pool: PgPool, prices: crate::pricing_http::Pric
         .route("/v1/pricing", get(pricing::read))
         .route("/v1/balance", get(balance))
         .route("/v1/usage", get(usage))
+        .route("/v1/usage/", get(usage))
+        .route("/api/usage/token", get(usage))
+        .route("/api/usage/token/", get(usage))
         .with_state(Reads {
             pool,
             prices,
@@ -182,22 +185,7 @@ impl Reads {
         if !account_balance_read {
             return Err(Failure::Consent);
         }
-        // Reuse the existing exact-unit/native-or-opening provenance proof.
-        // The serialized proof owns the USD number: no float or new money formula.
-        let verified =
-            crate::oauth2_balance::read_balance(&mut tx, actor.user_id, actor.owner_account_id)
-                .await
-                .map_err(|_| Failure::Unavailable)?;
-        let verified = serde_json::to_value(verified).map_err(|_| Failure::Unavailable)?;
-        let remaining = verified
-            .get("balance")
-            .filter(|v| v.is_number())
-            .ok_or(Failure::Unavailable)?
-            .clone();
-        let updated_at = verified
-            .get("updated_at")
-            .and_then(Value::as_u64)
-            .ok_or(Failure::Unavailable)?;
+        let (remaining, updated_at) = verified_balance(&mut tx, &actor).await?;
         tx.commit().await?;
         Ok(
             json!({"valid":true,"scope":"account","currency":"USD","remaining":remaining,
@@ -212,7 +200,7 @@ impl Reads {
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .execute(&mut *tx)
             .await?;
-        let (actor, _) = self
+        let (actor, account_balance_read) = self
             .key(&mut tx, secret, peer)
             .await
             .map_err(Failure::for_quota)?;
@@ -301,9 +289,34 @@ impl Reads {
                     .ok_or(Failure::QuotaUnavailable)?,
             )
         };
+        // Keep the optional wallet read in the same authorization snapshot.
+        // A failed SQL statement is isolated by the savepoint, so unavailable
+        // wallet data cannot remove this key's otherwise valid usage response.
+        let balance =
+            if account_balance_read && actor.owner.kind == crate::accounts::AccountKind::Personal {
+                let mut projection = tx.begin().await.map_err(|_| Failure::QuotaUnavailable)?;
+                match verified_balance(&mut projection, &actor).await {
+                    Ok((balance, _)) => {
+                        projection
+                            .commit()
+                            .await
+                            .map_err(|_| Failure::QuotaUnavailable)?;
+                        Some(balance)
+                    }
+                    Err(_) => {
+                        projection
+                            .rollback()
+                            .await
+                            .map_err(|_| Failure::QuotaUnavailable)?;
+                        None
+                    }
+                }
+            } else {
+                None
+            };
         tx.commit().await.map_err(|_| Failure::QuotaUnavailable)?;
         let usd = |credits: i64| credits as f64 / crate::billing::CREDITS_PER_USD as f64;
-        Ok(json!({"valid":true,"scope":"token","currency":"USD",
+        let mut result = json!({"valid":true,"scope":"token","currency":"USD",
             "remaining":(!unlimited).then(|| usd(remaining)),
             "used_today":usd(used_today),"used_total":usd(used),
             "used_quota":used,"normalized_used_quota":used,
@@ -311,9 +324,34 @@ impl Reads {
             "usage_projection_available":true,"total_quota":total.map(usd),
             "unlimited":unlimited,"updated_at":now,"day_timezone":"UTC",
             "used_today_source":"retained_consumption_logs",
-            "consistency":"persisted_snapshot"}))
+            "consistency":"persisted_snapshot"});
+        if let Some(balance) = balance {
+            result["data"] = json!({"balance": balance});
+        }
+        Ok(result)
         // @context-fold end key-usage-snapshot
     }
+}
+async fn verified_balance(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &crate::identity::Principal,
+) -> Result<(Value, u64), Failure> {
+    // Reuse the existing exact-unit/native-or-opening provenance proof.
+    // The serialized proof owns the USD number: no float or new money formula.
+    let verified = crate::oauth2_balance::read_balance(tx, actor.user_id, actor.owner_account_id)
+        .await
+        .map_err(|_| Failure::Unavailable)?;
+    let verified = serde_json::to_value(verified).map_err(|_| Failure::Unavailable)?;
+    let remaining = verified
+        .get("balance")
+        .filter(|v| v.is_number())
+        .ok_or(Failure::Unavailable)?
+        .clone();
+    let updated_at = verified
+        .get("updated_at")
+        .and_then(Value::as_u64)
+        .ok_or(Failure::Unavailable)?;
+    Ok((remaining, updated_at))
 }
 impl Failure {
     fn for_quota(self) -> Self {
