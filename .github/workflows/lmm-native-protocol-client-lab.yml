@@ -1,0 +1,30 @@
+name: Disposable native protocol client lab
+on:
+  workflow_dispatch:
+  push:
+    branches: ['test/lmm-native-protocol-lab-*']
+permissions:
+  contents: read
+jobs:
+  native-wire:
+    name: Native ${{ matrix.os }} clients to loopback mock
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+      - name: Install upstream actor distributions
+        working-directory: tests/protocol-native
+        shell: bash
+        run: npm ci --registry=https://registry.npmjs.org --ignore-scripts --no-audit --no-fund
+      - name: Native clients to loopback-only fixture
+        shell: pwsh
+        run: python tests/protocol-native/ci_native_clients.py
