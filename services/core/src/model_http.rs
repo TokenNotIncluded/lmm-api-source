@@ -56,6 +56,8 @@ mod routing;
 mod selected_bound_tests;
 mod systemone;
 #[cfg(test)]
+mod protocol_stream_turn_tests;
+#[cfg(test)]
 mod text_request_tests;
 mod tool_api;
 pub mod trusted_delegation;
