@@ -182,6 +182,24 @@ pub(super) const BUDGET_HELP: Labels = [
     "500.000 điểm tín dụng tương đương 1 USD. Số điểm đang tạm giữ cũng được tính vào hạn mức này.",
 ];
 
+pub(super) const WALLET_BUDGET_HELP: Labels = [
+    "The default is the entire available balance now. You can lower it. Later top-ups do not raise the approved budget.",
+    "默认使用当前全部可用余额，可调低。后续充值不会提高已同意的预算。",
+    "預設使用目前全部可用餘額，可調低。之後儲值不會提高已同意的預算。",
+    "Le montant par défaut est le solde disponible actuel. Vous pouvez le réduire. Les recharges ultérieures n’augmentent pas le budget approuvé.",
+    "現在の利用可能残高が初期値です。引き下げられます。後からチャージしても承認した予算は増えません。",
+    "По умолчанию используется текущий доступный остаток. Сумму можно уменьшить. Пополнения не увеличивают одобренный бюджет.",
+    "Mặc định là toàn bộ số dư khả dụng hiện tại. Bạn có thể giảm số tiền. Nạp thêm không tăng ngân sách đã duyệt.",
+];
+pub(super) const WALLET_BUDGET_UNAVAILABLE: Labels = [
+    "No available credits could be verified. Model access cannot be approved.",
+    "没有可确认的可用积分，无法批准模型调用。",
+    "沒有可確認的可用點數，無法核准模型呼叫。",
+    "Aucun crédit disponible n’a pu être vérifié. L’accès aux modèles ne peut pas être approuvé.",
+    "利用可能なクレジットを確認できないため、モデルの利用を承認できません。",
+    "Не удалось подтвердить доступные кредиты. Доступ к моделям одобрить нельзя.",
+    "Không xác minh được điểm tín dụng khả dụng. Không thể phê duyệt quyền truy cập mô hình.",
+];
 pub(super) const ALLOW_INVOKE: Labels = [
     "Allow scoped model access",
     "允许按上述范围调用模型",

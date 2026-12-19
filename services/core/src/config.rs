@@ -213,6 +213,8 @@ struct OAuth2File {
     pi_max_credits: Option<i64>,
     #[serde(default)]
     provider_max_credits: BTreeMap<String, i64>,
+    #[serde(default)]
+    opencode_wallet_snapshot_budget: bool,
     cc_switch_max_credits: Option<i64>,
     magpie_max_credits: Option<i64>,
     managed_refresh_keyring_file: Option<PathBuf>,
@@ -724,6 +726,17 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
                 "LMM_CORE_OAUTH2_PROVIDER_MAX_CREDITS",
                 serde_json::to_string(&oauth2.provider_max_credits)
                     .map_err(|_| invalid_config("invalid public model provider ceilings"))?,
+            );
+        }
+        if oauth2.opencode_wallet_snapshot_budget {
+            if !oauth2.provider_max_credits.contains_key("lmm-opencode") {
+                return Err(invalid_config(
+                    "OpenCode wallet snapshot budget requires the configured OpenCode client",
+                ));
+            }
+            put(
+                "LMM_CORE_OAUTH2_OPENCODE_WALLET_SNAPSHOT_BUDGET",
+                true.to_string(),
             );
         }
         if let Some(maximum) = oauth2.cc_switch_max_credits {
@@ -2957,6 +2970,7 @@ pub fn oauth2_configured() -> bool {
         "LMM_CORE_OAUTH2_ISSUER",
         "LMM_CORE_OAUTH2_PI_MAX_CREDITS",
         "LMM_CORE_OAUTH2_PROVIDER_MAX_CREDITS",
+        "LMM_CORE_OAUTH2_OPENCODE_WALLET_SNAPSHOT_BUDGET",
         "LMM_CORE_OAUTH2_CC_SWITCH_MAX_CREDITS",
         "LMM_CORE_OAUTH2_MAGPIE_MAX_CREDITS",
         "LMM_CORE_OAUTH2_MANAGED_REFRESH_KEYRING_FILE",
@@ -3185,6 +3199,11 @@ pub async fn oauth2_issuer(
                 .with_provider_budget_limit(&client, maximum)
                 .map_err(|_| invalid_config("invalid public model provider ceiling"))?;
         }
+    }
+    if bool_setting("LMM_CORE_OAUTH2_OPENCODE_WALLET_SNAPSHOT_BUDGET")? {
+        profile = profile.with_opencode_wallet_snapshot_budget().map_err(|_| {
+            invalid_config("OpenCode wallet snapshot budget requires the configured OpenCode client")
+        })?;
     }
     if let Some(value) = setting_os("LMM_CORE_OAUTH2_CC_SWITCH_MAX_CREDITS") {
         if setting_os("LMM_CORE_MODEL_CONFIG_FILE").is_none()
@@ -4327,6 +4346,18 @@ config_file='/private/model'
             assert!(!values.contains_key("LMM_CORE_OAUTH2_PI_MAX_CREDITS"));
             assert!(!values.contains_key("LMM_CORE_OAUTH2_MANAGED_REFRESH_KEYRING_FILE"));
         }
+        let with_snapshot = |client| {
+            document(client, 90).replace(
+                "[identity.oauth2]",
+                "[identity.oauth2]\nopencode_wallet_snapshot_budget=true",
+            )
+        };
+        let enabled = super::parse_core_file(with_snapshot("lmm-opencode").as_bytes()).unwrap();
+        assert_eq!(
+            enabled["LMM_CORE_OAUTH2_OPENCODE_WALLET_SNAPSHOT_BUDGET"].to_str(),
+            Some("true")
+        );
+        assert!(super::parse_core_file(with_snapshot("lmm-dsh").as_bytes()).is_err());
         for text in [
             document("lmm-dsh", 0),
             document("lmm-dsh", 9_007_199_254_740_992),
