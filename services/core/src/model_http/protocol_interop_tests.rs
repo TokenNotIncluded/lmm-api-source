@@ -215,6 +215,7 @@ async fn protocol_interop_pg_real_json_ingress_egress_matrix(pool: PgPool) {
     let role = RuntimeRole::create(&f.pool).await;
     role.optional("core_charging").await;
     role.optional("core_model").await;
+    let (mut passed, mut deliberate_denials) = (0, 0);
     for (target_idx, target) in WIRES.into_iter().enumerate() {
         let supplier = Supplier::start(target).await;
         let gateway = text_request_tests::gateway(
@@ -225,6 +226,7 @@ async fn protocol_interop_pg_real_json_ingress_egress_matrix(pool: PgPool) {
             1,
             false,
         );
+        let mut supplier_hits = 0;
         for (source_idx, source) in WIRES.into_iter().enumerate() {
             let mut input = source.body();
             match source {
@@ -240,6 +242,21 @@ async fn protocol_interop_pg_real_json_ingress_egress_matrix(pool: PgPool) {
                 input.to_string(),
             )
             .await;
+            if matches!((source, target), (Wire::Messages, Wire::Gemini)) {
+                // Intentional product boundary in routing::text_upstream_protocol:
+                // native Gemini cannot round-trip the Anthropic cache-write partition.
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{output}");
+                assert_eq!(output["error"]["type"], "invalid_request_error");
+                assert!(
+                    output["error"]["message"].as_str().unwrap().contains(
+                        "Gemini usageMetadata does not report cache creation for Anthropic input_tokens"
+                    ),
+                    "{output}"
+                );
+                assert_eq!(supplier.state.hits.lock().unwrap().len(), supplier_hits);
+                deliberate_denials += 1;
+                continue;
+            }
             assert_eq!(status, StatusCode::OK, "{source:?}->{target:?}: {output}");
             source.assert_reply(&output, target);
             let receipt = gateway
@@ -260,8 +277,16 @@ async fn protocol_interop_pg_real_json_ingress_egress_matrix(pool: PgPool) {
                 "{source:?}->{target:?}"
             );
             let hits = supplier.state.hits.lock().unwrap();
-            assert_eq!(hits.len(), source_idx + 1, "{source:?}->{target:?}");
-            let (path, body) = &hits[source_idx];
+            if !matches!(target, Wire::Messages) {
+                assert!(
+                    receipt.usage.cache_creation.is_none(),
+                    "{source:?}->{target:?}: projection must not forge a metered cache-write receipt"
+                );
+            }
+            assert_eq!(hits.len(), supplier_hits + 1, "{source:?}->{target:?}");
+            let (path, body) = &hits[supplier_hits];
+            supplier_hits += 1;
+            passed += 1;
             assert!(
                 !body.to_string().contains("codex_exec"),
                 "{source:?}->{target:?}: {body}"
@@ -281,6 +306,7 @@ async fn protocol_interop_pg_real_json_ingress_egress_matrix(pool: PgPool) {
             }
         }
     }
+    assert_eq!((passed, deliberate_denials), (15, 1));
 }
 
 #[sqlx::test(migrations = false)]
