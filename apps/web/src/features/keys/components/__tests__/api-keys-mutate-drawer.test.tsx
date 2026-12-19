@@ -191,7 +191,11 @@ async function renderCreateDrawer(
     { updatedAt: freshAt }
   )
   queryClient.setQueryData(
-    ['user-models', useAuthStore.getState().auth.user?.id, useAuthStore.getState().auth.session?.sid],
+    [
+      'user-models',
+      useAuthStore.getState().auth.user?.id,
+      useAuthStore.getState().auth.session?.sid,
+    ],
     { success: true, data: [] },
     { updatedAt: freshAt }
   )
@@ -433,8 +437,17 @@ test('model-picker business failures are explicit and a retry restores options',
   const { user, session } = useAuthStore.getState().auth
   const queryKey = ['user-models', user?.id, session?.sid]
   await act(async () => queryClient.invalidateQueries({ queryKey }))
-  assert.match(document.body.textContent ?? '', /Failed to load enabled models/)
-  assert.doesNotMatch(document.body.innerHTML, /Select models \(empty for allow all\)/)
+  await act(async () =>
+    waitForCondition(
+      () =>
+        (document.body.textContent ?? '').includes('Failed to load enabled models'),
+      'model picker did not report the API failure'
+    )
+  )
+  assert.doesNotMatch(
+    document.body.innerHTML,
+    /Select models \(empty for allow all\)/
+  )
 
   apiClient.get = async (url) =>
     url === '/api/user/models'
@@ -443,7 +456,8 @@ test('model-picker business failures are explicit and a retry restores options',
   await act(async () => findButton('Retry', true).click())
   await act(async () =>
     waitForCondition(
-      () => (document.body.textContent ?? '').includes('Failed to load enabled models') === false,
+      () =>
+        (document.body.textContent ?? '').includes('Failed to load enabled models') === false,
       'model picker did not recover after retry'
     )
   )
