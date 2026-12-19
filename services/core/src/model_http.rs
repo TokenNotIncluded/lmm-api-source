@@ -1173,6 +1173,9 @@ async fn dispatch_authorized(
             return native::error_response(client, e);
         }
     };
+    if request.ignored_gemini_body_model {
+        eprintln!("core_request_warning protocol=Gemini code=ignored_redundant_field field=model");
+    }
     let affinity = match session_affinity(&headers, &principal, request.prompt_cache_hint()) {
         Ok(value) => value,
         Err(error) => return native::error_response(client, error),

@@ -133,6 +133,7 @@ pub struct Request {
     openai_user: Option<Value>,
     sdk_projection_required: bool,
     ignored_responses_originator: bool,
+    pub(crate) ignored_gemini_body_model: bool,
     responses_assistant_phases: Vec<Option<&'static str>>,
     has_display_summary: bool,
     // The stateless decoder cannot return provider-owned ciphertext.
@@ -302,10 +303,17 @@ impl<'de> Deserialize<'de> for RequestObject {
                     if !seen.insert(key.to_ascii_lowercase()) {
                         return Err(serde::de::Error::custom("duplicate request key"));
                     }
-                    let value = if key == "stream_options" {
-                        map.next_value::<StreamOptions>()?.0
-                    } else {
-                        map.next_value()?
+                    let value = match key.as_str() {
+                        "stream_options" => map.next_value::<StreamOptions>()?.0,
+                        "client_metadata" => {
+                            let raw = map.next_value::<&serde_json::value::RawValue>()?;
+                            super::unique_json::parse(raw.get().as_bytes()).map_err(|_| {
+                                serde::de::Error::custom(
+                                    "invalid or ambiguous Responses client metadata",
+                                )
+                            })?
+                        }
+                        _ => map.next_value()?,
                     };
                     values.insert(key, value);
                 }
@@ -755,10 +763,14 @@ impl Request {
     ) -> Result<(), RelayError> {
         // HTTP dispatch supplies the bounded bytes accepted by the native parser.
         // The precharge representation can instead be a translated Chat envelope.
-        let body = if self.ignored_responses_originator {
-            super::schema_order::remove_responses_originator(&body)
-                .map_err(|_| RelayError::RouteUnavailable)?
-                .into()
+        let body = if self.ignored_responses_originator || self.ignored_gemini_body_model {
+            super::schema_order::remove_client_fields(
+                &body,
+                self.ignored_responses_originator,
+                self.ignored_gemini_body_model,
+            )
+            .map_err(|_| RelayError::RouteUnavailable)?
+            .into()
         } else {
             body
         };
@@ -937,15 +949,23 @@ impl Request {
         if client != ClientProtocol::Responses {
             return Ok(false);
         }
-        let Some(originator) = fields.remove("originator") else {
-            return Ok(false);
-        };
-        if !originator.as_str().is_some_and(|value| {
-            !value.is_empty() && value.len() <= 256 && !value.chars().any(char::is_control)
-        }) {
-            return Err(RelayError::Invalid("invalid Responses originator"));
+        let top = fields.remove("originator");
+        let client_metadata = fields
+            .get_mut("client_metadata")
+            .and_then(Value::as_object_mut)
+            .and_then(|metadata| metadata.remove("originator"));
+        let removed = top.is_some() || client_metadata.is_some();
+        for originator in top.into_iter().chain(client_metadata) {
+            if !originator.as_str().is_some_and(|value| {
+                !value.is_empty() && value.len() <= 256 && !value.chars().any(char::is_control)
+            }) {
+                return Err(RelayError::Invalid("invalid Responses originator"));
+            }
         }
-        Ok(true)
+        if removed {
+            eprintln!("core_request_warning protocol=Responses code=client_originator_omitted");
+        }
+        Ok(removed)
     }
 
     // Use the same neutral SDK defaults and unambiguous aliases at the ordinary
@@ -1849,6 +1869,7 @@ impl Request {
             openai_user: v.get("user").filter(|v| !v.is_null()).cloned(),
             sdk_projection_required: false,
             ignored_responses_originator: false,
+            ignored_gemini_body_model: false,
             anthropic_metadata: None,
             anthropic_output_schema: None,
             anthropic_controls: Map::new(),
