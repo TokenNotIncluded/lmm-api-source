@@ -13,6 +13,7 @@ import {
 } from '@/lib/currency'
 
 import { storeApi } from './api'
+import { CONSIGNMENT_TEMPLATE } from './consignment-policy'
 import { DELIVERY_TEMPLATES } from './delivery-template'
 import { StoreFixedContentEditor } from './fixed-content-editor'
 import { STORE_MINIMUM_PRICE_COPY as minimumCopy } from './minimum-price-copy'
@@ -25,7 +26,6 @@ import { StoreInventoryTotals } from './variant-summary'
 export function StoreVariantsManager({
   product,
   minimumPriceQuota,
-  fixedContentSupported = false,
   onChanged,
 }: {
   product: StoreProduct
@@ -81,8 +81,16 @@ export function StoreVariantsManager({
                 {t('Variant enabled')}
                 <Switch
                   checked={variant.enabled}
-                  disabled={busy || editing !== null}
+                  disabled={
+                    busy ||
+                    editing !== null ||
+                    (!variant.enabled &&
+                      variant.template !== CONSIGNMENT_TEMPLATE)
+                  }
                   onCheckedChange={(enabled) => {
+                    if (enabled && variant.template !== CONSIGNMENT_TEMPLATE) {
+                      return
+                    }
                     setBusy(true)
                     setError(null)
                     void storeApi
@@ -112,7 +120,6 @@ export function StoreVariantsManager({
           product={product}
           variant={editing === 'new' ? undefined : editing}
           minimumPriceQuota={minimumPriceQuota}
-          fixedContentSupported={fixedContentSupported}
           onClose={() => setEditing(null)}
           onSaved={async () => {
             await onChanged()
@@ -138,14 +145,12 @@ function StoreVariantEditor({
   product,
   variant,
   minimumPriceQuota,
-  fixedContentSupported,
   onClose,
   onSaved,
 }: {
   product: StoreProduct
   variant?: StoreVariant
   minimumPriceQuota?: number
-  fixedContentSupported: boolean
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
@@ -155,12 +160,7 @@ function StoreVariantEditor({
     variant?.price_quota ?? product.price_quota ?? Number.NaN
   )
   const [name, setName] = useState(variant?.name ?? '')
-  const [template, setTemplate] = useState(
-    variant?.template ??
-      (product.template === 'fixed-content' && !fixedContentSupported
-        ? 'card-key'
-        : product.template)
-  )
+  const template = variant?.template ?? CONSIGNMENT_TEMPLATE
   const [enabled, setEnabled] = useState(variant?.enabled ?? true)
   const fixedContent = useStoreFixedContentDraft(
     product.id,
@@ -200,6 +200,9 @@ function StoreVariantEditor({
       !validName ||
       !validPrice ||
       money.quota === undefined ||
+      (enabled &&
+        variant?.enabled === false &&
+        template !== CONSIGNMENT_TEMPLATE) ||
       (template === 'fixed-content' && !fixedContent.valid)
     ) {
       return
@@ -304,33 +307,9 @@ function StoreVariantEditor({
           )}
         </div>
         <div className='space-y-2'>
-          <Label htmlFor={`variant-template-${product.id}`}>
-            {t('Delivery template')}
-          </Label>
-          <select
-            id={`variant-template-${product.id}`}
-            className='bg-background h-11 w-full rounded-md border px-3 text-sm'
-            value={template}
-            disabled={busy}
-            onChange={(event) =>
-              setTemplate(event.target.value as StoreVariant['template'])
-            }
-          >
-            {Object.entries(DELIVERY_TEMPLATES)
-              .filter(
-                ([key]) =>
-                  key !== 'fixed-content' ||
-                  fixedContentSupported ||
-                  template === key
-              )
-              .map(([key, definition]) => (
-                <option key={key} value={key}>
-                  {t(definition.label)}
-                </option>
-              ))}
-          </select>
-          <p className='text-muted-foreground text-xs'>
-            {t(DELIVERY_TEMPLATES[template].help)}
+          <p className='text-sm font-medium'>{t('Delivery template')}</p>
+          <p className='text-sm' id={`variant-template-${product.id}`}>
+            {t(DELIVERY_TEMPLATES[template].label)}
           </p>
         </div>
       </div>

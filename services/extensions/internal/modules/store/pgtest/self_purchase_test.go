@@ -27,6 +27,7 @@ func TestPostgresSellerSelfPurchaseAccessDeliveryAndRefund(t *testing.T) {
 	}}
 	s, err := store.New(repo, legacyAuthority{}, &selfPurchasePort{port})
 	must(t, err)
+	must(t, s.WithStockKey(make([]byte, 32)))
 	ctx := context.Background()
 	body := func(v any) json.RawMessage { raw, err := json.Marshal(v); must(t, err); return raw }
 	request := func(token, action, id, child string, input any) (any, error) {
@@ -47,13 +48,13 @@ func TestPostgresSellerSelfPurchaseAccessDeliveryAndRefund(t *testing.T) {
 	}
 	terms := call("seller", "save_terms", "", "", map[string]any{"content": "Self-purchase uses the ordinary seller terms", "expected_version": ""})
 	call("seller", "accept_disclaimer", "", "", map[string]any{"version": "merchant-store-v1", "accepted": true})
-	product := call("seller", "save_product", "", "", map[string]any{"title": "Private self purchase", "visibility": "private", "price_quota": 500000, "template": "fixed-content", "fixed_content": "Private delivered content", "payment_methods": []string{"balance"}, "pickup_login_required": true, "max_quantity_per_order": 1})
+	product := call("seller", "save_product", "", "", map[string]any{"title": "Private self purchase", "visibility": "private", "price_quota": 500000, "template": "card-key", "payment_methods": []string{"balance"}, "pickup_login_required": true, "max_quantity_per_order": 1})
 	id, variant := product["id"].(string), product["default_variant_id"].(string)
-	_, err = db.Exec(`UPDATE lmm_store.variants SET body=jsonb_set(jsonb_set(body,'{track_stock}','true'),'{stock}','2') WHERE id=$1`, variant)
-	must(t, err)
+	seedMerchantCards(t, ctx, s, id, "Private delivered content", 2)
 	checkout := map[string]any{"product_id": id, "quantity": 1, "payment_method": "balance", "request_key": "private-self", "disclaimer_version": "merchant-store-v1", "seller_terms_version": terms["version"], "accept_seller_terms": true}
 	old, err := store.New(repo, legacyAuthority{}, port)
 	must(t, err)
+	must(t, old.WithStockKey(make([]byte, 32)))
 	if _, err := old.Legacy(ctx, "seller", store.Account{Kind: "personal", ID: 1}, store.LegacyRequest{Action: "create_order", Body: body(checkout)}); !errors.Is(err, store.ErrPaymentUnavailable) {
 		t.Fatalf("old Core self-purchase was not closed: %v", err)
 	}
@@ -84,6 +85,7 @@ func TestPostgresSellerSelfPurchaseAccessDeliveryAndRefund(t *testing.T) {
 	for range 2 {
 		s, err = store.New(repo, legacyAuthority{}, &selfPurchasePort{port})
 		must(t, err)
+		must(t, s.WithStockKey(make([]byte, 32)))
 		must(t, s.RecoverDeliveries(ctx))
 	}
 	row, err := repo.FindOrder(ctx, orderID)
@@ -132,8 +134,9 @@ func TestPostgresSellerSelfPurchaseAccessDeliveryAndRefund(t *testing.T) {
 		}
 	}
 	for _, visibility := range []string{"public", "registered"} {
-		product = call("seller", "save_product", "", "", map[string]any{"title": "Self " + visibility, "visibility": visibility, "price_quota": 500000, "template": "fixed-content", "fixed_content": "Normal self purchase", "payment_methods": []string{"balance"}, "pickup_login_required": true})
+		product = call("seller", "save_product", "", "", map[string]any{"title": "Self " + visibility, "visibility": visibility, "price_quota": 500000, "template": "card-key", "payment_methods": []string{"balance"}, "pickup_login_required": true})
 		id = product["id"].(string)
+		seedMerchantCards(t, ctx, s, id, "Normal self purchase", 2)
 		call("seller", "submit_product", id, "", nil)
 		call("admin", "review_product", id, "", map[string]any{"approve": true})
 		checkout["product_id"], checkout["request_key"] = id, "self-"+visibility

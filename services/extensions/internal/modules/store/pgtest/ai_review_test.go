@@ -72,9 +72,10 @@ func TestPostgresMarketAIReviewSubmissionRecoveryAndOverride(t *testing.T) {
 		return out
 	}
 	invoke("seller", actor, store.LegacyRequest{Action: "save_terms", Body: body(map[string]any{"content": "Synthetic terms", "expected_version": ""})})
-	input := map[string]any{"title": "Synthetic listing", "description": "Public description at https://secret.example/?token=PRIVATE_URL me@example.com", "image_urls": []string{"https://images.example/PRIVATE_IMAGE"}, "contact": "PRIVATE_CONTACT", "links": []any{map[string]string{"title": "Public link title", "url": "https://secret.example/PRIVATE_LINK", "description": "PRIVATE_LINK_DESCRIPTION"}}, "price_quota": int64(500000), "template": "fixed-content", "fixed_content": "PRIVATE_STOCK_SECRET", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true, "pickup_code_required": false, "email_pickup_link": false}
+	input := map[string]any{"title": "Synthetic listing", "description": "Public description at https://secret.example/?token=PRIVATE_URL me@example.com", "image_urls": []string{"https://images.example/PRIVATE_IMAGE"}, "contact": "PRIVATE_CONTACT", "links": []any{map[string]string{"title": "Public link title", "url": "https://secret.example/PRIVATE_LINK", "description": "PRIVATE_LINK_DESCRIPTION"}}, "price_quota": int64(500000), "template": "card-key", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true, "pickup_code_required": false, "email_pickup_link": false}
 	makeProduct := func() string {
 		out := invoke("seller", actor, store.LegacyRequest{Action: "save_product", Body: body(input)})
+		seedMerchantCards(t, ctx, s, out.(map[string]any)["id"].(string), "PRIVATE_STOCK_SECRET", 2)
 		return out.(map[string]any)["id"].(string)
 	}
 	submit := func(id string) { invoke("seller", actor, store.LegacyRequest{Action: "submit_product", ID: id}) }

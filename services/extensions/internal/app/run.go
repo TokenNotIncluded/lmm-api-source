@@ -108,6 +108,11 @@ func Run() error {
 		return err
 	}
 	defer runtime.Close()
+	if runtime.Store != nil {
+		if err := runtime.Store.LimitNewPurchasesToCardKeys(cfg.Store.SSMCPSKUs); err != nil {
+			return errors.New("cannot assemble store purchase policy")
+		}
+	}
 	var auth *webcompat.Authenticator
 	// A public-only DevRel reader has no Core identity client. Other Web modules
 	// retain their live Core authorization, and management fails closed without it.

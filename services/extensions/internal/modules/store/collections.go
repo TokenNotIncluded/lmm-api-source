@@ -173,7 +173,7 @@ func (s *Service) collectionProduct(ctx context.Context, actor Account, ref coll
 		if v.ID != ref.VariantID {
 			continue
 		}
-		if v.Legacy == nil || !v.Legacy.Enabled || v.Price.Unit != "credits" || v.Price.Amount <= 0 || ref.Quantity > legacySafeInteger/v.Price.Amount {
+		if v.Legacy == nil || !v.Legacy.Enabled || !s.newPurchaseAllowed(row, v) || v.Price.Unit != "credits" || v.Price.Amount <= 0 || ref.Quantity > legacySafeInteger/v.Price.Amount {
 			return view, "unavailable", nil
 		}
 		if m.MaxQuantityPerOrder != nil && ref.Quantity > *m.MaxQuantityPerOrder {

@@ -350,6 +350,20 @@ export const storeApi = {
         params: { offset: (page - 1) * 20, limit: 20 },
       })
     ),
+  generateVariantStock: (
+    id: string,
+    variantId: string,
+    count: number,
+    requestKey: string,
+    authScope: StoreAuthScope
+  ) =>
+    unwrap<{ added: number; generated: boolean; items?: string[] }>(
+      api.post(
+        `${root}/products/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}/inventory/generate`,
+        { count, request_key: requestKey },
+        { ...options, authScope, skipAuthRefresh: true, disableDuplicate: true }
+      )
+    ),
   importVariantStock: (
     id: string,
     variantId: string,

@@ -220,6 +220,7 @@ export interface StoreConfig {
   product_variants_create_supported?: boolean
   fixed_content_supported?: boolean
   stock_items_supported?: boolean
+  stock_generation_supported?: boolean
   fee_bps: number
   promotion_quota: number
   seller_fee_configurable?: boolean

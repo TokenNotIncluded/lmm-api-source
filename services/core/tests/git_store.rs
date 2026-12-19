@@ -430,7 +430,7 @@ async fn merchant_consent_is_current_seller_only_and_credentials_never_enter_pub
 
 #[sqlx::test(migrations = false)]
 async fn external_success_uses_verified_frozen_merchant_and_captures_only_seller_fee(pool: PgPool) {
-    let f = fixture(pool, 0, 100, 500).await;
+    let mut f = fixture(pool, 0, 100, 500).await;
     f.store
         .configure_merchant(&f.seller, &serde_json::to_vec(&merchant(0)).unwrap())
         .await
@@ -445,6 +445,11 @@ async fn external_success_uses_verified_frozen_merchant_and_captures_only_seller
     let order = quoted(&f, 5, "seller_epay", 201).await;
     let pending = f.store.authorize(&f.buyer, &wire(&order)).await.unwrap();
     assert_eq!(pending.outcome, "pending");
+    f.store = f.store.clone().retire_new_orders();
+    assert_eq!(
+        f.store.authorize(&f.buyer, &wire(&order)).await.unwrap(),
+        pending
+    );
     assert!(
         pending
             .checkout_url

@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 LIghtJUNction. SPDX-License-Identifier: AGPL-3.0-or-later */
-import type { AuthScope, PendingRequest, Product, Quote } from './types'
+import type { AuthScope, PendingRequest } from './types'
 
 export function requestKey() { return crypto.randomUUID() }
 export function utf8Bytes(value: string) { return new TextEncoder().encode(value).length }
@@ -13,12 +13,6 @@ export function stockItems(value: string): string[] | null {
   return items.length > 0 && items.length <= 1000 && new Set(items).size === items.length &&
     items.every((item) => !item.includes('\0') && utf8Bytes(item) <= 32768) &&
     items.reduce((total, item) => total + utf8Bytes(item), 0) <= 1048576 ? items : null
-}
-export function currentQuote(quote: Quote, product: Product, quantity: number, method: string, now = Date.now()) {
-  return quote.product_id === product.id && quote.quantity === quantity &&
-    quote.payment_method === method && (method !== 'seller_epay' || quote.total?.amount === 0 || (quote.provider_currency === 'CNY' && Number.isSafeInteger(quote.provider_amount_minor) && quote.provider_amount_minor! >= 0)) && Boolean(quote.quote_id) && quote.expires_at * 1000 > now &&
-    [quote.subtotal, quote.total, quote.fee, quote.seller_net].every((money) =>
-      money?.unit === 'credits' && Number.isSafeInteger(money.amount) && money.amount >= 0)
 }
 export function checkoutURL(value?: string): string | null {
   if (!value) return null

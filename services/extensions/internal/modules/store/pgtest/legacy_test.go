@@ -78,9 +78,10 @@ func TestPostgresLegacyReviewedCatalogueAndOrders(t *testing.T) {
 	}
 	body := func(v any) json.RawMessage { b, e := json.Marshal(v); must(t, e); return b }
 	terms := invoke("seller", store.LegacyRequest{Action: "save_terms", Body: body(map[string]any{"content": "Synthetic seller terms", "expected_version": ""})})
-	input := map[string]any{"title": "Synthetic Alpha", "description": "Unique description needle %_", "image_urls": []string{}, "contact": "Synthetic contact", "links": []any{}, "price_quota": int64(500001), "template": "fixed-content", "fixed_content": "Synthetic private delivery", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true, "pickup_code_required": false, "email_pickup_link": false}
+	input := map[string]any{"title": "Synthetic Alpha", "description": "Unique description needle %_", "image_urls": []string{}, "contact": "Synthetic contact", "links": []any{}, "price_quota": int64(500001), "template": "card-key", "delivery_strategy": "sequential", "payment_methods": []string{"balance"}, "pickup_login_required": true, "pickup_code_required": false, "email_pickup_link": false}
 	p := invoke("seller", store.LegacyRequest{Action: "save_product", Body: body(input)})
 	id := p["id"].(string)
+	seedMerchantCards(t, ctx, s, id, "Synthetic private delivery", 2)
 	checkReviews := func(want int) {
 		t.Helper()
 		items := invoke("admin", store.LegacyRequest{Action: "reviews", Limit: 24})["items"].([]map[string]any)

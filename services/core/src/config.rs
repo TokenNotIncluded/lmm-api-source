@@ -2867,7 +2867,8 @@ pub async fn financial_rpcs(url: &str, control_token: &[u8]) -> io::Result<Finan
             },
             std::mem::take(&mut *key),
         )
-        .map_err(|_| invalid_config("invalid Git store configuration"))?;
+        .map_err(|_| invalid_config("invalid Git store configuration"))?
+        .retire_new_orders();
         store.check_runtime().await.map_err(|_| {
             invalid_config("Git store requires installed schema, restricted Git store grants and shared charging/ledger privileges")
         })?;
