@@ -1759,19 +1759,50 @@ fn responses_originator_is_local_metadata_for_adapt_and_raw_routes() {
         Request::parse_deferred_openai(ClientProtocol::Responses, raw, &limits).unwrap(),
         Request::parse_responses_ws(raw, &limits, false, None).unwrap(),
     ] {
-        let chat = legacy_route(UpstreamProtocol::Chat, [false; 5]);
         let responses = legacy_route(UpstreamProtocol::Responses, [false; 5]);
-        assert_eq!(
-            request.upstream_body(&chat).unwrap(),
-            baseline.upstream_body(&chat).unwrap()
-        );
-        assert_eq!(
-            request.upstream_body(&responses).unwrap(),
-            baseline.upstream_body(&responses).unwrap()
-        );
+        for protocol in [UpstreamProtocol::Chat, UpstreamProtocol::Responses] {
+            assert_eq!(
+                request
+                    .upstream_body_to(protocol, "upstream-fixture")
+                    .unwrap(),
+                baseline
+                    .upstream_body_to(protocol, "upstream-fixture")
+                    .unwrap()
+            );
+        }
         request.set_http_passthrough_body(raw.into()).unwrap();
         let raw_route = responses.with_payload_policy(PayloadPolicy::Passthrough);
         assert_eq!(request.upstream_body(&raw_route).unwrap(), clean);
+        assert_eq!(request.legacy_precharge_body.as_deref(), Some(raw));
+    }
+}
+
+#[test]
+fn responses_nested_originator_is_local_and_preserves_unrelated_wire_fields() {
+    use crate::routing::PayloadPolicy;
+    let raw: &'static [u8] = br#"{"model":"real","stream":true,"input":[{"type":"message","role":"user","id":null,"content":[{"type":"input_text","text":"fixture"}]}],"client_metadata":{"x-codex-window-id":"z","originator":"codex_exec","turn_id":"a","x-codex-turn-metadata":"{}"},"tools":[{"type":"function","name":"fixture","description":"fixture","parameters":{"type":"object","properties":{"originator":{"type":"string"},"z":{"type":"number"}}},"strict":false}]}"#;
+    let clean: &'static [u8] = br#"{"model":"real","stream":true,"input":[{"type":"message","role":"user","id":null,"content":[{"type":"input_text","text":"fixture"}]}],"client_metadata":{"x-codex-window-id":"z","turn_id":"a","x-codex-turn-metadata":"{}"},"tools":[{"type":"function","name":"fixture","description":"fixture","parameters":{"type":"object","properties":{"originator":{"type":"string"},"z":{"type":"number"}}},"strict":false}]}"#;
+    let limits = Limits::default();
+    let baseline = Request::parse(ClientProtocol::Responses, clean, &limits).unwrap();
+    for mut request in [
+        Request::parse(ClientProtocol::Responses, raw, &limits).unwrap(),
+        Request::parse_deferred_openai(ClientProtocol::Responses, raw, &limits).unwrap(),
+        Request::parse_responses_ws(raw, &limits, false, None).unwrap(),
+    ] {
+        let responses = legacy_route(UpstreamProtocol::Responses, [false; 5]);
+        for protocol in [UpstreamProtocol::Chat, UpstreamProtocol::Responses] {
+            assert_eq!(
+                request
+                    .upstream_body_to(protocol, "upstream-fixture")
+                    .unwrap(),
+                baseline
+                    .upstream_body_to(protocol, "upstream-fixture")
+                    .unwrap()
+            );
+        }
+        request.set_http_passthrough_body(raw.into()).unwrap();
+        let passthrough = responses.with_payload_policy(PayloadPolicy::Passthrough);
+        assert_eq!(request.upstream_body(&passthrough).unwrap(), clean);
         assert_eq!(request.legacy_precharge_body.as_deref(), Some(raw));
     }
 }
@@ -1786,6 +1817,10 @@ fn responses_originator_does_not_relax_other_request_validation() {
         br#"{"model":"real","input":"hello","originator":{"role":"developer"}}"#,
         br#"{"model":"real","input":"hello","originator":"line\nbreak"}"#,
         br#"{"model":"real","input":"hello","originator":""}"#,
+        br#"{"model":"real","input":"hello","client_metadata":{"originator":{"role":"developer"}}}"#,
+        br#"{"model":"real","input":"hello","client_metadata":{"originator":"a","originator":"b"}}"#,
+        br#"{"model":"real","input":"hello","client_metadata":{"originator":"a","unrelated":"b"}}"#,
+        br#"{"model":"real","input":"hello","input_extra":{"originator":"a"}}"#,
     ] {
         assert!(Request::parse(ClientProtocol::Responses, raw, &limits).is_err());
         assert!(Request::parse_deferred_openai(ClientProtocol::Responses, raw, &limits).is_err());

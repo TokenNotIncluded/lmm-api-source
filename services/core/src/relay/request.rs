@@ -303,10 +303,17 @@ impl<'de> Deserialize<'de> for RequestObject {
                     if !seen.insert(key.to_ascii_lowercase()) {
                         return Err(serde::de::Error::custom("duplicate request key"));
                     }
-                    let value = if key == "stream_options" {
-                        map.next_value::<StreamOptions>()?.0
-                    } else {
-                        map.next_value()?
+                    let value = match key.as_str() {
+                        "stream_options" => map.next_value::<StreamOptions>()?.0,
+                        "client_metadata" => {
+                            let raw = map.next_value::<&serde_json::value::RawValue>()?;
+                            super::unique_json::parse(raw.get().as_bytes()).map_err(|_| {
+                                serde::de::Error::custom(
+                                    "invalid or ambiguous Responses client metadata",
+                                )
+                            })?
+                        }
+                        _ => map.next_value()?,
                     };
                     values.insert(key, value);
                 }
@@ -942,15 +949,23 @@ impl Request {
         if client != ClientProtocol::Responses {
             return Ok(false);
         }
-        let Some(originator) = fields.remove("originator") else {
-            return Ok(false);
-        };
-        if !originator.as_str().is_some_and(|value| {
-            !value.is_empty() && value.len() <= 256 && !value.chars().any(char::is_control)
-        }) {
-            return Err(RelayError::Invalid("invalid Responses originator"));
+        let top = fields.remove("originator");
+        let client_metadata = fields
+            .get_mut("client_metadata")
+            .and_then(Value::as_object_mut)
+            .and_then(|metadata| metadata.remove("originator"));
+        let removed = top.is_some() || client_metadata.is_some();
+        for originator in top.into_iter().chain(client_metadata) {
+            if !originator.as_str().is_some_and(|value| {
+                !value.is_empty() && value.len() <= 256 && !value.chars().any(char::is_control)
+            }) {
+                return Err(RelayError::Invalid("invalid Responses originator"));
+            }
         }
-        Ok(true)
+        if removed {
+            eprintln!("core_request_warning protocol=Responses code=client_originator_omitted");
+        }
+        Ok(removed)
     }
 
     // Use the same neutral SDK defaults and unambiguous aliases at the ordinary
