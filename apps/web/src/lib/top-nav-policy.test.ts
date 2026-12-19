@@ -19,12 +19,14 @@ const extraKeys = [
   'developers',
   'scripts',
   'webmcp',
+  'ssmcp',
 ] as const
 const extraRoutes = [
   '/ai-directory',
   '/developers',
   '/scripts',
   '/webmcp',
+  '/ssmcp',
 ]
 const makeLinks = (
   raw: unknown,
@@ -55,6 +57,7 @@ test('both surfaces retain their established route order with legacy/missing con
   ]) {
     assert.deepEqual(hrefs(makeLinks(raw)), [
       '/',
+      '/ssmcp',
       '/pricing',
       '/scripts',
       '/developers',
@@ -64,6 +67,7 @@ test('both surfaces retain their established route order with legacy/missing con
     ])
     assert.deepEqual(hrefs(makeLinks(raw, 'public')), [
       '/',
+      '/ssmcp',
       '/ai-directory',
       '/pricing',
       '/developers',
@@ -71,6 +75,23 @@ test('both surfaces retain their established route order with legacy/missing con
       '/webmcp',
       '/security',
     ])
+  }
+})
+
+test('each surface links to SSMCP as a primary destination distinct from Home', () => {
+  for (const surface of ['default', 'public'] as const) {
+    const links = makeLinks({}, surface, {
+      isAuthed: true,
+      workspaceHref: '/ssmcp',
+    })
+    const home = links.find((link) => link.href === '/')
+    const relay = links.filter((link) => link.href === '/ssmcp')
+    assert.equal(home?.title, 'Home')
+    assert.deepEqual(relay, [{ title: 'SSMCP', href: '/ssmcp' }])
+    assert.equal(
+      hrefs(makeLinks({ ssmcp: false }, surface)).includes('/ssmcp'),
+      false
+    )
   }
 })
 
@@ -97,6 +118,22 @@ test('each extra switch honors false in object/JSON and numeric/string legacy fo
         (key) => parseHeaderNavModules({ [key]: enabled })[key] === true
       )
     )
+  }
+})
+
+test('keeps a legacy hidden Home setting until an independent SSMCP setting is saved', () => {
+  const config = parseAdmin({ home: false })
+  assert.equal(config.ssmcp, false)
+  const saved = serializeHeaderNavModules(
+    applyHeaderNavFormValues(config, {
+      ...toHeaderNavFormValues(config),
+      ssmcp: true,
+    })
+  )
+  for (const surface of ['default', 'public'] as const) {
+    assert.ok(!hrefs(makeLinks({ home: false }, surface)).includes('/ssmcp'))
+    assert.ok(!hrefs(makeLinks(saved, surface)).includes('/'))
+    assert.ok(hrefs(makeLinks(saved, surface)).includes('/ssmcp'))
   }
 })
 
@@ -155,7 +192,7 @@ test('pricing/security visibility and auth flags survive both surfaces and admin
   )
 })
 
-test('default workspace uses the supplied account-aware landing route and stays after the marketplace', () => {
+test('default workspace uses the supplied account-aware landing route and stays after Home and SSMCP', () => {
   for (const workspaceHref of [
     '/wallet',
     '/dashboard',
@@ -163,8 +200,8 @@ test('default workspace uses the supplied account-aware landing route and stays 
     '/system-info',
   ]) {
     const links = makeLinks({}, 'default', { isAuthed: true, workspaceHref })
-    assert.equal(links[1].href, workspaceHref)
-    assert.equal(links[1].title, 'Open workspace')
+    assert.equal(links[2].href, workspaceHref)
+    assert.equal(links[2].title, 'Open workspace')
     assert.ok(
       !makeLinks({ console: false }, 'default', {
         isAuthed: true,
@@ -180,12 +217,13 @@ test('default workspace uses the supplied account-aware landing route and stays 
   assert.ok(!makeLinks({}).some((link) => link.title === 'Open workspace'))
 })
 
-test('marketplace leads each surface and supporting destinations are secondary', () => {
+test('Home and SSMCP lead both surfaces while supporting destinations are secondary', () => {
   const publicLinks = makeLinks({}, 'public')
-  assert.equal(publicLinks[0].title, 'ssmcpd')
+  assert.equal(publicLinks[0].title, 'Home')
   assert.equal(publicLinks[0].href, '/')
   assert.deepEqual(hrefs(publicLinks.filter((link) => !link.secondary)), [
     '/',
+    '/ssmcp',
     '/pricing',
     '/developers',
   ])
@@ -196,9 +234,10 @@ test('marketplace leads each surface and supporting destinations are secondary',
     hasDocsAccess: true,
     docsLink: 'https://docs.example.test',
   })
-  assert.equal(defaultLinks[0].title, 'ssmcpd')
+  assert.equal(defaultLinks[0].title, 'Home')
   assert.deepEqual(hrefs(defaultLinks.filter((link) => !link.secondary)), [
     '/',
+    '/ssmcp',
     '/wallet',
     '/pricing',
   ])
@@ -318,6 +357,6 @@ test('translation keys are translated once and WebMCP stays a brand label', () =
   const links = makeLinks({}, 'public', {
     translate: (key) => `translated:${key}`,
   })
-  assert.equal(links[1].title, 'translated:AI directory')
+  assert.equal(links[2].title, 'translated:AI directory')
   assert.equal(links.find((link) => link.href === '/webmcp')?.title, 'WebMCP')
 })

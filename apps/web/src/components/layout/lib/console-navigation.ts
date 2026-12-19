@@ -27,6 +27,7 @@ import type { NavGroup, NavItem, NavLink, TopNavLink } from '../types'
 // Do not reconstruct entries here: badges, aliases and panel interactions matter.
 const PRIMARY_URLS = [
   '/dashboard/overview',
+  '/ssmcp',
   '/pricing',
   '/keys',
   '/usage-logs/common',
@@ -158,7 +159,12 @@ export function getConsoleSiteLinks(links: TopNavLink[], groups: NavGroup[]) {
   const seen = new Set<string>()
   return links.filter((link) => {
     // Keep explicitly external and disabled custom links with their semantics.
-    if (!link.external && !link.disabled && destinations.has(link.href)) {
+    // SSMCP belongs to the main sidebar, even when hidden by a user preference.
+    if (
+      !link.external &&
+      !link.disabled &&
+      (destinations.has(link.href) || link.href === '/ssmcp')
+    ) {
       return false
     }
     const key = `${Boolean(link.external)}:${link.href}`

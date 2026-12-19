@@ -54,6 +54,26 @@ describe('console navigation organization', () => {
     assert.deepEqual(result[1].items, [drawing])
   })
 
+  test('places SSMCP in the direct sidebar and removes its Developer and More duplicates', () => {
+    const relay: NavLink = { title: 'SSMCP', url: '/ssmcp' }
+    const source = [
+      ...groups,
+      { id: 'developer', title: 'Developers', items: [relay] },
+    ]
+    const organized = organizeConsoleNavigation(source, 'Console')
+    assert.equal(organized[0].id, 'console-primary')
+    assert.equal(organized[0].items[1], relay)
+    assert.equal(
+      organized.flatMap((group) => group.items).filter((item) => item === relay)
+        .length,
+      1
+    )
+    const header = [{ title: 'SSMCP', href: '/ssmcp' }]
+    assert.deepEqual(getConsoleSiteLinks(header, source), [])
+    // A link hidden by sidebar preferences must not reappear in the footer.
+    assert.deepEqual(getConsoleSiteLinks(header, groups), [])
+  })
+
   test('shows the forum directly in the console sidebar', () => {
     const forum: NavLink = { title: 'Forum', url: '/forum' }
     const result = organizeConsoleNavigation(

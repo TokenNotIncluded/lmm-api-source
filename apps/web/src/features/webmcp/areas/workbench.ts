@@ -198,8 +198,8 @@ export const workbenchTools: WebMcpToolFactory = ({ router }) => [
   },
   {
     name: 'lmm_workbench_open_ssmcp',
-    title: 'Open ssmcpd',
-    description: 'Open the ssmcpd MCP relay setup page.',
+    title: 'Open SSMCP',
+    description: 'Open the SSMCP relay setup page.',
     inputSchema: EMPTY,
     execute: async (_rawInput, { signal }) => {
       requireSignedIn()

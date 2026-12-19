@@ -168,7 +168,10 @@ const profile: UserProfile = {
   github_id: 'github-user-id',
 }
 
-async function renderBindings(queryClient: InstanceType<typeof QueryClient>) {
+async function renderBindings(
+  queryClient: InstanceType<typeof QueryClient>,
+  currentProfile: UserProfile = profile
+) {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -176,7 +179,7 @@ async function renderBindings(queryClient: InstanceType<typeof QueryClient>) {
     root.render(
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
-          <AccountBindingsTab profile={profile} onUpdate={() => undefined} />
+          <AccountBindingsTab profile={currentProfile} onUpdate={() => undefined} />
         </I18nextProvider>
       </QueryClientProvider>
     )
@@ -441,3 +444,23 @@ for (const enabled of [true, false]) {
     }
   })
 }
+
+
+test('prompts profile-only users to verify without sending a message automatically', async () => {
+  api.get = (async () => ({
+    data: { success: true, data: cachedStatus() },
+  })) as typeof api.get
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const { root } = await renderBindings(client, {
+    ...profile,
+    recovery_email_verified: false,
+  })
+  await act(async () => waitForCondition(
+    () => buttonsWithText('Verify recovery email').length === 1,
+    'verification action did not render'
+  ))
+  assert.equal(buttonsWithText('Change').length, 0)
+  assert.equal(document.querySelector('[role=dialog]'), null)
+  await act(async () => root.unmount())
+  client.clear()
+})
