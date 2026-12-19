@@ -358,7 +358,7 @@ func TestPostgresStoreCheckoutRequestRecoveryHTTP(t *testing.T) {
 	}, 200)
 	product := request("POST", "/api/store/products", merchantSellerToken, map[string]any{
 		"title": "Store recovery test product", "price_quota": 500000,
-		"template": "card-key",
+		"template":        "card-key",
 		"payment_methods": []string{"balance"},
 	}, 200)
 	productID := product["id"].(string)
