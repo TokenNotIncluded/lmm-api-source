@@ -38,6 +38,7 @@ interface WalletStatsCardProps {
   user: UserWalletData | null
   loading?: boolean
   balanceAction?: ReactNode
+  balanceTopup?: ReactNode
 }
 
 export function WalletStatsCard(props: WalletStatsCardProps) {
@@ -107,6 +108,7 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
             {reference ? balance : t('Reference value unavailable')}
           </p>
         )}
+        {props.balanceTopup}
         <NativeWalletDetails user={props.user} />
       </div>
       <dl className='wallet-usage grid min-w-0 content-center text-sm'>
