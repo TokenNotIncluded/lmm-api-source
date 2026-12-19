@@ -2,10 +2,6 @@
 export type AuthScope = { userId: number; sessionId: string }
 export type Money = { amount: number; unit: 'credits' }
 export type FileRecord = { id: string; filename: string; content_type: string; size: number }
-export type WorkflowStep =
-  | { type: 'text'; text: string }
-  | { type: 'file'; file_id: string }
-  | { type: 'unique_stock' }
 export type ProductRecord = {
   id: string
   owner_id: number
@@ -17,16 +13,6 @@ export type ProductRecord = {
   published: boolean
 }
 export type Product = ProductRecord & { available: number }
-export type ProductInput = {
-  id?: string
-  title: string
-  description: string
-  price: Money
-  payment_methods: string[]
-  steps: WorkflowStep[]
-  published: boolean
-  request_key: string
-}
 export type Quote = {
   product_id: string
   quantity: number
@@ -68,18 +54,6 @@ export type Delivery = Order & {
   parts?: ({ type: 'text' | 'unique_stock'; text: string } | { type: 'file'; file: FileRecord })[]
 }
 export type Page<T> = { items: T[]; next?: string }
-export type GitStoreConfig = {
-  max_file_bytes: number
-  workflow_steps: string[]
-  payments_available: boolean
-  payment_methods?: { id: string; label: string; kind: 'balance' | 'platform' | 'seller' }[]
-}
-export type VoucherBatch = {
-  product_id: string
-  quantity: number
-  expires_at?: number
-  vouchers: { id: string; code: string }[]
-}
 export type PendingRequest =
   | { kind: 'order'; request_key: string; order: OrderInput; quote: Quote }
   | { kind: 'redeem'; request_key: string }

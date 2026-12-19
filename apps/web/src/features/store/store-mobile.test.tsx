@@ -56,6 +56,8 @@ const { api } = await import('@/lib/api')
 const { useAuthStore } = await import('@/stores/auth-store')
 const { StorePage } = await import('./store-page')
 const { StoreNavigation } = await import('./store-navigation')
+const { GitStoreWorkspace } = await import('@/features/gitstore')
+const { gitStoreApi } = await import('@/features/gitstore/api')
 const i18n = createInstance()
 await i18n
   .use(initReactI18next)
@@ -250,6 +252,9 @@ for (const canReview of [false, true]) {
       nav.querySelector('a[aria-current="page"]')?.getAttribute('href'),
       '/store/cart'
     )
+    assert.ok(nav.querySelector('a[href="/store"]'))
+    assert.ok(nav.querySelector('a[href="/store/orders"]'))
+    assert.equal(nav.querySelector('a[href="/store/git"]'), null)
     assert.ok(panel.querySelector('a[href="/store/manage"]'))
     assert.ok(panel.querySelector('a[href="/store/settings"]'))
     assert.equal(!!panel.querySelector('a[href="/store/review"]'), canReview)
@@ -272,4 +277,128 @@ test('mobile search options remain available without catalogue capability', asyn
   assert.ok(document.querySelector('#store-search-type'))
   assert.equal(document.querySelector('#store-catalogue-sort'), null)
   assert.equal(document.querySelector('#store-catalogue-stock'), null)
+})
+
+test('the old Git URL loads existing orders and their delivery without browsing or buying new products', async () => {
+  const originals = { ...gitStoreApi }
+  const scope = { userId: 7, sessionId: 'synthetic-archive' }
+  const items: Awaited<ReturnType<typeof gitStoreApi.orders>>['items'] = [
+    {
+      id: 'old-order',
+      product_id: 'old-product',
+      product_title: 'Previous purchase',
+      seller_id: 9,
+      buyer_id: scope.userId,
+      quantity: 1,
+      total: { amount: 2, unit: 'credits' },
+      fee_amount: 0,
+      seller_amount: 2,
+      payment_method: 'balance',
+      state: 'fulfilled',
+      method: 'provider',
+    },
+  ]
+  const calls: string[] = []
+  gitStoreApi.legacyMerchantProducts = async () => {
+    calls.push('catalogue')
+    throw new Error('legacy catalogue must not be read by the orders view')
+  }
+  for (const action of ['quote', 'order', 'saveProduct', 'upload', 'issue']) {
+    assert.equal(Object.hasOwn(gitStoreApi, action), false)
+  }
+  gitStoreApi.orders = async () => ({ items })
+  gitStoreApi.delivery = async (_scope, id) => {
+    calls.push(id)
+    return {
+      ...items[0],
+      parts: [{ type: 'text', text: 'SYNTHETIC-PAID-DELIVERY' }],
+    }
+  }
+  try {
+    await mount(<GitStoreWorkspace scope={scope} />)
+    assert.ok(document.querySelector('a[href="/store/support"]'))
+    assert.ok(document.body.textContent?.includes('Redeem voucher'))
+    assert.equal(
+      document.body.textContent?.includes('Publish a product'),
+      false
+    )
+    assert.deepEqual(calls, [])
+    const delivery = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'View delivery'
+    )
+    assert.ok(delivery)
+    await click(delivery)
+    assert.match(document.body.textContent ?? '', /SYNTHETIC-PAID-DELIVERY/)
+    assert.ok(calls.length > 0 && calls.every((call) => call === 'old-order'))
+  } finally {
+    Object.assign(gitStoreApi, originals)
+  }
+})
+
+test('the Git archive only continues a confirmed payment for the exact existing order', async () => {
+  const originals = { ...gitStoreApi }
+  const scope = { userId: 7, sessionId: 'synthetic-pending-archive' }
+  const previous = {
+    id: 'accepted-git-order',
+    product_id: 'archived-listing',
+    product_title: 'Previous Git payment',
+    seller_id: 9,
+    buyer_id: scope.userId,
+    quantity: 1,
+    total: { amount: 2, unit: 'credits' as const },
+    fee_amount: 0,
+    seller_amount: 2,
+    payment_method: 'seller_epay',
+    state: 'pending_payment' as const,
+    method: 'provider' as const,
+    checkout_url: 'https://payments.example.test/existing-transaction',
+  }
+  const resumed: { scope: typeof scope; id: string }[] = []
+  gitStoreApi.orders = async () => ({ items: [previous] })
+  gitStoreApi.delivery = async (_scope, id) => {
+    assert.equal(id, previous.id)
+    return previous
+  }
+  gitStoreApi.resume = async (owner, id) => {
+    resumed.push({ scope: owner, id })
+    return previous
+  }
+  const button = async (name: string) => {
+    // Opening a legacy order also starts a status GET; only resume once it settles.
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const enabled = [...document.querySelectorAll('button:not(:disabled)')].find(
+        (item) => item.textContent?.trim() === name
+      )
+      if (enabled) return enabled as HTMLButtonElement
+      await act(flush)
+    }
+    const buttons = [...document.querySelectorAll('button')]
+    const match = buttons.find((item) => item.textContent?.trim() === name)
+    assert.ok(
+      match,
+      `Missing "${name}", saw: ${buttons.map((item) => item.textContent?.trim()).join(', ')}`
+    )
+    assert.equal(match.disabled, false, `"${name}" should be enabled`)
+    return match
+  }
+  try {
+    await mount(<GitStoreWorkspace scope={scope} />)
+    await click(await button('View delivery'))
+    assert.equal(
+      document.querySelector<HTMLAnchorElement>(
+        'a[href^="https://payments.example.test/"]'
+      )?.href,
+      previous.checkout_url
+    )
+    assert.deepEqual(resumed, [])
+    await click(await button('Resume this order'))
+    assert.deepEqual(resumed, [])
+    await click(await button('Cancel'))
+    assert.deepEqual(resumed, [])
+    await click(await button('Resume this order'))
+    await click(await button('Confirm and resume'))
+    assert.deepEqual(resumed, [{ scope, id: previous.id }])
+  } finally {
+    Object.assign(gitStoreApi, originals)
+  }
 })

@@ -164,7 +164,7 @@ func (s *Service) PublicConfig(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	_, collectionsSupported := s.repo.(collectionRepository)
-	return map[string]any{"fee_bps": 0, "seller_fee_configurable": false, "promotion_quota": 0, "paid_promotions_supported": false, "minimum_unit_price_quota": floor, "relay_price_quota_per_gib": relay, "credits_per_usd": int64(500000), "external_minimum_quota": int64(5000000), "product_test_mode_supported": true, "store_catalogue_supported": true, "store_collections_supported": collectionsSupported, "store_categories_supported": true, "store_likes_supported": true, "store_svg_media_supported": false, "store_merchant_home_supported": s.merchantHomeReady(), "store_access_supported": false, "store_checkout_recovery_supported": true, "store_visibility_supported": true, "store_self_purchase_supported": s.selfPurchaseAvailable(), "store_terms_supported": true, "store_pickup_mail_supported": s.PickupMailEnabled(), "store_random_delivery_supported": false, "product_purchase_limits_supported": true, "fixed_content_supported": true, "stock_items_supported": s.StockReady(), "product_variants_create_supported": true, "product_link_presets": links.Presets, "linuxdo_units_per_usd": "0", "disclaimer_version": "merchant-store-v1", "disclaimer_text": legacyDisclaimerText, "platform_payment_methods": []any{}, "platform_payment_catalog": []any{}}, nil
+	return map[string]any{"fee_bps": 0, "seller_fee_configurable": false, "promotion_quota": 0, "paid_promotions_supported": false, "minimum_unit_price_quota": floor, "relay_price_quota_per_gib": relay, "credits_per_usd": int64(500000), "external_minimum_quota": int64(5000000), "product_test_mode_supported": true, "store_catalogue_supported": true, "store_collections_supported": collectionsSupported, "store_categories_supported": true, "store_likes_supported": true, "store_svg_media_supported": false, "store_merchant_home_supported": s.merchantHomeReady(), "store_access_supported": false, "store_checkout_recovery_supported": true, "store_visibility_supported": true, "store_self_purchase_supported": s.selfPurchaseAvailable(), "store_terms_supported": true, "store_pickup_mail_supported": s.PickupMailEnabled(), "store_random_delivery_supported": false, "product_purchase_limits_supported": true, "fixed_content_supported": true, "stock_items_supported": s.StockReady(), "stock_generation_supported": s.StockReady(), "product_variants_create_supported": true, "product_link_presets": links.Presets, "linuxdo_units_per_usd": "0", "disclaimer_version": "merchant-store-v1", "disclaimer_text": legacyDisclaimerText, "platform_payment_methods": []any{}, "platform_payment_catalog": []any{}}, nil
 }
 
 func (s *Service) PublicCatalogueQuery(ctx context.Context, q CatalogueQuery) ([]map[string]any, error) {
@@ -304,7 +304,7 @@ func (s *Service) Legacy(ctx context.Context, token string, actor Account, r Leg
 		return s.legacyMerchantHome(ctx, actor, r)
 	case "save_announcement":
 		return s.saveStoreAnnouncement(ctx, token, r)
-	case "stock_list", "stock_add", "stock_remove":
+	case "stock_list", "stock_add", "stock_generate", "stock_remove":
 		return s.legacyStock(ctx, actor, r)
 	case "cart", "favorites", "save_cart", "save_favorite", "delete_cart", "delete_favorite", "clear_cart", "clear_favorites", "cleanup_collections":
 		return s.collections(ctx, actor, r)
@@ -593,6 +593,9 @@ func (s *Service) saveLegacyProduct(ctx context.Context, token string, actor Acc
 				inputs = []LegacyVariantInput{{Name: "Default", PriceQuota: in.PriceQuota, Template: in.Template, Enabled: true, FixedContent: in.FixedContent}}
 			}
 			for i, v := range inputs {
+				if v.Template != "card-key" {
+					return ErrInvalid
+				}
 				if err := validateLegacyVariant(v, floor); err != nil {
 					return err
 				}
@@ -674,7 +677,7 @@ func (s *Service) saveLegacyVariant(ctx context.Context, actor Account, row Loca
 		}
 		if r.Action == "create_variant" {
 			var in LegacyVariantInput
-			if legacyDecode(r.Body, &in) != nil {
+			if legacyDecode(r.Body, &in) != nil || in.Template != "card-key" {
 				return ErrInvalid
 			}
 			if err := validateLegacyVariant(in, floor); err != nil {
@@ -789,9 +792,9 @@ func legacyVariantView(v Variant, defaultID string, ready bool) map[string]any {
 	return map[string]any{"id": v.ID, "product_id": v.ProductID, "name": v.Title, "price_quota": v.Price.Amount, "template": m.Template, "enabled": m.Enabled, "created_at": m.CreatedAt, "updated_at": m.UpdatedAt, "is_default": v.ID == defaultID, "unlimited_supply": unlimited, "inventory_total": v.Stock, "inventory_available": available, "reserved_stock": v.Reserved, "sale_available": sale, "trading_paused": paused}
 }
 func legacyProductView(row LocatedProduct, public, ready bool) (map[string]any, error) {
-	return legacyProductViewFor(row, public, ready, true, 0)
+	return legacyProductViewFor(row, public, ready, true, 0, nil)
 }
-func legacyProductViewFor(row LocatedProduct, public, ready, stockReady bool, viewer int64) (map[string]any, error) {
+func legacyProductViewFor(row LocatedProduct, public, ready, stockReady bool, viewer int64, canSell func(Variant) bool) (map[string]any, error) {
 	p := row.Product
 	m := p.Legacy
 	if m == nil {
@@ -819,16 +822,24 @@ func legacyProductViewFor(row LocatedProduct, public, ready, stockReady bool, vi
 	min = -1
 	unlimited := false
 	tradable := false
+	defaultRetired := false
 	for _, v := range row.Variants {
 		if v.Legacy == nil || v.Price.Unit != "credits" || !v.Price.valid() || v.Price.Amount > legacySafeInteger || v.Claimed < 0 || quotaConsumed > legacySafeInteger-v.Claimed {
 			return nil, ErrUnavailable
 		}
 		quotaConsumed += v.Claimed
-		view := legacyVariantView(v, m.DefaultVariantID, ready && validListingPrice(v.Price.Amount, row.listingFloor()) && (!stockTemplate(v.Legacy.Template) || stockReady))
+		retired := canSell != nil && !canSell(v)
+		view := legacyVariantView(v, m.DefaultVariantID, !retired && ready && validListingPrice(v.Price.Amount, row.listingFloor()) && (!stockTemplate(v.Legacy.Template) || stockReady))
+		if retired {
+			// Only the buyer's selection is disabled; do not rewrite the listing.
+			view["enabled"] = false
+			view["sale_available"] = int64(0)
+		}
 		if v.ID == m.DefaultVariantID {
 			price = v.Price.Amount
+			defaultRetired = retired
 		}
-		if v.Legacy.Enabled {
+		if v.Legacy.Enabled && !retired {
 			if min < 0 || v.Price.Amount < min {
 				min = v.Price.Amount
 			}
@@ -838,7 +849,7 @@ func legacyProductViewFor(row LocatedProduct, public, ready, stockReady bool, vi
 			unlimited = unlimited || !v.TrackStock
 			tradable = tradable || !view["trading_paused"].(bool)
 		}
-		if v.TrackStock {
+		if v.TrackStock && !retired {
 			if v.Stock-v.Reserved < 0 || stock > legacySafeInteger-(v.Stock-v.Reserved) || inventoryTotal > legacySafeInteger-v.Stock {
 				return nil, ErrUnavailable
 			}
@@ -853,6 +864,8 @@ func legacyProductViewFor(row LocatedProduct, public, ready, stockReady bool, vi
 	}
 	if min < 0 {
 		min = price
+	} else if defaultRetired {
+		price = min
 	}
 	purchaseReady, err := productPurchaseReady(row, Account{Kind: "personal", ID: viewer})
 	if err != nil {
@@ -894,7 +907,7 @@ func legacyProductViewFor(row LocatedProduct, public, ready, stockReady bool, vi
 // Merchant forms edit stored settings even when a draft, stock or funds gate
 // pauses checkout. Public and saved-product views keep their availability rules.
 func (s *Service) merchantProductView(row LocatedProduct, viewer int64) (map[string]any, error) {
-	view, err := s.publicLegacyViewFor(row, false, viewer)
+	view, err := s.legacyView(row, false, viewer, false)
 	if err != nil {
 		return nil, err
 	}
@@ -908,11 +921,19 @@ func (s *Service) publicLegacyView(row LocatedProduct, public bool) (map[string]
 	return s.publicLegacyViewFor(row, public, 0)
 }
 func (s *Service) publicLegacyViewFor(row LocatedProduct, public bool, viewer int64) (map[string]any, error) {
+	return s.legacyView(row, public, viewer, true)
+}
+
+func (s *Service) legacyView(row LocatedProduct, public bool, viewer int64, buyerProjection bool) (map[string]any, error) {
 	ready := s.funds.Available()
 	if viewer > 0 && row.Owner == (Account{Kind: "personal", ID: viewer}) && !s.selfPurchaseAvailable() {
 		ready = false
 	}
-	view, err := legacyProductViewFor(row, public, ready, s.StockReady(), viewer)
+	var canSell func(Variant) bool
+	if buyerProjection && s.cardKeyOnly {
+		canSell = func(v Variant) bool { return s.newPurchaseAllowed(row, v) }
+	}
+	view, err := legacyProductViewFor(row, public, ready, s.StockReady(), viewer, canSell)
 	if err == nil && view["record_kind"] == nil {
 		view["record_kind"] = "legacy"
 	}

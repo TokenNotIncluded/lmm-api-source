@@ -2,23 +2,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { checkoutURL, creditAmount, currentQuote, loadPending, savePending, stockItems } from './request-state'
+import { checkoutURL, creditAmount, loadPending, savePending, stockItems } from './request-state'
 import type { Product, Quote } from './types'
 
 const product: Product = { id: 'product-one', owner_id: 23, title: 'Synthetic product', description: '', kind: 'code', price: { amount: 100, unit: 'credits' }, payment_methods: ['balance', 'seller_epay'], published: true, available: 2 }
 const quote: Quote = { product_id: product.id, quantity: 1, payment_method: 'balance', subtotal: product.price, total: product.price, fee: { amount: 5, unit: 'credits' }, seller_net: { amount: 95, unit: 'credits' }, quote_id: 'signed-quote', expires_at: 2000 }
-
-test('a purchase confirmation is tied to the quoted product, quantity, method, time, and safe money', () => {
-  assert.equal(currentQuote(quote, product, 1, 'balance', 1000_000), true)
-  assert.equal(currentQuote(quote, { ...product, id: 'different' }, 1, 'balance', 1000_000), false)
-  assert.equal(currentQuote(quote, product, 2, 'balance', 1000_000), false)
-  assert.equal(currentQuote(quote, product, 1, 'seller_epay', 1000_000), false)
-  assert.equal(currentQuote(quote, product, 1, 'balance', 2000_000), false)
-  assert.equal(currentQuote({ ...quote, fee: { amount: Number.MAX_SAFE_INTEGER + 1, unit: 'credits' } }, product, 1, 'balance', 1000_000), false)
-  const external = { ...quote, payment_method: 'seller_epay' }
-  assert.equal(currentQuote(external, product, 1, 'seller_epay', 1000_000), false)
-  assert.equal(currentQuote({ ...external, provider_amount_minor: 20, provider_currency: 'CNY' }, product, 1, 'seller_epay', 1000_000), true)
-})
 
 test('money input does not silently convert decimals or unsafe integers, and finite codes cannot duplicate', () => {
   assert.equal(creditAmount('0'), 0)
@@ -44,6 +32,20 @@ test('unknown redemption keeps only its request key and is isolated from other a
     assert.equal(loadPending({ ...scope, userId: 18 }), null)
     assert.equal(loadPending({ ...scope, sessionId: 'second-session' }), null)
     assert.deepEqual(Object.keys(JSON.parse([...records.values()][0])).sort(), ['kind', 'request_key'])
+    // An expired pre-retirement quote is never submitted again, but its persisted key
+    // remains readable so the archive can find an already-created order.
+    const oldOrder = {
+      kind: 'order' as const,
+      request_key: request.request_key,
+      order: {
+        product_id: product.id, quantity: 1, payment_method: 'balance',
+        quote_id: quote.quote_id, request_key: request.request_key,
+      },
+      quote,
+    }
+    savePending(scope, oldOrder)
+    assert.deepEqual(loadPending(scope), oldOrder)
+    assert.equal(loadPending({ ...scope, userId: 18 }), null)
     savePending(scope, null)
     assert.equal(loadPending(scope), null)
   } finally {

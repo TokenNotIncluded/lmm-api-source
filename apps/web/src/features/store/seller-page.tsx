@@ -46,6 +46,7 @@ import { StoreProductAnalytics } from './analytics'
 import { storeApi, StoreAPIError } from './api'
 import { StoreCategorySelect, StoreProductCategoryEditor } from './categories'
 import { useStoreCategories } from './category-support'
+import { canOfferConsignment, CONSIGNMENT_TEMPLATE } from './consignment-policy'
 import {
   DELIVERY_TEMPLATES,
   structuredTemplate,
@@ -53,6 +54,7 @@ import {
   STORE_FIXED_CONTENT_COPY as fixedCopy,
 } from './delivery-template'
 import { StoreFixedContentEditor } from './fixed-content-editor'
+import { StoreGeneratedStock } from './generated-stock'
 import { StoreInventoryComposer } from './inventory-composer'
 import { StoreInventoryImportPreview } from './inventory-import-preview'
 import { StoreLinkPresetChooser } from './link-presets'
@@ -119,7 +121,7 @@ const EMPTY: StoreProductInput = {
   contact: '',
   links: [],
   price_quota: 0,
-  template: 'card-key',
+  template: CONSIGNMENT_TEMPLATE,
   delivery_strategy: 'sequential',
   payment_methods: [],
   pickup_login_required: true,
@@ -385,7 +387,8 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
                       >
                         {t('Add inventory')}
                       </Button>
-                      {storeVisibility(product) !== 'private' &&
+                      {canOfferConsignment(product) &&
+                        storeVisibility(product) !== 'private' &&
                         ['draft', 'rejected'].includes(product.status) && (
                           <Button
                             size='sm'
@@ -399,7 +402,9 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
                             {t('Submit for review')}
                           </Button>
                         )}
-                      {(['published', 'paused'].includes(product.status) ||
+                      {((['published', 'paused'].includes(product.status) &&
+                        (product.status !== 'paused' ||
+                          canOfferConsignment(product))) ||
                         (storeVisibility(product) === 'private' &&
                           ['draft', 'pending'].includes(product.status))) && (
                         <Button
@@ -423,6 +428,7 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
                         </Button>
                       )}
                       {paidPromotions &&
+                        canOfferConsignment(product) &&
                         storeVisibility(product) !== 'private' &&
                         product.status === 'published' && (
                           <Button
@@ -443,6 +449,8 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
                         </Button>
                       )}
                       {storeVisibility(product) !== 'private' &&
+                        (product.status !== 'off_shelf' ||
+                          canOfferConsignment(product)) &&
                         ['published', 'paused', 'off_shelf'].includes(
                           product.status
                         ) && (
@@ -500,6 +508,13 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
                     <p className='py-1'>{t(publishingCopy.offShelfHelp)}</p>
                     <p className='py-1'>{t(publishingCopy.withdrawHelp)}</p>
                   </details>
+                  {!canOfferConsignment(product) && (
+                    <p className='text-muted-foreground text-xs'>
+                      {t(
+                        'Only stocked activation keys can be submitted for sale.'
+                      )}
+                    </p>
+                  )}
                   <StoreInventoryTotals product={product} />
                   <StoreVariantsManager
                     product={product}
@@ -740,6 +755,9 @@ function StoreSellerCenter({ user }: { user: AuthUser }) {
             inventory
           }
           stockItemsSupported={config.data?.stock_items_supported === true}
+          stockGenerationSupported={
+            config.data?.stock_generation_supported === true
+          }
           onClose={() => setInventory(null)}
           onChanged={async () => {
             await Promise.all([
@@ -843,7 +861,6 @@ export function StoreProductEditor({
   categoriesSupported = false,
   svgMediaSupported = false,
   purchaseLimitsSupported = false,
-  fixedContentSupported = false,
   variantsCreateSupported = false,
   onClose,
   onSaved,
@@ -989,7 +1006,7 @@ export function StoreProductEditor({
         contact: draft.contact,
         links: draft.links,
         price_quota: price.quota,
-        template: draft.template,
+        template: product?.template ?? CONSIGNMENT_TEMPLATE,
         delivery_strategy: draft.delivery_strategy,
         payment_methods: methods,
         pickup_login_required: draft.pickup_login_required,
@@ -1037,7 +1054,9 @@ export function StoreProductEditor({
             enabled: true,
             fixed_content: body.fixed_content,
           }),
-          ...newVariants.map(storeNewVariantInput),
+          ...newVariants.map((variant) =>
+            storeNewVariantInput({ ...variant, template: CONSIGNMENT_TEMPLATE })
+          ),
         ]
         const problem = storeNewVariantsError(variants, minimum)
         if (problem) throw new Error(t(problem, { max: STORE_MAX_VARIANTS }))
@@ -1329,31 +1348,10 @@ export function StoreProductEditor({
           </details>
           <div className='grid gap-4 sm:grid-cols-2'>
             <div className='space-y-2'>
-              <Label htmlFor='store-template'>{t('Delivery template')}</Label>
-              <select
-                id='store-template'
-                className='bg-background h-11 w-full rounded-md border px-3 text-sm'
-                value={draft.template}
-                onChange={(event) =>
-                  change(
-                    'template',
-                    event.target.value as StoreProductInput['template']
-                  )
-                }
-              >
-                {Object.entries(DELIVERY_TEMPLATES)
-                  .filter(
-                    ([key]) =>
-                      key !== 'fixed-content' ||
-                      fixedContentSupported ||
-                      draft.template === key
-                  )
-                  .map(([key, template]) => (
-                    <option key={key} value={key}>
-                      {t(template.label)}
-                    </option>
-                  ))}
-              </select>
+              <p className='text-sm font-medium'>{t('Delivery template')}</p>
+              <p className='text-sm' id='store-template'>
+                {t(DELIVERY_TEMPLATES[draft.template].label)}
+              </p>
               <p className='text-muted-foreground text-xs'>
                 {t(DELIVERY_TEMPLATES[draft.template].help)}
               </p>
@@ -1396,7 +1394,6 @@ export function StoreProductEditor({
             <StoreNewVariantsEditor
               variants={newVariants}
               disabled={busy}
-              fixedContentSupported={fixedContentSupported}
               onChange={setNewVariants}
             />
           )}
@@ -1668,12 +1665,14 @@ export function StoreProductEditor({
 export function StoreInventoryImport({
   product,
   stockItemsSupported = false,
+  stockGenerationSupported = false,
   onClose,
   onSaved,
   onChanged,
 }: {
   product: StoreProduct
   stockItemsSupported?: boolean
+  stockGenerationSupported?: boolean
   onClose: () => void
   onSaved: () => Promise<void>
   onChanged?: () => Promise<void>
@@ -1687,6 +1686,7 @@ export function StoreInventoryImport({
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const user = useAuthStore((state) => state.auth.user)
+  const sessionId = useAuthStore((state) => state.auth.session?.sid)
   if (!user) return null
   const variant = product.variants?.find(
     (item) => item.id === variantId && item.product_id === product.id
@@ -1771,7 +1771,10 @@ export function StoreInventoryImport({
                 </p>
               ) : (
                 <StoreInventoryContent
-                  key={`${user.id}-${variant.id}`}
+                  key={`${user.id}:${sessionId ?? ''}:${variant.id}`}
+                  generationSession={
+                    stockGenerationSupported ? sessionId : undefined
+                  }
                   user={user}
                   product={product}
                   variant={variant}
@@ -1796,6 +1799,7 @@ function StoreInventoryContent({
   user,
   product,
   variant,
+  generationSession,
   onSaved,
   onChanged,
   onBusyChange,
@@ -1804,6 +1808,7 @@ function StoreInventoryContent({
   user: AuthUser
   product: StoreProduct
   variant: StoreVariant
+  generationSession?: string
   onBusyChange: (value: boolean) => void
   onDirtyChange: (value: boolean) => void
   onSaved: () => Promise<void>
@@ -1821,11 +1826,15 @@ function StoreInventoryContent({
     retry: false,
   })
   const [removeId, setRemoveId] = useState<string | null>(null)
+  const [generating, setGenerating] = useState(false)
   const template = variant.template
   const composed = template === 'custom-text' || structuredTemplate(template)
   const [composedItems, setComposedItems] = useState<string[]>([])
   const [composerDirty, setComposerDirty] = useState(false)
-  useEffect(() => onBusyChange(busy), [busy, onBusyChange])
+  useEffect(
+    () => onBusyChange(busy || generating),
+    [busy, generating, onBusyChange]
+  )
   useEffect(
     () =>
       onDirtyChange(
@@ -1866,7 +1875,7 @@ function StoreInventoryContent({
     }
   }
   async function save() {
-    if (busy || importInFlight.current) return
+    if (busy || generating || importInFlight.current) return
     importInFlight.current = true
     setBusy(true)
     setError(null)
@@ -2040,9 +2049,26 @@ function StoreInventoryContent({
       <p className='text-muted-foreground text-xs'>
         {t('Maximum 10,000 items or 2 MB per import.')}
       </p>
-      <Button disabled={!count || busy} onClick={() => void save()}>
+      <Button
+        disabled={!count || busy || generating}
+        onClick={() => void save()}
+      >
         {t(busy ? 'Importing...' : 'Import inventory')}
       </Button>
+      {generationSession && template === CONSIGNMENT_TEMPLATE && (
+        <StoreGeneratedStock
+          productId={product.id}
+          variantId={variant.id}
+          userId={user.id}
+          sessionId={generationSession}
+          disabled={busy || Boolean(removeId)}
+          onBusyChange={setGenerating}
+          onAdded={async () => {
+            await stock.refetch()
+            await onChanged?.()
+          }}
+        />
+      )}
       <section className='space-y-3 border-t pt-4'>
         <h2 className='text-sm font-semibold'>{t('Inventory records')}</h2>
         <StoreError error={stock.error} retry={() => void stock.refetch()} />
@@ -2069,7 +2095,7 @@ function StoreInventoryContent({
                       <Button
                         size='sm'
                         variant='ghost'
-                        disabled={busy}
+                        disabled={busy || generating}
                         onClick={() => setRemoveId(item.id)}
                       >
                         {t('Remove')}

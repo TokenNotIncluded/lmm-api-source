@@ -64,6 +64,7 @@ func TestPostgresAccountCollectionsAndCleanup(t *testing.T) {
 	ledger := &funds{seen: map[string]store.Receipt{}}
 	s, err := store.New(repo, legacyAuthority{}, ledger)
 	must(t, err)
+	must(t, s.WithStockKey(make([]byte, 32)))
 	ctx := context.Background()
 	actors := map[string]int64{"seller": 1, "buyer": 2, "outsider": 3, "admin": 4}
 	request := func(token, action, id string, body any) (any, error) {
@@ -94,8 +95,9 @@ func TestPostgresAccountCollectionsAndCleanup(t *testing.T) {
 		return call(token, action, "", nil)["items"].([]any)
 	}
 	call("seller", "save_terms", "", map[string]any{"content": "Collection fixture terms", "expected_version": ""})
-	product := call("seller", "save_product", "", map[string]any{"title": "Saved product", "visibility": "public", "price_quota": 500000, "template": "fixed-content", "fixed_content": "Private delivery", "payment_methods": []string{"balance"}, "pickup_login_required": true})
+	product := call("seller", "save_product", "", map[string]any{"title": "Saved product", "visibility": "public", "price_quota": 500000, "template": "card-key", "payment_methods": []string{"balance"}, "pickup_login_required": true})
 	id := product["id"].(string)
+	seedMerchantCards(t, ctx, s, id, "Private delivery", 20)
 	variant := product["default_variant_id"].(string)
 	call("seller", "submit_product", id, nil)
 	call("admin", "review_product", id, map[string]any{"approve": true, "note": "Private review"})
@@ -146,6 +148,7 @@ func TestPostgresAccountCollectionsAndCleanup(t *testing.T) {
 	must(t, err)
 	s, err = store.New(recreatedRepo, legacyAuthority{}, ledger)
 	must(t, err)
+	must(t, s.WithStockKey(make([]byte, 32)))
 	if len(items("buyer", "cart")) != 1 || len(items("buyer", "favorites")) != 1 {
 		t.Fatal("collections were not persisted")
 	}

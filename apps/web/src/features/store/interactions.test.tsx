@@ -351,7 +351,7 @@ test('fixed-content product edits load private content from the seller endpoint 
   assert.equal(writes[1].unlimited_supply, undefined)
 })
 
-test('new fixed-content variants require one private body and send it with the exact selected template', async () => {
+test('new consigned variants create stocked activation keys even when fixed content is supported', async () => {
   owner(2)
   const writes: Record<string, unknown>[] = []
   api.post = (async (url: string, value: Record<string, unknown>) => {
@@ -376,30 +376,18 @@ test('new fixed-content variants require one private body and send it with the e
     currency.dispatchEvent(new Event('change', { bubbles: true }))
     await flush()
   })
-  const template = document.querySelector<HTMLSelectElement>(
-    `#variant-template-${product.id}`
-  )!
-  await act(async () => {
-    template.value = 'fixed-content'
-    template.dispatchEvent(new Event('change', { bubbles: true }))
-    await flush()
-  })
+  const template = document.getElementById(`variant-template-${product.id}`)
+  assert.equal(template?.textContent?.trim(), 'Activation keys')
+  assert.equal(template?.tagName, 'P')
+  assert.equal(document.querySelector('textarea'), null)
   await input(
     document.querySelector<HTMLInputElement>(`#variant-name-${product.id}`)!,
-    'Shared guide'
+    'Stocked codes'
   )
-  assert.equal(button('Save variant').disabled, true)
-  const textareas = document.querySelectorAll<HTMLTextAreaElement>('textarea')
-  assert.equal(textareas.length, 1)
-  await input(textareas[0], '界'.repeat(5334))
-  assert.equal(button('Save variant').disabled, true)
-  await input(textareas[0], 'a'.repeat(16001))
-  assert.equal(button('Save variant').disabled, true)
-  await input(textareas[0], '# Shared content\n\nKeep line breaks.')
   await click(button('Save variant'))
   assert.equal(writes.length, 1)
-  assert.equal(writes[0].template, 'fixed-content')
-  assert.equal(writes[0].fixed_content, '# Shared content\n\nKeep line breaks.')
+  assert.equal(writes[0].template, 'card-key')
+  assert.equal(writes[0].fixed_content, undefined)
 })
 
 test('fixed-content inventory shows guidance without reading or importing stock', async () => {
@@ -551,24 +539,23 @@ test('stock import keys survive form reopen, isolate actor and variant, and rese
   )
 })
 
-test('unsupported servers omit fixed-content authoring from new product choices', async () => {
+test('new product form fixes the consignment delivery type instead of listing other formats', async () => {
   owner(2)
   await mount(
     <StoreProductEditor
-      product={product}
+      fixedContentSupported
       minimumPriceQuota={0}
       allowedMethods={product.payment_methods}
       onClose={() => {}}
       onSaved={async () => {}}
     />
   )
-  assert.equal(
-    document.querySelector('#store-template option[value="fixed-content"]'),
-    null
-  )
+  const template = document.getElementById('store-template')
+  assert.equal(template?.textContent?.trim(), 'Activation keys')
+  assert.equal(template?.tagName, 'P')
 })
 
-test('unsupported fixed-content capability cannot be inherited into a new variant from the product template', async () => {
+test('a new variant cannot inherit an older fixed-content product template', async () => {
   owner(2)
   await mount(
     <StoreVariantsManager
@@ -578,11 +565,9 @@ test('unsupported fixed-content capability cannot be inherited into a new varian
     />
   )
   await click(button('Add variant'))
-  const template = document.querySelector<HTMLSelectElement>(
-    `#variant-template-${product.id}`
-  )!
-  assert.equal(template.value, 'card-key')
-  assert.equal(template.querySelector('option[value="fixed-content"]'), null)
+  const template = document.getElementById(`variant-template-${product.id}`)
+  assert.equal(template?.textContent?.trim(), 'Activation keys')
+  assert.equal(template?.tagName, 'P')
   assert.equal(document.querySelector('textarea'), null)
 })
 

@@ -334,6 +334,7 @@ func TestPostgresStoreCheckoutRequestRecoveryHTTP(t *testing.T) {
 	merchantMust(t, err)
 	service, err := store.New(repo, authority, checkoutRecoveryFunds{t})
 	merchantMust(t, err)
+	merchantMust(t, service.WithStockKey(make([]byte, 32)))
 	mux := http.NewServeMux()
 	webcompat.RegisterStore(mux, auth, service)
 	server := httptest.NewServer(mux)
@@ -357,10 +358,11 @@ func TestPostgresStoreCheckoutRequestRecoveryHTTP(t *testing.T) {
 	}, 200)
 	product := request("POST", "/api/store/products", merchantSellerToken, map[string]any{
 		"title": "Store recovery test product", "price_quota": 500000,
-		"template": "fixed-content", "fixed_content": "Synthetic delivery",
+		"template":        "card-key",
 		"payment_methods": []string{"balance"},
 	}, 200)
 	productID := product["id"].(string)
+	request("POST", "/api/store/products/"+productID+"/inventory", merchantSellerToken, map[string]any{"items": []string{"Synthetic delivery"}, "request_key": "fixture-stock"}, 200)
 	request("POST", "/api/store/products/"+productID+"/submit", merchantSellerToken, nil, 200)
 	request("POST", "/api/store/products/"+productID+"/review", merchantAdminToken, map[string]any{"approve": true}, 200)
 	request("POST", "/api/store/disclaimer/accept", merchantBuyerToken, map[string]any{

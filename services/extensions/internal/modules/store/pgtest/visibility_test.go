@@ -34,9 +34,10 @@ func TestPostgresProductVisibilityBeforePagination(t *testing.T) {
 	call("seller", "save_terms", "", map[string]any{"content": "Visibility fixture terms", "expected_version": ""})
 	ids := map[string]string{}
 	for _, visibility := range []string{"private", "registered", "public"} {
-		body := map[string]any{"title": "Visibility " + visibility, "visibility": visibility, "price_quota": 500000, "template": "fixed-content", "fixed_content": "Private fulfillment", "payment_methods": []string{"balance"}, "pickup_login_required": true}
+		body := map[string]any{"title": "Visibility " + visibility, "visibility": visibility, "price_quota": 500000, "template": "card-key", "payment_methods": []string{"balance"}, "pickup_login_required": true}
 		product := call("seller", "save_product", "", body)
 		id := product["id"].(string)
+		seedMerchantCards(t, ctx, s, id, "Private fulfillment", 2)
 		ids[visibility] = id
 		// An ordinary edit that omits visibility preserves the restriction.
 		delete(body, "visibility")
