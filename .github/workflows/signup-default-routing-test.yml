@@ -1,7 +1,6 @@
 name: Signup default routing isolated regression
 on:
-  push:
-    branches: [test/lmm-signup-default-groups-20261219, test/lmm-context-warning-20261219, test/lmm-teams-contract-20261219, test/lmm-recovery-email-20261219, test/lmm-personal-budget-20261219]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
