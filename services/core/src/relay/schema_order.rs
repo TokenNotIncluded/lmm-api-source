@@ -498,7 +498,7 @@ impl<'de> Deserialize<'de> for Members<'de> {
     }
 }
 
-/// Strip admitted top-level compatibility metadata while preserving nested wire values.
+/// Strip only admitted compatibility metadata, preserving unrelated raw wire values.
 pub(super) fn remove_openai_client_fields(
     body: &[u8],
     context: bool,
@@ -511,9 +511,30 @@ pub(super) fn remove_openai_client_fields(
     let mut serializer = serde_json::Serializer::new(&mut buffer);
     let mut map = serializer.serialize_map(None)?;
     for (key, value) in members {
-        if (key != "context" || !context) && (key != "originator" || !responses_originator) {
-            map.serialize_entry(&key, value)?;
+        if (key == "context" && context) || (key == "originator" && responses_originator) {
+            continue;
         }
+        if key == "client_metadata"
+            && responses_originator
+            && value.get().trim_start().starts_with('{')
+        {
+            let Members(fields) = serde_json::from_str(value.get())?;
+            if fields.iter().any(|(key, _)| key == "originator") {
+                let mut cleaned = Vec::with_capacity(value.get().len());
+                let mut serializer = serde_json::Serializer::new(&mut cleaned);
+                let mut metadata = serializer.serialize_map(None)?;
+                for (key, value) in fields {
+                    if key != "originator" {
+                        metadata.serialize_entry(&key, value)?;
+                    }
+                }
+                metadata.end()?;
+                let cleaned: Box<RawValue> = serde_json::from_slice(&cleaned)?;
+                map.serialize_entry(&key, &cleaned)?;
+                continue;
+            }
+        }
+        map.serialize_entry(&key, value)?;
     }
     map.end()?;
     Ok(buffer)
