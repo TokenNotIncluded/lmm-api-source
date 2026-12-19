@@ -11756,6 +11756,7 @@
     "The model prices shown here are based on actual usage and do not use a recurring subscription cycle.": "ここに表示されるモデル料金は実際の使用量に基づく従量課金で、定期的なサブスクリプション料金はありません。",
     "The model that was requested": "リクエストされたモデル",
     "The model you're looking for doesn't exist.": "お探しのモデルは存在しません。",
+    "The Models.dev directory lists providers. Adding a vendor does not configure a channel.": "Models.dev ディレクトリにはプロバイダーが一覧表示されます。プロバイダーを追加してもチャネルは設定されません。",
     "The name displayed across the application": "アプリケーション全体に表示される名前",
     "The new activation is open in the details panel.": "新しいアクティベーションを詳細パネルで開きました。",
     "The next world is ours to build.": "次の世界をつくるのは、私たち。",

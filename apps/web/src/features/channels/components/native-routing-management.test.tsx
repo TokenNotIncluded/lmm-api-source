@@ -3747,41 +3747,90 @@ test('channel search explains an empty result and clearing restores the compact 
   assert.ok(container.querySelector('article[aria-label="Private provider"]'))
 })
 
-for (const section of ['models', 'vendors'] as const) {
-  test(`empty ${section} explain the next step and keep creation available`, async () => {
-    const config: NativeConfiguration = fixture()
-    if (section === 'models') config.routing.routes = []
-    api.request = (async (options: { method: string }) => {
-      assert.equal(options.method, 'GET')
-      return { data: { success: true, data: config } }
-    }) as typeof api.request
-    const container = await mount(section)
-    await until(
-      () =>
-        !!container
-          .querySelector('[role="status"]')
-          ?.textContent?.includes('No Data')
-    )
-    const empty = required(container.querySelector('[role="status"]'))
-    assert.match(empty.textContent ?? '', /No Data/)
-    assert.match(
-      empty.textContent ?? '',
-      section === 'models'
-        ? /Add a new model to the system/
-        : /Add a new vendor to the system/
-    )
-    assert.equal(empty.querySelector('button'), null)
-    const create = button(
-      container,
-      section === 'models' ? 'Add Model' : 'Create'
-    )
-    assert.equal(create.disabled, false)
-    await act(async () => create.click())
-    assert.ok(
-      container.querySelector(section === 'models' ? 'form' : 'textarea')
-    )
-  })
+test('empty models explain the next step and keep creation available', async () => {
+  const config: NativeConfiguration = fixture()
+  config.routing.routes = []
+  api.request = (async (options: { method: string }) => {
+    assert.equal(options.method, 'GET')
+    return { data: { success: true, data: config } }
+  }) as typeof api.request
+  const container = await mount('models')
+  await until(
+    () =>
+      !!container.querySelector('[role="status"]')?.textContent?.includes('No Data')
+  )
+  const empty = required(container.querySelector('[role="status"]'))
+  assert.match(empty.textContent ?? '', /Add a new model to the system/)
+  assert.equal(empty.querySelector('button'), null)
+  const create = button(container, 'Add Model')
+  assert.equal(create.disabled, false)
+  await act(async () => create.click())
+  assert.ok(container.querySelector('form'))
+})
 
+test('default provider entries are searchable without configuring a vendor', async () => {
+  const config = fixture()
+  assert.equal(Object.keys(config.bindings.vendors).length, 0)
+  const writes: unknown[] = []
+  api.request = (async (options: { method: string; data?: unknown }) => {
+    if (options.method !== 'GET') writes.push(options.data)
+    return { data: { success: true, data: config } }
+  }) as typeof api.request
+  const container = await mount('vendors')
+  await until(
+    () => !!container.querySelector('[data-vendor-kind="directory"]')
+  )
+  assert.match(container.textContent ?? '', /Models.dev/)
+  assert.equal(container.querySelector('[role="status"]'), null)
+  assert.equal(writes.length, 0)
+
+  const search = required(
+    container.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  )
+  await changeInput(search, 'xiaomi-token-plan-sgp')
+  const row = required(container.querySelector('[data-vendor-kind="directory"]'))
+  assert.match(row.textContent ?? '', /xiaomi-token-plan-sgp/)
+  const modelName = required(row.querySelector('h3')).textContent
+  assert.ok(modelName?.length)
+  await act(async () => button(row, 'Add').click())
+  const form = required(container.querySelector('form'))
+  assert.equal(
+    required(form.querySelector<HTMLInputElement>('[name=vendor-name]')).value,
+    modelName
+  )
+  assert.equal(writes.length, 0)
+  await act(async () => button(form, 'Save').click())
+  await until(() => writes.length === 1)
+  assert.deepEqual(writes[0], {
+    expected_version: config.version,
+    vendor: { id: 1, name: modelName, description: '' },
+  })
+})
+
+test('configured vendors override only the matching directory name', async () => {
+  const config = fixture()
+  config.bindings.vendors = {
+    7: { id: 7, name: 'OpenAI', description: 'Custom description' },
+    8: { id: 8, name: 'Local lab', description: 'Custom vendor' },
+  }
+  api.request = (async () => ({
+    data: { success: true, data: config },
+  })) as typeof api.request
+  const container = await mount('vendors')
+  await until(() => !!container.textContent?.includes('Local lab'))
+  const search = required(
+    container.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  )
+  await changeInput(search, 'openai')
+  const headings = [...container.querySelectorAll('h3')].filter(
+    (heading) => heading.textContent === 'OpenAI'
+  )
+  assert.equal(headings.length, 1)
+  assert.equal(headings[0].closest('[data-vendor-kind]')?.getAttribute('data-vendor-kind'), 'configured')
+  assert.match(container.textContent ?? '', /Custom description/)
+})
+
+for (const section of ['models', 'vendors'] as const) {
   test(`unmatched ${section} search can be cleared to recover the list`, async () => {
     const config: NativeConfiguration = fixture()
     config.bindings.vendors = {
@@ -4558,7 +4607,7 @@ test('read-only configuration leaves browsing available and disables model and v
       'button'
     )) {
       if (
-        ['Add Model', 'Create', 'Edit', 'Delete'].includes(
+        ['Add Model', 'Add', 'Create', 'Edit', 'Delete'].includes(
           element.textContent ?? ''
         )
       ) {
