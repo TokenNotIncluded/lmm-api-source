@@ -23,6 +23,7 @@ struct Slot {
 pub(crate) struct Decoder {
     protocol: UpstreamProtocol,
     expected_speed: Option<Speed>,
+    enforce_official_standard: bool,
     cache_creation_mode: Option<CacheCreationMode>,
     openrouter_stream: bool,
     pub(super) last_converter_error: Option<super::diagnostics::ConverterError>,
@@ -427,6 +428,7 @@ impl Decoder {
         Self {
             protocol,
             expected_speed: None,
+            enforce_official_standard: false,
             cache_creation_mode,
             openrouter_stream: false,
             last_converter_error: None,
@@ -449,6 +451,27 @@ impl Decoder {
     pub(super) fn with_expected_speed(mut self, speed: Option<Speed>) -> Self {
         self.expected_speed = speed;
         self
+    }
+
+    pub(super) fn with_enforced_official_standard(mut self, enforce: bool) -> Self {
+        self.enforce_official_standard = enforce;
+        self
+    }
+
+    fn check_openai_reported_tier(&self, value: Option<&Value>) -> Result<(), RelayError> {
+        if self.enforce_official_standard
+            && value.is_some_and(|tier| {
+                !tier.is_null() && !matches!(tier.as_str(), Some("default" | "standard"))
+            })
+        {
+            return Err(RelayError::Protocol(
+                "provider tier differs from enforced standard request",
+            ));
+        }
+        if let Some(expected) = self.expected_speed {
+            super::warn_openai_reported_tier(expected, value);
+        }
+        Ok(())
     }
 
     fn check_native_grade(&self, reported: &str, fast_label: &str) -> Result<(), RelayError> {
@@ -688,9 +711,7 @@ impl Decoder {
     fn admit(&self, value: &Value, full: bool) -> Result<(), RelayError> {
         match self.protocol {
             UpstreamProtocol::Chat => {
-                if let Some(expected) = self.expected_speed {
-                    super::warn_openai_reported_tier(expected, value.get("service_tier"));
-                }
+                self.check_openai_reported_tier(value.get("service_tier"))?;
                 let choices = value["choices"]
                     .as_array()
                     .ok_or(RelayError::Protocol("missing choices"))?;
@@ -728,9 +749,7 @@ impl Decoder {
                     value.get("response")
                 };
                 if let Some(response) = response {
-                    if let Some(expected) = self.expected_speed {
-                        super::warn_openai_reported_tier(expected, response.get("service_tier"));
-                    }
+                    self.check_openai_reported_tier(response.get("service_tier"))?;
                     plain_response(response)?;
                     if full
                         && !matches!(
@@ -2772,5 +2791,42 @@ mod generic_creation_tests {
         assert_eq!(combined.cache_creation_input_tokens, Some(2));
         assert_eq!(combined.output_tokens, Some(1));
         assert!(events.iter().any(|event| matches!(event, Event::Done)));
+    }
+}
+
+#[cfg(test)]
+mod official_standard_receipt_tests {
+    use super::*;
+
+    #[test]
+    fn official_standard_receipt_rejects_contradictory_reported_grades_without_repricing() {
+        for protocol in [UpstreamProtocol::Chat, UpstreamProtocol::Responses] {
+            let decoder = Decoder::new(protocol, &Limits::default())
+                .with_expected_speed(Some(Speed::Standard))
+                .with_enforced_official_standard(true);
+            for value in [
+                None,
+                Some(serde_json::json!(null)),
+                Some(serde_json::json!("default")),
+                Some(serde_json::json!("standard")),
+            ] {
+                assert!(decoder.check_openai_reported_tier(value.as_ref()).is_ok());
+            }
+            for hint in ["auto", "fast", "ultrafast", "priority", "scale", "flex"] {
+                assert!(matches!(
+                    decoder.check_openai_reported_tier(Some(&serde_json::json!(hint))),
+                    Err(RelayError::Protocol(
+                        "provider tier differs from enforced standard request"
+                    ))
+                ));
+            }
+            let compatibility = Decoder::new(protocol, &Limits::default())
+                .with_expected_speed(Some(Speed::Standard));
+            assert!(
+                compatibility
+                    .check_openai_reported_tier(Some(&serde_json::json!("priority")))
+                    .is_ok()
+            );
+        }
     }
 }

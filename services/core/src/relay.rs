@@ -1326,6 +1326,13 @@ impl Worker {
             route.cache_creation_mode,
         )
         .with_expected_speed(route.model_attempt.as_ref().map(|attempt| attempt.speed()))
+        .with_enforced_official_standard(
+            route.official_standard_tier_field().is_some()
+                && route
+                    .model_attempt
+                    .as_ref()
+                    .is_some_and(|attempt| attempt.speed() == crate::routing::Speed::Standard),
+        )
         .with_openrouter_stream(route.payload_policy.openrouter_chat())
         .with_legacy_openrouter_usage(matches!(
             route.payload_policy,

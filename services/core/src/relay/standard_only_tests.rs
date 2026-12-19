@@ -127,3 +127,138 @@ fn native_anthropic_drops_speed_from_cached_and_uncached_requests() {
         }
     }
 }
+
+#[test]
+fn official_standard_egress_is_pinned_for_typed_and_raw_openai_and_messages() {
+    for (client, body) in [
+        (
+            ClientProtocol::Chat,
+            json!({"model":"fixture","messages":[{"role":"user","content":"fixture"}],"max_tokens":16}),
+        ),
+        (
+            ClientProtocol::Responses,
+            json!({"model":"fixture","input":"fixture","max_output_tokens":16}),
+        ),
+        (
+            ClientProtocol::Anthropic,
+            json!({"model":"fixture","messages":[{"role":"user","content":"fixture"}],"max_tokens":16}),
+        ),
+    ] {
+        for stream in [false, true] {
+            for hint in [
+                None,
+                Some("auto"),
+                Some("fast"),
+                Some("ultrafast"),
+                Some("priority"),
+                Some("scale"),
+                Some("flex"),
+            ] {
+                let mut body = body.clone();
+                body["stream"] = json!(stream);
+                if stream && client == ClientProtocol::Chat {
+                    body["stream_options"] = json!({"include_usage":true});
+                }
+                if let Some(hint) = hint {
+                    body["service_tier"] = json!(hint);
+                    body["speed"] = json!("fast");
+                }
+                let bytes = serde_json::to_vec(&body).unwrap();
+                let mut request = if client == ClientProtocol::Anthropic {
+                    Request::parse(client, &bytes, &Limits::default()).unwrap()
+                } else {
+                    Request::parse_deferred_openai(client, &bytes, &Limits::default()).unwrap()
+                };
+                assert_eq!(request.apply_service_tier_policy(false).unwrap(), None);
+                request.set_http_passthrough_body(bytes.into()).unwrap();
+                for (upstream, endpoint, tier, same_wire) in [
+                    (
+                        UpstreamProtocol::Chat,
+                        "https://api.openai.com/v1/chat/completions",
+                        "default",
+                        client == ClientProtocol::Chat,
+                    ),
+                    (
+                        UpstreamProtocol::Responses,
+                        "https://api.openai.com/v1/responses",
+                        "default",
+                        client == ClientProtocol::Responses,
+                    ),
+                    (
+                        UpstreamProtocol::Anthropic,
+                        "https://api.anthropic.com/v1/messages",
+                        "standard_only",
+                        client == ClientProtocol::Anthropic,
+                    ),
+                ] {
+                    let route = Route::new(
+                        "fixture".into(),
+                        upstream,
+                        endpoint,
+                        "fixture".into(),
+                        "fake-fixture",
+                        1,
+                    )
+                    .unwrap();
+                    let encoded = request.upstream(&route).unwrap();
+                    assert_eq!(
+                        encoded["service_tier"], tier,
+                        "{client:?}->{upstream:?} {hint:?}"
+                    );
+                    assert!(encoded.get("speed").is_none());
+                    if same_wire {
+                        let raw = request
+                            .passthrough_body(
+                                &route.with_payload_policy(PayloadPolicy::Passthrough),
+                            )
+                            .unwrap();
+                        let encoded: Value = serde_json::from_slice(&raw).unwrap();
+                        assert_eq!(encoded["service_tier"], tier);
+                        assert!(encoded.get("speed").is_none());
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn official_standard_pin_does_not_infer_proxy_semantics() {
+    for (protocol, endpoint) in [
+        (
+            UpstreamProtocol::Chat,
+            "https://compat.invalid/v1/chat/completions",
+        ),
+        (
+            UpstreamProtocol::Chat,
+            "https://api.openai.com.compat.invalid/v1/chat/completions",
+        ),
+        (
+            UpstreamProtocol::Chat,
+            "https://api.openai.com:8443/v1/chat/completions",
+        ),
+        (
+            UpstreamProtocol::Responses,
+            "https://api.openai.com/v1/responses/compact",
+        ),
+        (
+            UpstreamProtocol::Anthropic,
+            "https://api.anthropic.com/compat/v1/messages",
+        ),
+        (
+            UpstreamProtocol::Gemini,
+            "https://generativelanguage.googleapis.com/v1beta/models/fixture:generateContent",
+        ),
+    ] {
+        let route = Route::new(
+            "fixture".into(),
+            protocol,
+            endpoint,
+            "fixture".into(),
+            "fake-fixture",
+            1,
+        )
+        .unwrap();
+        assert_eq!(route.official_standard_tier_field(), None, "{endpoint}");
+    }
+}

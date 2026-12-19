@@ -1976,7 +1976,7 @@ impl Request {
             self.body_tier.sanitized_http_body.as_deref()
         }
         .ok_or(RelayError::RouteUnavailable)?;
-        if let Some(field) = self.selected_acceleration(route)? {
+        if let Some(field) = self.selected_tier_field(route)? {
             return super::schema_order::project_request_tier(source, Some(field))
                 .map(std::borrow::Cow::Owned)
                 .map_err(|_| RelayError::RouteUnavailable);
@@ -2067,7 +2067,7 @@ impl Request {
             })
     }
 
-    fn selected_acceleration(
+    fn selected_tier_field(
         &self,
         route: &Route,
     ) -> Result<Option<(&'static str, &'static str)>, RelayError> {
@@ -2077,7 +2077,7 @@ impl Request {
             return if admitted.is_some_and(|s| s != Speed::Standard) {
                 Err(RelayError::RouteUnavailable)
             } else {
-                Ok(None)
+                Ok(route.official_standard_tier_field())
             };
         };
         let speed = attempt.speed();
@@ -2091,7 +2091,7 @@ impl Request {
             return Err(RelayError::RouteUnavailable);
         }
         if speed == Speed::Standard {
-            return Ok(None);
+            return Ok(route.official_standard_tier_field());
         }
         if attempt.payload_policy() != route.payload_policy {
             return Err(RelayError::RouteUnavailable);
@@ -2112,7 +2112,7 @@ impl Request {
     }
 
     pub(crate) fn upstream(&self, route: &Route) -> Result<Value, RelayError> {
-        let field = self.selected_acceleration(route)?;
+        let field = self.selected_tier_field(route)?;
         let mut payload = self.adapted_payload(route)?;
         if let Some((key, value)) = field {
             payload[key] = json!(value);

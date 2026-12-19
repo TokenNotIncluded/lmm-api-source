@@ -607,6 +607,22 @@ impl Route {
         })
     }
 
+    /// Only direct upstream operations whose official contracts define an
+    /// explicit Standard selector. A provider-shaped proxy is not proof.
+    pub(super) fn official_standard_tier_field(&self) -> Option<(&'static str, &'static str)> {
+        let origin = self.endpoint.origin().ascii_serialization();
+        match (self.protocol, origin.as_str(), self.endpoint.path()) {
+            (UpstreamProtocol::Chat, "https://api.openai.com", "/v1/chat/completions")
+            | (UpstreamProtocol::Responses, "https://api.openai.com", "/v1/responses") => {
+                Some(("service_tier", "default"))
+            }
+            (UpstreamProtocol::Anthropic, "https://api.anthropic.com", "/v1/messages") => {
+                Some(("service_tier", "standard_only"))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn with_count_plan(mut self, plan: super::input_count::CountPlan) -> Self {
         self.count_plan = plan;
         self
