@@ -68,6 +68,8 @@ export class TeamFailure extends Error {
       | 'session_changed'
       | 'forbidden'
       | 'conflict'
+      | 'creation_limit'
+      | 'not_found'
       | 'invalid'
       | 'unavailable'
       | 'unknown'
@@ -130,6 +132,21 @@ export async function request<T>(
       typeof response === 'object' && response !== null && 'status' in response
         ? response.status
         : undefined
+    if (
+      status === 409 &&
+      method === 'POST' &&
+      path === '/core/v1/teams' &&
+      z
+        .object({
+          data: z.object({
+            error: z.object({ code: z.literal('team_creation_limit_reached') }),
+          }),
+        })
+        .safeParse(response).success
+    ) {
+      throw new TeamFailure('creation_limit')
+    }
+    if (status === 404 && method === 'GET') throw new TeamFailure('not_found')
     throw new TeamFailure(
       status === 401 || status === 403
         ? 'forbidden'
@@ -195,6 +212,15 @@ export const listKeys = (
     'GET',
     `/core/v1/teams/${pathId(teamId)}/keys?after=${cursor(after)}`,
     z.array(keySchema).max(100),
+    undefined,
+    signal
+  )
+export const teamCreationStatus = (scope: TeamScope, signal?: AbortSignal) =>
+  request(
+    scope,
+    'GET',
+    '/core/v1/teams/creation-status',
+    z.object({ can_create: z.boolean() }).strict(),
     undefined,
     signal
   )
