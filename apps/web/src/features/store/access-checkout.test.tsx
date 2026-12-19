@@ -1658,3 +1658,95 @@ test('guest history looks up an unknown saved request under its original guest i
     false
   )
 })
+
+test('a missing receipt is recoverable status, and an explicit retry reuses the original checkout without paying', async () => {
+  mockAccess(false, true, {
+    store_access_supported: false,
+    store_checkout_recovery_supported: true,
+    store_terms_supported: true,
+  })
+  const get = api.get
+  const post = api.post
+  const creates: Record<string, unknown>[] = []
+  let lookups = 0
+  let payments = 0
+  let completeLookup: (() => void) | undefined
+  let completeRetry: (() => void) | undefined
+  api.get = (async (url: string, options?: unknown) => {
+    if (!url.startsWith('/api/store/orders/by-request-key/')) {
+      return get(url, options as never)
+    }
+    assert.equal(
+      url,
+      `/api/store/orders/by-request-key/${creates[0].request_key}`
+    )
+    lookups++
+    if (lookups === 1) {
+      await new Promise<void>((resolve) => {
+        completeLookup = resolve
+      })
+    }
+    throw {
+      response: {
+        status: 404,
+        data: { success: false, code: 'STORE_NOT_FOUND' },
+      },
+    }
+  }) as typeof api.get
+  api.post = (async (
+    url: string,
+    body: Record<string, unknown>,
+    options?: Record<string, unknown>
+  ) => {
+    if (url.endsWith('/pay')) payments++
+    if (url !== '/api/store/orders') return post(url, body, options)
+    creates.push(body)
+    if (creates.length === 1) throw new Error('Network result unknown')
+    await new Promise<void>((resolve) => {
+      completeRetry = resolve
+    })
+    return result({
+      order: {
+        ...order,
+        buyer_id: 2,
+        status: 'pending',
+        payment_method: 'balance',
+      },
+      created: true,
+    })
+  }) as typeof api.post
+
+  const status = () => document.querySelector('[role="status"]')?.textContent
+  await mount(<StoreCheckout product={product} />)
+  await agreeTerms()
+  await click(button('Agree and place order'))
+  assert.equal(creates.length, 1)
+
+  await click(button('Check order status'))
+  assert.match(status() || '', /Checking/)
+  assert.equal(button('Retry this order request').disabled, true)
+  assert.equal(lookups, 1)
+  assert.ok(completeLookup)
+  await act(async () => {
+    completeLookup?.()
+    await flush()
+  })
+  assert.match(status() || '', /No order was found yet/)
+  assert.equal(document.querySelector('[role="alert"]'), null)
+  assert.equal(creates.length, 1)
+
+  await click(button('Retry this order request'))
+  assert.match(status() || '', /Retrying/)
+  assert.equal(button('Check order status').disabled, true)
+  assert.equal(lookups, 2)
+  assert.equal(creates.length, 2)
+  assert.deepEqual(creates[1], creates[0])
+  assert.ok(completeRetry)
+  await act(async () => {
+    completeRetry?.()
+    await flush()
+  })
+  assert.match(document.body.textContent || '', /Order created/)
+  assert.ok(button('Pay with balance'))
+  assert.equal(payments, 0)
+})
