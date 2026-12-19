@@ -3331,6 +3331,134 @@ mod zconv_tests {
     }
 
     #[test]
+    fn protocol_interop_pairwise_preserves_known_controls_and_defaults() {
+        use UpstreamProtocol::{Anthropic, Chat, Gemini, Responses};
+
+        // Rows of a strength-two binary orthogonal array. System, temperature,
+        // top-p and explicit cap are independently varied in every pair. Native
+        // Messages always supplies max_tokens because that ingress requires it.
+        let cases = [
+            [false, false, false, false],
+            [false, false, true, true],
+            [false, true, false, true],
+            [false, true, true, false],
+            [true, false, false, true],
+            [true, false, true, false],
+            [true, true, false, false],
+            [true, true, true, true],
+        ];
+        for axis in 0..4 {
+            for other in axis + 1..4 {
+                for pair in [[false, false], [false, true], [true, false], [true, true]] {
+                    assert!(cases.iter().any(|v| [v[axis], v[other]] == pair));
+                }
+            }
+        }
+
+        for source in [Responses, Chat, Anthropic, Gemini] {
+            for (case, [system, temperature, top_p, cap]) in cases.into_iter().enumerate() {
+                let mut body = match source {
+                    Responses => json!({"model":"provider","input":"pairwise question"}),
+                    Chat | Anthropic => {
+                        json!({"model":"provider","messages":[{"role":"user","content":"pairwise question"}]})
+                    }
+                    Gemini => {
+                        json!({"contents":[{"role":"user","parts":[{"text":"pairwise question"}]}]})
+                    }
+                };
+                if system {
+                    match source {
+                        Responses => body["instructions"] = json!("pairwise instruction"),
+                        Chat => body["messages"]
+                            .as_array_mut()
+                            .unwrap()
+                            .insert(0, json!({"role":"system","content":"pairwise instruction"})),
+                        Anthropic => body["system"] = json!("pairwise instruction"),
+                        Gemini => {
+                            body["systemInstruction"] =
+                                json!({"parts":[{"text":"pairwise instruction"}]})
+                        }
+                    }
+                }
+                let explicit = cap || source == Anthropic;
+                if source == Gemini {
+                    if explicit {
+                        body["generationConfig"]["maxOutputTokens"] = json!(64);
+                    }
+                    if temperature {
+                        body["generationConfig"]["temperature"] = json!(0.4);
+                    }
+                    if top_p {
+                        body["generationConfig"]["topP"] = json!(0.9);
+                    }
+                } else {
+                    if explicit {
+                        let key = if source == Responses {
+                            "max_output_tokens"
+                        } else {
+                            "max_tokens"
+                        };
+                        body[key] = json!(64);
+                    }
+                    if temperature {
+                        body["temperature"] = json!(0.4);
+                    }
+                    if top_p {
+                        body["top_p"] = json!(0.9);
+                    }
+                }
+                let request = parse(source, &body, false);
+                let expected_cap = if explicit {
+                    64
+                } else {
+                    4096.min(Limits::default().max_output_tokens)
+                };
+                assert_eq!(
+                    request.explicit_max_output_tokens,
+                    explicit.then_some(64),
+                    "{source:?} case {case}"
+                );
+                assert_eq!(
+                    request.max_output_tokens, expected_cap,
+                    "{source:?} case {case}"
+                );
+                for target in [Responses, Chat, Anthropic, Gemini] {
+                    let projected =
+                        request
+                            .upstream_to(target, "provider")
+                            .unwrap_or_else(|error| {
+                                panic!("{source:?} -> {target:?} case {case}: {error}")
+                            });
+                    let normalized = parse(target, &projected, false);
+                    assert_eq!(
+                        normalized.temperature,
+                        temperature.then_some(0.4),
+                        "{source:?} -> {target:?} case {case}: {projected}"
+                    );
+                    assert_eq!(
+                        normalized.top_p,
+                        top_p.then_some(0.9),
+                        "{source:?} -> {target:?} case {case}: {projected}"
+                    );
+                    assert_eq!(
+                        normalized.max_output_tokens, expected_cap,
+                        "{source:?} -> {target:?} case {case}: {projected}"
+                    );
+                    assert_eq!(
+                        projected.to_string().contains("pairwise instruction"),
+                        system,
+                        "{source:?} -> {target:?} case {case}: {projected}"
+                    );
+                    assert!(
+                        projected.to_string().contains("pairwise question"),
+                        "{source:?} -> {target:?} case {case}: {projected}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn direct_ir_preserves_fractional_sampling_in_every_target() {
         let request = parse(
             UpstreamProtocol::Chat,
