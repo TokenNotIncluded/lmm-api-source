@@ -31,6 +31,8 @@ mod native_host;
 mod native_http;
 mod native_models;
 pub mod pricing;
+#[cfg(test)]
+mod protocol_interop_tests;
 mod provider_policy;
 mod responses_continuity;
 pub use responses_continuity::{ContinuityRecoveryCursor, RecoveryPage};
