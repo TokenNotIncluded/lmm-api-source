@@ -1,0 +1,48 @@
+name: Core real text protocol interoperability
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  protocol-interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          ref: 29372ee0f4513089ea17a87dcb2e7cdb54a5539f
+      - name: Install pinned toolchain and protobuf compiler
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes protobuf-compiler
+      - name: Verify exact product and run synthetic HTTP matrix
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 29372ee0f4513089ea17a87dcb2e7cdb54a5539f
+          test "$(git rev-parse 'HEAD^{tree}')" = 5d7404500e139ac38451ac02a7602a8b3e550977
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/model_http.rs src/model_http/protocol_interop_tests.rs
+          cargo +1.100.0 test --locked --lib protocol_interop_pg -- --color=never | tee "$RUNNER_TEMP/protocol-interop.log"
+          grep -F 'test result: ok. 2 passed; 0 failed;' "$RUNNER_TEMP/protocol-interop.log"
+          for selector in direct_ir_covers_every_source_and_target magpie_gemini originator; do
+            cargo +1.100.0 test --locked --lib "$selector" -- --color=never | tee "$RUNNER_TEMP/$selector.log"
+            grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' "$RUNNER_TEMP/$selector.log"
+          done
