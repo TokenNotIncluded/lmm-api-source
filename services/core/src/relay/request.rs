@@ -133,6 +133,7 @@ pub struct Request {
     openai_user: Option<Value>,
     sdk_projection_required: bool,
     pub(crate) ignored_client_context: bool,
+    ignored_responses_originator: bool,
     responses_assistant_phases: Vec<Option<&'static str>>,
     has_display_summary: bool,
     // The stateless decoder cannot return provider-owned ciphertext.
@@ -755,10 +756,14 @@ impl Request {
     ) -> Result<(), RelayError> {
         // HTTP dispatch supplies the bounded bytes accepted by the native parser.
         // The precharge representation can instead be a translated Chat envelope.
-        let body = if self.ignored_client_context {
-            super::schema_order::remove_client_context(&body)
-                .map_err(|_| RelayError::RouteUnavailable)?
-                .into()
+        let body = if self.ignored_client_context || self.ignored_responses_originator {
+            super::schema_order::remove_openai_client_fields(
+                &body,
+                self.ignored_client_context,
+                self.ignored_responses_originator,
+            )
+            .map_err(|_| RelayError::RouteUnavailable)?
+            .into()
         } else {
             body
         };
@@ -927,6 +932,27 @@ impl Request {
         )
     }
 
+    /// Some Responses-compatible clients mirror the Codex originator header
+    /// into their JSON. It is local compatibility metadata, never trusted
+    /// identity, provider input, or a source of routing or capability policy.
+    pub(crate) fn take_responses_originator(
+        client: ClientProtocol,
+        fields: &mut Map<String, Value>,
+    ) -> Result<bool, RelayError> {
+        if client != ClientProtocol::Responses {
+            return Ok(false);
+        }
+        let Some(originator) = fields.remove("originator") else {
+            return Ok(false);
+        };
+        if !originator.as_str().is_some_and(|value| {
+            !value.is_empty() && value.len() <= 256 && !value.chars().any(char::is_control)
+        }) {
+            return Err(RelayError::Invalid("invalid Responses originator"));
+        }
+        Ok(true)
+    }
+
     // Use the same neutral SDK defaults and unambiguous aliases at the ordinary
     // and encrypted-history boundary. Do not inspect arbitrary tool inputs or JSON schemas.
     pub(crate) fn normalize_sdk_fields(
@@ -1085,6 +1111,7 @@ impl Request {
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?
             .0;
         let ignored_client_context = fields.remove("context").is_some();
+        let ignored_responses_originator = Self::take_responses_originator(client, &mut fields)?;
         let sdk_projection_required = Self::normalize_sdk_fields(client, &mut fields)?;
         let body_tier = BodyTier::take(&mut fields);
         let mut compatibility = Map::new();
@@ -1122,6 +1149,7 @@ impl Request {
         )?;
         request.sdk_projection_required = sdk_projection_required;
         request.ignored_client_context = ignored_client_context;
+        request.ignored_responses_originator = ignored_responses_originator;
         request.compatibility = compatibility;
         request.body_tier = body_tier;
         Ok(request)
@@ -1146,11 +1174,13 @@ impl Request {
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?;
         let mut fields = fields.0;
         let ignored_client_context = fields.remove("context").is_some();
+        let ignored_responses_originator = Self::take_responses_originator(client, &mut fields)?;
         let projected = Self::normalize_sdk_fields(client, &mut fields)?;
         let mut request =
             Self::parse_openai_fields(client, body, limits, Value::Object(fields), false, false)?;
         request.sdk_projection_required = projected;
         request.ignored_client_context = ignored_client_context;
+        request.ignored_responses_originator = ignored_responses_originator;
         Ok(request)
     }
 
@@ -1828,6 +1858,7 @@ impl Request {
             openai_user: v.get("user").filter(|v| !v.is_null()).cloned(),
             sdk_projection_required: false,
             ignored_client_context: false,
+            ignored_responses_originator: false,
             anthropic_metadata: None,
             anthropic_output_schema: None,
             anthropic_controls: Map::new(),

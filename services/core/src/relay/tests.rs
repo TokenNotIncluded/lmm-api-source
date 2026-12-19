@@ -1748,6 +1748,57 @@ fn raw_route_strips_only_ignored_top_level_tiers_from_validated_bytes() {
 }
 
 #[test]
+fn responses_originator_is_local_metadata_for_adapt_and_raw_routes() {
+    use crate::routing::PayloadPolicy;
+    let raw: &'static [u8] = br#"{"model":"real","input":"hello","max_output_tokens":16,"originator":"codex_cli_rs","context":{"private":true},"metadata":{"originator":"nested retained","z":"ordered"}}"#;
+    let clean: &'static [u8] = br#"{"model":"real","input":"hello","max_output_tokens":16,"metadata":{"originator":"nested retained","z":"ordered"}}"#;
+    let limits = Limits::default();
+    let baseline = Request::parse(ClientProtocol::Responses, clean, &limits).unwrap();
+    for mut request in [
+        Request::parse(ClientProtocol::Responses, raw, &limits).unwrap(),
+        Request::parse_deferred_openai(ClientProtocol::Responses, raw, &limits).unwrap(),
+        Request::parse_responses_ws(raw, &limits, false, None).unwrap(),
+    ] {
+        let chat = legacy_route(UpstreamProtocol::Chat, [false; 5]);
+        let responses = legacy_route(UpstreamProtocol::Responses, [false; 5]);
+        assert_eq!(
+            request.upstream_body(&chat).unwrap(),
+            baseline.upstream_body(&chat).unwrap()
+        );
+        assert_eq!(
+            request.upstream_body(&responses).unwrap(),
+            baseline.upstream_body(&responses).unwrap()
+        );
+        request.set_http_passthrough_body(raw.into()).unwrap();
+        let raw_route = responses.with_payload_policy(PayloadPolicy::Passthrough);
+        assert_eq!(request.upstream_body(&raw_route).unwrap(), clean);
+        assert_eq!(request.legacy_precharge_body.as_deref(), Some(raw));
+    }
+}
+
+#[test]
+fn responses_originator_does_not_relax_other_request_validation() {
+    let limits = Limits::default();
+    for raw in [
+        br#"{"model":"real","input":"hello","originator":"codex_cli_rs","unrelated":true}"#
+            .as_slice(),
+        br#"{"model":"real","input":"hello","originator":"codex_cli_rs","ORIGINATOR":"duplicate"}"#,
+        br#"{"model":"real","input":"hello","originator":{"role":"developer"}}"#,
+        br#"{"model":"real","input":"hello","originator":"line\nbreak"}"#,
+        br#"{"model":"real","input":"hello","originator":""}"#,
+    ] {
+        assert!(Request::parse(ClientProtocol::Responses, raw, &limits).is_err());
+        assert!(Request::parse_deferred_openai(ClientProtocol::Responses, raw, &limits).is_err());
+        assert!(Request::parse_responses_ws(raw, &limits, false, None).is_err());
+    }
+    assert!(Request::parse_deferred_openai(
+        ClientProtocol::Chat,
+        br#"{"model":"real","messages":[{"role":"user","content":"hello"}],"originator":"not a Chat field"}"#,
+        &limits,
+    ).is_err());
+}
+
+#[test]
 fn native_passthrough_preserves_bytes_with_a_billable_output_limit() {
     let bytes =
         br#"{ "model":"real", "messages":[{"role":"user","content":"hi"}], "max_tokens":4 }"#;

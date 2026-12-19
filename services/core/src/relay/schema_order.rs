@@ -498,8 +498,12 @@ impl<'de> Deserialize<'de> for Members<'de> {
     }
 }
 
-/// Strip only the known compatibility field while preserving nested wire values.
-pub(super) fn remove_client_context(body: &[u8]) -> serde_json::Result<Vec<u8>> {
+/// Strip admitted top-level compatibility metadata while preserving nested wire values.
+pub(super) fn remove_openai_client_fields(
+    body: &[u8],
+    context: bool,
+    responses_originator: bool,
+) -> serde_json::Result<Vec<u8>> {
     use serde::ser::{SerializeMap, Serializer};
 
     let Members(members) = serde_json::from_slice(body)?;
@@ -507,7 +511,7 @@ pub(super) fn remove_client_context(body: &[u8]) -> serde_json::Result<Vec<u8>> 
     let mut serializer = serde_json::Serializer::new(&mut buffer);
     let mut map = serializer.serialize_map(None)?;
     for (key, value) in members {
-        if key != "context" {
+        if (key != "context" || !context) && (key != "originator" || !responses_originator) {
             map.serialize_entry(&key, value)?;
         }
     }
