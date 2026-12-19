@@ -132,6 +132,7 @@ pub struct Request {
     openai_metadata: Option<Value>,
     openai_user: Option<Value>,
     sdk_projection_required: bool,
+    pub(crate) ignored_client_context: bool,
     responses_assistant_phases: Vec<Option<&'static str>>,
     has_display_summary: bool,
     // The stateless decoder cannot return provider-owned ciphertext.
@@ -754,6 +755,13 @@ impl Request {
     ) -> Result<(), RelayError> {
         // HTTP dispatch supplies the bounded bytes accepted by the native parser.
         // The precharge representation can instead be a translated Chat envelope.
+        let body = if self.ignored_client_context {
+            super::schema_order::remove_client_context(&body)
+                .map_err(|_| RelayError::RouteUnavailable)?
+                .into()
+        } else {
+            body
+        };
         if self.can_forward_original_tier() {
             self.original_http_body = Some(body);
         } else {
@@ -1076,6 +1084,7 @@ impl Request {
         let mut fields = serde_json::from_slice::<RequestObject>(body)
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?
             .0;
+        let ignored_client_context = fields.remove("context").is_some();
         let sdk_projection_required = Self::normalize_sdk_fields(client, &mut fields)?;
         let body_tier = BodyTier::take(&mut fields);
         let mut compatibility = Map::new();
@@ -1112,6 +1121,7 @@ impl Request {
             allow_previous_tool_result,
         )?;
         request.sdk_projection_required = sdk_projection_required;
+        request.ignored_client_context = ignored_client_context;
         request.compatibility = compatibility;
         request.body_tier = body_tier;
         Ok(request)
@@ -1135,10 +1145,12 @@ impl Request {
         let fields = serde_json::from_slice::<RequestObject>(body)
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?;
         let mut fields = fields.0;
+        let ignored_client_context = fields.remove("context").is_some();
         let projected = Self::normalize_sdk_fields(client, &mut fields)?;
         let mut request =
             Self::parse_openai_fields(client, body, limits, Value::Object(fields), false, false)?;
         request.sdk_projection_required = projected;
+        request.ignored_client_context = ignored_client_context;
         Ok(request)
     }
 
@@ -1815,6 +1827,7 @@ impl Request {
             openai_metadata: v.get("metadata").filter(|v| !v.is_null()).cloned(),
             openai_user: v.get("user").filter(|v| !v.is_null()).cloned(),
             sdk_projection_required: false,
+            ignored_client_context: false,
             anthropic_metadata: None,
             anthropic_output_schema: None,
             anthropic_controls: Map::new(),
@@ -3712,5 +3725,47 @@ mod text_verbosity_tests {
                 .unwrap_err(),
             RelayError::Invalid("invalid text verbosity")
         );
+    }
+}
+
+#[cfg(test)]
+mod client_context_tests {
+    use super::*;
+
+    #[test]
+    fn ignores_only_top_level_context_without_forwarding_it() {
+        for (client, raw, field) in [
+            (ClientProtocol::Responses, br#"{"model":"fixture","input":"Hello","max_output_tokens":16,"context":{"detail":"private-placeholder"},"metadata":{"context":"retain"}}"#.as_slice(), "input"),
+            (ClientProtocol::Chat, br#"{"model":"fixture","messages":[{"role":"user","content":"Hello"}],"max_completion_tokens":16,"context":null,"metadata":{"context":"retain"}}"#.as_slice(), "messages"),
+        ] {
+            let mut request = Request::parse_deferred_openai(client, raw, &Limits::default()).unwrap();
+            assert!(request.ignored_client_context);
+            request.set_http_passthrough_body(axum::body::Bytes::copy_from_slice(raw)).unwrap();
+            let wire: Value = serde_json::from_slice(request.original_http_body.as_deref().unwrap()).unwrap();
+            assert!(wire.get("context").is_none());
+            assert_eq!(wire["metadata"]["context"], "retain");
+            assert!(wire.get(field).is_some());
+        }
+    }
+
+    #[test]
+    fn context_does_not_relax_semantic_or_duplicate_validation() {
+        for raw in [
+            br#"{"model":"fixture","input":"Hello","context":null,"CONTEXT":{}}"#.as_slice(),
+            br#"{"model":"fixture","input":"Hello","context":{},"store":true}"#.as_slice(),
+            br#"{"model":"fixture","input":"Hello","context":{},"unknown_field":true}"#.as_slice(),
+        ] {
+            assert!(
+                Request::parse_deferred_openai(ClientProtocol::Responses, raw, &Limits::default())
+                    .is_err()
+            );
+        }
+        let clean = Request::parse_deferred_openai(
+            ClientProtocol::Responses,
+            br#"{"model":"fixture","input":"Hello"}"#,
+            &Limits::default(),
+        )
+        .unwrap();
+        assert!(!clean.ignored_client_context);
     }
 }

@@ -498,6 +498,23 @@ impl<'de> Deserialize<'de> for Members<'de> {
     }
 }
 
+/// Strip only the known compatibility field while preserving nested wire values.
+pub(super) fn remove_client_context(body: &[u8]) -> serde_json::Result<Vec<u8>> {
+    use serde::ser::{SerializeMap, Serializer};
+
+    let Members(members) = serde_json::from_slice(body)?;
+    let mut buffer = Vec::with_capacity(body.len());
+    let mut serializer = serde_json::Serializer::new(&mut buffer);
+    let mut map = serializer.serialize_map(None)?;
+    for (key, value) in members {
+        if key != "context" {
+            map.serialize_entry(&key, value)?;
+        }
+    }
+    map.end()?;
+    Ok(buffer)
+}
+
 /// Project the selected top-level control without re-encoding nested schemas or numbers.
 /// RequestObject has already validated this bounded input and rejected ambiguous keys.
 pub(super) fn project_request_tier(

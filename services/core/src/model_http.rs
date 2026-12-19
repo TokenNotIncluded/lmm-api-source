@@ -1156,6 +1156,15 @@ async fn dispatch_authorized(
             RelayError::Unsupported("audio requires its reviewed non-streaming Chat entry"),
         );
     }
+    let id = match if let Some(key) = principal.key_id() {
+        request_id(key, &headers)
+    } else {
+        let source = principal.oauth_source().expect("verified OAuth variant");
+        oauth_request_id(source, &headers)
+    } {
+        Ok(v) => v,
+        Err(e) => return native::error_response(client, e),
+    };
     let parsed = if let Some(native::NativeOperation::Gemini(operation)) = &native_operation {
         relay::native_gemini::parse(&operation.model, operation.stream, &body, &gateway.limits).map(
             |mut request| {
@@ -1169,10 +1178,15 @@ async fn dispatch_authorized(
     let mut request = match parsed {
         Ok(v) => v,
         Err(e) => {
-            e.note_rejected_input(client);
-            return native::error_response(client, e);
+            e.note_rejected_input(client, &id);
+            return with_request_id(native::error_response(client, e), &id);
         }
     };
+    if request.ignored_client_context {
+        eprintln!(
+            "core_request_warning request_id={id} protocol={client:?} code=ignored_client_field field=context"
+        );
+    }
     let affinity = match session_affinity(&headers, &principal, request.prompt_cache_hint()) {
         Ok(value) => value,
         Err(error) => return native::error_response(client, error),
@@ -1263,15 +1277,6 @@ async fn dispatch_authorized(
             RelayError::Unsupported("streaming requires durable output checkpoints"),
         );
     }
-    let id = match if let Some(key) = principal.key_id() {
-        request_id(key, &headers)
-    } else {
-        let source = principal.oauth_source().expect("verified OAuth variant");
-        oauth_request_id(source, &headers)
-    } {
-        Ok(v) => v,
-        Err(e) => return native::error_response(client, e),
-    };
     let fail = |error| with_request_id(native::error_response(client, error), &id);
     match gateway.bridge.charging.resolve(&id).await {
         Ok(Some(_)) => return fail(RelayError::Conflict),

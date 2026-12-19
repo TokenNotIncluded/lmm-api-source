@@ -183,7 +183,7 @@ impl RelayError {
         result
     }
     // No client-provided values, free-form field names, IDs or payload fragments in logs.
-    pub(crate) fn note_rejected_input(&self, client: ClientProtocol) {
+    pub(crate) fn note_rejected_input(&self, client: ClientProtocol, request_id: &str) {
         let reason = match self {
             Self::Invalid(reason) | Self::Unsupported(reason) | Self::Limit(reason) => *reason,
             Self::UnsupportedField(path) => match path.rsplit('.').next().unwrap_or_default() {
@@ -195,6 +195,7 @@ impl RelayError {
                 | "thinking"
                 | "output_config"
                 | "strict"
+                | "context"
                 | "context_management"
                 | "cache_control"
                 | "cache_ttl"
@@ -255,7 +256,7 @@ impl RelayError {
             _ => return,
         };
         eprintln!(
-            "core_request_rejected protocol={client:?} code={} reason={reason:?}",
+            "core_request_rejected request_id={request_id} protocol={client:?} code={} reason={reason:?}",
             self.code()
         );
     }
