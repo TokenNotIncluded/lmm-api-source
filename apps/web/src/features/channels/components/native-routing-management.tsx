@@ -79,6 +79,7 @@ import {
   type NativeChannelSortInput,
   type NativeChannelFilters,
 } from '../native-channel-statistics'
+import providerDirectory from '../lib/provider-directory.json'
 import { useChannelOps } from '../use-channel-ops'
 import { NativeBalanceBatchDialog } from './dialogs/native-balance-batch-dialog'
 import { NativeBalanceConfigDialog } from './dialogs/native-balance-config-dialog'
@@ -119,6 +120,7 @@ type Editor = {
   document: string
   previewPath?: string
   vendorId?: number
+  vendorDirectoryName?: string
   modelEditing?: boolean
   secret?: boolean
   channelId?: number
@@ -738,7 +740,7 @@ function NativeRoutingWorkspace({
       }),
     })
   }
-  function vendorEditor(vendor?: NativeVendor) {
+  function vendorEditor(vendor?: NativeVendor, directoryName?: string) {
     if (!configuration) {
       return
     }
@@ -749,6 +751,7 @@ function NativeRoutingWorkspace({
       )
     openEditor({
       vendorId,
+      vendorDirectoryName: directoryName,
       title: vendor ? t('Edit') : t('Create'),
       method: vendor ? 'PUT' : 'POST',
       path: `${NATIVE_ROOT}/vendors${vendor ? `/${vendor.id}` : ''}`,
@@ -756,7 +759,7 @@ function NativeRoutingWorkspace({
         expected_version: configuration.version,
         vendor: vendor ?? {
           id: vendorId,
-          name: '',
+          name: directoryName ?? '',
           description: '',
         },
       }),
@@ -847,7 +850,10 @@ function NativeRoutingWorkspace({
     } else if (editor.vendorId !== undefined) {
       const vendor = configuration.bindings.vendors[editor.vendorId]
       if (editor.method === 'POST' || vendor) {
-        vendorEditor(editor.method === 'POST' ? undefined : vendor)
+        vendorEditor(
+          editor.method === 'POST' ? undefined : vendor,
+          editor.vendorDirectoryName
+        )
         return
       }
     } else if (editor.modelEditing !== undefined) {
@@ -1157,12 +1163,26 @@ function NativeRoutingWorkspace({
             configuration.bindings.models[route.id]?.display_name ?? ''
           )
         )
-  const vendors =
+  const configuredVendors =
+    section === 'vendors' ? Object.values(configuration.bindings.vendors) : []
+  const configuredVendorNames = new Set(
+    configuredVendors.map((vendor) => vendor.name.trim().toLowerCase())
+  )
+  const vendorEntries =
     section !== 'vendors'
       ? []
-      : Object.values(configuration.bindings.vendors).filter((vendor) =>
-          matches(vendor.id, vendor.name)
-        )
+      : [
+          ...configuredVendors
+            .filter((vendor) => matches(vendor.id, vendor.name))
+            .map((vendor) => ({ kind: 'configured' as const, vendor })),
+          ...providerDirectory.providers
+            .filter(
+              (vendor) =>
+                !configuredVendorNames.has(vendor.name.toLowerCase()) &&
+                matches(vendor.id, vendor.name)
+            )
+            .map((vendor) => ({ kind: 'directory' as const, vendor })),
+        ]
   const total =
     section === 'channels'
       ? serverChannels
@@ -1170,7 +1190,7 @@ function NativeRoutingWorkspace({
         : upstreams.length
       : section === 'models'
         ? models.length
-        : vendors.length
+        : vendorEntries.length
   const paginationKnown = !serverChannels || Boolean(verifiedChannelPage)
   const lastPage = Math.max(1, Math.ceil(total / 25))
   // Local lists can shrink while open; server channel pages are validated by digest.
@@ -2932,6 +2952,9 @@ function NativeRoutingWorkspace({
       )}
       {section === 'vendors' && (
         <>
+          <p className='text-muted-foreground text-sm'>
+            {t('The Models.dev directory lists providers. Adding a vendor does not configure a channel.')}
+          </p>
           <Button
             type='button'
             className='min-h-11'
@@ -2941,33 +2964,55 @@ function NativeRoutingWorkspace({
             {t('Create')}
           </Button>
           <div className='divide-border divide-y'>
-            {vendors.slice(start, start + 25).map((vendor) => (
-              <div
-                key={vendor.id}
-                className='flex min-w-0 flex-wrap items-center justify-between gap-4 py-5'
-              >
-                <div className='min-w-0'>
-                  <h3 className='font-medium [overflow-wrap:anywhere]'>
-                    {vendor.name}
-                  </h3>
-                  <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>
-                    {vendor.description}
-                  </p>
+            {vendorEntries.slice(start, start + 25).map((entry) => {
+              const { vendor } = entry
+              return (
+                <div
+                  key={`${entry.kind}:${vendor.id}`}
+                  data-vendor-kind={entry.kind}
+                  className='flex min-w-0 flex-wrap items-center justify-between gap-4 py-5'
+                >
+                  <div className='min-w-0'>
+                    <h3 className='font-medium [overflow-wrap:anywhere]'>
+                      {vendor.name}
+                    </h3>
+                    <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>
+                      {entry.kind === 'directory'
+                        ? `${t('Directory')} · ${entry.vendor.id}`
+                        : entry.vendor.description
+                          ? `${t('Configured')} · ${entry.vendor.description}`
+                          : t('Configured')}
+                    </p>
+                  </div>
+                  <div className='flex flex-wrap gap-2'>
+                    {entry.kind === 'directory' ? (
+                      <Button
+                        type='button'
+                        variant='outline'
+                        className='min-h-11'
+                        disabled={writeDisabled}
+                        onClick={() => vendorEditor(undefined, entry.vendor.name)}
+                      >
+                        {t('Add')}
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          type='button'
+                          variant='outline'
+                          className='min-h-11'
+                          disabled={writeDisabled}
+                          onClick={() => vendorEditor(entry.vendor)}
+                        >
+                          {t('Edit')}
+                        </Button>
+                        {deleteButton(`${NATIVE_ROOT}/vendors/${entry.vendor.id}`)}
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className='flex flex-wrap gap-2'>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    className='min-h-11'
-                    disabled={writeDisabled}
-                    onClick={() => vendorEditor(vendor)}
-                  >
-                    {t('Edit')}
-                  </Button>
-                  {deleteButton(`${NATIVE_ROOT}/vendors/${vendor.id}`)}
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </>
       )}
