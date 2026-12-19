@@ -646,6 +646,21 @@ async fn ordinary_startup_rejects_an_identity_only_installation(pool: PgPool) {
 async fn assembled_service_exposes_web_auth_and_explicit_capabilities_without_go(pool: PgPool) {
     use std::os::unix::fs::PermissionsExt;
     lmm_core::core_schema::init(&pool).await.unwrap();
+    sqlx::query("SELECT public.routing_stage_prices('{\"version\":1,\"rules\":[]}'::jsonb)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT public.routing_publish_config(
+            '{\"version\":1,\"groups\":[
+                {\"name\":\"signup-allowed\",\"enabled\":true},
+                {\"name\":\"signup-off\",\"enabled\":false},
+                {\"name\":\"private\",\"enabled\":true}
+            ],\"routes\":[],\"upstreams\":[],\"aliases\":[]}'::jsonb,1,NULL,NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let role = runtime::RuntimeRole::create(&pool).await;
     role.optional("core_events").await;
     role.optional("web_identity").await;
@@ -673,7 +688,7 @@ async fn assembled_service_exposes_web_auth_and_explicit_capabilities_without_go
     std::fs::write(&database, url.as_bytes()).unwrap();
     std::fs::set_permissions(&database, std::fs::Permissions::from_mode(0o600)).unwrap();
     let configuration = directory.join("core.toml");
-    std::fs::write(&configuration, format!("version=1\n[server]\nlisten='{address}'\n[database]\nurl_file='{}'\n[identity]\nregistration_enabled=true\npassword_register_enabled=true\noauth_register_enabled=false\nregistration_disabled_methods=[]\nemail_verification_enabled=false\nemail_domain_restriction_enabled=false\nemail_domain_whitelist=[]\n[identity.web]\norigin='http://{address}'\nrefresh_key_file='{}'\nlocal_http=true\nuser_agreement_enabled=false\nprivacy_policy_enabled=false\n[console]\nenabled=true\n[rpc]\nsocket='{}'\ntoken_file='{}'\n",database.display(),key.display(),socket_path.display(),token.display())).unwrap();
+    std::fs::write(&configuration, format!("version=1\n[server]\nlisten='{address}'\n[database]\nurl_file='{}'\n[identity]\nregistration_enabled=true\npassword_register_enabled=true\noauth_register_enabled=false\nregistration_disabled_methods=[]\ndefault_routing_groups=['signup-allowed','signup-off','missing']\nemail_verification_enabled=false\nemail_domain_restriction_enabled=false\nemail_domain_whitelist=[]\n[identity.web]\norigin='http://{address}'\nrefresh_key_file='{}'\nlocal_http=true\nuser_agreement_enabled=false\nprivacy_policy_enabled=false\n[console]\nenabled=true\n[rpc]\nsocket='{}'\ntoken_file='{}'\n",database.display(),key.display(),socket_path.display(),token.display())).unwrap();
     let mut service = Service(
         file_core(&["--config", configuration.to_str().unwrap(), "serve"])
             .spawn()
@@ -758,6 +773,24 @@ async fn assembled_service_exposes_web_auth_and_explicit_capabilities_without_go
     assert_eq!(registered.status(), 200);
     let registered: serde_json::Value = registered.json().await.unwrap();
     assert_eq!(registered["success"], true);
+    let assigned = sqlx::query_as::<_, (String, bool, String)>(
+        "SELECT g.group_name,g.enabled,g.source_reference
+         FROM core_identity.user_routing_groups g
+         JOIN core_identity.password_logins p ON p.user_id=g.user_id
+         WHERE p.login_name='runtime_user' ORDER BY g.group_name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        assigned,
+        vec![(
+            "signup-allowed".into(),
+            true,
+            "registration:configured-default-groups".into(),
+        )],
+        "real restricted-role registration may materialize only the configured active group",
+    );
     let login = client
         .post(format!("{endpoint}/api/user/login"))
         .header("origin", endpoint.as_str())

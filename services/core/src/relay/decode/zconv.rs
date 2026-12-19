@@ -591,7 +591,14 @@ impl Decoder {
                 ..Default::default()
             },
         )
-        .map_err(|error| self.converter_error(error))?;
+        .map_err(|error| {
+            if self.protocol == UpstreamProtocol::Responses {
+                self.last_responses_shape = Some(
+                    crate::relay::diagnostics::ResponsesPayloadShape::classify(value),
+                );
+            }
+            self.converter_error(error)
+        })?;
         let mut receipt = false;
         for event in &events[..used] {
             if event.key.choice != 0 {

@@ -62,6 +62,9 @@ pub(crate) enum ConverterFeature {
     EncryptedContent,
     Content,
     ResponsesIncompleteReason,
+    ResponsesStreamEvent,
+    ResponsesOutputItem,
+    ResponsesContentPart,
     Other,
 }
 
@@ -77,8 +80,96 @@ impl ConverterFeature {
             "encrypted_content" => Self::EncryptedContent,
             "content" => Self::Content,
             "Responses incomplete reason" => Self::ResponsesIncompleteReason,
+            "Responses stream event" => Self::ResponsesStreamEvent,
+            "Responses output item" => Self::ResponsesOutputItem,
+            "Responses content part" => Self::ResponsesContentPart,
             _ => Self::Other,
         })
+    }
+}
+
+/// Ephemeral fixed labels only. Do not include provider values or persist this shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ResponsesPayloadShape {
+    event: &'static str,
+    item: &'static str,
+    part: &'static str,
+}
+
+impl ResponsesPayloadShape {
+    pub(crate) fn classify(value: &serde_json::Value) -> Self {
+        fn event(value: Option<&str>) -> &'static str {
+            match value {
+                Some("response.queued") => "response.queued",
+                Some("response.metadata") => "response.metadata",
+                Some("response.output_text.annotation.added") => {
+                    "response.output_text.annotation.added"
+                }
+                Some("response.reasoning_summary_part.added") => {
+                    "response.reasoning_summary_part.added"
+                }
+                Some("response.reasoning_summary_part.done") => {
+                    "response.reasoning_summary_part.done"
+                }
+                Some("response.reasoning_summary_text.delta") => {
+                    "response.reasoning_summary_text.delta"
+                }
+                Some("response.reasoning_summary_text.done") => {
+                    "response.reasoning_summary_text.done"
+                }
+                Some("response.reasoning_text.delta") => "response.reasoning_text.delta",
+                Some("response.reasoning_text.done") => "response.reasoning_text.done",
+                Some("response.web_search_call.in_progress") => {
+                    "response.web_search_call.in_progress"
+                }
+                Some("response.web_search_call.searching") => "response.web_search_call.searching",
+                Some("response.web_search_call.completed") => "response.web_search_call.completed",
+                None => "missing",
+                other => safe_event(other),
+            }
+        }
+
+        fn item(value: Option<&str>) -> &'static str {
+            match value {
+                Some("message") => "message",
+                Some("reasoning") => "reasoning",
+                Some("function_call") => "function_call",
+                Some("custom_tool_call") => "custom_tool_call",
+                Some("web_search_call") => "web_search_call",
+                Some("file_search_call") => "file_search_call",
+                Some("code_interpreter_call") => "code_interpreter_call",
+                Some("mcp_call") => "mcp_call",
+                Some("image_generation_call") => "image_generation_call",
+                Some(_) => "other",
+                None => "missing",
+            }
+        }
+
+        fn part(value: Option<&str>) -> &'static str {
+            match value {
+                Some("output_text") => "output_text",
+                Some("refusal") => "refusal",
+                Some("reasoning_text") => "reasoning_text",
+                Some("summary_text") => "summary_text",
+                Some("output_audio") => "output_audio",
+                Some(_) => "other",
+                None => "missing",
+            }
+        }
+
+        Self {
+            event: event(value.get("type").and_then(serde_json::Value::as_str)),
+            item: item(
+                value
+                    .pointer("/item/type")
+                    .and_then(serde_json::Value::as_str),
+            ),
+            part: part(
+                value
+                    .pointer("/part/type")
+                    .and_then(serde_json::Value::as_str),
+            ),
+        }
     }
 }
 
@@ -305,6 +396,9 @@ mod stream_reason_tests {
             ("encrypted_content", F::EncryptedContent),
             ("content", F::Content),
             ("Responses incomplete reason", F::ResponsesIncompleteReason),
+            ("Responses stream event", F::ResponsesStreamEvent),
+            ("Responses output item", F::ResponsesOutputItem),
+            ("Responses content part", F::ResponsesContentPart),
             ("synthetic-private-feature", F::Other),
         ] {
             let actual = F::from_error(&zconv::Error::Unsupported { feature });
@@ -312,6 +406,28 @@ mod stream_reason_tests {
             assert!(!format!("{actual:?}").contains("synthetic-private-feature"));
         }
         assert_eq!(F::from_error(&zconv::Error::TruncatedStream), None);
+    }
+
+    #[test]
+    fn responses_shape_never_exposes_provider_controlled_strings() {
+        let shape = ResponsesPayloadShape::classify(&serde_json::json!({
+            "type": "response.output_text.annotation.added",
+            "item": {"type": "private-item", "id": "private-id"},
+            "part": {"type": "output_text", "text": "private-text"},
+        }));
+        assert_eq!(shape.event, "response.output_text.annotation.added");
+        assert_eq!(shape.item, "other");
+        assert_eq!(shape.part, "output_text");
+        assert!(!format!("{shape:?}").contains("private-"));
+
+        let shape = ResponsesPayloadShape::classify(&serde_json::json!({
+            "type": "arbitrary-private-event",
+            "part": {"type": "arbitrary-private-part"}
+        }));
+        assert_eq!(shape.event, "other");
+        assert_eq!(shape.item, "missing");
+        assert_eq!(shape.part, "other");
+        assert!(!format!("{shape:?}").contains("arbitrary-private-"));
     }
 
     #[test]

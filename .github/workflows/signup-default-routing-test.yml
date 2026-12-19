@@ -36,10 +36,48 @@ jobs:
       - name: Check Core build and formatting
         working-directory: services/core
         run: |
-          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/config.rs src/identity/{auth,browser,email_business,external_login,oauth}.rs src/identity/federated/flows.rs
+          rustfmt +1.100.0 --check --edition 2024 --config skip_children=true src/config.rs src/identity/{auth,browser,email_business,external_login,oauth}.rs src/identity/federated/flows.rs src/relay.rs src/relay/decode.rs src/relay/decode/zconv.rs src/relay/diagnostics.rs
           cargo +1.100.0 check --locked --lib
       - name: Test signup group materialization against isolated PostgreSQL
         working-directory: services/core
         run: |
           cargo +1.100.0 test --locked --lib identity::auth::signup_materializes_only_configured_active_groups -- --exact --nocapture | tee "$RUNNER_TEMP/signup-default-routing.log"
           grep -F 'test result: ok. 1 passed; 0 failed;' "$RUNNER_TEMP/signup-default-routing.log"
+
+      - name: Test configured public signup through a real Core process and restricted role
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          name=assembled_service_exposes_web_auth_and_explicit_capabilities_without_go
+          cargo +1.100.0 test --locked --test cli "$name" -- --exact --color=never | tee "$RUNNER_TEMP/signup-runtime-http.log"
+          grep -Fx "test $name ... ok" "$RUNNER_TEMP/signup-runtime-http.log"
+  core-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Build only the Core binary using the pinned compiler stage
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker buildx build -f deployment/docker/core.Dockerfile --target binaries --output type=local,dest=out/core .
+      - name: Verify and record the native archive and compiler output
+        run: |
+          set -euo pipefail
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          python3 scripts/build-distribution.py build --component core --version 0.1.0-preview --revision "$GITHUB_SHA" --platform linux-amd64 --input out/core
+          python3 scripts/build-distribution.py verify out/distributions/*.tar.gz --revision "$GITHUB_SHA"
+          (cd out/distributions && sha256sum --check ./*.sha256)
+          out/core/lmm-core schema-manifest > out/distributions/core-schema.json
+          readelf -d out/core/lmm-core > out/distributions/core-dynamic.txt
+          readelf --version-info out/core/lmm-core > out/distributions/core-versions.txt
+          sha256sum out/core/lmm-core > out/distributions/core-binary.sha256
+          git cat-file commit "$GITHUB_SHA" > out/distributions/source-commit.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lmm-core-signup-preview-${{ github.sha }}
+          path: out/distributions/*
+          if-no-files-found: error
+          retention-days: 7
