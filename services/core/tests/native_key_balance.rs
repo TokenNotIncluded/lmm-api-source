@@ -18,6 +18,13 @@ mod model_fixture;
 #[path = "common/runtime.rs"]
 mod runtime;
 
+const USAGE_PATHS: [&str; 4] = [
+    "/v1/usage",
+    "/v1/usage/",
+    "/api/usage/token",
+    "/api/usage/token/",
+];
+
 async fn query(app: &Router, secret: &str, ip: &str) -> (StatusCode, Value) {
     query_route(app, "/v1/balance", secret, ip).await
 }
@@ -58,6 +65,16 @@ async fn native_balance_optin_exact_usd_and_readonly_runtime(pool: PgPool) {
     let (code, value) = query(&app, &key, "127.0.0.1").await;
     assert_eq!(code, StatusCode::FORBIDDEN);
     assert_eq!(value["error"], "account_balance_access_required");
+    for path in USAGE_PATHS {
+        let (status, usage) = query_route(&app, path, &key, "127.0.0.1").await;
+        assert_eq!(status, StatusCode::OK, "{path}: {usage}");
+        assert_eq!(usage["scope"], "token");
+        assert!(usage.get("data").is_none());
+        assert!(usage.get("balance").is_none());
+        let (status, denied) = query_route(&app, path, &session, "127.0.0.1").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(denied.get("data").is_none());
+    }
     sqlx::query("UPDATE core_identity.api_key_settings SET account_balance_read=TRUE WHERE credential_id=$1").bind(id).execute(&pool).await.unwrap();
     let (code, value) = query(&app, &key, "127.0.0.1").await;
     assert_eq!(code, StatusCode::OK, "{value}");
@@ -72,13 +89,57 @@ async fn native_balance_optin_exact_usd_and_readonly_runtime(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(before, financial_snapshot(&pool).await);
-    let (code, usage) = query_route(&app, "/v1/usage", &key, "127.0.0.1").await;
-    assert_eq!(code, StatusCode::OK, "{usage}");
-    assert_eq!(usage["scope"], "token");
-    assert_eq!(usage["used_quota"], 0);
-    assert_eq!(usage["pending_quota"], 0);
-    assert_eq!(usage["settled_quota"], 0);
-    assert_eq!(usage["opening_quota"], 0);
+    for path in USAGE_PATHS {
+        let (code, usage) = query_route(&app, path, &key, "127.0.0.1").await;
+        assert_eq!(code, StatusCode::OK, "{path}: {usage}");
+        assert_eq!(usage["scope"], "token");
+        assert_eq!(usage["currency"], "USD");
+        assert_eq!(usage["data"]["balance"], value["remaining"]);
+        assert_eq!(usage["data"]["balance"].to_string(), "7.000002");
+        assert_eq!(usage["used_quota"], 0);
+        assert_eq!(usage["pending_quota"], 0);
+        assert_eq!(usage["settled_quota"], 0);
+        assert_eq!(usage["opening_quota"], 0);
+        assert!(!usage.to_string().contains(&key));
+    }
+    // Fail a real wallet-proof SQL statement without touching usage
+    // permissions. The optional SAVEPOINT must recover the transaction.
+    assert!(
+        role.name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "REVOKE SELECT ON core_billing.account_opening_counters FROM {}",
+        role.name
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, unavailable) = query(&app, &key, "127.0.0.1").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(unavailable["error"], "account_balance_unavailable");
+    for path in USAGE_PATHS {
+        let (status, usage) = query_route(&app, path, &key, "127.0.0.1").await;
+        assert_eq!(status, StatusCode::OK, "{path}: {usage}");
+        assert_eq!(usage["used_quota"], 0);
+        assert!(usage.get("data").is_none());
+    }
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "GRANT SELECT ON core_billing.account_opening_counters TO {}",
+        role.name
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE core_identity.api_key_settings SET account_balance_read=FALSE WHERE credential_id=$1")
+        .bind(id).execute(&pool).await.unwrap();
+    for path in USAGE_PATHS {
+        let (code, usage) = query_route(&app, path, &key, "127.0.0.1").await;
+        assert_eq!(code, StatusCode::OK);
+        assert!(usage.get("data").is_none());
+    }
+    assert_eq!(before, financial_snapshot(&pool).await);
     role.cleanup().await;
 }
 
