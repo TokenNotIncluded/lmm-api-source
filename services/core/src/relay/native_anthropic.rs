@@ -243,6 +243,9 @@ pub(crate) fn parse(body: &[u8], limits: &Limits) -> Result<Request, RelayError>
     if body.len() > limits.request_bytes {
         return Err(RelayError::Limit("request body"));
     }
+    let normalized = super::request_wire::normalize(ClientProtocol::Anthropic, body)
+        .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON"))?;
+    let body = normalized.as_ref();
     let mut v =
         unique_json::parse(body).map_err(|_| RelayError::Invalid("invalid or ambiguous JSON"))?;
     let tier = BodyTier::take(

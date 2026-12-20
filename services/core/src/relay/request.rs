@@ -814,6 +814,12 @@ impl Request {
     ) -> Result<(), RelayError> {
         // HTTP dispatch supplies the bounded bytes accepted by the native parser.
         // The precharge representation can instead be a translated Chat envelope.
+        let body = match super::request_wire::normalize(self.client, &body)
+            .map_err(|_| RelayError::RouteUnavailable)?
+        {
+            std::borrow::Cow::Borrowed(_) => body,
+            std::borrow::Cow::Owned(projected) => projected.into(),
+        };
         let body = if self.ignored_client_context
             || self.ignored_responses_originator
             || self.ignored_gemini_body_model
@@ -1199,6 +1205,9 @@ impl Request {
         if body.len() > limits.request_bytes {
             return Err(RelayError::Limit("request body"));
         }
+        let normalized = super::request_wire::normalize(client, body)
+            .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?;
+        let body = normalized.as_ref();
         let mut fields = serde_json::from_slice::<RequestObject>(body)
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?
             .0;
@@ -1262,6 +1271,9 @@ impl Request {
         if body.len() > limits.request_bytes {
             return Err(RelayError::Limit("request body"));
         }
+        let normalized = super::request_wire::normalize(client, body)
+            .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?;
+        let body = normalized.as_ref();
         let fields = serde_json::from_slice::<RequestObject>(body)
             .map_err(|_| RelayError::Invalid("invalid or ambiguous JSON body"))?;
         let mut fields = fields.0;

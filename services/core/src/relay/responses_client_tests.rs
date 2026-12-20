@@ -41,7 +41,7 @@ fn codex_client_metadata_stays_on_responses_and_keeps_tool_gates() {
         assert!(parse(&unsupported).is_err());
     }
     for bad in [
-        json!({"unknown":"x"}),
+        json!({"unknown":{"control":true}}),
         json!({"turn_id":true}),
         json!({"turn_id":"x".repeat(4097)}),
         json!([]),
@@ -221,6 +221,8 @@ fn sdk_fields_chat_rejects_non_neutral_controls_and_preserves_usage() {
         assert!(parse_chat(&bad).is_err());
     }
     body["stream_options"] = json!({"include_usage":false,"unknown":null});
+    assert!(parse_chat(&body).is_ok());
+    body["stream_options"]["unknown"] = json!(true);
     assert!(parse_chat(&body).is_err());
 }
 #[test]

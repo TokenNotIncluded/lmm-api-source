@@ -85,9 +85,13 @@ fn valid_function_call(item: &serde_json::Value) -> bool {
 impl Request {
     pub(super) fn parse(kind: Kind, raw: &[u8]) -> Result<Self, RelayError> {
         let invalid = || RelayError::Invalid("invalid native Responses request");
-        let mut body = relay::unique_json::parse(raw).map_err(|_| invalid())?;
+        let normalized = relay::request_wire::normalize(relay::ClientProtocol::Responses, raw)
+            .map_err(|_| invalid())?;
+        let mut body = relay::unique_json::parse(&normalized).map_err(|_| invalid())?;
         if kind == Kind::ResponsesContext {
             let fields = body.as_object_mut().ok_or_else(invalid)?;
+            // Same transport-only client context as ordinary Responses.
+            fields.remove("context");
             relay::Request::take_responses_originator(relay::ClientProtocol::Responses, fields)?;
             relay::Request::normalize_sdk_fields(relay::ClientProtocol::Responses, fields)?;
         }
@@ -610,12 +614,14 @@ mod originator_tests {
 
     #[test]
     fn opaque_responses_originator_is_not_sent_to_the_provider() {
-        let raw = br#"{"model":"real","originator":"codex_cli_rs","client_metadata":{"originator":"codex_exec","turn_id":"fixture-turn"},"input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
+        let raw = br#"{"model":"real","model":"real","originator":"codex_cli_rs","context":{"local":"fixture"},"sdk_optional":null,"client_metadata":{"originator":"codex_exec","turn_id":"fixture-turn","new_diagnostic":"debug"},"input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
         let request = Request::parse(Kind::ResponsesContext, raw).unwrap();
         assert!(request.opaque());
         let payload: serde_json::Value =
             serde_json::from_slice(&request.wire("upstream").unwrap()).unwrap();
         assert!(payload.get("originator").is_none());
+        assert!(payload.get("context").is_none());
+        assert!(payload.get("sdk_optional").is_none());
         assert_eq!(
             payload["client_metadata"],
             serde_json::json!({"turn_id":"fixture-turn"})

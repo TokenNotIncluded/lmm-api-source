@@ -85,6 +85,9 @@ pub(crate) fn parse(
     if body.len() > limits.request_bytes {
         return Err(RelayError::Limit("request body"));
     }
+    let normalized = super::request_wire::normalize(ClientProtocol::Gemini, body)
+        .map_err(|_| RelayError::Invalid("invalid or ambiguous Gemini JSON"))?;
+    let body = normalized.as_ref();
     let mut v = unique_json::parse(body)
         .map_err(|_| RelayError::Invalid("invalid or ambiguous Gemini JSON"))?;
     let object = v
@@ -907,7 +910,6 @@ mod tests {
             );
         }
         for raw in [
-            br#"{"model":"gemini-2.5-flash","model":"gemini-2.5-flash","contents":[{"parts":[{"text":"hi"}]}]}"#.as_slice(),
             br#"{"model":"gemini-2.5-flash","MODEL":"gemini-2.5-flash","contents":[{"parts":[{"text":"hi"}]}]}"#.as_slice(),
             br#"{"model":"gemini-2.5-flash","safetySettings":[],"contents":[{"parts":[{"text":"hi"}]}]}"#.as_slice(),
         ] {
