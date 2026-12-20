@@ -136,10 +136,13 @@ jobs:
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: |
           set -euo pipefail
-          export LMM_MODEL_PROCESS_ROOT="$(mktemp -d /tmp/lmm-mock.XXXXXX)"
+          LMM_MODEL_PROCESS_ROOT="$(mktemp -d /tmp/lmm-mock.XXXXXX)"
+          export LMM_MODEL_PROCESS_ROOT
           chmod 700 "$LMM_MODEL_PROCESS_ROOT"
-          export LMM_MODEL_PROCESS_CORE_BIN="$(realpath target/debug/lmm-core)"
-          export LMM_MODEL_PROCESS_CORE_SHA256="$(sha256sum "$LMM_MODEL_PROCESS_CORE_BIN" | cut -d' ' -f1)"
+          LMM_MODEL_PROCESS_CORE_BIN="$(realpath target/debug/lmm-core)"
+          export LMM_MODEL_PROCESS_CORE_BIN
+          LMM_MODEL_PROCESS_CORE_SHA256="$(sha256sum "$LMM_MODEL_PROCESS_CORE_BIN" | cut -d' ' -f1)"
+          export LMM_MODEL_PROCESS_CORE_SHA256
           cargo +1.100.0 test --locked --test model_process -- --test-threads=1 | tee "$RUNNER_TEMP/mock-process.log"
           grep -Fq 'test stream_cases::independent_process_sse_paid_and_partial_disconnect_stays_reserved ... ok' "$RUNNER_TEMP/mock-process.log"
           grep -Fq 'test result: ok. 8 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/mock-process.log"
