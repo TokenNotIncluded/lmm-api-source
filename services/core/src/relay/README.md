@@ -49,7 +49,7 @@ reasoning tokens. They cannot be replayed to a different provider.
 This is deliberately not a universal lossless bridge. Audio, video,
 multiple candidates, hosted/server tools, encrypted or stateful Responses
 history, annotated Responses output, unsupported provider content blocks and
-unsupported finish reasons fail explicitly. Unrecognized extension fields in protocol request envelopes are removed before routing and dispatch; documented but unimplemented controls still fail explicitly. Arbitrary user schemas, tool arguments, tool response JSON, and opaque state are not filtered. Optional null image details and file IDs are treated as omitted; actual file references still require ownership binding. Anthropic redacted-thinking blocks
+unsupported finish reasons fail explicitly. Unrecognized extension fields in protocol request envelopes are removed before routing and dispatch; documented but unimplemented controls still fail explicitly. Arbitrary user schemas, tool arguments, tool response JSON, and opaque state are not filtered. Optional null image details and file IDs are treated as omitted; actual file references still require ownership binding. Gemini REST snake_case aliases are canonicalized at known envelope positions; equal aliases collapse, conflicting aliases fail. A body model spelled as the matching models/ resource name is accepted, but the URL model remains authoritative. Anthropic redacted-thinking blocks
 are not supported. Chat streams that fragment the tool name/ID before the
 initial complete identity are not supported. Multiple signed thinking blocks
 are returned as provider-tagged details; replay of those details is not yet a

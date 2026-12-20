@@ -336,6 +336,8 @@ impl Scope {
                 "videoMetadata",
                 "mediaResolution",
                 "partMetadata",
+                "metadata",
+                "verbalizationMode",
                 "provider_metadata",
                 "output",
                 "mimeType",
@@ -388,6 +390,10 @@ impl Scope {
                 "retrieval",
                 "urlContext",
                 "fileSearch",
+                "fileSearchStoreNames",
+                "metadataFilter",
+                "retrievalConfig",
+                "functionResponse",
                 "computerUse",
                 "enterpriseWebSearch",
                 "googleMaps",
@@ -492,6 +498,11 @@ impl Scope {
                 "enableEnhancedCivicAnswers",
                 "routingConfig",
                 "modelSelectionConfig",
+                "transcriptionConfig",
+                "transcriptionMode",
+                "skipResponseCache",
+                "verbalizationMode",
+                "responseFormat",
                 "task_budget",
                 "budget",
                 "edits",
@@ -661,6 +672,13 @@ fn gemini_alias(key: &str) -> Option<&'static str> {
         "routing_config" => "routingConfig",
         "model_selection_config" => "modelSelectionConfig",
         "retrieval_config" => "retrievalConfig",
+        "transcription_config" => "transcriptionConfig",
+        "transcription_mode" => "transcriptionMode",
+        "skip_response_cache" => "skipResponseCache",
+        "verbalization_mode" => "verbalizationMode",
+        "response_format" => "responseFormat",
+        "file_search_store_names" => "fileSearchStoreNames",
+        "metadata_filter" => "metadataFilter",
         _ => return None,
     })
 }
@@ -711,6 +729,12 @@ fn rewrite<'a>(
     let mut aliases = BTreeMap::<String, usize>::new();
     for (mut key, raw) in members.fields {
         if client == ClientProtocol::Gemini {
+            let folded = key.to_ascii_lowercase();
+            if folded != key
+                && gemini_alias(&folded).is_some_and(|name| scope.fields().contains(&name))
+            {
+                return Err(serde::de::Error::custom("ambiguous Gemini field spelling"));
+            }
             if let Some(canonical) = gemini_alias(&key).filter(|name| scope.fields().contains(name))
             {
                 key = canonical.to_owned();

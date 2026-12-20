@@ -895,7 +895,7 @@ mod tests {
     fn magpie_gemini_probe_does_not_relax_model_or_other_field_validation() {
         for value in [
             json!("gemini-2.5-pro"),
-            json!("models/gemini-2.5-flash"),
+            json!("models/gemini-2.5-pro"),
             json!(""),
             json!("x".repeat(257)),
             json!({"name":MAGPIE_MODEL}),
