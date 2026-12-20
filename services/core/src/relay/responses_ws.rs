@@ -124,7 +124,15 @@ pub(crate) struct Create {
 
 impl Create {
     pub(crate) fn parse(bytes: &[u8], limit: usize) -> Result<Self> {
-        let Object(mut outer) = object(bytes, limit)?;
+        // Match HTTP Responses request admission, including SDK placeholders
+        // and equal repeated model fields. Enforce the original frame budget
+        // before normalization so dropping fields cannot bypass the limit.
+        if bytes.len() > limit {
+            return Err(ProtocolError("WebSocket event exceeds byte limit"));
+        }
+        let normalized = super::request_wire::normalize(ClientProtocol::Responses, bytes)
+            .map_err(|_| ProtocolError("ambiguous WebSocket object"))?;
+        let Object(mut outer) = object(&normalized, limit)?;
         let kind = outer
             .remove("type")
             .ok_or(ProtocolError("missing event type"))?;
@@ -146,7 +154,12 @@ impl Create {
             if !outer.is_empty() {
                 return Err(ProtocolError("mixed wrapped and flat create fields"));
             }
-            object(request.get().as_bytes(), limit)?.0
+            let normalized = super::request_wire::normalize(
+                ClientProtocol::Responses,
+                request.get().as_bytes(),
+            )
+            .map_err(|_| ProtocolError("ambiguous WebSocket request"))?;
+            object(&normalized, limit)?.0
         } else {
             outer
         };

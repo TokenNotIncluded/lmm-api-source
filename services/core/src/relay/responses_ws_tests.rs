@@ -97,6 +97,45 @@ fn wrapped_flat_and_escaped_type_preserve_same_semantics() {
 }
 
 #[test]
+fn create_uses_http_compatibility_without_losing_state_or_schema_order() {
+    let flat = br#"{"type":"response.create","event_id":"e","model":"m","model":"m","input":"hi","max_output_tokens":32,"previous_response_id":"resp_prior","future_sdk_field":null,"client_metadata":{"turn_id":"fixture","new_diagnostic":"debug"},"tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":{"z":{"type":"string"},"a":{"type":"number"}}}}]}"#;
+    let wrapped = br#"{"type":"response.create","event_id":"e","request":{"model":"m","model":"m","input":"hi","max_output_tokens":32,"previous_response_id":"resp_prior","future_sdk_field":null,"client_metadata":{"turn_id":"fixture","new_diagnostic":"debug"},"tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":{"z":{"type":"string"},"a":{"type":"number"}}}}]}}"#;
+    for bytes in [flat.as_slice(), wrapped.as_slice()] {
+        let create = Create::parse(bytes, 4096).unwrap();
+        assert_eq!(create.event_id.as_deref(), Some("e"));
+        assert_eq!(create.previous_response_id.as_deref(), Some("resp_prior"));
+        let parsed = Request::parse_responses_ws(
+            &create.request_json,
+            &Limits::default(),
+            true,
+            create.generate,
+        )
+        .unwrap();
+        assert_eq!(parsed.explicit_max_output_tokens, Some(32));
+        let wire = std::str::from_utf8(&create.request_json).unwrap();
+        assert!(!wire.contains("future_sdk_field"));
+        assert!(!wire.contains("new_diagnostic"));
+        assert!(wire.contains(r#""turn_id":"fixture""#));
+        assert!(wire.find(r#""z":"#).unwrap() < wire.find(r#""a":"#).unwrap());
+        assert_eq!(wire.matches(r#""model":"m""#).count(), 1);
+    }
+    for bad in [
+        br#"{"type":"response.create","event_id":"one","event_id":"two","model":"m","input":"hi"}"#.as_slice(),
+        br#"{"type":"response.create","model":"m","model":"different","input":"hi"}"#.as_slice(),
+        br#"{"type":"response.create","request":{"model":"m","previous_response_id":"a","previous_response_id":"b","input":"hi"}}"#.as_slice(),
+        br#"{"type":"response.create","request":{"model":"m","input":"hi","generate":false,"generate":true}}"#.as_slice(),
+    ] {
+        assert!(Create::parse(bad, 4096).is_err());
+    }
+    let bad = br#"{"type":"response.create","model":"m","input":"hi","future_sdk_field":true}"#;
+    let create = Create::parse(bad, 4096).unwrap();
+    assert!(
+        Request::parse_responses_ws(&create.request_json, &Limits::default(), false, None).is_err()
+    );
+    assert!(Create::parse(flat, flat.len() - 1).is_err());
+}
+
+#[test]
 fn prepare_refuses_envelope_smuggling_and_binds_each_real_change() {
     let a = create("a");
     for field in [
