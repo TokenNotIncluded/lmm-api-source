@@ -403,7 +403,11 @@ fn legacy_openai_preserves_nullable_fields_and_protocol_specific_tiers() {
         request.apply_service_tier_policy(true).unwrap();
         let mut expected = input(client, false).upstream_to(upstream, "real").unwrap();
         expected["service_tier"] = Value::Null;
-        expected["safety_identifier"] = Value::Null;
+        // Responses SDK normalization treats a null safety_identifier as omission.
+        // The legacy Chat policy still forwards an explicitly permitted null.
+        if client == ClientProtocol::Chat {
+            expected["safety_identifier"] = Value::Null;
+        }
         assert_eq!(
             request
                 .upstream(&legacy_route(upstream, [true; 5]))

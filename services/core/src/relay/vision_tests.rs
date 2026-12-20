@@ -347,10 +347,7 @@ fn anthropic_system_presence_keeps_normal_admission_and_user_order() {
         }
         let parsed =
             native_anthropic::parse(&serde_json::to_vec(&body).unwrap(), &Limits::default());
-        if system == Some(Value::Null) {
-            assert!(parsed.is_err());
-            continue;
-        }
+        // Explicit null has the same semantics as an omitted optional system prompt.
         let converted = parsed
             .unwrap()
             .upstream_to(UpstreamProtocol::Chat, "chosen")

@@ -83,6 +83,14 @@ jobs:
             complete_input_message_ids_follow_their_own_roles_and_order_only_on_responses
             responses_input_id_requires_a_complete_message_and_never_resolves_references
             nullable_id_and_completed_status_are_neutral_inline_history_metadata
+            inline_function_result_item_metadata_cannot_admit_orphan_or_incomplete_history
+            legacy_openai_preserves_nullable_fields_and_protocol_specific_tiers
+            anthropic_system_presence_keeps_normal_admission_and_user_order
+            equal_duplicates_and_neutral_sdk_fields_preserve_native_request
+            no_op_normalization_keeps_conflicts_semantic_controls_and_user_data
+            neutral_fields_apply_to_all_four_client_envelopes
+            opaque_responses_originator_is_not_sent_to_the_provider
+            create_uses_http_compatibility_without_losing_state_or_schema_order
             identical_sdk_limit_aliases_are_projected_once_but_conflicting_aliases_fail
             identical_reasoning_aliases_keep_one_effort_but_conflicts_fail
             provider_field_diagnostics_allow_only_fixed_protocol_labels

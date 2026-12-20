@@ -332,13 +332,31 @@ fn inline_function_result_item_metadata_cannot_admit_orphan_or_incomplete_histor
         ("unexpected", json!(true)),
         (
             "output",
-            json!([{"type":"input_text","text":"rich output is independently unsupported"}]),
+            json!([{"type":"unknown_tool_part","text":"unsupported output"}]),
         ),
     ] {
         let mut body = base.clone();
         body["input"][2][key] = val;
         assert!(parse(&body).is_err(), "{body}");
     }
+    // Well-formed structured content is supported on native Responses.
+    let mut structured = base.clone();
+    structured["input"][2]["output"] = json!([{"type":"input_text","text":"rich tool result"}]);
+    let projected = parse(&structured)
+        .unwrap()
+        .upstream_to(UpstreamProtocol::Responses, "tool-fixture")
+        .unwrap();
+    let result = projected["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["type"] == "function_call_output")
+        .unwrap();
+    assert_eq!(result["call_id"], "call_fixture");
+    assert_eq!(result["output"], structured["input"][2]["output"]);
+    assert!(result.get("id").is_none() && result.get("status").is_none());
+    structured["input"][2]["call_id"] = json!("not_paired");
+    assert!(parse(&structured).is_err());
     for field in ["output", "call_id"] {
         let mut body = base.clone();
         body["input"][2].as_object_mut().unwrap().remove(field);
