@@ -209,6 +209,7 @@ pub(super) fn replay_tool_call(item: &Value, max_input: usize) -> Result<InputBl
 pub(super) fn replay_result(item: &Value, custom: bool) -> Result<InputBlock, RelayError> {
     keys(item, &["type", "call_id", "output", "id", "status"])?;
     validate_replayed_item(item)?;
+    let mut contains_image = false;
     match &item["output"] {
         Value::String(_) => {}
         Value::Array(parts) => {
@@ -223,6 +224,7 @@ pub(super) fn replay_result(item: &Value, custom: bool) -> Result<InputBlock, Re
                     }
                     Some("input_image") => {
                         ImageInput::openai(part, ClientProtocol::Responses)?;
+                        contains_image = true;
                     }
                     _ => return Err(RelayError::Unsupported("unsupported tool result content")),
                 }
@@ -241,6 +243,7 @@ pub(super) fn replay_result(item: &Value, custom: bool) -> Result<InputBlock, Re
     Ok(InputBlock::ResponsesToolResult {
         id,
         custom,
+        contains_image,
         item: item.to_string(),
     })
 }

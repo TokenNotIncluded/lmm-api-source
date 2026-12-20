@@ -45,9 +45,7 @@ pub enum InputBlock {
     ResponsesToolResult {
         id: String,
         custom: bool,
-        item: String,
-    },
-    ResponsesAgentMessage {
+        contains_image: bool,
         item: String,
     },
     ResponsesAgentMessage {

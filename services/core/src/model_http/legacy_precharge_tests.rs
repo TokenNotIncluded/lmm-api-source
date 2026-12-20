@@ -98,6 +98,37 @@ fn source_authorization_rejects_media_estimates() {
     assert!(authorization(&source(), &request, body, 4_000_000, 40_000, None, 100000).is_err());
 }
 
+#[test]
+fn source_authorization_rejects_multimodal_tool_result_estimates() {
+    for custom in [false, true] {
+        let (call, result) = if custom {
+            (
+                serde_json::json!({"type":"custom_tool_call","call_id":"c1","name":"view_image","input":"x"}),
+                "custom_tool_call_output",
+            )
+        } else {
+            (
+                serde_json::json!({"type":"function_call","call_id":"c1","name":"view_image","arguments":"{}"}),
+                "function_call_output",
+            )
+        };
+        let value = serde_json::json!({"model":"gpt-6.1-sol","input":[
+            {"role":"user","content":"inspect image"}, call,
+            {"type":result,"call_id":"c1","output":[{"type":"input_image","image_url":"data:image/png;base64,AQID"}]}
+        ]});
+        let body = serde_json::to_vec(&value).unwrap();
+        let request = Request::parse(ClientProtocol::Responses, &body, &Limits::default()).unwrap();
+        for count_token in [true, false] {
+            let mut contract = source();
+            contract.count_token = count_token;
+            assert!(matches!(
+                authorization(&contract, &request, &body, 4_000_000, 40_000, None, 100000),
+                Err(RelayError::Unsupported("legacy precharge text estimator"))
+            ));
+        }
+    }
+}
+
 fn fable_source() -> SourceContract {
     let mut source = source();
     source.model = "claude-fable-5".into();

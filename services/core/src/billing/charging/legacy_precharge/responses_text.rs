@@ -16,7 +16,24 @@ pub(crate) fn estimate_ordinary(
     effective_group_ratio_bits: u64,
     source_free_model: bool,
 ) -> Result<Estimate, Error> {
-    if request.client != crate::relay::ClientProtocol::Responses {
+    if request.client != crate::relay::ClientProtocol::Responses
+        || request
+            .messages
+            .iter()
+            .flat_map(|message| &message.content)
+            .any(|block| {
+                matches!(
+                    block,
+                    crate::relay::InputBlock::Image(_)
+                        | crate::relay::InputBlock::ResponsesToolResult {
+                            contains_image: true,
+                            ..
+                        }
+                )
+            })
+    {
+        // An image URL or base64 payload is not a textual token estimate,
+        // including when legacy count_token is disabled.
         return Err(Error::Invalid);
     }
     let prompt = if options.count_token {
