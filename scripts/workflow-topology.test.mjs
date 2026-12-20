@@ -165,6 +165,21 @@ test('Workflows use bounded manual and publication triggers', () => {
       assert.match(source, /git diff --check/);
       assert.ok(source.includes('node --test scripts/workflow-topology.test.mjs'));
       assert.ok(source.includes('test_core_cadence.py'));
+    } else if (file === 'live-protocol-matrix.yml') {
+      assert.deepEqual(events, ['push', 'pull_request', 'workflow_dispatch']);
+      assert.ok(block[1].includes("push:\n    branches: [main]\n    paths: ['tests/live_protocol_matrix/**', '.github/workflows/live-protocol-matrix.yml']"));
+      assert.ok(block[1].includes("pull_request:\n    paths: ['tests/live_protocol_matrix/**', '.github/workflows/live-protocol-matrix.yml']"));
+      assert.match(source, /permissions:\n  contents: read/);
+      assert.doesNotMatch(source, /pull_request_target|contents: write|id-token: write|environment: production|gh release/);
+      const [offline, live] = source.split('  live:\n');
+      assert.ok(live, 'live job must be separate from offline fixture jobs');
+      assert.doesNotMatch(offline, /secrets\./);
+      assert.ok(offline.includes("if: github.event_name == 'workflow_dispatch' && inputs.windows_core"));
+      assert.ok(live.includes("if: github.event_name == 'workflow_dispatch' && inputs.run_live && github.ref == 'refs/heads/main'"));
+      assert.ok(live.includes('needs: runner-tests'));
+      assert.deepEqual([...live.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]), ['LMM_MATRIX_API_KEY']);
+      assert.ok(live.includes('LMM_MATRIX_ORIGIN: https://api.lmm.best'));
+      assert.match(source, /run_live:[\s\S]*?type: boolean\n        default: false/);
     } else if (file === 'source-release.yml') {
       assert.deepEqual(events, ['workflow_dispatch', 'push']);
       assert.match(block[1], /push:\n    branches: \[main\]\n    paths: \[\.github\/source-release-request\.json\]/);
