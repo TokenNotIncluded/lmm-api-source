@@ -140,9 +140,11 @@ struct StreamOptions {
 }
 impl ChatRequest {
     fn parse(raw: &[u8]) -> std::result::Result<Self, RelayError> {
-        validate_unique_json(raw)
+        let normalized = relay::request_wire::normalize(ClientProtocol::Chat, raw)
+            .map_err(|_| RelayError::Invalid("ambiguous audio request fields"))?;
+        validate_unique_json(&normalized)
             .map_err(|_| RelayError::Invalid("duplicate audio request fields"))?;
-        let request: Self = serde_json::from_slice(raw)
+        let request: Self = serde_json::from_slice(&normalized)
             .map_err(|_| RelayError::Invalid("unsupported audio chat request fields"))?;
         if request.model.is_empty()
             || request.messages.is_empty()

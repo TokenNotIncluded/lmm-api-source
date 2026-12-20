@@ -131,7 +131,24 @@ impl Request {
                 super::responses_native::Request::parse(kind, raw)?,
             )),
             Kind::Embeddings => {
-                let body: Embeddings = serde_json::from_slice(raw).map_err(|_| invalid())?;
+                let normalized = crate::relay::request_wire::normalize_auxiliary(
+                    raw,
+                    &[
+                        "encoding_format",
+                        "dimensions",
+                        "task",
+                        "truncate",
+                        "normalized",
+                        "embedding_type",
+                        "late_chunking",
+                        "input_type",
+                        "output_dimension",
+                        "output_dtype",
+                    ],
+                )
+                .map_err(|_| invalid())?;
+                let body: Embeddings =
+                    serde_json::from_slice(&normalized).map_err(|_| invalid())?;
                 if !body.input.validate()
                     || body.dimensions == Some(0)
                     || body.user.as_ref().is_some_and(|value| {
@@ -143,7 +160,28 @@ impl Request {
                 Body::Embeddings(body)
             }
             Kind::Rerank => {
-                let body: Rerank = serde_json::from_slice(raw).map_err(|_| invalid())?;
+                let normalized = crate::relay::request_wire::normalize_auxiliary(
+                    raw,
+                    &[
+                        "query",
+                        "documents",
+                        "top_n",
+                        "return_documents",
+                        "max_doc_length",
+                        "max_tokens_per_doc",
+                        "max_chunks_per_doc",
+                        "return_embeddings",
+                        "truncation",
+                        "truncate",
+                        "rank_fields",
+                        "return_scores",
+                        "return_metadata",
+                        "instruction",
+                        "strategy",
+                    ],
+                )
+                .map_err(|_| invalid())?;
+                let body: Rerank = serde_json::from_slice(&normalized).map_err(|_| invalid())?;
                 if body.query.is_empty()
                     || !(1..=2048).contains(&body.documents.len())
                     || body.documents.iter().any(String::is_empty)
@@ -449,6 +487,43 @@ mod tests {
             Request::parse(
                 Kind::Embeddings,
                 br#"{"model":"a","model":"b","input":"x"}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn input_only_ignores_extensions_and_retains_standard_controls() {
+        for (kind, input, expected) in [
+            (
+                Kind::Embeddings,
+                br#"{"model":"e","input":"hi","dimensions":2,"sdk_extension":{"x":1}}"#.as_slice(),
+                serde_json::json!({"model":"up","input":"hi","dimensions":2}),
+            ),
+            (
+                Kind::Rerank,
+                br#"{"model":"r","query":"q","documents":["d"],"top_n":1,"sdk_extension":true}"#
+                    .as_slice(),
+                serde_json::json!({"model":"up","query":"q","documents":["d"],"top_n":1}),
+            ),
+        ] {
+            let req = Request::parse(kind, input).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&req.wire("up").unwrap()).unwrap(),
+                expected
+            );
+        }
+        for input in [
+            br#"{"model":"e","input":"hi","dimensions":0}"#.as_slice(),
+            br#"{"model":"e","input":"hi","group":"free"}"#.as_slice(),
+            br#"{"model":"e","input":"hi","task":"retrieval.query"}"#.as_slice(),
+        ] {
+            assert!(Request::parse(Kind::Embeddings, input).is_err());
+        }
+        assert!(
+            Request::parse(
+                Kind::Rerank,
+                br#"{"model":"r","query":"q","documents":["d"],"max_doc_length":8}"#
             )
             .is_err()
         );

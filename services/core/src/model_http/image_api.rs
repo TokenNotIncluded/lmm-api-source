@@ -261,8 +261,38 @@ fn generation_input(bytes: &[u8]) -> Result<(DrawingInput, String), RelayError> 
     if bytes.len() > METADATA_BYTES {
         return Err(RelayError::Limit("image metadata"));
     }
+    // These standard controls affect the resulting image or the provider's
+    // execution contract. Preserve them for strict validation, never drop them.
+    let normalized = crate::relay::request_wire::normalize_auxiliary(
+        bytes,
+        &[
+            "size",
+            "quality",
+            "style",
+            "output_compression",
+            "partial_images",
+            "prompt_rewriter",
+            "svg_model",
+            "image",
+            "mask",
+            "input_fidelity",
+            "image_url",
+            "image_urls",
+            "file_id",
+            "reference_images",
+            "format",
+            "width",
+            "height",
+            "negative_prompt",
+            "steps",
+            "guidance_scale",
+            "sampler",
+            "aspect_ratio",
+        ],
+    )
+    .map_err(|_| RelayError::Invalid("invalid or ambiguous image JSON"))?;
     drawing(
-        serde_json::from_slice(bytes)
+        serde_json::from_slice(&normalized)
             .map_err(|_| RelayError::Invalid("invalid or ambiguous image JSON"))?,
     )
 }
@@ -684,6 +714,20 @@ mod tests {
         assert_eq!(parsed.n, 1);
         assert!(parsed.group.is_empty());
     }
+    #[test]
+    fn image_api_ignores_extensions_without_dropping_standard_controls() {
+        let (input, format) = generation_input(br#"{"model":"m","prompt":"draw","model":"m","size":"1024x1024","response_format":"b64_json","sdk_extension":{"x":1}}"#).unwrap();
+        assert_eq!(input.size, "1024x1024");
+        assert_eq!(format, "b64_json");
+        for raw in [
+            br#"{"model":"m","prompt":"draw","output_format":"webp"}"#.as_slice(),
+            br#"{"model":"m","prompt":"draw","partial_images":1}"#.as_slice(),
+            br#"{"model":"m","prompt":"draw","payer":"other"}"#.as_slice(),
+        ] {
+            assert!(generation_input(raw).is_err());
+        }
+    }
+
     #[test]
     fn image_api_response_format_preserves_main_omission_and_explicit_choices() {
         let (input, format) = generation_input(br#"{"model":"m","prompt":"draw"}"#).unwrap();

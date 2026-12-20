@@ -192,6 +192,15 @@ const ROOT_FIELDS: &[&str] = &[
     "model_config",
     "output_modalities",
     "max_input_tokens",
+    "payer",
+    "url",
+    "organization",
+    "project",
+    "token",
+    "credential_id",
+    "route_version",
+    "price",
+    "credits",
 ];
 
 const RESPONSES_METADATA: &[&str] = &[
@@ -227,6 +236,8 @@ enum Scope {
     Message,
     Part,
     ImageUrl,
+    AudioInput,
+    AudioOutput,
     Source,
     Tool,
     Function,
@@ -353,6 +364,24 @@ impl Scope {
                 "end_index",
             ],
             Self::ImageUrl => &["url", "detail"],
+            Self::AudioInput => &[
+                "data",
+                "format",
+                "id",
+                "file_id",
+                "url",
+                "duration",
+                "sample_rate",
+            ],
+            Self::AudioOutput => &[
+                "voice",
+                "format",
+                "speed",
+                "instructions",
+                "voice_id",
+                "type",
+                "id",
+            ],
             Self::Source => &[
                 "type",
                 "url",
@@ -572,6 +601,8 @@ impl Scope {
                 | "cacheControl",
             ) => Some(Self::Config),
             (Self::Root, "response_format") => Some(Self::Format),
+            (Self::Root, "audio") => Some(Self::AudioOutput),
+            (Self::Part, "input_audio") => Some(Self::AudioInput),
             (Self::Message, "content" | "parts" | "summary" | "output") => Some(Self::Part),
             (Self::Message, "tool_calls" | "function_call") => Some(Self::Tool),
             (Self::Message | Self::Part | Self::Tool | Self::Function, "provider_metadata") => {
@@ -810,6 +841,36 @@ fn rewrite<'a>(
 
 pub(crate) fn normalize(client: ClientProtocol, body: &[u8]) -> Result<Cow<'_, [u8]>> {
     rewrite(body, Scope::Root, client, 0)
+}
+
+/// Shared filtering for public non-generative JSON requests. Keep documented
+/// controls and authority keys for the endpoint's strict semantic validator.
+pub(crate) fn normalize_auxiliary<'a>(
+    body: &'a [u8],
+    endpoint_fields: &[&str],
+) -> Result<Cow<'a, [u8]>> {
+    let members: Members<'_> = serde_json::from_slice(body)?;
+    let mut changed = members.repeated;
+    let retained: Vec<_> = members
+        .fields
+        .into_iter()
+        .filter(|(key, _)| {
+            let keep = known(key, ROOT_FIELDS) || known(key, endpoint_fields);
+            changed |= !keep;
+            keep
+        })
+        .collect();
+    if !changed {
+        return Ok(Cow::Borrowed(body));
+    }
+    let mut out = Vec::with_capacity(body.len());
+    let mut serializer = serde_json::Serializer::new(&mut out);
+    let mut map = serializer.serialize_map(Some(retained.len()))?;
+    for (key, value) in retained {
+        map.serialize_entry(&key, value)?;
+    }
+    map.end()?;
+    Ok(Cow::Owned(out))
 }
 
 #[cfg(test)]

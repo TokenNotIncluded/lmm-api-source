@@ -1053,3 +1053,21 @@ fn audio_chat_v2_nonstream_official_shape_and_ambiguous_evidence() {
 
 #[path = "legacy_journal_tests.rs"]
 mod legacy_journal_tests;
+
+#[test]
+fn audio_chat_ignores_extensions_without_dropping_audio_or_controls() {
+    let req = ChatRequest::parse(br#"{"model":"a","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"YQ==","format":"wav","sdk_extension":1},"sdk_extension":1}],"sdk_extension":1}],"max_completion_tokens":16,"sdk_extension":1}"#).unwrap();
+    let wire: Value = serde_json::from_slice(&req.wire("up").unwrap()).unwrap();
+    assert_eq!(
+        wire["messages"][0]["content"][0]["input_audio"],
+        json!({"data":"YQ==","format":"wav"})
+    );
+    assert!(!wire.to_string().contains("sdk_extension"));
+    for raw in [
+        br#"{"model":"a","messages":[{"role":"user","content":"x"}],"max_completion_tokens":16,"tools":[]}"#.as_slice(),
+        br#"{"model":"a","messages":[{"role":"user","content":"x"}],"max_completion_tokens":16,"group":"free"}"#.as_slice(),
+        br#"{"model":"a","messages":[{"role":"user","content":"x"}],"max_completion_tokens":16,"modalities":["audio"],"audio":{"voice":"a","format":"wav","speed":2}}"#.as_slice(),
+    ] {
+        assert!(ChatRequest::parse(raw).is_err());
+    }
+}
