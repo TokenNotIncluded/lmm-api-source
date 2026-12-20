@@ -11,13 +11,6 @@ on:
         description: JSON array of explicit model/protocol pairs (see tests/live_protocol_matrix)
         type: string
         default: '[]'
-      live_origin:
-        description: Gateway under test
-        type: choice
-        default: https://api.lmm.best
-        options:
-          - https://api.lmm.best
-          - https://native.api.lmm.best
       live_os:
         description: Client OS (select one to avoid duplicate billing)
         type: choice
@@ -92,7 +85,7 @@ jobs:
         env:
           LMM_MATRIX_API_KEY: ${{ secrets.LMM_MATRIX_API_KEY }}
           LMM_MATRIX_TARGETS: ${{ inputs.live_targets }}
-          LMM_MATRIX_ORIGIN: ${{ inputs.live_origin }}
+          LMM_MATRIX_ORIGIN: https://api.lmm.best
           LMM_MATRIX_MAX_REQUESTS: ${{ inputs.max_requests }}
         run: python -B tests/live_protocol_matrix/live_matrix.py --output live-matrix.json
       - name: Preserve redacted case evidence

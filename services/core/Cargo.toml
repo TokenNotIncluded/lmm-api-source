@@ -98,8 +98,8 @@ gjson = "=0.8.1"
 listenfd = "=1.0.2"
 socket2 = { version = "=0.6.5", features = ["all"] }
 
-# webauthn-rs pulls openssl-sys; musl package CI has no OpenSSL sysroot.
-[target.'cfg(target_env = "musl")'.dependencies]
+# webauthn-rs pulls openssl-sys; musl and Windows have no guaranteed OpenSSL sysroot.
+[target.'cfg(any(target_env = "musl", target_os = "windows"))'.dependencies]
 openssl = { version = "=0.10.82", features = ["vendored"] }
 
 [build-dependencies]
