@@ -155,8 +155,16 @@ func TestPostgresConfigurableMinimumUnitPrice(t *testing.T) {
 	}
 	orderID := first["id"].(string)
 	paid := require("buyer", "pay_order", orderID, map[string]any{})
-	if paid["status"] != "paid" || ledger.payEffects != 1 || ledger.captureEffects != 0 {
-		t.Fatal("original card order did not authorize the frozen amount exactly once")
+	// Explicit payment now completes card delivery and settlement. The
+	// configured minimum must not change the existing order's frozen total.
+	settled, err := repo.FindOrder(ctx, orderID)
+	must(t, err)
+	var delivered int
+	must(t, db.QueryRowContext(ctx, `SELECT count(*) FROM lmm_store.stock_items WHERE body->>'order_id'=$1 AND body->>'state'='delivered'`, orderID).Scan(&delivered))
+	if paid["status"] != "paid" || settled.Order.State != store.Settled || !settled.Order.Delivered ||
+		settled.Order.Total.Amount != 50 || delivered != 2 || ledger.payEffects != 1 || ledger.captureEffects != 1 {
+		t.Fatalf("frozen card order did not settle exactly once: status=%v state=%s delivered=%d total=%d pay=%d capture=%d",
+			paid["status"], settled.Order.State, delivered, settled.Order.Total.Amount, ledger.payEffects, ledger.captureEffects)
 	}
 	link := require("buyer", "pickup_link", orderID, nil)["pickup_url"].(string)
 	token := strings.TrimPrefix(link, "/store/claim/")
@@ -168,8 +176,9 @@ func TestPostgresConfigurableMinimumUnitPrice(t *testing.T) {
 			t.Fatal("replay did not deliver the original two reserved cards")
 		}
 	}
+	require("buyer", "pay_order", orderID, map[string]any{})
 	if ledger.payEffects != 1 || ledger.captureEffects != 1 {
-		t.Fatal("original order failed to pay and deliver exactly once")
+		t.Fatal("original order replay changed the number of payment or delivery effects")
 	}
 
 	require("root", "set_minimum_price", "", policy(25))
