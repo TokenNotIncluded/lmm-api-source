@@ -20,6 +20,45 @@ MAX_BODY = 2 * 1024 * 1024
 FIELD = re.compile(r"^[A-Za-z0-9_.\[\]-]{1,120}$")
 FIELD_HINT = re.compile(r"""(?:unknown|unsupported|unrecognized|unexpected|missing|required|invalid)\s+(?:request\s+)?(?:field|parameter|property|argument|key)\s*[:=]?\s*['"`]?([A-Za-z_][A-Za-z0-9_.\[\]-]{0,119})""", re.I)
 
+# Provider strings in public CI artifacts can themselves be credentials or
+# prompts. Preserve fixed diagnostic vocabulary; never retain arbitrary codes
+# or user-supplied field path segments.
+SAFE_FIELDS = frozenset((
+    "model", "messages", "input", "contents", "content", "role", "id",
+    "call_id", "tool_call_id", "tool_use_id", "originator", "client_metadata",
+    "metadata", "max_tokens", "max_completion_tokens", "max_output_tokens",
+    "maxOutputTokens", "reasoning", "reasoning_effort", "thinking",
+    "thinkingConfig", "tools", "tool_choice", "toolConfig", "function_call_output",
+    "previous_response_id", "instructions", "system", "temperature", "top_p",
+    "top_k", "stop", "stop_sequences", "generationConfig", "stream",
+    "stream_options", "response_format", "service_tier", "store", "text",
+    "include", "parallel_tool_calls", "parts", "type", "arguments",
+    "usage", "input_tokens", "output_tokens", "cache_creation_input_tokens",
+    "cache_write_tokens", "prompt_tokens", "completion_tokens",
+))
+SAFE_CODES = frozenset((
+    "invalid_request", "invalid_request_error", "missing_required_parameter",
+    "missing_parameter", "missing_field", "unknown_parameter", "unknown_field",
+    "unrecognized_parameter", "unsupported_parameter", "unsupported_field",
+    "unsupported_value", "invalid_parameter", "invalid_type", "invalid_value",
+    "conflicting_parameters", "duplicate_parameter", "authentication_error",
+    "permission_error", "permission_denied", "unauthorized", "forbidden",
+    "not_found", "not_found_error", "model_not_found", "rate_limit_error",
+    "rate_limit_exceeded", "insufficient_quota", "overloaded_error",
+    "api_error", "server_error", "upstream_error", "upstream_stream_failed",
+    "invalid_upstream_response", "settlement_pending", "relay_timeout",
+    "request_cancelled", "INVALID_ARGUMENT", "UNAUTHENTICATED",
+    "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "NOT_FOUND", "UNAVAILABLE",
+    "INTERNAL", "DEADLINE_EXCEEDED", "FAILED_PRECONDITION",
+))
+
+
+def field_label(value):
+    if not isinstance(value, str) or not FIELD.fullmatch(value):
+        return None
+    root = re.split(r"[.\[]", value, maxsplit=1)[0]
+    return root if root in SAFE_FIELDS else "unrecognized"
+
 
 class MatrixError(Exception):
     def __init__(self, kind, **detail):
@@ -35,7 +74,7 @@ def error_details(obj):
     for key in ("code", "type", "param", "status"):
         value = err.get(key)
         if isinstance(value, str) and FIELD.fullmatch(value):
-            result[key] = value
+            result[key] = field_label(value) if key == "param" else (value if value in SAFE_CODES else "unrecognized")
         elif isinstance(value, int) and not isinstance(value, bool):
             result[key] = value
     # Only extract structured field names, never descriptions or values.
@@ -51,7 +90,7 @@ def error_details(obj):
                 for violation in violations[:8]:
                     field = violation.get("field") if isinstance(violation, dict) else None
                     if isinstance(field, str) and FIELD.fullmatch(field):
-                        result["param"] = field
+                        result["param"] = field_label(field)
                         break
                 if "param" in result:
                     break
@@ -59,7 +98,7 @@ def error_details(obj):
     if isinstance(msg, str):
         match = FIELD_HINT.search(msg)
         if match:
-            result["field_hint"] = match[1]
+            result["field_hint"] = field_label(match[1])
         else:
             for term in ("unknown", "unsupported", "missing", "invalid", "required", "duplicate", "timeout", "rate limit", "quota", "overload"):
                 if term in msg.lower():
@@ -423,7 +462,7 @@ def ensure_finished(protocol, response, detail, *, tool=False):
     if reason is None:
         raise MatrixError("missing_finish_reason", **detail)
     if reason not in expected:
-        safe = reason if isinstance(reason, str) and FIELD.fullmatch(reason) else "unrecognized"
+        safe = reason if reason in ("length","max_tokens","content_filter","refusal","incomplete","failed","cancelled","in_progress","queued","MAX_TOKENS","SAFETY","RECITATION","BLOCKLIST","PROHIBITED_CONTENT","SPII","IMAGE_SAFETY","CONTINUATION","STOP","stop","end_turn","stop_sequence","tool_calls","tool_use","function_call","completed") else "unrecognized"
         raise MatrixError("non_success_finish", finish_reason=safe, **detail)
 
 

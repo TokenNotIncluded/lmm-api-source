@@ -42,6 +42,8 @@ class MatrixTests(unittest.TestCase):
     def test_diagnostics_dont_dump_body(self):
         self.assertEqual(error_details({"error":{"code":"invalid_request","message":"Unknown field 'client_metadata' secret value other words"}}),{"code":"invalid_request","field_hint":"client_metadata"})
         self.assertEqual(error_details({"error":{"message":"secret value other words"}}),{})
+        evidence=error_details({"error":{"code":"sk-secret-upstream","type":"private-prompt","param":"unknown-user-key","message":"Unknown field private-token"}})
+        self.assertEqual(evidence,{"code":"unrecognized","type":"unrecognized","param":"unrecognized","field_hint":"unrecognized"})
 
     def test_target_guard(self):
         self.assertEqual(validate_targets('[{"model":"m","protocol":"responses"}]')[0]["model"],"m")
@@ -257,7 +259,7 @@ class MatrixTests(unittest.TestCase):
 
     def test_structured_error_details(self):
         error={"error":{"status":"INVALID_ARGUMENT","details":[{"fieldViolations":[{"field":"contents[0].parts","description":"SECRET"}]}]}}
-        self.assertEqual(error_details(error),{"status":"INVALID_ARGUMENT","param":"contents[0].parts"})
+        self.assertEqual(error_details(error),{"status":"INVALID_ARGUMENT","param":"contents"})
 
     def test_usage_optional_counters_and_totals_are_consistent(self):
         fixtures = [
