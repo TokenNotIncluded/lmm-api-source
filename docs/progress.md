@@ -2,6 +2,15 @@
 
 ## 当前状态
 
+### 跨平台协议矩阵及字段诊断（2026-12-21，台北时间）
+
+本轮实现绑定 [`cba678f3`](https://github.com/TokenNotIncluded/lmm-api-source/commit/cba678f337bd21ea668b542aa8a775d1d0462f00)，已推送，未发布或部署。三平台矩阵区分正常结束、截断、部分响应和 HTTP 正文提前断开，检查必需用量及已知可选字段的合法性、总量和缓存分区的一致性；可选负向测试覆盖必填字段、错误字段类型及互斥限额，可选视觉测试对四种协议生成并传入随机纯色 PNG。报告只保留固定诊断标签，未知供应商字段及错误代码脱敏。历史测试先复现截断与矛盾用量误判，再通过回归。
+
+Core 400/422 诊断新增固定类别、已知字段根及证据来源，不保留供应商原始错误正文。诊断与纯错误包审核、回退、计费及结算决策保持独立。[Linux Core 回归](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/50677330605) 25 + 7 + 56 项通过；[最终三平台矩阵](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/50678018773) Windows、Linux、macOS 各 17 项通过；[主线快速检查](https://github.com/TokenNotIncluded/lmm-api-source/actions/runs/50678018871) 通过。Windows Core 原生服务端仍待 Unix 平台边界适配，不能将 CLI 或 Python runner 的通过当作服务端通过。
+
+真实付费模型测试仍缺专用限额 Secret `LMM_MATRIX_API_KEY`，未运行，独立业务验收也未执行。生产未切换，不能声称已有历史错误的具体字段已复现或上游已经恢复。详见 [矩阵说明](../tests/live_protocol_matrix/README.md)。
+
+
 ### 终帧空审计字段与 HTTP 错误处理修复（2026-12-09，台北时间）
 
 本轮继续修复已确认的代码缺陷并完成双节点部署。实现绑定 [`9a0f7e12`](https://github.com/TokenNotIncluded/lmm-api-source/commit/9a0f7e129822758027735492675fa7558821fa86)，仅在上一轮已安装 Core 上追加本轮改动，线上源码身份为 `6de095aa467c1dd69da5ce5db0f0539f0cac900c`。副节点于 20:31:00、主节点于 20:31:32 完成切换；20:32:41 回读确认运行二进制摘要一致，live、ready、model-ready 通过，主站 HTTPS 返回 200，自动重启数为零。完整 schema manifest 与配置摘要均不变。
