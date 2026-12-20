@@ -5,7 +5,7 @@ mod oauth_client_registry;
 use crate::{
     accounts::{Account, AccountKind},
     funding::FundingPolicy,
-    identity::{IdentityError, IdentityStore, InviteRequest},
+    identity::{IdentityError, IdentityStore, InviteRequest, PersonalBudgetInput},
 };
 use axum::{
     Json, Router,
@@ -29,11 +29,16 @@ pub fn router(store: IdentityStore) -> Router {
         .route("/core/v1/identity", get(identity))
         .route("/core/v1/keys", post(issue_key))
         .route(
+            "/core/v1/budgets",
+            get(personal_budgets).put(save_personal_budget),
+        )
+        .route(
             "/core/v1/keys/{id}/commerce-scope",
             axum::routing::put(commerce_scope),
         )
         .route("/core/v1/credentials/{id}", delete(revoke))
         .route("/core/v1/teams", get(list_teams).post(create_team))
+        .route("/core/v1/teams/creation-status", get(team_creation_status))
         .route(
             "/core/v1/teams/{id}/invites",
             post(invite).get(lifecycle::team_invites),
@@ -66,6 +71,23 @@ async fn commerce_scope(
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
+async fn personal_budgets(
+    State(store): State<IdentityStore>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse> {
+    Ok(Json(store.personal_budgets(bearer(&headers)?).await?))
+}
+
+async fn save_personal_budget(
+    State(store): State<IdentityStore>,
+    headers: HeaderMap,
+    Json(input): Json<PersonalBudgetInput>,
+) -> Result<impl IntoResponse> {
+    Ok(Json(
+        store.save_personal_budget(bearer(&headers)?, &input).await?,
+    ))
+}
+
 async fn no_store(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     response
@@ -174,6 +196,13 @@ async fn list_teams(
         store.list_teams(bearer(&headers)?, query.after).await?,
     ))
 }
+async fn team_creation_status(
+    State(store): State<IdentityStore>,
+    headers: HeaderMap,
+) -> Result<Json<Value>> {
+    let can_create = store.can_create_team(bearer(&headers)?).await?;
+    Ok(Json(json!({"can_create":can_create})))
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateTeamRequest {
@@ -202,11 +231,17 @@ async fn create_team(
             Err(rejection) => return Ok(rejection.into_response()),
         }
     };
-    let id = match name {
-        Some(name) => store.create_named_team(secret, &name).await?,
-        None => store.create_team(secret).await?,
-    };
-    Ok((StatusCode::CREATED, Json(json!({"id":id}))).into_response())
+    match store
+        .create_named_team(secret, name.as_deref().unwrap_or("Team"))
+        .await?
+    {
+        Some(id) => Ok((StatusCode::CREATED, Json(json!({"id":id}))).into_response()),
+        None => Ok((
+            StatusCode::CONFLICT,
+            Json(json!({"error":{"code":"team_creation_limit_reached"}})),
+        )
+            .into_response()),
+    }
 }
 async fn invite(
     State(store): State<IdentityStore>,

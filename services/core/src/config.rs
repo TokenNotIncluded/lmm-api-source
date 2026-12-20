@@ -155,6 +155,7 @@ struct IdentityFile {
     password_register_enabled: Option<bool>,
     oauth_register_enabled: Option<bool>,
     registration_disabled_methods: Option<Vec<String>>,
+    default_routing_groups: Option<Vec<String>>,
     email_domain_restriction_enabled: Option<bool>,
     email_verification_enabled: Option<bool>,
     email_config_file: Option<PathBuf>,
@@ -182,6 +183,7 @@ impl Default for IdentityFile {
             password_register_enabled: None,
             oauth_register_enabled: None,
             registration_disabled_methods: None,
+            default_routing_groups: None,
             email_domain_restriction_enabled: None,
             email_verification_enabled: None,
             email_config_file: None,
@@ -578,6 +580,14 @@ fn parse_core_file(document: &[u8]) -> io::Result<BTreeMap<&'static str, OsStrin
             "LMM_CORE_REGISTRATION_DISABLED_METHODS",
             serde_json::to_string(methods)
                 .map_err(|_| invalid_config("invalid registration disabled methods"))?,
+        );
+    }
+    if let Some(groups) = &file.identity.default_routing_groups {
+        validate_default_routing_groups(groups)?;
+        put(
+            "LMM_CORE_DEFAULT_ROUTING_GROUPS",
+            serde_json::to_string(groups)
+                .map_err(|_| invalid_config("invalid default routing groups"))?,
         );
     }
     put("LMM_CORE_CONSOLE_ENABLED", file.console.enabled.to_string());
@@ -1133,9 +1143,40 @@ pub fn rpc_shared_group() -> io::Result<Option<u32>> {
     }
 }
 
+fn validate_default_routing_groups(groups: &[String]) -> io::Result<()> {
+    let unique: std::collections::BTreeSet<_> = groups.iter().collect();
+    if groups.len() > 100
+        || unique.len() != groups.len()
+        || groups.iter().any(|group| {
+            group.is_empty()
+                || group.trim() != group
+                || group == "auto"
+                || group.chars().count() > 64
+                || group.chars().any(char::is_control)
+        })
+    {
+        return Err(invalid_config("invalid default routing groups"));
+    }
+    Ok(())
+}
+
+pub(crate) fn default_routing_groups() -> io::Result<Option<Vec<String>>> {
+    match setting("LMM_CORE_DEFAULT_ROUTING_GROUPS") {
+        Err(env::VarError::NotPresent) => Ok(None),
+        Ok(value) => {
+            let groups: Vec<String> = serde_json::from_str(&value)
+                .map_err(|_| invalid_config("invalid default routing groups"))?;
+            validate_default_routing_groups(&groups)?;
+            Ok(Some(groups))
+        }
+        Err(_) => Err(invalid_config("invalid default routing groups")),
+    }
+}
+
 pub fn identity_auth(
     store: crate::identity::IdentityStore,
 ) -> io::Result<crate::identity::IdentityStore> {
+    default_routing_groups()?;
     let mut store = store
         .with_registration_enabled(bool_setting("LMM_CORE_REGISTRATION_ENABLED")?)
         .with_turnstile(turnstile_config::load()?);

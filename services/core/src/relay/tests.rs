@@ -1750,7 +1750,7 @@ fn raw_route_strips_only_ignored_top_level_tiers_from_validated_bytes() {
 #[test]
 fn responses_originator_is_local_metadata_for_adapt_and_raw_routes() {
     use crate::routing::PayloadPolicy;
-    let raw: &'static [u8] = br#"{"model":"real","input":"hello","max_output_tokens":16,"originator":"codex_cli_rs","metadata":{"originator":"nested retained","z":"ordered"}}"#;
+    let raw: &'static [u8] = br#"{"model":"real","input":"hello","max_output_tokens":16,"originator":"codex_cli_rs","context":{"private":true},"metadata":{"originator":"nested retained","z":"ordered"}}"#;
     let clean: &'static [u8] = br#"{"model":"real","input":"hello","max_output_tokens":16,"metadata":{"originator":"nested retained","z":"ordered"}}"#;
     let limits = Limits::default();
     let baseline = Request::parse(ClientProtocol::Responses, clean, &limits).unwrap();

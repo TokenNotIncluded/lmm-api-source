@@ -27,6 +27,7 @@ pub(crate) struct Decoder {
     openrouter_stream: bool,
     pub(super) last_converter_error: Option<super::diagnostics::ConverterError>,
     pub(super) last_converter_feature: Option<super::diagnostics::ConverterFeature>,
+    pub(super) last_responses_shape: Option<super::diagnostics::ResponsesPayloadShape>,
     legacy_openrouter_usage: bool,
     started: bool,
     source_id: Option<String>,
@@ -431,6 +432,7 @@ impl Decoder {
             openrouter_stream: false,
             last_converter_error: None,
             last_converter_feature: None,
+            last_responses_shape: None,
             legacy_openrouter_usage: false,
             started: false,
             source_id: None,
@@ -816,6 +818,7 @@ impl Decoder {
     pub fn frame(&mut self, mut frame: Frame) -> Result<Vec<Event>, RelayError> {
         self.last_converter_error = None;
         self.last_converter_feature = None;
+        self.last_responses_shape = None;
         if self.done {
             return Err(RelayError::Protocol("event after terminal event"));
         }

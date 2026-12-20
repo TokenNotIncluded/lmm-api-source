@@ -140,7 +140,7 @@ impl BrowserAuth {
         self.store
             .require_live_password_registration(&mut tx)
             .await?;
-        let user = auth::create_user(&mut tx).await?;
+        let user = auth::create_signup_user(&mut tx).await?;
         let conflict: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM core_identity.user_profiles WHERE username=$1 OR (email_login_allowed AND email<>'' AND email=$1))")
             .bind(username).fetch_one(&mut *tx).await?;
         if conflict {
@@ -550,12 +550,50 @@ impl BrowserAuth {
         }
         let mut user =
             user_projection(&mut tx, actor.user_id, self.store.financial_profile_enabled).await?;
+        // Older compatibility/fixture schemas may not have email authority.
+        // Omit the field rather than guessing from the profile address.
+        if sqlx::query_scalar::<_, bool>(
+            "SELECT to_regclass('core_identity.email_addresses') IS NOT NULL",
+        )
+        .fetch_one(&mut *tx)
+        .await?
+        {
+            user["recovery_email_verified"] =
+                json!(verified_recovery_email(&mut tx, actor.user_id).await?);
+        }
         if let Some(public_key) = self.store.configured_age_public_key(actor.user_id)? {
             user["age_public_key"] = json!(public_key);
         }
         tx.commit().await?;
         Ok(user)
     }
+}
+// A stored profile address or a legacy alias is not proof of mailbox ownership.
+async fn verified_recovery_email(c: &mut PgConnection, user: i64) -> BrowserResult<bool> {
+    Ok(sqlx::query_scalar(
+        r#"SELECT EXISTS (
+           SELECT 1 FROM core_identity.email_addresses e
+           JOIN core_identity.users u ON u.id=e.user_id
+           JOIN core_identity.accounts a ON a.id=u.personal_account_id
+           JOIN core_identity.user_profiles p ON p.user_id=u.id
+           WHERE u.id=$1 AND u.active AND a.active AND p.email_login_allowed
+             AND e.state='verified' AND e.verified_at IS NOT NULL
+             AND e.email_version=p.email_version
+             AND e.email_key=lower(btrim(p.email) COLLATE "C")
+             AND NOT EXISTS (
+                SELECT 1 FROM core_identity.user_profiles other
+                WHERE other.user_id<>u.id AND (
+                    lower(btrim(other.email) COLLATE "C")=e.email_key
+                    OR lower(other.username COLLATE "C")=e.email_key))
+             AND ((u.platform_role='user' AND NOT EXISTS (
+                    SELECT 1 FROM core_identity.privileged_import_facts f WHERE f.user_id=u.id))
+                  OR (p.password_login_allowed AND EXISTS (
+                    SELECT 1 FROM core_identity.password_logins l WHERE l.user_id=u.id)))
+        )"#,
+    )
+    .bind(user)
+    .fetch_one(c)
+    .await?)
 }
 fn constant_digest(a: &[u8], b: &[u8]) -> bool {
     a.ct_eq(b).into()

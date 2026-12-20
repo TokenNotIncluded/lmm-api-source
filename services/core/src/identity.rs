@@ -17,6 +17,8 @@ pub use permissions::{
 pub(crate) mod assistant_workspace_rate;
 mod auth;
 mod browser;
+mod budgets;
+pub(crate) use budgets::PersonalBudgetInput;
 pub(crate) mod network_policy;
 pub use network_policy::scope_request_ip;
 pub(crate) mod registration_policy;

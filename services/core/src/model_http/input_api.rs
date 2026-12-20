@@ -135,7 +135,7 @@ async fn handle(
         Ok(request) => request,
         Err(error) => {
             if matches!(kind, Kind::ResponsesContext | Kind::ResponsesCompact) {
-                error.note_rejected_input(relay::ClientProtocol::Responses);
+                error.note_rejected_input(relay::ClientProtocol::Responses, &id);
             }
             return with_request_id(public_error(error), &id);
         }

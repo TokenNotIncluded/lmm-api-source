@@ -1277,3 +1277,62 @@ async fn logout_receipt_is_absent_without_actual_family_proof(pool: PgPool) {
     assert_eq!(response.2["data"]["revoked_sid"], sid);
     assert!(store.authorize(access).await.is_err());
 }
+
+#[sqlx::test(migrations = false)]
+async fn recovery_email_status_is_self_only_and_requires_current_verified_authority(pool: PgPool) {
+    let (_, app) = setup(pool.clone()).await;
+    register(&app, "recovery-first").await;
+    register(&app, "recovery-second").await;
+    let (_, first) = login(&app, "recovery-first").await;
+    let (_, second) = login(&app, "recovery-second").await;
+    let first_id = first["user"]["id"].as_i64().unwrap();
+    let first_bearer = format!("Bearer {}", first["access_token"].as_str().unwrap());
+    let second_bearer = format!("Bearer {}", second["access_token"].as_str().unwrap());
+    let self_path = "/api/user/self";
+    let anon = call(&app, "GET", self_path, None, &[]).await;
+    assert_eq!(anon.0, StatusCode::UNAUTHORIZED);
+    assert!(anon.2.get("data").is_none());
+    sqlx::raw_sql(
+        "ALTER TABLE core_identity.user_profiles ADD COLUMN IF NOT EXISTS email_version BIGINT NOT NULL DEFAULT 0;
+         CREATE TABLE IF NOT EXISTS core_identity.email_addresses (
+            email_key TEXT PRIMARY KEY, user_id BIGINT UNIQUE REFERENCES core_identity.users(id),
+            state TEXT NOT NULL, email_version BIGINT NOT NULL, verified_at TIMESTAMPTZ
+         );",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let status = async |bearer: &str| {
+        let (code, headers, body) =
+            call(&app, "GET", self_path, None, &[("authorization", bearer)]).await;
+        assert_eq!(code, StatusCode::OK);
+        assert_eq!(headers["cache-control"], "no-store");
+        body["data"]["recovery_email_verified"].as_bool().unwrap()
+    };
+    sqlx::query("UPDATE core_identity.user_profiles SET email='fixture@example.test',email_login_allowed=TRUE WHERE user_id=$1")
+        .bind(first_id).execute(&pool).await.unwrap();
+    assert!(!status(&first_bearer).await);
+    assert!(!status(&second_bearer).await);
+    sqlx::query("INSERT INTO core_identity.email_addresses(email_key,user_id,state,email_version) VALUES ('fixture@example.test',$1,'legacy_unverified',0)")
+        .bind(first_id).execute(&pool).await.unwrap();
+    assert!(!status(&first_bearer).await);
+    sqlx::query("UPDATE core_identity.email_addresses SET state='verified',email_version=1,verified_at=now() WHERE user_id=$1")
+        .bind(first_id).execute(&pool).await.unwrap();
+    assert!(!status(&first_bearer).await);
+    sqlx::query("UPDATE core_identity.user_profiles SET email_version=1 WHERE user_id=$1")
+        .bind(first_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(status(&first_bearer).await);
+    assert!(!status(&second_bearer).await);
+    sqlx::query(
+        "UPDATE core_identity.user_profiles SET email='fixture@example.test' WHERE user_id=$1",
+    )
+    .bind(second["user"]["id"].as_i64().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!status(&first_bearer).await);
+    assert!(!status(&second_bearer).await);
+}

@@ -125,7 +125,8 @@ an owner must transfer ownership or close the team instead.
 
 | Method and path | Body or use |
 | --- | --- |
-| `POST /core/v1/teams` | Create a team with its own core account. |
+| `GET /core/v1/teams/creation-status` | Returns only `{"can_create":true/false}` for the current personal session. This is a snapshot, not a reservation. |
+| `POST /core/v1/teams` | Create a team with its own Core account. Only a consumed lifetime creation slot returns 409 `team_creation_limit_reached`; other conflicts retain their own meaning. |
 | `GET /core/v1/teams?after=0` | List teams, roles, current versions and creation identity. |
 | `PATCH /core/v1/teams/{id}` | `{"name":"Research","expected_version":1}` |
 | `GET /core/v1/teams/{id}/members?after=0` | List member roles, spending permission and versions. |
