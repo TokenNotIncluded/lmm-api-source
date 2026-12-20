@@ -73,10 +73,12 @@ def error_details(obj):
     result = {}
     for key in ("code", "type", "param", "status"):
         value = err.get(key)
+        # Provider status is not the matrix outcome ("pass"/"fail").
+        label = "provider_status" if key == "status" else key
         if isinstance(value, str) and FIELD.fullmatch(value):
-            result[key] = field_label(value) if key == "param" else (value if value in SAFE_CODES else "unrecognized")
+            result[label] = field_label(value) if key == "param" else (value if value in SAFE_CODES else "unrecognized")
         elif isinstance(value, int) and not isinstance(value, bool):
-            result[key] = value
+            result[label] = value
     # Only extract structured field names, never descriptions or values.
     if "param" not in result:
         details = err.get("details")
@@ -250,7 +252,7 @@ def stream_answer(protocol, frames):
         if not isinstance(obj, dict):
             raise MatrixError("sse_invalid_object")
         typ = obj.get("type", event)
-        if "error" in obj or typ in ("error", "response.failed", "response.incomplete"):
+        if obj.get("error") is not None or typ in ("error", "response.failed", "response.incomplete"):
             raise MatrixError("sse_provider_error", **error_details(obj.get("response", obj)))
         # Anthropic splits input usage and terminal output usage across events.
         candidates = (obj.get("usage"), obj.get("usageMetadata"),
@@ -384,7 +386,7 @@ class Client:
                 data = json.loads(raw)
                 if not isinstance(data, dict):
                     raise MatrixError("invalid_json_object", **detail)
-                if "error" in data:
+                if data.get("error") is not None:
                     raise MatrixError("http_success_error_object", **detail, **error_details(data))
                 return data, detail
         except urllib.error.HTTPError as exc:
@@ -607,7 +609,8 @@ def run(client, targets):
             return assistant, detail
         history = case(target, "text", lambda: nonstream([first]))
         if history is None:
-            rows.append({"model":model,"protocol":proto,"case":"multi_turn","status":"blocked","kind":"text_prerequisite","requests":0})
+            for name in ("multi_turn", "third_turn"):
+                rows.append({"model":model,"protocol":proto,"case":name,"status":"blocked","kind":"text_prerequisite","requests":0})
         else:
             previous = history if proto == "responses" else [history]
             second = user(proto, "What code did I ask you to remember? Reply only with it.")
@@ -649,7 +652,7 @@ def run(client, targets):
                     if err.kind != "http_error" or err.detail.get("http") not in (400, 422):
                         raise
                     info = err.detail
-                    if not any(k in info for k in ("code", "type", "status", "param", "field_hint", "message_class")):
+                    if not any(k in info for k in ("code", "type", "provider_status", "param", "field_hint", "message_class")):
                         raise MatrixError("unstructured_validation_error", **info) from None
                     attributed = any(expected_field in str(info.get(k, "")) for k in ("param", "field_hint"))
                     return None, info | {"expected_field":expected_field, "field_attributed":attributed}

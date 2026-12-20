@@ -1,4 +1,16 @@
-# Real model protocol matrix
+# Protocol matrix: local mock first, optional real providers
+
+## Run without any API key
+
+```sh
+python -B tests/live_protocol_matrix/mock_matrix.py --output mock-matrix.json
+```
+
+The mock binds only 127.0.0.1, uses a random synthetic credential and disables proxies and redirects. It reuses the mocklab protocol renderers; it validates the full three-turn history, exact tool identities and arguments, decodes generated PNG pixels, and rejects invalid required fields. Four protocol targets exercise the same matrix runner over actual HTTP, then inject expected 400/401/429/503, malformed and truncated responses, invalid finish states and missing usage. The output distinguishes matrix successes from expected fault detections, and checks one mock request per client request. This is a client-to-mock test, not a gateway or external-provider result.
+
+The workflow automatically runs this mock on Windows/Linux/macOS without secrets. Its manual `mock_core` input executes the existing native Core HTTP four-by-four protocol matrix and real OS process tests using restricted database roles, a dedicated ephemeral PostgreSQL service and loopback synthetic providers. The Windows Core build remains a separate platform diagnostic; there is no attempt to run a Linux daemon natively on Windows.
+
+## Optional real model testing
 
 The delivery gate has three different evidence levels:
 
@@ -6,7 +18,7 @@ The delivery gate has three different evidence levels:
 2. **Windows Core** (native Rust relay tests, no production database; does not establish production behavior).
 3. **Live** (actual HTTP through the selected LMM gateway and real providers, using a separate limited test API key; no account or key creation and no payment/admin operations).
 
-Run the workflow [Live protocol matrix and Windows Core regressions](../../.github/workflows/live-protocol-matrix.yml) manually. It defaults to offline tests. Changes to this runner or its workflow also execute the three-platform offline suite automatically on main pushes and pull requests; no provider calls or Windows Core builds are triggered by those events. To run live requests, configure the dedicated repository Actions secret `LMM_MATRIX_API_KEY`, select `run_live`, one client OS and an explicit target list. The hosted live job uses the active public gateway, https://api.lmm.best; native.api.lmm.best is retired. A separately authorized local test may use the script's explicit --base argument. Use a **limited balance/key quota** and a known affordable group. Never use a provider or production administrator key. The request count and output cap do not impose a monetary cap on providers: input, reasoning, minimum charges or pricing may still apply. Do not run an exhaustive catalog sweep without a reviewed spending limit.
+Run the workflow [Live protocol matrix and Windows Core regressions](../../.github/workflows/live-protocol-matrix.yml) manually. It defaults to mock tests (and the manual Core test gate). Changes to this runner or its workflow also execute the three-platform offline suite automatically on main pushes and pull requests; no provider calls or Windows Core builds are triggered by those events. To run live requests, configure the dedicated repository Actions secret `LMM_MATRIX_API_KEY`, select `run_live`, one client OS and an explicit target list. The hosted live job uses the active public gateway, https://api.lmm.best; native.api.lmm.best is retired. A separately authorized local test may use the script's explicit --base argument. Use a **limited balance/key quota** and a known affordable group. Never use a provider or production administrator key. The request count and output cap do not impose a monetary cap on providers: input, reasoning, minimum charges or pricing may still apply. Do not run an exhaustive catalog sweep without a reviewed spending limit.
 
 Example target JSON (replace placeholders with exact authorized model IDs from `/v1/models`):
 

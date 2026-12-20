@@ -3,9 +3,9 @@ name: Live protocol matrix and Windows Core regressions
 on:
   push:
     branches: [main]
-    paths: ['tests/live_protocol_matrix/**', '.github/workflows/live-protocol-matrix.yml']
+    paths: ['tests/live_protocol_matrix/**', 'tests/mocklab/**', '.github/workflows/live-protocol-matrix.yml']
   pull_request:
-    paths: ['tests/live_protocol_matrix/**', '.github/workflows/live-protocol-matrix.yml']
+    paths: ['tests/live_protocol_matrix/**', 'tests/mocklab/**', '.github/workflows/live-protocol-matrix.yml']
   workflow_dispatch:
     inputs:
       run_live:
@@ -25,6 +25,10 @@ on:
         description: Maximum requests including catalogue discovery
         type: number
         default: 30
+      mock_core:
+        description: Run Core TCP and OS-process tests with loopback providers and an isolated PostgreSQL
+        type: boolean
+        default: true
       windows_core:
         description: Build and execute native Rust relay tests on Windows
         type: boolean
@@ -51,6 +55,20 @@ jobs:
           persist-credentials: false
       - name: Verify HTTP client, SSE framing, tool IDs and request limits
         run: python -B -m unittest discover -s tests/live_protocol_matrix -v
+      - name: Run full no-key mock HTTP matrix with protocol-specific fault injection
+        run: python -B tests/live_protocol_matrix/mock_matrix.py --output mock-matrix.json
+      - name: Check existing mocklab fixtures after shared wire renderer changes
+        if: runner.os == 'Linux'
+        working-directory: tests
+        run: python -B -m unittest mocklab.test_mocklab -v
+      - name: Preserve mock-only result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6b540449e92b4886f43607fa02
+        with:
+          name: mock-matrix-${{ matrix.os }}-${{ github.run_id }}
+          path: mock-matrix.json
+          if-no-files-found: warn
+          retention-days: 14
 
   windows-core:
     if: github.event_name == 'workflow_dispatch' && inputs.windows_core
@@ -76,6 +94,55 @@ jobs:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
         run: |
           cargo +1.100.0 test --locked --lib relay::
+
+  mock-core:
+    if: github.event_name == 'workflow_dispatch' && inputs.mock_core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    defaults:
+      run:
+        working-directory: services/core
+        shell: bash
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Install exact Core toolchain
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Compile native HTTP matrix and independent OS-process integration tests
+        id: compile
+        run: cargo +1.100.0 test --locked --no-run --test native_model_http --test model_process
+      - name: Real Core HTTP four-by-four matrix and native protocol tests against synthetic upstreams
+        run: |
+          set -euo pipefail
+          cargo +1.100.0 test --locked --test native_model_http -- --test-threads=1 --show-output | tee "$RUNNER_TEMP/mock-native-http.log"
+          grep -Fq 'test portable_matrix::public_four_by_four_text_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
+      - name: Real Core OS process and funds with synthetic upstream and restricted runtime role
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          export LMM_MODEL_PROCESS_ROOT="$(mktemp -d /tmp/lmm-mock.XXXXXX)"
+          chmod 700 "$LMM_MODEL_PROCESS_ROOT"
+          export LMM_MODEL_PROCESS_CORE_BIN="$(realpath target/debug/lmm-core)"
+          export LMM_MODEL_PROCESS_CORE_SHA256="$(sha256sum "$LMM_MODEL_PROCESS_CORE_BIN" | cut -d' ' -f1)"
+          cargo +1.100.0 test --locked --test model_process -- --test-threads=1 | tee "$RUNNER_TEMP/mock-process.log"
+          grep -Fq 'test stream_cases::independent_process_sse_paid_and_partial_disconnect_stays_reserved ... ok' "$RUNNER_TEMP/mock-process.log"
+          grep -Fq 'test result: ok. 8 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/mock-process.log"
 
   live:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live && github.ref == 'refs/heads/main'

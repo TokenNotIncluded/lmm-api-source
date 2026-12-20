@@ -130,6 +130,27 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(len(client.calls[2]["input"]),5)
         self.assertEqual(client.calls[-1]["input"][-1]["call_id"],"call-id")
 
+    def test_nullable_provider_error_and_real_error_envelope(self):
+        class Server(BaseHTTPRequestHandler):
+            def log_message(self,*args): pass
+            def do_GET(self):
+                self.send_response(200);self.end_headers()
+                if self.headers.get("Authorization")=="Bearer null":
+                    self.wfile.write(b'{"data":[],"error":null}')
+                else:
+                    self.wfile.write(b'{"error":{"status":"INVALID_ARGUMENT"}}')
+        with ThreadingHTTPServer(("127.0.0.1",0),Server) as server:
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            try:
+                origin="http://127.0.0.1:"+str(server.server_port)
+                obj,_=Client(origin,"null",2,4).exchange("chat","",None)
+                self.assertIsNone(obj["error"])
+                with self.assertRaisesRegex(MatrixError,"http_success_error_object") as caught:
+                    Client(origin,"synthetic",2,4).exchange("chat","",None)
+                self.assertEqual(caught.exception.detail["provider_status"],"INVALID_ARGUMENT")
+            finally:
+                server.shutdown();thread.join()
+
     def test_redirect_not_followed(self):
         paths=[]
         class Server(BaseHTTPRequestHandler):
@@ -259,7 +280,7 @@ class MatrixTests(unittest.TestCase):
 
     def test_structured_error_details(self):
         error={"error":{"status":"INVALID_ARGUMENT","details":[{"fieldViolations":[{"field":"contents[0].parts","description":"SECRET"}]}]}}
-        self.assertEqual(error_details(error),{"status":"INVALID_ARGUMENT","param":"contents"})
+        self.assertEqual(error_details(error),{"provider_status":"INVALID_ARGUMENT","param":"contents"})
 
     def test_usage_optional_counters_and_totals_are_consistent(self):
         fixtures = [

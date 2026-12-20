@@ -66,13 +66,13 @@ def response(instance: Instance, path: str, request: dict, ident: str, now: int)
     return reply
 
 
-def chat(req, ident, now, model, text, parts, tool, args, u, missing):
+def chat(req, ident, now, model, text, parts, tool, args, u, missing, *, tool_name="mock_add", tool_id=None):
     base = {"id": "chatcmpl_" + ident, "created": now, "model": model}
     usage = {"prompt_tokens": u["input"], "completion_tokens": u["output"],
              "total_tokens": u["input"] + u["output"], "prompt_tokens_details": {"cached_tokens": u["cached"]}}
     finish = "tool_calls" if tool else "stop"
     msg = {"role": "assistant", "content": None if tool else text}
-    call = {"id": "call_" + ident, "type": "function", "function": {"name": "mock_add", "arguments": args}}
+    call = {"id": "call_" + ident, "type": "function", "function": {"name": tool_name, "arguments": args}}
     if tool:
         msg["tool_calls"] = [call]
     out = {**base, "object": "chat.completion", "choices": [{"index": 0, "message": msg, "finish_reason": finish}]}
@@ -83,7 +83,7 @@ def chat(req, ident, now, model, text, parts, tool, args, u, missing):
             {"index": 0, "delta": delta, "finish_reason": finish_reason}], "usage": None})
     frames = [chunk({"role": "assistant", "content": ""})]
     if tool:
-        frames.append(chunk({"tool_calls": [{"index": 0, **call, "function": {"name": "mock_add", "arguments": ""}}]}))
+        frames.append(chunk({"tool_calls": [{"index": 0, **call, "function": {"name": tool_name, "arguments": ""}}]}))
         frames += [chunk({"tool_calls": [{"index": 0, "function": {"arguments": part}}]}) for part in (args[:7], args[7:])]
     else:
         frames += [chunk({"content": part}) for part in parts]
@@ -97,11 +97,11 @@ def chat(req, ident, now, model, text, parts, tool, args, u, missing):
     return out, frames
 
 
-def responses(req, ident, now, model, text, parts, tool, args, u, missing):
+def responses(req, ident, now, model, text, parts, tool, args, u, missing, *, tool_name="mock_add", tool_id=None):
     rid, mid = "resp_" + ident, "msg_" + ident
     content = {"type": "output_text", "text": text, "annotations": [], "logprobs": []}
     item = ({"type": "function_call", "id": "fc_" + ident, "call_id": "call_" + ident,
-             "name": "mock_add", "arguments": args, "status": "completed"} if tool else
+             "name": tool_name, "arguments": args, "status": "completed"} if tool else
             {"type": "message", "id": mid, "role": "assistant", "status": "completed", "content": [content]})
     out = {"id": rid, "object": "response", "created_at": now, "status": "completed", "error": None,
            "incomplete_details": None, "model": model, "output": [item], "parallel_tool_calls": False,
@@ -137,8 +137,8 @@ def responses(req, ident, now, model, text, parts, tool, args, u, missing):
     return out, frames
 
 
-def anthropic(req, ident, now, model, text, parts, tool, args, u, missing):
-    content = ({"type": "tool_use", "id": "toolu_" + ident, "name": "mock_add", "input": loads(args)}
+def anthropic(req, ident, now, model, text, parts, tool, args, u, missing, *, tool_name="mock_add", tool_id=None):
+    content = ({"type": "tool_use", "id": "toolu_" + ident, "name": tool_name, "input": loads(args)}
                if tool else {"type": "text", "text": text})
     # The fixture's input count includes cache hits. Anthropic separates them.
     usage = {"input_tokens": u["input"] - u["cached"], "output_tokens": u["output"],
@@ -166,13 +166,15 @@ def anthropic(req, ident, now, model, text, parts, tool, args, u, missing):
     return out, frames
 
 
-def gemini(req, ident, now, model, text, parts, tool, args, u, missing):
+def gemini(req, ident, now, model, text, parts, tool, args, u, missing, *, tool_name="mock_add", tool_id=None):
     def candidate(part, final=False):
         result = {"index": 0, "content": {"role": "model", "parts": [part]}}
         if final:
             result["finishReason"] = "STOP"
         return result
-    payload_part = {"functionCall": {"name": "mock_add", "args": loads(args)}} if tool else {"text": text}
+    payload_part = {"functionCall": {"name": tool_name, "args": loads(args)}} if tool else {"text": text}
+    if tool and tool_id is not None:
+        payload_part["functionCall"]["id"] = tool_id
     usage = {"promptTokenCount": u["input"], "candidatesTokenCount": u["output"],
              "totalTokenCount": u["input"] + u["output"], "cachedContentTokenCount": u["cached"]}
     out = {"candidates": [candidate(payload_part, True)], "modelVersion": model, "responseId": ident}
