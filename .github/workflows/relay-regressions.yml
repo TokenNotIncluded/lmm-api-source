@@ -64,7 +64,7 @@ jobs:
             input_count_real_local_exchange_binds_complete_projection_and_response
             input_count_status_and_body_cap_fail_without_observation
             native_anthropic_accepts_fractional_sampling_parameters
-            native_anthropic_rejects_nested_duplicates_and_unknown_fields
+            native_anthropic_rejects_conflicting_duplicates_and_invalid_known_fields
             gemini_native_maps_tools_sampling_and_limits
             gemini_native_rejects_nested_duplicates_unknown_and_media
             case_sensitive_tool_keys_survive_native_round_trip
@@ -89,6 +89,11 @@ jobs:
             equal_duplicates_and_neutral_sdk_fields_preserve_native_request
             no_op_normalization_keeps_conflicts_semantic_controls_and_user_data
             neutral_fields_apply_to_all_four_client_envelopes
+            extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not
+            standard_unsupported_controls_and_malformed_known_values_stay_visible
+            arbitrary_tool_payloads_and_schema_order_are_opaque
+            vision_inline_images_convert_to_all_four_protocols_in_order
+            vision_responses_detail_survives_openai_conversion_and_rejects_loss
             opaque_responses_originator_is_not_sent_to_the_provider
             compact_admits_only_neutral_sdk_diagnostics_without_changing_controls
             create_uses_http_compatibility_without_losing_state_or_schema_order

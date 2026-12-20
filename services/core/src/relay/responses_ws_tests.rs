@@ -127,10 +127,16 @@ fn create_uses_http_compatibility_without_losing_state_or_schema_order() {
     ] {
         assert!(Create::parse(bad, 4096).is_err());
     }
-    let bad = br#"{"type":"response.create","model":"m","input":"hi","future_sdk_field":true}"#;
-    let create = Create::parse(bad, 4096).unwrap();
+    let extended =
+        br#"{"type":"response.create","model":"m","input":"hi","future_sdk_field":true}"#;
+    let create = Create::parse(extended, 4096).unwrap();
     assert!(
-        Request::parse_responses_ws(&create.request_json, &Limits::default(), false, None).is_err()
+        !std::str::from_utf8(&create.request_json)
+            .unwrap()
+            .contains("future_sdk_field")
+    );
+    assert!(
+        Request::parse_responses_ws(&create.request_json, &Limits::default(), false, None).is_ok()
     );
     assert!(Create::parse(flat, flat.len() - 1).is_err());
 }

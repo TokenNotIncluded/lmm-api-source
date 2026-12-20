@@ -132,6 +132,7 @@ jobs:
           set -euo pipefail
           cargo +1.100.0 test --locked --test native_model_http -- --test-threads=1 --show-output | tee "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_four_by_four_text_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
+          grep -Fq 'test portable_matrix::public_four_by_four_image_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
       - name: Real Core OS process and funds with synthetic upstream and restricted runtime role
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: |

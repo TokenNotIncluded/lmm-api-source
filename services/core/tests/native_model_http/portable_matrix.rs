@@ -190,8 +190,73 @@ async fn assert_single_capture(pool: &PgPool, id: &str, amount: i64) {
     assert_eq!(captures, [amount], "expected one settlement for {id}");
 }
 
+fn with_request_extensions(protocol: Protocol, body: &mut Value, vision: bool) {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    let marker = json!({"synthetic_extension":true});
+    body["lmm_future_root"] = marker.clone();
+    let url = format!("data:image/png;base64,{PNG}");
+    match protocol {
+        Protocol::OpenAiChat => {
+            body["messages"][0]["lmm_future_message"] = marker.clone();
+            let mut parts = vec![json!({"type":"text","text":"hello","lmm_future_part":marker})];
+            if vision {
+                parts.push(json!({"type":"image_url","image_url":{"url":url,"detail":null,"lmm_future_image":true},"lmm_future_part":42}));
+            }
+            body["messages"][0]["content"] = json!(parts);
+        }
+        Protocol::OpenAiResponses => {
+            let mut parts =
+                vec![json!({"type":"input_text","text":"hello","lmm_future_part":marker})];
+            if vision {
+                parts.push(json!({"type":"input_image","image_url":url,"file_id":null,"detail":null,"lmm_future_part":42}));
+            }
+            body["input"] = json!([{"role":"user","content":parts,"lmm_future_message":marker}]);
+        }
+        Protocol::AnthropicMessages => {
+            body["messages"][0]["lmm_future_message"] = marker.clone();
+            let mut parts = vec![json!({"type":"text","text":"hello","lmm_future_part":marker})];
+            if vision {
+                parts.push(json!({"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG,"lmm_future_image":true},"lmm_future_part":42}));
+            }
+            body["messages"][0]["content"] = json!(parts);
+        }
+        Protocol::Gemini => {
+            body["contents"][0]["lmm_future_message"] = marker.clone();
+            body["contents"][0]["parts"][0]["lmm_future_part"] = marker;
+            body["generationConfig"]["lmm_future_config"] = true.into();
+            if vision {
+                body["contents"][0]["parts"].as_array_mut().unwrap().push(json!({"inlineData":{"mimeType":"image/png","data":PNG,"lmm_future_image":true},"lmm_future_part":42}));
+            }
+        }
+        _ => unreachable!(),
+    }
+}
+
+fn assert_image_supplier_wire(protocol: Protocol, request: &Value) {
+    let wire = request.to_string();
+    let shape = match protocol {
+        Protocol::OpenAiChat => "\"image_url\"",
+        Protocol::OpenAiResponses => "\"input_image\"",
+        Protocol::AnthropicMessages => "\"base64\"",
+        Protocol::Gemini => "\"inlineData\"",
+        _ => unreachable!(),
+    };
+    assert!(wire.contains(shape), "{protocol:?}: {wire}");
+    assert!(wire.contains("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"));
+    assert!(!wire.contains("\"file_id\":null"));
+}
+
 #[sqlx::test(migrations = false)]
 async fn public_four_by_four_text_json_and_sse(pool: PgPool) {
+    public_four_by_four_with_extensions(pool, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn public_four_by_four_image_json_and_sse(pool: PgPool) {
+    public_four_by_four_with_extensions(pool, true).await;
+}
+
+async fn public_four_by_four_with_extensions(pool: PgPool, vision: bool) {
     let (_, ledger, _, key, key_id, account) = fixture(&pool, 10_000).await;
     let http = reqwest::Client::builder()
         .no_proxy()
@@ -215,7 +280,8 @@ async fn public_four_by_four_text_json_and_sse(pool: PgPool) {
         });
         for client in PROTOCOLS {
             for stream in [false, true] {
-                let (path, body, header) = client_input(client, stream);
+                let (path, mut body, header) = client_input(client, stream);
+                with_request_extensions(client, &mut body, vision);
                 let credential = if header == "authorization" {
                     format!("Bearer {key}")
                 } else {
@@ -265,7 +331,15 @@ async fn public_four_by_four_text_json_and_sse(pool: PgPool) {
                 assert_eq!(supplier.hits.load(Ordering::SeqCst), previous + 1);
                 {
                     let requests = supplier.requests.lock().unwrap();
-                    assert_supplier_text(upstream, requests.last().unwrap());
+                    let wire = requests.last().unwrap();
+                    assert_supplier_text(upstream, wire);
+                    assert!(
+                        !wire.to_string().contains("lmm_future_"),
+                        "unrecognized field reached the supplier"
+                    );
+                    if vision {
+                        assert_image_supplier_wire(upstream, wire);
+                    }
                 }
                 let id = headers["x-request-id"].to_str().unwrap().to_owned();
                 assert!(ids.insert(id.clone()));
