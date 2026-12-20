@@ -92,6 +92,7 @@ jobs:
             extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not
             standard_unsupported_controls_and_malformed_known_values_stay_visible
             arbitrary_tool_payloads_and_schema_order_are_opaque
+            current_responses_controls_do_not_disappear_as_extensions
             gemini_documented_snake_case_is_canonical_and_conflicts_fail
             input_only_ignores_extensions_and_retains_standard_controls
             image_api_ignores_extensions_without_dropping_standard_controls

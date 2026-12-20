@@ -108,6 +108,10 @@ const ROOT_FIELDS: &[&str] = &[
     "inference_geo",
     "safety_identifier",
     "background",
+    "background_options",
+    "access_programs",
+    "storage_routing",
+    "image",
     "truncation",
     "previous_response_id",
     "conversation",
@@ -317,6 +321,10 @@ impl Scope {
                 "filename",
                 "file",
                 "input_audio",
+                "audio_url",
+                "video_id",
+                "video_url",
+                "execution",
                 "audio",
                 "source",
                 "cache_control",
@@ -632,7 +640,10 @@ impl Scope {
         // file reference or cache breakpoint remains a real semantic control.
         matches!(
             (self, key),
-            (Self::Part, "file_id" | "detail" | "prompt_cache_breakpoint")
+            (
+                Self::Root,
+                "access_programs" | "background_options" | "storage_routing" | "image"
+            ) | (Self::Part, "file_id" | "detail" | "prompt_cache_breakpoint")
                 | (Self::ImageUrl, "detail")
         )
     }
@@ -1042,6 +1053,26 @@ mod tests {
                 Request::parse_deferred_openai(client, &raw, &Limits::default())
             };
             assert!(parsed.is_err(), "{client:?}: {body}");
+        }
+    }
+
+    #[test]
+    fn current_responses_controls_do_not_disappear_as_extensions() {
+        use serde_json::Value;
+        for (key, value) in [
+            ("access_programs", json!({"cyber":"standard"})),
+            ("background_options", json!({"completion_window":"2h"})),
+            ("storage_routing", json!({"type":"customer"})),
+            ("image", json!({"detail":"original"})),
+        ] {
+            let mut request = json!({"model":"m","input":"hi","sdk_extension":1});
+            request[key] = value.clone();
+            let raw = serde_json::to_vec(&request).unwrap();
+            let normalized = normalize(ClientProtocol::Responses, &raw).unwrap();
+            let parsed: Value = serde_json::from_slice(&normalized).unwrap();
+            assert_eq!(parsed[key], value);
+            assert!(parsed.get("sdk_extension").is_none());
+            assert!(Request::parse(ClientProtocol::Responses, &raw, &Limits::default()).is_err());
         }
     }
 
