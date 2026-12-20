@@ -531,7 +531,9 @@ fn identical_reasoning_aliases_keep_one_effort_but_conflicts_fail() {
     let mut body = json!({"model":"m","input":"hello",
         "reasoning":{"effort":"medium"},"reasoning_effort":"medium"});
     let request = parse(&body).unwrap();
-    let wire = request.upstream_to(UpstreamProtocol::Responses, "m").unwrap();
+    let wire = request
+        .upstream_to(UpstreamProtocol::Responses, "m")
+        .unwrap();
     assert_eq!(wire["reasoning"]["effort"], "medium");
     assert!(wire.get("reasoning_effort").is_none());
     body["reasoning_effort"] = json!("high");
