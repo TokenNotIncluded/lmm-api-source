@@ -234,10 +234,86 @@ async fn success(
     path: &str,
     body: Value,
 ) -> Value {
+    let action = body
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
     let (status, response) = post(client, endpoint, host, Some(user), path, body).await;
-    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(status, StatusCode::OK, "{path} {action}: {response}");
     assert!(response.get("error").is_none(), "{response}");
     response["data"].clone()
+}
+
+// Restore a pre-retirement native awaiting-payment order into the disposable
+// extension database. The current product refuses new non-card purchases,
+// but already accepted orders must retain their original money/recovery path.
+// Match the historical Go structs' JSON field order for the frozen request hash.
+#[derive(serde::Serialize)]
+struct HistoricalAccount {
+    kind: &'static str,
+    id: i64,
+}
+
+#[derive(serde::Serialize)]
+struct HistoricalPurchase<'a> {
+    shop_id: &'a str,
+    variant_id: &'a str,
+    buyer: HistoricalAccount,
+    quantity: i64,
+    key: &'a str,
+}
+
+async fn restore_historical_order(
+    owner: &PgPool,
+    shop: &str,
+    variant: &Value,
+    product: &Value,
+    buyer_id: i64,
+) -> String {
+    let buyer = || HistoricalAccount {
+        kind: "personal",
+        id: buyer_id,
+    };
+    let variant_id = variant["id"].as_str().unwrap();
+    let purchase = HistoricalPurchase {
+        shop_id: shop,
+        variant_id,
+        buyer: buyer(),
+        quantity: 1,
+        key: "purchase",
+    };
+    let order_id = hex_codec::encode(Sha256::digest(
+        serde_json::to_vec(&("order", buyer(), buyer_id, "purchase")).unwrap(),
+    ));
+    let request_hash = hex_codec::encode(Sha256::digest(serde_json::to_vec(&[purchase]).unwrap()));
+    let order = json!({
+        "id": order_id, "buyer": buyer(), "seller": {"kind": "personal", "id": 9},
+        "created_by": buyer_id, "variant_id": variant_id, "title": variant["title"],
+        "product_title": product["title"], "quantity": 1,
+        "unit_price": variant["price"], "total": variant["price"],
+        "state": "awaiting_payment", "request_hash": request_hash, "delivered": false
+    });
+    let mut tx = owner.begin().await.unwrap();
+    // The denied fresh purchase must have left the original inventory intact.
+    let updated = sqlx::query(
+        "UPDATE lmm_store.variants SET body=jsonb_set(jsonb_set(body,'{claimed}','1'::jsonb),'{reserved}','1'::jsonb) WHERE shop_id=$1 AND id=$2 AND (body->>'claimed')::bigint=0 AND (body->>'reserved')::bigint=0",
+    )
+    .bind(shop)
+    .bind(variant_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(updated.rows_affected(), 1);
+    sqlx::query("INSERT INTO lmm_store.orders(shop_id,id,body) VALUES ($1,$2,$3)")
+        .bind(shop)
+        .bind(&order_id)
+        .bind(&order)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    order_id
 }
 
 async fn balanced(pool: &PgPool) {
@@ -511,6 +587,36 @@ async fn real_core_and_go_store_replay_refund_and_restart_after_lost_ack(pool: P
             .await
             .unwrap();
     let purchase = json!({"shop_id":shop_id,"variant_id":variant["id"],"buyer":{"kind":"personal","id":buyer_id},"quantity":1,"key":"purchase"});
+    let rejected = post(
+        &client,
+        &endpoint,
+        host,
+        Some(&buyer),
+        "/orders",
+        purchase.clone(),
+    )
+    .await;
+    assert_eq!(
+        rejected,
+        (StatusCode::FORBIDDEN, json!({"error":"forbidden"}))
+    );
+    let denied_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM lmm_store.orders WHERE shop_id=$1")
+            .bind(shop_id)
+            .fetch_one(&store_owner)
+            .await
+            .unwrap();
+    assert_eq!(denied_count, 0, "retired purchase created an order");
+    let denied_money: i64 = sqlx::query_scalar("SELECT count(*) FROM core_commerce.operations")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        denied_money, commerce_baseline,
+        "retired purchase moved funds"
+    );
+    let historical_id =
+        restore_historical_order(&store_owner, shop_id, &variant, &product, buyer_id).await;
     let order = success(
         &client,
         &endpoint,
@@ -520,6 +626,7 @@ async fn real_core_and_go_store_replay_refund_and_restart_after_lost_ack(pool: P
         purchase.clone(),
     )
     .await;
+    assert_eq!(order["id"], historical_id);
     assert_eq!(
         success(&client, &endpoint, host, &buyer, "/orders", purchase).await,
         order
