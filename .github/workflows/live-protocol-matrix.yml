@@ -1,6 +1,11 @@
 name: Live protocol matrix and Windows Core regressions
 
 on:
+  push:
+    branches: [main]
+    paths: ['tests/live_protocol_matrix/**', '.github/workflows/live-protocol-matrix.yml']
+  pull_request:
+    paths: ['tests/live_protocol_matrix/**', '.github/workflows/live-protocol-matrix.yml']
   workflow_dispatch:
     inputs:
       run_live:
@@ -29,7 +34,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: live-protocol-matrix
+  group: live-protocol-matrix-${{ github.event_name == 'workflow_dispatch' && 'manual' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -48,7 +53,7 @@ jobs:
         run: python -B -m unittest discover -s tests/live_protocol_matrix -v
 
   windows-core:
-    if: inputs.windows_core
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_core
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -73,7 +78,7 @@ jobs:
           cargo +1.100.0 test --locked --lib relay::
 
   live:
-    if: inputs.run_live && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live && github.ref == 'refs/heads/main'
     needs: runner-tests
     runs-on: ${{ inputs.live_os }}
     timeout-minutes: 45
