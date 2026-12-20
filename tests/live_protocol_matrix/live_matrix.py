@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""Bounded real HTTP protocol matrix. No account creation, retries or secrets in reports."""
+import argparse
+import json
+import os
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+PROTOCOLS = ("chat", "responses", "anthropic", "gemini")
+MAX_BODY = 2 * 1024 * 1024
+FIELD = re.compile(r"^[A-Za-z0-9_.\[\]-]{1,120}$")
+FIELD_HINT = re.compile(r"""(?:unknown|unsupported|unrecognized|unexpected|missing|required|invalid)\s+(?:request\s+)?(?:field|parameter|property|argument|key)\s*[:=]?\s*['"`]?([A-Za-z_][A-Za-z0-9_.\[\]-]{0,119})""", re.I)
+
+
+class MatrixError(Exception):
+    def __init__(self, kind, **detail):
+        self.kind, self.detail = kind, detail
+        super().__init__(kind)
+
+
+def error_details(obj):
+    err = obj.get("error", obj) if isinstance(obj, dict) else {}
+    if not isinstance(err, dict):
+        return {}
+    result = {}
+    for key in ("code", "type", "param", "status"):
+        value = err.get(key)
+        if isinstance(value, str) and FIELD.fullmatch(value):
+            result[key] = value
+        elif isinstance(value, int) and not isinstance(value, bool):
+            result[key] = value
+    msg = err.get("message")
+    if isinstance(msg, str):
+        match = FIELD_HINT.search(msg)
+        if match:
+            result["field_hint"] = match[1]
+        else:
+            for term in ("unknown", "unsupported", "missing", "invalid", "required", "duplicate", "timeout", "rate limit", "quota", "overload"):
+                if term in msg.lower():
+                    result["message_class"] = term
+                    break
+    return result
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def parse_sse(lines):
+    event, data = None, []
+    for raw in lines:
+        line = raw.decode("utf-8", errors="strict").rstrip("\r\n")
+        if not line:
+            if data:
+                payload = "\n".join(data)
+                yield event, "[DONE]" if payload == "[DONE]" else json.loads(payload)
+            event, data = None, []
+        elif line.startswith(":"):
+            continue
+        else:
+            field, _, value = line.partition(":")
+            value = value.removeprefix(" ")
+            if field == "event":
+                event = value
+            elif field == "data":
+                data.append(value)
+    if data:
+        raise MatrixError("sse_incomplete_frame")
+
+
+def stream_answer(protocol, frames):
+    text, terminal, usage, stopped, frame_count = [], False, False, False, 0
+    for event, obj in frames:
+        frame_count += 1
+        if terminal:
+            raise MatrixError("sse_after_terminal")
+        if obj == "[DONE]":
+            if protocol != "chat" or not stopped:
+                raise MatrixError("sse_unexpected_done")
+            terminal = True
+            continue
+        if not isinstance(obj, dict):
+            raise MatrixError("sse_invalid_object")
+        typ = obj.get("type", event)
+        if "error" in obj or typ in ("error", "response.failed", "response.incomplete"):
+            raise MatrixError("sse_provider_error", **error_details(obj.get("response", obj)))
+        if protocol == "chat":
+            for choice in obj.get("choices", []):
+                delta = choice.get("delta", {}).get("content")
+                if isinstance(delta, str):
+                    text.append(delta)
+                if choice.get("finish_reason"):
+                    stopped = True
+            usage |= isinstance(obj.get("usage"), dict)
+        elif protocol == "responses":
+            if typ == "response.output_text.delta":
+                text.append(obj.get("delta", ""))
+            if typ == "response.completed":
+                terminal = True
+                usage |= isinstance(obj.get("response", {}).get("usage"), dict)
+        elif protocol == "anthropic":
+            if typ == "content_block_delta":
+                text.append(obj.get("delta", {}).get("text", ""))
+            if typ == "message_stop":
+                terminal = True
+            usage |= isinstance(obj.get("usage"), dict) or isinstance(obj.get("message", {}).get("usage"), dict)
+        else:
+            for candidate in obj.get("candidates", []):
+                for part in candidate.get("content", {}).get("parts", []):
+                    if not part.get("thought"):
+                        text.append(part.get("text", ""))
+                stopped |= bool(candidate.get("finishReason"))
+            usage |= isinstance(obj.get("usageMetadata"), dict)
+    if protocol == "gemini":
+        terminal = stopped  # Gemini has no separate sentinel.
+    if not terminal:
+        raise MatrixError("sse_missing_terminal", frames=frame_count)
+    if not all(isinstance(part, str) for part in text):
+        raise MatrixError("sse_invalid_text_delta")
+    if not "".join(text).strip():
+        raise MatrixError("sse_empty_text", frames=frame_count)
+    if not usage:
+        raise MatrixError("sse_missing_usage", frames=frame_count, terminal=True)
+    return "".join(text), {"frames": frame_count, "usage_present": usage, "terminal": True}
+
+
+def valid_base(base):
+    parsed = urllib.parse.urlsplit(base)
+    if parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/"):
+        raise ValueError("base must be an origin, without credentials, path or query")
+    if parsed.scheme == "https" and parsed.hostname:
+        return base.rstrip("/")
+    if parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1", "::1"):
+        return base.rstrip("/")
+    raise ValueError("use HTTPS or a loopback HTTP test server")
+
+
+class Client:
+    def __init__(self, base, key, limit, timeout):
+        self.base, self.key = valid_base(base), key
+        self.limit, self.timeout, self.count = limit, timeout, 0
+        self.opener = urllib.request.build_opener(NoRedirect)
+
+    def exchange(self, protocol, model, payload=None, stream=False):
+        if self.count >= self.limit:
+            raise MatrixError("request_budget_exhausted")
+        self.count += 1
+        headers = {"Accept": "text/event-stream" if stream else "application/json",
+                   "Content-Type": "application/json", "User-Agent": "lmm-live-matrix/1"}
+        if payload is None:
+            path = "/v1/models"
+            headers["Authorization"] = "Bearer " + self.key
+        elif protocol == "gemini":
+            path = "/v1beta/models/" + urllib.parse.quote(model, safe="") + (":streamGenerateContent?alt=sse" if stream else ":generateContent")
+            headers["x-goog-api-key"] = self.key
+        elif protocol == "anthropic":
+            path = "/v1/messages"
+            headers.update({"x-api-key": self.key, "anthropic-version": "2023-06-01"})
+        else:
+            path = "/v1/chat/completions" if protocol == "chat" else "/v1/responses"
+            headers["Authorization"] = "Bearer " + self.key
+        body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(self.base + path, data=body, headers=headers)
+        start = time.monotonic()
+        try:
+            with self.opener.open(req, timeout=self.timeout) as response:
+                request_id = response.headers.get("x-request-id", "")
+                detail = {"http": response.status}
+                if FIELD.fullmatch(request_id):
+                    detail["request_id"] = request_id
+                def lines():
+                    size = 0
+                    while True:
+                        if time.monotonic() - start > self.timeout:
+                            raise MatrixError("deadline", **detail)
+                        line = response.readline(MAX_BODY + 1 - size)
+                        if not line:
+                            break
+                        size += len(line)
+                        if size > MAX_BODY:
+                            raise MatrixError("body_limit", **detail)
+                        yield line
+                if stream:
+                    if response.headers.get_content_type() != "text/event-stream":
+                        raise MatrixError("wrong_stream_content_type", **detail)
+                    answer, info = stream_answer(protocol, parse_sse(lines()))
+                    return answer, detail | info
+                raw = b"".join(lines())
+                data = json.loads(raw)
+                if not isinstance(data, dict):
+                    raise MatrixError("invalid_json_object", **detail)
+                if "error" in data:
+                    raise MatrixError("http_success_error_object", **detail, **error_details(data))
+                return data, detail
+        except urllib.error.HTTPError as exc:
+            try:
+                info = error_details(json.loads(exc.read(16384)))
+            except (ValueError, OSError):
+                info = {}
+            finally:
+                exc.close()
+            rid = exc.headers.get("x-request-id", "")
+            if FIELD.fullmatch(rid):
+                info["request_id"] = rid
+            raise MatrixError("http_error", http=exc.code, **info) from None
+        except (TimeoutError, urllib.error.URLError, OSError):
+            raise MatrixError("transport_error") from None
+        except (ValueError, UnicodeError, TypeError, KeyError, AttributeError):
+            raise MatrixError("malformed_response") from None
+
+
+def payload(protocol, model, messages, tokens, stream=False):
+    if protocol == "chat":
+        return {"model": model, "messages": messages, "max_completion_tokens": tokens, "stream": stream}
+    if protocol == "responses":
+        return {"model": model, "input": messages, "max_output_tokens": tokens, "store": False, "stream": stream}
+    if protocol == "anthropic":
+        return {"model": model, "messages": messages, "max_tokens": tokens, "stream": stream}
+    return {"contents": messages, "generationConfig": {"maxOutputTokens": tokens}}
+
+
+def user(protocol, text):
+    return {"role": "user", "parts": [{"text": text}]} if protocol == "gemini" else {"role": "user", "content": text}
+
+
+def read_answer(protocol, response):
+    try:
+        if protocol == "chat":
+            item = response["choices"][0]["message"]
+            text = item.get("content") or ""
+            return text, item, isinstance(response.get("usage"), dict)
+        if protocol == "responses":
+            items = response["output"]
+            text = "".join(p.get("text", "") for i in items if i.get("type") == "message" for p in i.get("content", []) if p.get("type") == "output_text")
+            return text, items, isinstance(response.get("usage"), dict)
+        if protocol == "anthropic":
+            blocks = response["content"]
+            return "".join(p.get("text", "") for p in blocks if p.get("type") == "text"), {"role": "assistant", "content": blocks}, isinstance(response.get("usage"), dict)
+        item = response["candidates"][0]["content"]
+        return "".join(p.get("text", "") for p in item["parts"] if not p.get("thought")), item, isinstance(response.get("usageMetadata"), dict)
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise MatrixError("missing_response_fields") from None
+
+
+def tools_payload(protocol, p):
+    schema = {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]}
+    name = "matrix_echo"
+    fn = {"name": name, "description": "Return the provided test value.", "parameters": schema}
+    if protocol == "chat":
+        p.update(tools=[{"type": "function", "function": fn}], tool_choice={"type": "function", "function": {"name": name}})
+    elif protocol == "responses":
+        p.update(tools=[{"type": "function", **fn}], tool_choice={"type": "function", "name": name})
+    elif protocol == "anthropic":
+        p.update(tools=[{"name": name, "description": fn["description"], "input_schema": schema}], tool_choice={"type": "tool", "name": name})
+    else:
+        p.update(tools=[{"functionDeclarations": [fn]}], toolConfig={"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [name]}})
+    return p
+
+
+def tool_history(protocol, first, response, marker):
+    _, assistant, _ = read_answer(protocol, response)
+    name = "matrix_echo"
+    try:
+        if protocol == "chat":
+            call = assistant["tool_calls"][0]
+            args = json.loads(call["function"]["arguments"])
+            ident = call["id"]
+            if call["function"]["name"] != name or not ident:
+                raise MatrixError("wrong_tool_identity")
+            # Preserve the assistant tool message and use its exact ID.
+            result = {"role": "tool", "tool_call_id": ident, "content": marker}
+            history = [first, assistant, result]
+        elif protocol == "responses":
+            call = next(i for i in assistant if i.get("type") == "function_call")
+            args = json.loads(call["arguments"])
+            if call["name"] != name or not call["call_id"]:
+                raise MatrixError("wrong_tool_identity")
+            history = [first, *assistant, {"type": "function_call_output", "call_id": call["call_id"], "output": marker}]
+        elif protocol == "anthropic":
+            call = next(i for i in assistant["content"] if i.get("type") == "tool_use")
+            args = call["input"]
+            if call["name"] != name or not call["id"]:
+                raise MatrixError("wrong_tool_identity")
+            history = [first, assistant, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call["id"], "content": marker}]}]
+        else:
+            call = next(i["functionCall"] for i in assistant["parts"] if "functionCall" in i)
+            args = call["args"]
+            if call["name"] != name:
+                raise MatrixError("wrong_tool_identity")
+            result = {"name": name, "response": {"value": marker}}
+            if call.get("id"):
+                result["id"] = call["id"]
+            history = [first, assistant, {"role": "user", "parts": [{"functionResponse": result}]}]
+        if args.get("value") != marker:
+            raise MatrixError("wrong_tool_arguments")
+        return history
+    except (KeyError, IndexError, TypeError, AttributeError, StopIteration, AssertionError, ValueError):
+        raise MatrixError("missing_or_invalid_tool_call") from None
+
+
+def validate_targets(raw):
+    data = json.loads(raw)
+    if not isinstance(data, list) or not data or len(data) > 100:
+        raise ValueError("targets must be a nonempty JSON array of at most 100 entries")
+    seen = set()
+    for target in data:
+        if not isinstance(target, dict) or set(target) - {"model", "protocol", "tools", "fields", "tokens"}:
+            raise ValueError("invalid target keys")
+        model, proto = target.get("model"), target.get("protocol")
+        if not isinstance(model, str) or not model or len(model) > 200 or proto not in PROTOCOLS or (model, proto) in seen:
+            raise ValueError("invalid or duplicate model/protocol")
+        seen.add((model, proto))
+        if any(type(target.get(flag, False)) is not bool for flag in ("tools", "fields")):
+            raise ValueError("tools/fields must be booleans")
+        if type(target.get("tokens", 128)) is not int or not 32 <= target.get("tokens", 128) <= 512:
+            raise ValueError("tokens must be an integer in 32..512")
+    return data
+
+
+def run(client, targets):
+    rows = []
+    def case(target, name, action):
+        before, started = client.count, time.monotonic()
+        row = {"model": target["model"], "protocol": target["protocol"], "case": name}
+        result = None
+        try:
+            result, detail = action()
+            row.update(status="pass", **detail)
+        except MatrixError as e:
+            row.update(status="blocked" if e.kind == "request_budget_exhausted" else "fail", kind=e.kind, **e.detail)
+        row.update(requests=client.count-before, elapsed_ms=round((time.monotonic()-started)*1000))
+        rows.append(row)
+        return result
+
+    discovery = case({"model": "*", "protocol": "catalog"}, "list_models",
+                     lambda: client.exchange("chat", "", None))
+    if discovery is not None:
+        items = discovery.get("data")
+        if not isinstance(items, list) or any(not isinstance(i, dict) or not isinstance(i.get("id"), str) for i in items):
+            rows[-1].update(status="fail", kind="missing_model_catalog")
+        else:
+            available = {i["id"] for i in items}
+            for target in targets:
+                rows.append({"model":target["model"],"protocol":target["protocol"],"case":"catalog_membership","status":"pass" if target["model"] in available else "fail","requests":0})
+    for target in targets:
+        proto, model, tokens = target["protocol"], target["model"], target.get("tokens", 128)
+        marker = "LMM" + secrets.token_hex(4).upper()
+        first = user(proto, "Remember the code " + marker + ". Reply with that exact code only. UTF-8 check: 中文。")
+        def nonstream(messages, mutate=lambda p: p):
+            response, detail = client.exchange(proto, model, mutate(payload(proto, model, messages, tokens)))
+            answer, assistant, usage = read_answer(proto, response)
+            if not isinstance(answer, str) or marker not in answer:
+                raise MatrixError("expected_marker_missing", **detail)
+            if not usage:
+                raise MatrixError("missing_usage", **detail)
+            return assistant, detail | {"usage_present": usage}
+        history = case(target, "text", lambda: nonstream([first]))
+        if history is None:
+            rows.append({"model":model,"protocol":proto,"case":"multi_turn","status":"blocked","kind":"text_prerequisite","requests":0})
+        else:
+            previous = history if proto == "responses" else [history]
+            second = user(proto, "What code did I ask you to remember? Reply only with it.")
+            second_history = case(target, "multi_turn", lambda: nonstream([first, *previous, second]))
+            if second_history is None:
+                rows.append({"model":model,"protocol":proto,"case":"third_turn","status":"blocked","kind":"second_turn_prerequisite","requests":0})
+            else:
+                second_items = second_history if proto == "responses" else [second_history]
+                case(target, "third_turn", lambda: nonstream([first, *previous, second, *second_items, user(proto, "Repeat the original code once more.")]))
+        def streamed():
+            p = payload(proto, model, [first], tokens, True)
+            if proto == "chat":
+                p["stream_options"] = {"include_usage": True}
+            answer, detail = client.exchange(proto, model, p, True)
+            if marker not in answer:
+                raise MatrixError("expected_marker_missing", **detail)
+            return answer, detail
+        case(target, "stream", streamed)
+        if target.get("fields"):
+            variants = {
+                "chat": [("metadata", {"metadata":{"matrix":"probe"}}), ("legacy_max_tokens", {"max_tokens":tokens})],
+                "responses": [("originator", {"originator":"codex_cli_rs"}), ("client_metadata", {"client_metadata":{"originator":"codex_cli_rs","turn_id":"matrix-turn"}}), ("metadata", {"metadata":{"matrix":"probe"}})],
+                "anthropic": [("metadata", {"metadata":{"user_id":"matrix-test"}}), ("fractional_sampling", {"temperature":0.2})],
+                "gemini": [("generation_config", {"generationConfig":{"maxOutputTokens":tokens,"temperature":0.2}})],
+            }[proto]
+            for name, fields in variants:
+                def mutate(p):
+                    if name == "legacy_max_tokens":
+                        p.pop("max_completion_tokens", None)
+                    return p | fields
+                case(target, "field_" + name, lambda: nonstream([first], mutate))
+        if target.get("tools"):
+            request = user(proto, "Call matrix_echo with value " + marker + ". After the tool result, reply with that exact value.")
+            def invoke():
+                response, detail = client.exchange(proto, model, tools_payload(proto, payload(proto, model, [request], tokens)))
+                _, _, usage = read_answer(proto, response)
+                if not usage:
+                    raise MatrixError("missing_usage", **detail)
+                return tool_history(proto, request, response, marker), detail
+            history = case(target, "tool_call", invoke)
+            if history is None:
+                rows.append({"model":model,"protocol":proto,"case":"tool_result","status":"blocked","kind":"tool_prerequisite","requests":0})
+            else:
+                def follow(p):
+                    tools_payload(proto,p)
+                    p.pop("tool_choice", None)
+                    p.pop("toolConfig", None)
+                    return p
+                case(target, "tool_result", lambda: nonstream(history, follow))
+    return {"requests":client.count, "request_budget":client.limit, "results":rows,
+            "summary":{s:sum(r["status"]==s for r in rows) for s in ("pass","fail","blocked")}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", default=os.environ.get("LMM_MATRIX_ORIGIN", "https://api.lmm.best"))
+    parser.add_argument("--targets", default=os.environ.get("LMM_MATRIX_TARGETS"))
+    parser.add_argument("--max-requests", type=int, default=os.environ.get("LMM_MATRIX_MAX_REQUESTS", "30"))
+    parser.add_argument("--timeout", type=int, default=45)
+    parser.add_argument("--output", default="live-matrix.json")
+    args = parser.parse_args()
+    key = os.environ.get("LMM_MATRIX_API_KEY")
+    if not key:
+        parser.error("LMM_MATRIX_API_KEY (dedicated limited test key) is required")
+    if not args.targets or not 1 <= args.max_requests <= 200 or not 1 <= args.timeout <= 120:
+        parser.error("explicit targets, 1..200 requests and 1..120 seconds required")
+    try:
+        targets = validate_targets(args.targets)
+        client = Client(args.base, key, args.max_requests, args.timeout)
+    except ValueError:
+        parser.error("invalid targets or base")
+    report = run(client, targets)
+    # Never include a credential even if a broken provider echoes it as an error code.
+    for row in report["results"]:
+        for field, value in list(row.items()):
+            if isinstance(value, str) and key in value:
+                row[field] = "[redacted]"
+    report["origin"] = client.base
+    report["platform"] = sys.platform
+    report["python"] = sys.version.split()[0]
+    report["runner_revision"] = os.environ.get("GITHUB_SHA")
+    with open(args.output, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print(json.dumps(report["summary"]), "requests:", report["requests"])
+    return 0 if not report["summary"]["fail"] and not report["summary"]["blocked"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

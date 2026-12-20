@@ -1,0 +1,41 @@
+# Real model protocol matrix
+
+The delivery gate has three different evidence levels:
+
+1. **Runner tests** (offline loopback HTTP; no upstream/billing) on Windows, Linux and macOS.
+2. **Windows Core** (native Rust relay tests, no production database; does not establish production behavior).
+3. **Live** (actual HTTP through the selected LMM gateway and real providers, using a separate limited test API key; no account or key creation and no payment/admin operations).
+
+Run the workflow [Live protocol matrix and Windows Core regressions](../../.github/workflows/live-protocol-matrix.yml) manually. It defaults to offline tests. To run live requests, configure the dedicated repository Actions secret `LMM_MATRIX_API_KEY`, select `run_live`, one client OS, one gateway origin and an explicit target list. Use a **limited balance/key quota** and a known affordable group. Never use a provider or production administrator key. The request count and output cap do not impose a monetary cap on providers: input, reasoning, minimum charges or pricing may still apply. Do not run an exhaustive catalog sweep without a reviewed spending limit.
+
+Example target JSON (replace placeholders with exact authorized model IDs from `/v1/models`):
+
+```json
+[
+  {"model":"YOUR_OPENAI_MODEL","protocol":"chat","tools":true,"fields":true,"tokens":128},
+  {"model":"YOUR_OPENAI_MODEL","protocol":"responses","tools":true,"fields":true,"tokens":256},
+  {"model":"YOUR_ANTHROPIC_MODEL","protocol":"anthropic","tools":true,"fields":true},
+  {"model":"YOUR_GEMINI_MODEL","protocol":"gemini","tools":true,"fields":true}
+]
+```
+
+Use explicit pairs to test protocol conversion as well as each provider's native path. Add further model IDs (including DeepSeek, Qwen, GLM, etc.) with the protocols supported by their channel and price plan. The runner never guesses that an arbitrary model supports every protocol.
+
+Each pair checks catalog visibility, non-streaming text, stored client-side conversation history across three calls, SSE text, terminal framing and usage presence. The optional `tools` flag tests actual function-call arguments and a follow-up tool result, preserving Chat tool_call_id, Responses call_id (not item id), Anthropic tool_use_id and Gemini provider parts / thoughtSignature. The optional `fields` flag probes Chat metadata and legacy max_tokens; Responses originator, client_metadata and metadata; Anthropic user metadata and fractional sampling; Gemini generationConfig. Missing usage, incomplete stream, wrong marker, malformed JSON, HTTP failures and blocked dependencies/budget are non-passing results. Set `tokens` higher (up to 512) for known reasoning models if the selected cap prevents text output. No automatic retry or service tier upgrade.
+
+For example, PowerShell, **after** setting the test key securely in the process environment:
+
+```powershell
+$env:LMM_MATRIX_TARGETS='[{"model":"YOUR_MODEL","protocol":"responses","fields":true,"tools":true}]'
+python -B tests/live_protocol_matrix/live_matrix.py --max-requests 12 --output live-matrix.json
+```
+
+Linux/macOS use the same Python invocation with the two environment variables set securely. Run offline regression separately:
+
+```sh
+python -B -m unittest discover -s tests/live_protocol_matrix -v
+```
+
+Report rows retain model, ingress protocol, case, HTTP status, safe error type/code/param/field hints, request ID when available, elapsed time, SSE frame count, usage presence and blocked dependencies. They omit generated text, raw upstream errors, credentials and prompt history. One failure cannot become a passing case because the HTTP status is 200. A live result qualifies only the deployed endpoint at the time of that request, not the runner commit or its upstream routing/financial records. Match sanitized request IDs against authorized Core traces and settlement receipts separately. This suite does not test payment, SDK binaries, image/audio, context compaction, cancellation, reconnect, rate-limit/failover injection, WebSocket or ledger settlement; use the existing isolated Core regressions for those paths, and distinguish unverified real-provider behavior.
+
+A passing loopback fixture is not a live provider result. If the key is missing, live invocation fails before the first request.

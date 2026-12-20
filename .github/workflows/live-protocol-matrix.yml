@@ -1,0 +1,104 @@
+name: Live protocol matrix and Windows Core regressions
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: Run real, potentially billed requests using a dedicated test Key
+        type: boolean
+        default: false
+      live_targets:
+        description: JSON array of explicit model/protocol pairs (see tests/live_protocol_matrix)
+        type: string
+        default: '[]'
+      live_origin:
+        description: Gateway under test
+        type: choice
+        default: https://api.lmm.best
+        options:
+          - https://api.lmm.best
+          - https://native.api.lmm.best
+      live_os:
+        description: Client OS (select one to avoid duplicate billing)
+        type: choice
+        default: windows-latest
+        options: [windows-latest, ubuntu-24.04]
+      max_requests:
+        description: Maximum requests including catalogue discovery
+        type: number
+        default: 30
+      windows_core:
+        description: Build and execute native Rust relay tests on Windows
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-protocol-matrix
+  cancel-in-progress: false
+
+jobs:
+  runner-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Verify HTTP client, SSE framing, tool IDs and request limits
+        run: python -B -m unittest discover -s tests/live_protocol_matrix -v
+
+  windows-core:
+    if: inputs.windows_core
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
+      RUST_BACKTRACE: '1'
+    defaults:
+      run:
+        working-directory: services/core
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Install pinned Core toolchain
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Compile and run relay library regressions on Windows
+        run: |
+          cargo +1.100.0 test --locked --lib relay::
+
+  live:
+    if: inputs.run_live && github.ref == 'refs/heads/main'
+    needs: runner-tests
+    runs-on: ${{ inputs.live_os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Run explicitly selected models
+        env:
+          LMM_MATRIX_API_KEY: ${{ secrets.LMM_MATRIX_API_KEY }}
+          LMM_MATRIX_TARGETS: ${{ inputs.live_targets }}
+          LMM_MATRIX_ORIGIN: ${{ inputs.live_origin }}
+          LMM_MATRIX_MAX_REQUESTS: ${{ inputs.max_requests }}
+        run: python -B tests/live_protocol_matrix/live_matrix.py --output live-matrix.json
+      - name: Preserve redacted case evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6b540449e92b4886f43607fa02
+        with:
+          name: live-matrix-${{ runner.os }}-${{ github.run_id }}
+          path: live-matrix.json
+          if-no-files-found: warn
+          retention-days: 14
