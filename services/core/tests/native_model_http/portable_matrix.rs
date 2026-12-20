@@ -273,7 +273,12 @@ async fn public_four_by_four_with_extensions(pool: PgPool, vision: bool) {
     let mut settled = 0;
     for upstream in PROTOCOLS {
         let supplier = server(upstream, false).await;
-        let app = gateway(&pool, &supplier, upstream, key_id).router();
+        // Loopback fixtures explicitly charge input bytes plus framing; a PNG
+        // needs more than the original text-only 100-byte bound. No production
+        // reservation or price policy is changed.
+        let input_ceiling = if vision { 512 } else { 100 };
+        let app =
+            configured_gateway(&pool, &supplier, upstream, key_id, false, input_ceiling).router();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let serving = tokio::spawn(async move {

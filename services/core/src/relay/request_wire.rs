@@ -753,6 +753,31 @@ fn rewrite<'a>(
         } else {
             Cow::Borrowed(raw.get().as_bytes())
         };
+        // An optional control containing *only* discarded extensions must not
+        // create a native-only requirement or a malformed empty option. Keep
+        // explicitly supplied empty objects and required structured objects.
+        if matches!(projected, Cow::Owned(_))
+            && projected.as_ref() == b"{}"
+            && matches!(
+                (scope, key.as_str()),
+                (
+                    Scope::Root,
+                    "stream_options"
+                        | "reasoning"
+                        | "thinking"
+                        | "imageConfig"
+                        | "image_config"
+                        | "usage"
+                        | "prompt_cache_options"
+                        | "output_config"
+                        | "client_metadata"
+                        | "metadata"
+                ) | (Scope::Config, "thinkingConfig" | "imageConfig")
+            )
+        {
+            changed = true;
+            continue;
+        }
         changed |= matches!(projected, Cow::Owned(_));
         if let Some(&i) = aliases.get(&key) {
             let (_, previous): &(String, Cow<'_, [u8]>) = &retained[i];

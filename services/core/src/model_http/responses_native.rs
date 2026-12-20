@@ -675,7 +675,14 @@ mod originator_tests {
             "fixture-ciphertext"
         );
 
-        let invalid = br#"{"model":"real","originator":"codex_cli_rs","unrelated":"must fail","input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
-        assert!(Request::parse(Kind::ResponsesContext, invalid).is_err());
+        let extended = br#"{"model":"real","originator":"codex_cli_rs","unrelated":"omit me","input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
+        let parsed = Request::parse(Kind::ResponsesContext, extended).unwrap();
+        let payload: serde_json::Value =
+            serde_json::from_slice(&parsed.wire("upstream").unwrap()).unwrap();
+        assert!(payload.get("unrelated").is_none());
+        assert_eq!(
+            payload["input"][0]["encrypted_content"],
+            "fixture-ciphertext"
+        );
     }
 }

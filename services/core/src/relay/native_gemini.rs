@@ -951,13 +951,28 @@ mod tests {
                 .is_err()
         );
 
+        let extension = fixture(json!({"includeThoughts":false,"unrecognized":true}));
+        let parsed = parse("selected", false, &extension, &Limits::default()).unwrap();
+        let projected = parsed
+            .upstream_to(UpstreamProtocol::Gemini, "selected")
+            .unwrap();
+        assert_eq!(
+            projected["generationConfig"]["thinkingConfig"],
+            json!({"includeThoughts":false})
+        );
+        let only_extension = fixture(json!({"unrecognized":true}));
+        let parsed = parse("selected", false, &only_extension, &Limits::default()).unwrap();
+        assert!(
+            parsed
+                .upstream_to(UpstreamProtocol::Chat, "selected")
+                .is_ok()
+        );
         let old = fixture(json!({"includeThoughts":false,"thinkingBudget":-1}));
         assert!(parse("selected", false, &old, &Limits::default()).is_ok());
         for invalid in [
             json!({"includeThoughts":"true"}),
             json!({"thinkingBudget":-2}),
             json!({"thinkingLevel":"unbounded"}),
-            json!({"unrecognized":true}),
         ] {
             assert!(parse("selected", false, &fixture(invalid), &Limits::default()).is_err());
         }
