@@ -74,8 +74,40 @@ def parse_sse(lines):
         raise MatrixError("sse_incomplete_frame")
 
 
+def usage_evidence(protocol, raw):
+    """Use Core's protocol-specific counters, not a truthy usage object."""
+    raw = raw if isinstance(raw, dict) else {}
+    names = {"chat": ("prompt_tokens", "completion_tokens"),
+             "responses": ("input_tokens", "output_tokens"),
+             "anthropic": ("input_tokens", "output_tokens"),
+             "gemini": ("promptTokenCount", "candidatesTokenCount")}[protocol]
+    def counter(obj, key):
+        value = obj.get(key) if isinstance(obj, dict) else None
+        return value if type(value) is int and value >= 0 else None
+    input_count, output_count = (counter(raw, name) for name in names)
+    if protocol == "gemini" and output_count is not None:
+        output_count += counter(raw, "thoughtsTokenCount") or 0
+    details = raw.get("input_tokens_details" if protocol == "responses" else "prompt_tokens_details")
+    cache_write = [counter(raw, "cache_creation_input_tokens"),
+                   *(counter(details, name) for name in
+                     ("cached_creation_tokens", "cache_write_tokens", "cache_creation_input_tokens"))]
+    return {"usage_input_tokens":input_count,"usage_output_tokens":output_count,
+            "usage_missing":[name for name,value in zip(names,(input_count,output_count)) if value is None],
+            "cache_write_present":any(value is not None for value in cache_write)}
+
+
+def ensure_usage(detail, target):
+    if detail.get("usage_missing"):
+        raise MatrixError("missing_usage_fields", **detail)
+    if target.get("cache_write") and not detail.get("cache_write_present"):
+        raise MatrixError("cache_write_aggregate_missing", **detail)
+    if detail.get("usage_output_tokens", 0) > target.get("tokens", 128):
+        raise MatrixError("output_tokens_above_requested_bound", **detail)
+
+
 def stream_answer(protocol, frames):
     text, terminal, usage, stopped, frame_count = [], False, False, False, 0
+    counters = {}
     for event, obj in frames:
         frame_count += 1
         if terminal:
@@ -90,6 +122,13 @@ def stream_answer(protocol, frames):
         typ = obj.get("type", event)
         if "error" in obj or typ in ("error", "response.failed", "response.incomplete"):
             raise MatrixError("sse_provider_error", **error_details(obj.get("response", obj)))
+        # Anthropic splits input usage and terminal output usage across events.
+        candidates = (obj.get("usage"), obj.get("usageMetadata"),
+                      obj.get("message",{}).get("usage") if isinstance(obj.get("message"),dict) else None,
+                      obj.get("response",{}).get("usage") if isinstance(obj.get("response"),dict) else None)
+        for candidate in candidates:
+            if isinstance(candidate, dict):
+                counters.update(candidate)
         if protocol == "chat":
             for choice in obj.get("choices", []):
                 delta = choice.get("delta", {}).get("content")
@@ -127,7 +166,7 @@ def stream_answer(protocol, frames):
         raise MatrixError("sse_empty_text", frames=frame_count)
     if not usage:
         raise MatrixError("sse_missing_usage", frames=frame_count, terminal=True)
-    return "".join(text), {"frames": frame_count, "usage_present": usage, "terminal": True}
+    return "".join(text), {"frames": frame_count, "usage_present": usage, "terminal": True} | usage_evidence(protocol,counters)
 
 
 def valid_base(base):
@@ -310,14 +349,16 @@ def validate_targets(raw):
         raise ValueError("targets must be a nonempty JSON array of at most 100 entries")
     seen = set()
     for target in data:
-        if not isinstance(target, dict) or set(target) - {"model", "protocol", "tools", "fields", "tokens"}:
+        if not isinstance(target, dict) or set(target) - {"model", "protocol", "tools", "fields", "tokens", "cache_write"}:
             raise ValueError("invalid target keys")
         model, proto = target.get("model"), target.get("protocol")
         if not isinstance(model, str) or not model or len(model) > 200 or proto not in PROTOCOLS or (model, proto) in seen:
             raise ValueError("invalid or duplicate model/protocol")
         seen.add((model, proto))
-        if any(type(target.get(flag, False)) is not bool for flag in ("tools", "fields")):
-            raise ValueError("tools/fields must be booleans")
+        if target.get("cache_write") and proto == "gemini":
+            raise ValueError("Gemini does not expose this cache-write aggregate")
+        if any(type(target.get(flag, False)) is not bool for flag in ("tools", "fields", "cache_write")):
+            raise ValueError("tools/fields/cache_write must be booleans")
         if type(target.get("tokens", 128)) is not int or not 32 <= target.get("tokens", 128) <= 512:
             raise ValueError("tokens must be an integer in 32..512")
     return data
@@ -359,7 +400,9 @@ def run(client, targets):
                 raise MatrixError("expected_marker_missing", **detail)
             if not usage:
                 raise MatrixError("missing_usage", **detail)
-            return assistant, detail | {"usage_present": usage}
+            detail |= {"usage_present": usage} | usage_evidence(proto, response.get("usageMetadata" if proto=="gemini" else "usage"))
+            ensure_usage(detail,target)
+            return assistant, detail
         history = case(target, "text", lambda: nonstream([first]))
         if history is None:
             rows.append({"model":model,"protocol":proto,"case":"multi_turn","status":"blocked","kind":"text_prerequisite","requests":0})
@@ -377,14 +420,15 @@ def run(client, targets):
             if proto == "chat":
                 p["stream_options"] = {"include_usage": True}
             answer, detail = client.exchange(proto, model, p, True)
+            ensure_usage(detail,target)
             if marker not in answer:
                 raise MatrixError("expected_marker_missing", **detail)
             return answer, detail
         case(target, "stream", streamed)
         if target.get("fields"):
             variants = {
-                "chat": [("metadata", {"metadata":{"matrix":"probe"}}), ("legacy_max_tokens", {"max_tokens":tokens})],
-                "responses": [("originator", {"originator":"codex_cli_rs"}), ("client_metadata", {"client_metadata":{"originator":"codex_cli_rs","turn_id":"matrix-turn"}}), ("metadata", {"metadata":{"matrix":"probe"}})],
+                "chat": [("metadata", {"metadata":{"matrix":"probe"}}), ("legacy_max_tokens", {"max_tokens":tokens}), ("equal_output_alias", {"max_tokens":tokens,"max_completion_tokens":tokens})],
+                "responses": [("originator", {"originator":"codex_cli_rs"}), ("client_metadata", {"client_metadata":{"originator":"codex_cli_rs","turn_id":"matrix-turn"}}), ("metadata", {"metadata":{"matrix":"probe"}}), ("equal_output_alias", {"max_tokens":tokens,"max_output_tokens":tokens})],
                 "anthropic": [("metadata", {"metadata":{"user_id":"matrix-test"}}), ("fractional_sampling", {"temperature":0.2})],
                 "gemini": [("generation_config", {"generationConfig":{"maxOutputTokens":tokens,"temperature":0.2}})],
             }[proto]
@@ -401,6 +445,8 @@ def run(client, targets):
                 _, _, usage = read_answer(proto, response)
                 if not usage:
                     raise MatrixError("missing_usage", **detail)
+                detail |= usage_evidence(proto,response.get("usageMetadata" if proto=="gemini" else "usage"))
+                ensure_usage(detail,target)
                 return tool_history(proto, request, response, marker), detail
             history = case(target, "tool_call", invoke)
             if history is None:

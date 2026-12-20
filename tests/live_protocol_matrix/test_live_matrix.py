@@ -3,7 +3,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from live_matrix import Client, MatrixError, error_details, parse_sse, stream_answer, tool_history, validate_targets, valid_base, run
+from live_matrix import Client, MatrixError, error_details, parse_sse, stream_answer, tool_history, validate_targets, valid_base, run, usage_evidence, ensure_usage
 
 
 def frames(*objects):
@@ -107,20 +107,20 @@ class MatrixTests(unittest.TestCase):
                 import re
                 marker = re.search(r"LMM[A-F0-9]{8}", json.dumps(request)).group()
                 if stream:
-                    return marker, {"http":200,"terminal":True,"usage_present":True}
+                    return marker, {"http":200,"terminal":True,"usage_present":True,**usage_evidence("responses",{"input_tokens":5,"output_tokens":4})}
                 messages=request["input"]
                 if request.get("tool_choice"):
-                    return {"output":[{"type":"function_call","id":"item-id","call_id":"call-id","name":"matrix_echo","arguments":json.dumps({"value":marker})}],"usage":{}},{"http":200}
+                    return {"output":[{"type":"function_call","id":"item-id","call_id":"call-id","name":"matrix_echo","arguments":json.dumps({"value":marker})}],"usage":{"input_tokens":5,"output_tokens":4}},{"http":200}
                 if any(i.get("type")=="function_call_output" for i in messages):
                     self_history = messages[-1]
                     if self_history["call_id"] != "call-id":
                         raise MatrixError("wrong_history")
-                return {"output":[{"type":"message","id":"received-message","role":"assistant","content":[{"type":"output_text","text":marker}]}],"usage":{}},{"http":200}
+                return {"output":[{"type":"message","id":"received-message","role":"assistant","content":[{"type":"output_text","text":marker}]}],"usage":{"input_tokens":5,"output_tokens":4}},{"http":200}
         client=SyntheticClient()
         results=run(client,[{"model":"m","protocol":"responses","fields":True,"tools":True}])
         self.assertEqual(results["summary"]["fail"],0)
         self.assertEqual(results["summary"]["blocked"],0)
-        self.assertEqual(results["requests"],10)
+        self.assertEqual(results["requests"],11)
         self.assertEqual(client.calls[1]["input"][1]["id"],"received-message")
         self.assertEqual(len(client.calls[2]["input"]),5)
         self.assertEqual(client.calls[-1]["input"][-1]["call_id"],"call-id")
@@ -143,6 +143,21 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual(paths,["/v1/models"])
             finally:
                 server.shutdown();thread.join()
+
+    def test_usage_counter_and_bound_diagnostics(self):
+        target={"tokens":32,"cache_write":True}
+        missing=usage_evidence("responses",{"input_tokens":100,"output_tokens":10})
+        with self.assertRaisesRegex(MatrixError,"cache_write_aggregate_missing"):
+            ensure_usage(missing,target)
+        present=usage_evidence("responses",{"input_tokens":100,"output_tokens":38,
+                              "input_tokens_details":{"cache_write_tokens":0}})
+        self.assertTrue(present["cache_write_present"])
+        with self.assertRaisesRegex(MatrixError,"output_tokens_above_requested_bound"):
+            ensure_usage(present,target)
+        with self.assertRaisesRegex(MatrixError,"missing_usage_fields"):
+            ensure_usage(usage_evidence("chat",{}),{"tokens":32})
+        self.assertEqual(usage_evidence("gemini",{"promptTokenCount":1,
+                         "candidatesTokenCount":2,"thoughtsTokenCount":3})["usage_output_tokens"],5)
 
 if __name__=="__main__":
     unittest.main()
