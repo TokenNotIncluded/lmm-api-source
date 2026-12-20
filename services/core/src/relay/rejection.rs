@@ -95,6 +95,7 @@ pub(super) fn rejection_kind(protocol: UpstreamProtocol, bytes: &[u8]) -> Option
 pub(super) struct FieldDiagnostic {
     pub(super) category: &'static str,
     pub(super) field: &'static str,
+    pub(super) detail: &'static str,
     pub(super) source: &'static str,
 }
 
@@ -148,8 +149,92 @@ fn known_field(path: &str) -> Option<&'static str> {
         "text" => "text",
         "include" => "include",
         "parallel_tool_calls" => "parallel_tool_calls",
+        "context" => "context",
+        "context_management" => "context_management",
+        "prompt_cache_key" => "prompt_cache_key",
+        "prompt_cache_retention" => "prompt_cache_retention",
+        "prompt_cache_options" => "prompt_cache_options",
+        "safety_identifier" => "safety_identifier",
+        "inference_geo" => "inference_geo",
+        "background" => "background",
+        "truncation" => "truncation",
+        "conversation" => "conversation",
+        "max_tool_calls" => "max_tool_calls",
+        "speed" => "speed",
+        "output_config" => "output_config",
+        "systemInstruction" => "systemInstruction",
+        "cache_control" => "cache_control",
         _ => return None,
     })
+}
+
+// A second fixed label makes nested tool/history failures actionable without
+// copying the vendor's path, indexes, schema property names or argument data.
+fn known_path(path: &str) -> Option<(&'static str, &'static str)> {
+    let root = known_field(path)?;
+    if !matches!(
+        root,
+        "input"
+            | "messages"
+            | "contents"
+            | "tools"
+            | "reasoning"
+            | "thinking"
+            | "generationConfig"
+            | "stream_options"
+            | "toolConfig"
+            | "text"
+            | "system"
+            | "systemInstruction"
+            | "output_config"
+            | "context_management"
+            | "client_metadata"
+    ) {
+        return Some((root, "none"));
+    }
+    let token = path
+        .trim_start_matches(['\'', '"', '\x60'])
+        .split(['\'', '"', '\x60', ' ', ':', ',', ')'])
+        .next()?;
+    let mut detail = "none";
+    for part in token.split(['.', '[', ']']).skip(1).take(24) {
+        if part.is_empty() || part.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        detail = match part {
+            "content" => "content",
+            "parts" => "parts",
+            "type" => "type",
+            "role" => "role",
+            "id" => "id",
+            "call_id" => "call_id",
+            "tool_call_id" => "tool_call_id",
+            "tool_use_id" => "tool_use_id",
+            "tool_calls" => "tool_calls",
+            "function" => "function",
+            "functionCall" => "functionCall",
+            "functionResponse" => "functionResponse",
+            "name" => "name",
+            "status" => "status",
+            "effort" => "effort",
+            "summary" => "summary",
+            "encrypted_content" => "encrypted_content",
+            "maxOutputTokens" => "maxOutputTokens",
+            "thinkingConfig" => "thinkingConfig",
+            "thinkingBudget" => "thinkingBudget",
+            "include_usage" => "include_usage",
+            "include_obfuscation" => "include_obfuscation",
+            "format" => "format",
+            "verbosity" => "verbosity",
+            "arguments" => return Some((root, "arguments")),
+            "parameters" => return Some((root, "parameters")),
+            "input_schema" => return Some((root, "input_schema")),
+            "output" => return Some((root, "output")),
+            "schema" => return Some((root, "schema")),
+            _ => break,
+        };
+    }
+    Some((root, detail))
 }
 
 fn error_category(code: &str) -> Option<&'static str> {
@@ -157,7 +242,10 @@ fn error_category(code: &str) -> Option<&'static str> {
         "missing_required_parameter" | "missing_parameter" | "missing_field" => "missing",
         "unknown_parameter" | "unknown_field" | "unrecognized_parameter" => "unknown",
         "unsupported_parameter" | "unsupported_field" | "unsupported_value" => "unsupported",
-        "invalid_parameter" | "invalid_type" | "invalid_value" | "INVALID_ARGUMENT" => "invalid",
+        "invalid_parameter" | "invalid_type" | "invalid_value" | "INVALID_ARGUMENT"
+        | "string_type" | "list_type" | "int_type" | "value_error" => "invalid",
+        "missing" => "missing",
+        "extra_forbidden" => "unknown",
         "conflicting_parameters" | "duplicate_parameter" => "conflict",
         _ => return None,
     })
@@ -165,7 +253,7 @@ fn error_category(code: &str) -> Option<&'static str> {
 
 /// Recognize a small number of common validation messages. Only fixed labels
 /// leave the parser; free-form output (even a purported field name) never does.
-fn message_field(message: &str) -> Option<(&'static str, &'static str)> {
+fn message_field(message: &str) -> Option<(&'static str, (&'static str, &'static str))> {
     let message = message.trim_start();
     // ASCII prefixes only; slicing the original preserves camelCase field names.
     let lower = message.to_ascii_lowercase();
@@ -183,12 +271,15 @@ fn message_field(message: &str) -> Option<(&'static str, &'static str)> {
         ("invalid value for", "invalid"),
         ("invalid parameter", "invalid"),
         ("invalid field", "invalid"),
+        ("invalid ", "invalid"),
         ("duplicate parameter", "conflict"),
         ("conflicting parameter", "conflict"),
     ] {
         if lower.starts_with(prefix) {
             let rest = message[prefix.len()..].trim_start_matches([' ', ':', '=']);
-            return known_field(rest).map(|field| (category, field));
+            if let Some(field) = known_path(rest) {
+                return Some((category, field));
+            }
         }
     }
     let first = message
@@ -200,7 +291,10 @@ fn message_field(message: &str) -> Option<(&'static str, &'static str)> {
         .get(first.len()..)?
         .trim_start_matches([' ', '\'', '"', '\x60', ':']);
     if rest.to_ascii_lowercase().starts_with("is required") {
-        return known_field(first).map(|field| ("missing", field));
+        return known_path(first).map(|field| ("missing", field));
+    }
+    if rest.to_ascii_lowercase().starts_with("is not supported") {
+        return known_path(first).map(|field| ("unsupported", field));
     }
     None
 }
@@ -209,12 +303,54 @@ pub(super) fn field_diagnostic(bytes: &[u8]) -> FieldDiagnostic {
     let unknown = FieldDiagnostic {
         category: "other",
         field: "unknown",
+        detail: "none",
         source: "none",
     };
-    let Ok(body) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+    let Ok(body) = super::unique_json::parse(bytes) else {
         return unknown;
     };
     let Some(error) = body.get("error").and_then(serde_json::Value::as_object) else {
+        // Common HTTP 422 validation envelope. Limit work and only retain a
+        // known request-body path. Never inspect msg/input/ctx or echo a location.
+        if let Some(errors) = body.get("detail").and_then(serde_json::Value::as_array) {
+            for error in errors.iter().take(8) {
+                let Some(loc) = error.get("loc").and_then(serde_json::Value::as_array) else {
+                    continue;
+                };
+                if loc.len() < 2 || loc.len() > 24 || loc[0].as_str() != Some("body") {
+                    continue;
+                }
+                let mut path = String::new();
+                for part in loc.iter().skip(1) {
+                    if !path.is_empty() {
+                        path.push('.');
+                    }
+                    if let Some(field) = part.as_str().filter(|s| {
+                        !s.is_empty()
+                            && s.len() <= 64
+                            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    }) {
+                        path.push_str(field);
+                    } else if part.as_u64().is_some() {
+                        path.push('0');
+                    } else {
+                        break;
+                    }
+                }
+                if let Some((field, detail)) = known_path(&path) {
+                    return FieldDiagnostic {
+                        category: error
+                            .get("type")
+                            .and_then(serde_json::Value::as_str)
+                            .and_then(error_category)
+                            .unwrap_or("invalid"),
+                        field,
+                        detail,
+                        source: "validation",
+                    };
+                }
+            }
+        }
         return unknown;
     };
     let category = ["code", "type", "status"]
@@ -227,11 +363,15 @@ pub(super) fn field_diagnostic(bytes: &[u8]) -> FieldDiagnostic {
         .and_then(message_field);
     let category = category
         .or(message.map(|(kind, _)| kind))
+        .or_else(|| {
+            (error.get("type").and_then(serde_json::Value::as_str) == Some("invalid_request_error"))
+                .then_some("invalid")
+        })
         .unwrap_or("other");
     let structured = error
         .get("param")
         .and_then(serde_json::Value::as_str)
-        .and_then(known_field)
+        .and_then(known_path)
         .or_else(|| {
             error
                 .get("details")?
@@ -241,19 +381,21 @@ pub(super) fn field_diagnostic(bytes: &[u8]) -> FieldDiagnostic {
                 .filter_map(|detail| detail.get("fieldViolations")?.as_array())
                 .flat_map(|violations| violations.iter().take(8))
                 .filter_map(|violation| violation.get("field")?.as_str())
-                .find_map(known_field)
+                .find_map(known_path)
         });
-    if let Some(field) = structured {
+    if let Some((field, detail)) = structured {
         return FieldDiagnostic {
             category,
             field,
+            detail,
             source: "structured",
         };
     }
-    if let Some((_, field)) = message {
+    if let Some((_, (field, detail))) = message {
         return FieldDiagnostic {
             category,
             field,
+            detail,
             source: "message",
         };
     }
@@ -327,14 +469,100 @@ mod tests {
             ("not json", "other", "unknown", "none"),
         ];
         for (payload, category, field, source) in cases {
+            let result = field_diagnostic(payload.as_bytes());
             assert_eq!(
-                field_diagnostic(payload.as_bytes()),
-                FieldDiagnostic {
-                    category,
-                    field,
-                    source
-                }
+                (result.category, result.field, result.source),
+                (category, field, source)
             );
+        }
+    }
+
+    #[test]
+    fn nested_validation_diagnostics_are_fixed_and_do_not_authorize_replay() {
+        for (payload, category, field, detail, source) in [
+            (
+                r#"{"error":{"code":"invalid_value","param":"input[12].call_id","message":"private"}}"#,
+                "invalid",
+                "input",
+                "call_id",
+                "structured",
+            ),
+            (
+                r#"{"error":{"message":"Invalid 'input[0].id': private"}}"#,
+                "invalid",
+                "input",
+                "id",
+                "message",
+            ),
+            (
+                r#"{"error":{"message":"'prompt_cache_retention' is not supported"}}"#,
+                "unsupported",
+                "prompt_cache_retention",
+                "none",
+                "message",
+            ),
+            (
+                r#"{"error":{"type":"invalid_request_error","message":"Unknown parameter: 'tools[0].parameters.private_field.id'"}}"#,
+                "unknown",
+                "tools",
+                "parameters",
+                "message",
+            ),
+            (
+                r#"{"error":{"param":"client_metadata.secret.id","message":"private"}}"#,
+                "other",
+                "client_metadata",
+                "none",
+                "structured",
+            ),
+            (
+                r#"{"detail":[{"loc":["body","input",4,"call_id"],"type":"missing","input":"private"}]}"#,
+                "missing",
+                "input",
+                "call_id",
+                "validation",
+            ),
+            (
+                r#"{"detail":[{"loc":["query","private"],"type":"missing"}]}"#,
+                "other",
+                "unknown",
+                "none",
+                "none",
+            ),
+            (
+                r#"{"error":{"param":"input[private].id","message":"private"}}"#,
+                "other",
+                "input",
+                "none",
+                "structured",
+            ),
+            (
+                r#"{"error":{"param":"input[0].id","usage":{"output_tokens":1}}}"#,
+                "other",
+                "input",
+                "id",
+                "structured",
+            ),
+            (
+                r#"{"error":{"param":"model","param":"input[0].id"}}"#,
+                "other",
+                "unknown",
+                "none",
+                "none",
+            ),
+        ] {
+            let d = field_diagnostic(payload.as_bytes());
+            assert_eq!(
+                (d.category, d.field, d.detail, d.source),
+                (category, field, detail, source)
+            );
+        }
+        for payload in [
+            br#"{"detail":[{"loc":["body","input",4,"call_id"],"type":"missing"}]}"#.as_slice(),
+            br#"{"error":{"message":"private","param":"input[0].id","usage":{"output_tokens":1}}}"#
+                .as_slice(),
+        ] {
+            assert_eq!(rejection_kind(UpstreamProtocol::Responses, payload), None);
         }
     }
 

@@ -232,6 +232,9 @@ jobs:
           require_test model_http::legacy_precharge::tests::source_authorization_rejects_multimodal_tool_result_estimates --lib
           require_test relay::stream_progress_tests::metadata_does_not_extend_deadline_but_output_does --lib
           require_test model_http::selected_bound_tests::responses_implicit_output_limit_delivers_and_settles_long_stream --lib
+          require_test model_http::selected_bound_tests::responses_explicit_output_caps_and_overshoot_are_not_rewritten --lib
+          require_test relay::rejection::tests::provider_field_diagnostics_allow_only_fixed_protocol_labels --lib
+          require_test relay::rejection::tests::nested_validation_diagnostics_are_fixed_and_do_not_authorize_replay --lib
           require_test model_http::responses_native::stream_progress_tests::native_metadata_and_empty_delta_are_not_progress --lib
           require_test model_http::responses_native::stream_progress_tests::native_error_is_delivered_when_a_full_queue_drains --lib
           require_test model_http::responses_native::tests::compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold --lib

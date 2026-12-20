@@ -1097,7 +1097,7 @@ impl Worker {
         if matches!(status, 400 | 422) {
             let diagnostic = field_diagnostic(&data);
             eprintln!(
-                "core_model_upstream_field request_id={} upstream_id={:?} protocol={:?} upstream_status={} category={} field={} source={}",
+                "core_model_upstream_field request_id={} upstream_id={:?} protocol={:?} upstream_status={} category={} field={} detail={} source={}",
                 self.report.request_id,
                 route
                     .model_attempt
@@ -1107,6 +1107,7 @@ impl Worker {
                 status,
                 diagnostic.category,
                 diagnostic.field,
+                diagnostic.detail,
                 diagnostic.source,
             );
         }

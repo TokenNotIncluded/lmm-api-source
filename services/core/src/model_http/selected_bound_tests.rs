@@ -377,6 +377,64 @@ async fn responses_implicit_output_limit_delivers_and_settles_long_stream(pool: 
     assert_balance(&f, 10_000_000 - 4, 0).await;
 }
 
+// Exercise the actual native HTTP wire and ledger with the caps observed in
+// production. A synthetic provider deliberately reports 38 tokens for a
+// request capped at 32; the gateway must not expand the requested budget.
+#[sqlx::test(migrations = false)]
+async fn responses_explicit_output_caps_and_overshoot_are_not_rewritten(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let provider = CompatibilityProvider::start_with_usage(2, 38, 0).await;
+    let gateway = compatibility_gateway(&f, &provider.endpoint, Protocol::OpenAiResponses);
+    let mut completed = 0;
+    let mut calls = 0;
+    for stream in [false, true] {
+        for cap in [32, 128, 4096] {
+            let body =
+                json!({"model":"compat-2","input":"hello","stream":stream,"max_output_tokens":cap});
+            let (status, response, request_id) = compatibility_call(
+                &gateway,
+                &f,
+                false,
+                &format!("explicit-cap-{stream}-{cap}"),
+                body.to_string(),
+            )
+            .await;
+            assert!(!request_id.is_empty());
+            {
+                let sent = provider.bodies.lock().unwrap();
+                assert_eq!(sent.len(), calls + 1);
+                assert_eq!(sent[calls]["max_output_tokens"], cap);
+                assert_eq!(sent[calls]["stream"], stream);
+            }
+            calls += 1;
+            let charge: (String, i64) =
+                sqlx::query_as("SELECT state,settled FROM core_charging.requests WHERE id=$1")
+                    .bind(&request_id)
+                    .fetch_one(&f.pool)
+                    .await
+                    .unwrap();
+            if cap == 32 {
+                assert_eq!(charge.1, 0, "over-cap usage cannot be captured");
+                assert!(!response.contains("response.completed"), "{response}");
+                if !stream {
+                    assert_ne!(status, 200, "{response}");
+                }
+            } else {
+                assert_eq!(status, 200, "{response}");
+                assert!(response.contains("synthetic answer"), "{response}");
+                assert_eq!(charge, ("settled".into(), 2));
+                if stream {
+                    assert_eq!(response.matches("event: response.completed").count(), 1);
+                }
+                completed += 1;
+            }
+        }
+    }
+    assert_eq!(completed, 4);
+    assert_eq!(requests(&f.pool).await, 6);
+    assert_eq!(provider.bodies.lock().unwrap().len(), 6);
+}
+
 #[sqlx::test(migrations = false)]
 async fn openrouter_stream_usage_tail_settles_once_through_chat_gateway(pool: PgPool) {
     let f = fixture(pool, 10_000_000).await;

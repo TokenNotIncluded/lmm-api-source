@@ -94,6 +94,8 @@ jobs:
             identical_sdk_limit_aliases_are_projected_once_but_conflicting_aliases_fail
             identical_reasoning_aliases_keep_one_effort_but_conflicts_fail
             provider_field_diagnostics_allow_only_fixed_protocol_labels
+            nested_validation_diagnostics_are_fixed_and_do_not_authorize_replay
+            responses_explicit_output_caps_and_overshoot_are_not_rewritten
             diagnostic_metadata_never_authorizes_replay
             pure_provider_errors_remain_eligible_for_configured_failover
             ambiguous_errors_never_authorize_redispatch
