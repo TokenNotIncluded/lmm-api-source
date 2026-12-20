@@ -1036,6 +1036,36 @@ impl Request {
         Ok(removed)
     }
 
+    pub(crate) fn validate_responses_client_metadata(metadata: &Value) -> Result<(), RelayError> {
+        keys(
+            metadata,
+            &[
+                "root_turn_id",
+                "turn_id",
+                "session_id",
+                "thread_id",
+                "x-codex-window-id",
+                "x-codex-installation-id",
+                "x-codex-turn-metadata",
+                "x-codex-session-id",
+                "x-codex-thread-id",
+                "x-codex-turn-id",
+                "x-codex-parent-thread-id",
+                "x-codex-agent-id",
+                "x-codex-agent-nickname",
+                "x-codex-agent-role",
+                "x-codex-subagent",
+            ],
+        )?;
+        if object(metadata)?
+            .values()
+            .any(|v| !v.as_str().is_some_and(|s| s.len() <= 4096))
+        {
+            return Err(RelayError::Invalid("invalid Responses client metadata"));
+        }
+        Ok(())
+    }
+
     // Use the same neutral SDK defaults and unambiguous aliases at the ordinary
     // and encrypted-history boundary. Do not inspect arbitrary tool inputs or JSON schemas.
     pub(crate) fn normalize_sdk_fields(
@@ -1907,32 +1937,7 @@ impl Request {
             .get("client_metadata")
             .filter(|value| !value.is_null())
             .map(|metadata| {
-                keys(
-                    metadata,
-                    &[
-                        "root_turn_id",
-                        "turn_id",
-                        "session_id",
-                        "thread_id",
-                        "x-codex-window-id",
-                        "x-codex-installation-id",
-                        "x-codex-turn-metadata",
-                        "x-codex-session-id",
-                        "x-codex-thread-id",
-                        "x-codex-turn-id",
-                        "x-codex-parent-thread-id",
-                        "x-codex-agent-id",
-                        "x-codex-agent-nickname",
-                        "x-codex-agent-role",
-                        "x-codex-subagent",
-                    ],
-                )?;
-                if object(metadata)?
-                    .values()
-                    .any(|v| !v.as_str().is_some_and(|s| s.len() <= 4096))
-                {
-                    return Err(RelayError::Invalid("invalid Responses client metadata"));
-                }
+                Self::validate_responses_client_metadata(metadata)?;
                 Ok(metadata.clone())
             })
             .transpose()?;

@@ -88,12 +88,21 @@ impl Request {
         let normalized = relay::request_wire::normalize(relay::ClientProtocol::Responses, raw)
             .map_err(|_| invalid())?;
         let mut body = relay::unique_json::parse(&normalized).map_err(|_| invalid())?;
-        if kind == Kind::ResponsesContext {
+        if matches!(kind, Kind::ResponsesContext | Kind::ResponsesCompact) {
             let fields = body.as_object_mut().ok_or_else(invalid)?;
-            // Same transport-only client context as ordinary Responses.
+            // Transport-only diagnostics have no model, routing or billing meaning.
             fields.remove("context");
             relay::Request::take_responses_originator(relay::ClientProtocol::Responses, fields)?;
-            relay::Request::normalize_sdk_fields(relay::ClientProtocol::Responses, fields)?;
+            if kind == Kind::ResponsesContext {
+                relay::Request::normalize_sdk_fields(relay::ClientProtocol::Responses, fields)?;
+            } else {
+                // Compact has a narrower provider contract. Validate the same
+                // bounded metadata as Responses, then omit it entirely rather
+                // than forwarding unsupported SDK-only controls upstream.
+                if let Some(metadata) = fields.remove("client_metadata").filter(|v| !v.is_null()) {
+                    relay::Request::validate_responses_client_metadata(&metadata)?;
+                }
+            }
         }
         let mut r: Self = serde_json::from_value(body).map_err(|_| invalid())?;
         r.compact = kind == Kind::ResponsesCompact;
@@ -611,6 +620,44 @@ mod tests;
 #[cfg(test)]
 mod originator_tests {
     use super::*;
+
+    #[test]
+    fn compact_admits_only_neutral_sdk_diagnostics_without_changing_controls() {
+        let raw = br#"{"model":"real","model":"real","originator":"codex_cli_rs","context":{"local":"fixture"},"sdk_optional":null,"client_metadata":{"originator":"codex_exec","turn_id":"fixture-turn","future_diagnostic":"debug"},"input":[{"type":"reasoning","encrypted_content":"fixture-ciphertext"}]}"#;
+        let request = Request::parse(Kind::ResponsesCompact, raw).unwrap();
+        let payload: serde_json::Value =
+            serde_json::from_slice(&request.wire("upstream").unwrap()).unwrap();
+        for field in ["originator", "context", "client_metadata", "sdk_optional"] {
+            assert!(payload.get(field).is_none(), "{field}");
+        }
+        assert_eq!(payload["model"], "upstream");
+        assert_eq!(
+            payload["input"][0]["encrypted_content"],
+            "fixture-ciphertext"
+        );
+
+        for (name, value) in [
+            ("originator", serde_json::json!({"not":"diagnostic"})),
+            ("client_metadata", serde_json::json!({"turn_id":7})),
+            (
+                "client_metadata",
+                serde_json::json!({"future_control":true}),
+            ),
+            ("max_output_tokens", serde_json::json!(32)),
+            ("stream", serde_json::json!(true)),
+            ("tools", serde_json::json!([])),
+            ("prompt_cache_options", serde_json::json!({"ttl":"12h"})),
+            ("unknown_control", serde_json::json!(true)),
+        ] {
+            let mut body = serde_json::json!({"model":"real","input":"hello"});
+            body[name] = value;
+            assert!(
+                Request::parse(Kind::ResponsesCompact, &serde_json::to_vec(&body).unwrap())
+                    .is_err(),
+                "{name}"
+            );
+        }
+    }
 
     #[test]
     fn opaque_responses_originator_is_not_sent_to_the_provider() {
