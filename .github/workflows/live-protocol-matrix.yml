@@ -63,7 +63,6 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
       RUST_BACKTRACE: '1'
     defaults:
       run:
@@ -75,6 +74,8 @@ jobs:
       - name: Install pinned Core toolchain
         run: rustup toolchain install 1.100.0 --profile minimal
       - name: Compile and run relay library regressions on Windows
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
         run: |
           cargo +1.100.0 test --locked --lib relay::
 
