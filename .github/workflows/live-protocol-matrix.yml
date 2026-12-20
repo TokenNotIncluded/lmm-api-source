@@ -63,7 +63,7 @@ jobs:
         run: python -B -m unittest mocklab.test_mocklab -v
       - name: Preserve mock-only result
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: mock-matrix-${{ matrix.os }}-${{ github.run_id }}
           path: mock-matrix.json
@@ -162,7 +162,7 @@ jobs:
         run: python -B tests/live_protocol_matrix/live_matrix.py --output live-matrix.json
       - name: Preserve redacted case evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: live-matrix-${{ runner.os }}-${{ github.run_id }}
           path: live-matrix.json
