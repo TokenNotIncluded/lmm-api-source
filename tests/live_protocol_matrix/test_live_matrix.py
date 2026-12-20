@@ -1,9 +1,12 @@
+import base64
 import json
+import struct
+import zlib
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from live_matrix import Client, MatrixError, error_details, parse_sse, stream_answer, tool_history, validate_targets, valid_base, run, usage_evidence, ensure_usage
+from live_matrix import Client, MatrixError, error_details, parse_sse, stream_answer, tool_history, validate_targets, valid_base, run, usage_evidence, ensure_usage, ensure_finished, image_message
 
 
 def frames(*objects):
@@ -15,8 +18,8 @@ class MatrixTests(unittest.TestCase):
     def test_four_protocol_streams(self):
         inputs = {
             "chat": ({"choices":[{"delta":{"content":"中文"},"finish_reason":"stop"}]}, {"choices":[],"usage":{}}, "[DONE]"),
-            "responses": ({"type":"response.output_text.delta","delta":"中文"},{"type":"response.completed","response":{"usage":{}}}),
-            "anthropic": ({"type":"message_start","message":{"usage":{}}},{"type":"content_block_delta","delta":{"text":"中文"}},{"type":"message_stop"}),
+            "responses": ({"type":"response.output_text.delta","delta":"中文"},{"type":"response.completed","response":{"status":"completed","usage":{}}}),
+            "anthropic": ({"type":"message_start","message":{"usage":{}}},{"type":"content_block_delta","delta":{"text":"中文"}},{"type":"message_delta","delta":{"stop_reason":"end_turn"}},{"type":"message_stop"}),
             "gemini": ({"candidates":[{"content":{"parts":[{"text":"中文"}]},"finishReason":"STOP"}],"usageMetadata":{}},),
         }
         for proto, wire in inputs.items():
@@ -110,12 +113,12 @@ class MatrixTests(unittest.TestCase):
                     return marker, {"http":200,"terminal":True,"usage_present":True,**usage_evidence("responses",{"input_tokens":5,"output_tokens":4})}
                 messages=request["input"]
                 if request.get("tool_choice"):
-                    return {"output":[{"type":"function_call","id":"item-id","call_id":"call-id","name":"matrix_echo","arguments":json.dumps({"value":marker})}],"usage":{"input_tokens":5,"output_tokens":4}},{"http":200}
+                    return {"status":"completed","output":[{"type":"function_call","id":"item-id","call_id":"call-id","name":"matrix_echo","arguments":json.dumps({"value":marker})}],"usage":{"input_tokens":5,"output_tokens":4}},{"http":200}
                 if any(i.get("type")=="function_call_output" for i in messages):
                     self_history = messages[-1]
                     if self_history["call_id"] != "call-id":
                         raise MatrixError("wrong_history")
-                return {"output":[{"type":"message","id":"received-message","role":"assistant","content":[{"type":"output_text","text":marker}]}],"usage":{"input_tokens":5,"output_tokens":4}},{"http":200}
+                return {"status":"completed","output":[{"type":"message","id":"received-message","role":"assistant","content":[{"type":"output_text","text":marker}]}],"usage":{"input_tokens":5,"output_tokens":4}},{"http":200}
         client=SyntheticClient()
         results=run(client,[{"model":"m","protocol":"responses","fields":True,"tools":True}])
         self.assertEqual(results["summary"]["fail"],0)
@@ -143,6 +146,118 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual(paths,["/v1/models"])
             finally:
                 server.shutdown();thread.join()
+
+    def test_incomplete_nonstream_and_tool_finish_rejected(self):
+        bad = {
+            "chat":{"choices":[{"finish_reason":"length"}]},
+            "responses":{"status":"incomplete"},
+            "anthropic":{"stop_reason":"max_tokens"},
+            "gemini":{"candidates":[{"finishReason":"MAX_TOKENS"}]},
+        }
+        for protocol,response in bad.items():
+            with self.subTest(protocol=protocol):
+                with self.assertRaisesRegex(MatrixError,"non_success_finish"):
+                    ensure_finished(protocol,response,{"http":200})
+                with self.assertRaisesRegex(MatrixError,"missing_finish_reason"):
+                    ensure_finished(protocol,{},{"http":200})
+        ensure_finished("chat",{"choices":[{"finish_reason":"tool_calls"}]}, {},tool=True)
+        ensure_finished("anthropic",{"stop_reason":"tool_use"}, {},tool=True)
+
+    def test_stream_partial_success_marker_is_not_success(self):
+        bad = {
+            "chat":({"choices":[{"delta":{"content":"marker"},"finish_reason":"length"}]}, {"usage":{}}, "[DONE]"),
+            "responses":({"type":"response.output_text.delta","delta":"marker"}, {"type":"response.completed","response":{"status":"incomplete","usage":{}}}),
+            "anthropic":({"type":"message_start","message":{"usage":{}}},{"type":"content_block_delta","delta":{"text":"marker"}},{"type":"message_delta","delta":{"stop_reason":"max_tokens"}},{"type":"message_stop"}),
+            "gemini":({"candidates":[{"content":{"parts":[{"text":"marker"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{}},),
+        }
+        for proto,wire in bad.items():
+            with self.subTest(proto=proto):
+                with self.assertRaisesRegex(MatrixError,"sse_non_success_finish"):
+                    stream_answer(proto,frames(*wire))
+        with self.assertRaisesRegex(MatrixError,"sse_missing_finish_reason"):
+            stream_answer("anthropic", frames({"type":"message_start","message":{"usage":{}}},{"type":"content_block_delta","delta":{"text":"marker"}},{"type":"message_stop"}))
+
+    def test_http_truncation_keeps_case_evidence(self):
+        class Server(BaseHTTPRequestHandler):
+            def log_message(self,*args): pass
+            def do_GET(self):
+                body=b'{"data":[{"id":"m"}]}'
+                self.send_response(200)
+                self.send_header("Content-Length",str(len(body)+20))
+                self.send_header("x-request-id","matrix-truncated")
+                self.end_headers()
+                self.wfile.write(body)
+        with ThreadingHTTPServer(("127.0.0.1",0),Server) as server:
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            try:
+                c=Client("http://127.0.0.1:"+str(server.server_port),"synthetic-only",1,4)
+                with self.assertRaisesRegex(MatrixError,"truncated_http_body") as caught:
+                    c.exchange("chat","",None)
+                self.assertEqual(caught.exception.detail["request_id"],"matrix-truncated")
+                self.assertEqual(caught.exception.detail["http"],200)
+            finally:
+                server.shutdown();thread.join()
+
+    def test_negative_matrix_probes_distinguish_validation_and_success(self):
+        class ProbeClient:
+            count=0
+            limit=100
+            def exchange(self,proto,model,p=None,stream=False):
+                self.count+=1
+                if p is None:
+                    return {"data":[{"id":"m"}]}, {"http":200}
+                field={"chat":"messages","responses":"input","anthropic":"messages","gemini":"contents"}[proto]
+                if field not in p:
+                    raise MatrixError("http_error",http=400,param=field)
+                if isinstance(p[field],int):
+                    raise MatrixError("http_error",http=422,param=field)
+                if proto!="gemini" and "model" not in p:
+                    raise MatrixError("http_error",http=400,param="model")
+                if proto in ("chat","responses") and "max_tokens" in p:
+                    return {},{"http":200}  # A buggy gateway accepts conflicting aliases.
+                raise MatrixError("http_error",http=503,code="overloaded")
+        for proto in ("chat","responses","anthropic","gemini"):
+            with self.subTest(proto=proto):
+                report=run(ProbeClient(),[{"model":"m","protocol":proto,"negative":True}])
+                rows={row["case"]:row for row in report["results"]}
+                self.assertEqual(rows["negative_missing_input"]["status"],"pass")
+                self.assertTrue(rows["negative_missing_input"]["field_attributed"])
+                self.assertEqual(rows["negative_invalid_input_type"]["http"],422)
+                if proto!="gemini":
+                    self.assertEqual(rows["negative_missing_model"]["status"],"pass")
+                if proto in ("chat","responses"):
+                    self.assertEqual(rows["negative_conflicting_limit"]["kind"],"invalid_request_accepted")
+
+    def test_image_fixture_is_valid_and_protocol_specific(self):
+        for proto in ("chat","responses","anthropic","gemini"):
+            for color,rgb in (("RED",b"\xff\x00\x00"),("GREEN",b"\x00\xff\x00"),("BLUE",b"\x00\x00\xff")):
+                message=image_message(proto,color)
+                if proto=="chat":
+                    encoded=message["content"][1]["image_url"]["url"].split(",",1)[1]
+                elif proto=="responses":
+                    encoded=message["content"][1]["image_url"].split(",",1)[1]
+                elif proto=="anthropic":
+                    encoded=message["content"][1]["source"]["data"]
+                else:
+                    encoded=message["parts"][1]["inlineData"]["data"]
+                png=base64.b64decode(encoded,validate=True)
+                self.assertEqual(png[:8],b"\x89PNG\r\n\x1a\n")
+                offset=8
+                found=False
+                while offset<len(png):
+                    length=struct.unpack(">I",png[offset:offset+4])[0]
+                    kind=png[offset+4:offset+8]
+                    data=png[offset+8:offset+8+length]
+                    self.assertEqual(struct.unpack(">I",png[offset+8+length:offset+12+length])[0],zlib.crc32(kind+data)&0xffffffff)
+                    if kind==b"IDAT":
+                        self.assertEqual(zlib.decompress(data),(b"\x00"+rgb*32)*32)
+                        found=True
+                    offset+=length+12
+                self.assertTrue(found)
+
+    def test_structured_error_details(self):
+        error={"error":{"status":"INVALID_ARGUMENT","details":[{"fieldViolations":[{"field":"contents[0].parts","description":"SECRET"}]}]}}
+        self.assertEqual(error_details(error),{"status":"INVALID_ARGUMENT","param":"contents[0].parts"})
 
     def test_usage_counter_and_bound_diagnostics(self):
         target={"tokens":32,"cache_write":True}

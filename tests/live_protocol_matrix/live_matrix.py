@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Bounded real HTTP protocol matrix. No account creation, retries or secrets in reports."""
 import argparse
+import base64
+import http.client
 import json
 import os
 import re
 import secrets
+import struct
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 PROTOCOLS = ("chat", "responses", "anthropic", "gemini")
 MAX_BODY = 2 * 1024 * 1024
@@ -34,6 +38,23 @@ def error_details(obj):
             result[key] = value
         elif isinstance(value, int) and not isinstance(value, bool):
             result[key] = value
+    # Only extract structured field names, never descriptions or values.
+    if "param" not in result:
+        details = err.get("details")
+        if isinstance(details, list):
+            for detail in details[:8]:
+                if not isinstance(detail, dict):
+                    continue
+                violations = detail.get("fieldViolations")
+                if not isinstance(violations, list):
+                    continue
+                for violation in violations[:8]:
+                    field = violation.get("field") if isinstance(violation, dict) else None
+                    if isinstance(field, str) and FIELD.fullmatch(field):
+                        result["param"] = field
+                        break
+                if "param" in result:
+                    break
     msg = err.get("message")
     if isinstance(msg, str):
         match = FIELD_HINT.search(msg)
@@ -134,19 +155,32 @@ def stream_answer(protocol, frames):
                 delta = choice.get("delta", {}).get("content")
                 if isinstance(delta, str):
                     text.append(delta)
-                if choice.get("finish_reason"):
+                reason = choice.get("finish_reason")
+                if reason is not None:
+                    if reason != "stop":
+                        raise MatrixError("sse_non_success_finish", frames=frame_count)
                     stopped = True
             usage |= isinstance(obj.get("usage"), dict)
         elif protocol == "responses":
             if typ == "response.output_text.delta":
                 text.append(obj.get("delta", ""))
             if typ == "response.completed":
+                if obj.get("response", {}).get("status") != "completed":
+                    raise MatrixError("sse_non_success_finish", frames=frame_count)
                 terminal = True
                 usage |= isinstance(obj.get("response", {}).get("usage"), dict)
         elif protocol == "anthropic":
             if typ == "content_block_delta":
                 text.append(obj.get("delta", {}).get("text", ""))
+            if typ == "message_delta":
+                reason = obj.get("delta", {}).get("stop_reason")
+                if reason is not None:
+                    if reason not in ("end_turn", "stop_sequence"):
+                        raise MatrixError("sse_non_success_finish", frames=frame_count)
+                    stopped = True
             if typ == "message_stop":
+                if not stopped:
+                    raise MatrixError("sse_missing_finish_reason", frames=frame_count)
                 terminal = True
             usage |= isinstance(obj.get("usage"), dict) or isinstance(obj.get("message", {}).get("usage"), dict)
         else:
@@ -154,7 +188,11 @@ def stream_answer(protocol, frames):
                 for part in candidate.get("content", {}).get("parts", []):
                     if not part.get("thought"):
                         text.append(part.get("text", ""))
-                stopped |= bool(candidate.get("finishReason"))
+                reason = candidate.get("finishReason")
+                if reason is not None:
+                    if reason != "STOP":
+                        raise MatrixError("sse_non_success_finish", frames=frame_count)
+                    stopped = True
             usage |= isinstance(obj.get("usageMetadata"), dict)
     if protocol == "gemini":
         terminal = stopped  # Gemini has no separate sentinel.
@@ -207,6 +245,7 @@ class Client:
         body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(self.base + path, data=body, headers=headers)
         start = time.monotonic()
+        detail = {}
         try:
             with self.opener.open(req, timeout=self.timeout) as response:
                 request_id = response.headers.get("x-request-id", "")
@@ -220,6 +259,8 @@ class Client:
                             raise MatrixError("deadline", **detail)
                         line = response.readline(MAX_BODY + 1 - size)
                         if not line:
+                            if response.length is not None and response.length != 0:
+                                raise MatrixError("truncated_http_body", **detail)
                             break
                         size += len(line)
                         if size > MAX_BODY:
@@ -240,7 +281,7 @@ class Client:
         except urllib.error.HTTPError as exc:
             try:
                 info = error_details(json.loads(exc.read(16384)))
-            except (ValueError, OSError):
+            except (ValueError, OSError, http.client.HTTPException):
                 info = {}
             finally:
                 exc.close()
@@ -248,10 +289,15 @@ class Client:
             if FIELD.fullmatch(rid):
                 info["request_id"] = rid
             raise MatrixError("http_error", http=exc.code, **info) from None
-        except (TimeoutError, urllib.error.URLError, OSError):
-            raise MatrixError("transport_error") from None
+        except MatrixError as err:
+            err.detail = detail | err.detail
+            raise
+        except http.client.IncompleteRead:
+            raise MatrixError("truncated_http_body", **detail) from None
+        except (TimeoutError, urllib.error.URLError, OSError, http.client.HTTPException):
+            raise MatrixError("transport_error", **detail) from None
         except (ValueError, UnicodeError, TypeError, KeyError, AttributeError):
-            raise MatrixError("malformed_response") from None
+            raise MatrixError("malformed_response", **detail) from None
 
 
 def payload(protocol, model, messages, tokens, stream=False):
@@ -285,6 +331,51 @@ def read_answer(protocol, response):
         return "".join(p.get("text", "") for p in item["parts"] if not p.get("thought")), item, isinstance(response.get("usageMetadata"), dict)
     except (KeyError, IndexError, TypeError, AttributeError):
         raise MatrixError("missing_response_fields") from None
+
+
+def ensure_finished(protocol, response, detail, *, tool=False):
+    """A text marker in an incomplete or filtered response is not a pass."""
+    try:
+        if protocol == "chat":
+            reason = response["choices"][0].get("finish_reason")
+            expected = ("tool_calls", "function_call") if tool else ("stop",)
+        elif protocol == "responses":
+            reason = response.get("status")
+            expected = ("completed",)
+        elif protocol == "anthropic":
+            reason = response.get("stop_reason")
+            expected = ("tool_use",) if tool else ("end_turn", "stop_sequence")
+        else:
+            reason = response["candidates"][0].get("finishReason")
+            expected = ("STOP",)
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise MatrixError("missing_finish_reason", **detail) from None
+    if reason is None:
+        raise MatrixError("missing_finish_reason", **detail)
+    if reason not in expected:
+        safe = reason if isinstance(reason, str) and FIELD.fullmatch(reason) else "unrecognized"
+        raise MatrixError("non_success_finish", finish_reason=safe, **detail)
+
+
+def image_message(protocol, color):
+    # Generated 32x32 RGB fixture: no external fetch or repository binary.
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    rgb = {"RED":b"\xff\x00\x00", "GREEN":b"\x00\xff\x00", "BLUE":b"\x00\x00\xff"}[color]
+    pixels = (b"\x00" + rgb * 32) * 32
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", 32, 32, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+    encoded = base64.b64encode(png).decode("ascii")
+    prompt = "Look at the image. Is its color RED, GREEN or BLUE? Reply with just the color word."
+    url = "data:image/png;base64," + encoded
+    if protocol == "chat":
+        return {"role":"user","content":[{"type":"text","text":prompt},{"type":"image_url","image_url":{"url":url}}]}
+    if protocol == "responses":
+        return {"role":"user","content":[{"type":"input_text","text":prompt},{"type":"input_image","image_url":url}]}
+    if protocol == "anthropic":
+        return {"role":"user","content":[{"type":"text","text":prompt},{"type":"image","source":{"type":"base64","media_type":"image/png","data":encoded}}]}
+    return {"role":"user","parts":[{"text":prompt},{"inlineData":{"mimeType":"image/png","data":encoded}}]}
 
 
 def tools_payload(protocol, p):
@@ -349,7 +440,7 @@ def validate_targets(raw):
         raise ValueError("targets must be a nonempty JSON array of at most 100 entries")
     seen = set()
     for target in data:
-        if not isinstance(target, dict) or set(target) - {"model", "protocol", "tools", "fields", "tokens", "cache_write"}:
+        if not isinstance(target, dict) or set(target) - {"model", "protocol", "tools", "fields", "tokens", "cache_write", "negative", "vision"}:
             raise ValueError("invalid target keys")
         model, proto = target.get("model"), target.get("protocol")
         if not isinstance(model, str) or not model or len(model) > 200 or proto not in PROTOCOLS or (model, proto) in seen:
@@ -357,8 +448,8 @@ def validate_targets(raw):
         seen.add((model, proto))
         if target.get("cache_write") and proto == "gemini":
             raise ValueError("Gemini does not expose this cache-write aggregate")
-        if any(type(target.get(flag, False)) is not bool for flag in ("tools", "fields", "cache_write")):
-            raise ValueError("tools/fields/cache_write must be booleans")
+        if any(type(target.get(flag, False)) is not bool for flag in ("tools", "fields", "cache_write", "negative", "vision")):
+            raise ValueError("tools/fields/cache_write/negative/vision must be booleans")
         if type(target.get("tokens", 128)) is not int or not 32 <= target.get("tokens", 128) <= 512:
             raise ValueError("tokens must be an integer in 32..512")
     return data
@@ -393,10 +484,12 @@ def run(client, targets):
         proto, model, tokens = target["protocol"], target["model"], target.get("tokens", 128)
         marker = "LMM" + secrets.token_hex(4).upper()
         first = user(proto, "Remember the code " + marker + ". Reply with that exact code only. UTF-8 check: 中文。")
-        def nonstream(messages, mutate=lambda p: p):
+        def nonstream(messages, mutate=lambda p: p, expected=marker, exact=False):
             response, detail = client.exchange(proto, model, mutate(payload(proto, model, messages, tokens)))
+            ensure_finished(proto, response, detail)
             answer, assistant, usage = read_answer(proto, response)
-            if not isinstance(answer, str) or marker not in answer:
+            matches = isinstance(answer, str) and (answer.strip().upper().rstrip(".") == expected if exact else expected in answer)
+            if not matches:
                 raise MatrixError("expected_marker_missing", **detail)
             if not usage:
                 raise MatrixError("missing_usage", **detail)
@@ -438,10 +531,39 @@ def run(client, targets):
                         p.pop("max_completion_tokens", None)
                     return p | fields
                 case(target, "field_" + name, lambda: nonstream([first], mutate))
+        if target.get("negative"):
+            field = {"chat":"messages","responses":"input","anthropic":"messages","gemini":"contents"}[proto]
+            def reject(p, expected_field):
+                try:
+                    client.exchange(proto, model, p)
+                except MatrixError as err:
+                    if err.kind != "http_error" or err.detail.get("http") not in (400, 422):
+                        raise
+                    info = err.detail
+                    if not any(k in info for k in ("code", "type", "status", "param", "field_hint", "message_class")):
+                        raise MatrixError("unstructured_validation_error", **info) from None
+                    attributed = any(expected_field in str(info.get(k, "")) for k in ("param", "field_hint"))
+                    return None, info | {"expected_field":expected_field, "field_attributed":attributed}
+                raise MatrixError("invalid_request_accepted", expected_field=expected_field)
+            base = payload(proto, model, [first], tokens)
+            missing = dict(base)
+            missing.pop(field)
+            case(target, "negative_missing_input", lambda: reject(missing, field))
+            case(target, "negative_invalid_input_type", lambda: reject(base | {field: 7}, field))
+            if proto != "gemini":
+                missing_model = dict(base)
+                missing_model.pop("model")
+                case(target, "negative_missing_model", lambda: reject(missing_model, "model"))
+            if proto in ("chat", "responses"):
+                case(target, "negative_conflicting_limit", lambda: reject(base | {"max_tokens":tokens + 1}, "max_tokens"))
+        if target.get("vision"):
+            color = secrets.choice(("RED", "GREEN", "BLUE"))
+            case(target, "image_input", lambda: nonstream([image_message(proto, color)], expected=color, exact=True))
         if target.get("tools"):
             request = user(proto, "Call matrix_echo with value " + marker + ". After the tool result, reply with that exact value.")
             def invoke():
                 response, detail = client.exchange(proto, model, tools_payload(proto, payload(proto, model, [request], tokens)))
+                ensure_finished(proto, response, detail, tool=True)
                 _, _, usage = read_answer(proto, response)
                 if not usage:
                     raise MatrixError("missing_usage", **detail)
