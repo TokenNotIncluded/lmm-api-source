@@ -212,14 +212,21 @@ fn completed(receipt: Receipt, query: bool) -> Response {
 struct GenerationInput {
     prompt: String,
     model: String,
-    #[serde(default = "one")]
+    #[serde(default = "one", deserialize_with = "nullable_one")]
     n: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable_string")]
     size: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable_string")]
     quality: String,
-    #[serde(default = "format_default")]
+    #[serde(default = "format_default", deserialize_with = "nullable_string")]
     response_format: String,
+    stream: Option<bool>,
+}
+fn nullable_one<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    Ok(Option::<u32>::deserialize(d)?.unwrap_or_else(one))
+}
+fn nullable_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 fn one() -> u32 {
     1
@@ -231,6 +238,11 @@ fn format_default() -> String {
     String::new()
 }
 fn drawing(input: GenerationInput) -> Result<(DrawingInput, String), RelayError> {
+    if input.stream == Some(true) {
+        return Err(RelayError::Unsupported(
+            "image streaming requires a reviewed streaming and settlement contract",
+        ));
+    }
     if input.prompt.is_empty()
         || input.prompt.len() > METADATA_BYTES
         || input.model.is_empty()
@@ -273,6 +285,10 @@ fn generation_input(bytes: &[u8]) -> Result<(DrawingInput, String), RelayError> 
             "partial_images",
             "prompt_rewriter",
             "svg_model",
+            "svg",
+            "complexity",
+            "frame_count",
+            "frame_duration_ms",
             "image",
             "mask",
             "input_fidelity",
@@ -525,6 +541,7 @@ fn multipart_metadata(
         response_format: fields
             .remove("response_format")
             .unwrap_or_else(format_default),
+        stream: None,
     };
     if !fields.is_empty() {
         return Err(RelayError::Unsupported("unsupported image metadata"));
@@ -705,7 +722,7 @@ mod tests {
             r#"{"prompt":"a","model":"m","payer":1}"#,
             r#"{"prompt":"a","model":"m","url":"https://evil.invalid"}"#,
             r#"{"prompt":"a","model":"m","response_format":"unsupported"}"#,
-            r#"{"prompt":"a","model":"m","quality":null}"#,
+            r#"{"prompt":"a","model":"m","quality":123}"#,
         ] {
             assert!(generation_input(body.as_bytes()).is_err());
         }
@@ -719,9 +736,16 @@ mod tests {
         let (input, format) = generation_input(br#"{"model":"m","prompt":"draw","model":"m","size":"1024x1024","response_format":"b64_json","sdk_extension":{"x":1}}"#).unwrap();
         assert_eq!(input.size, "1024x1024");
         assert_eq!(format, "b64_json");
+        let (defaults, format) = generation_input(br#"{"model":"m","prompt":"draw","size":null,"quality":null,"response_format":null,"n":null,"stream":false}"#).unwrap();
+        assert_eq!(defaults.n, 1);
+        assert!(defaults.size.is_empty() && defaults.quality.is_empty() && format.is_empty());
         for raw in [
             br#"{"model":"m","prompt":"draw","output_format":"webp"}"#.as_slice(),
             br#"{"model":"m","prompt":"draw","partial_images":1}"#.as_slice(),
+            br#"{"model":"m","prompt":"draw","svg":{"model":"m"}}"#.as_slice(),
+            br#"{"model":"m","prompt":"draw","frame_count":3}"#.as_slice(),
+            br#"{"model":"m","prompt":"draw","complexity":"high"}"#.as_slice(),
+            br#"{"model":"m","prompt":"draw","stream":true}"#.as_slice(),
             br#"{"model":"m","prompt":"draw","payer":"other"}"#.as_slice(),
         ] {
             assert!(generation_input(raw).is_err());
