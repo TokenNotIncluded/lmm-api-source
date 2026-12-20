@@ -92,6 +92,7 @@ jobs:
             extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not
             standard_unsupported_controls_and_malformed_known_values_stay_visible
             arbitrary_tool_payloads_and_schema_order_are_opaque
+            gemini_documented_snake_case_is_canonical_and_conflicts_fail
             vision_inline_images_convert_to_all_four_protocols_in_order
             vision_responses_detail_survives_openai_conversion_and_rejects_loss
             opaque_responses_originator_is_not_sent_to_the_provider

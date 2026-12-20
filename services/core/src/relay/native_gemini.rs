@@ -94,11 +94,15 @@ pub(crate) fn parse(
         .as_object_mut()
         .ok_or(RelayError::Invalid("expected Gemini object"))?;
     // Some Gemini-compatible clients repeat the model from the decoded URL.
-    // The path alone selects the route and price. Do not infer alias equivalence.
+    // The path alone selects the route and price. The documented models/
+    // resource-name prefix is not a different model or a routing alias.
     let redundant_model = object.remove("model");
     if let Some(body_model) = redundant_model.as_ref() {
         let body_model = string(body_model)?;
-        if body_model.is_empty() || body_model.len() > 256 || body_model != model {
+        if body_model.is_empty()
+            || body_model.len() > 256
+            || (body_model != model && body_model.strip_prefix("models/") != Some(model))
+        {
             return Err(RelayError::Invalid(
                 "Gemini body model must match URL model",
             ));

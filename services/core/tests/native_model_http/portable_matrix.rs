@@ -224,8 +224,14 @@ fn with_request_extensions(protocol: Protocol, body: &mut Value, vision: bool) {
             body["contents"][0]["lmm_future_message"] = marker.clone();
             body["contents"][0]["parts"][0]["lmm_future_part"] = marker;
             body["generationConfig"]["lmm_future_config"] = true.into();
+            let config = body
+                .as_object_mut()
+                .unwrap()
+                .remove("generationConfig")
+                .unwrap();
+            body["generation_config"] = config;
             if vision {
-                body["contents"][0]["parts"].as_array_mut().unwrap().push(json!({"inlineData":{"mimeType":"image/png","data":PNG,"lmm_future_image":true},"lmm_future_part":42}));
+                body["contents"][0]["parts"].as_array_mut().unwrap().push(json!({"inline_data":{"mime_type":"image/png","data":PNG,"lmm_future_image":true},"lmm_future_part":42}));
             }
         }
         _ => unreachable!(),

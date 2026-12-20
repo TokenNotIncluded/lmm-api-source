@@ -596,6 +596,75 @@ impl Scope {
     }
 }
 
+// Google's REST examples and SDKs use both protobuf JSON spellings.
+// Only documented, explicitly known aliases are canonicalized; never rename
+// arbitrary keys inside a schema or function payload.
+fn gemini_alias(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "system_instruction" => "systemInstruction",
+        "generation_config" => "generationConfig",
+        "tool_config" => "toolConfig",
+        "safety_settings" => "safetySettings",
+        "cached_content" => "cachedContent",
+        "cache_control" => "cacheControl",
+        "continuation_token" => "continuationToken",
+        "model_armor_config" => "modelArmorConfig",
+        "inline_data" => "inlineData",
+        "file_data" => "fileData",
+        "mime_type" => "mimeType",
+        "file_uri" => "fileUri",
+        "display_name" => "displayName",
+        "function_call" => "functionCall",
+        "function_response" => "functionResponse",
+        "thought_signature" => "thoughtSignature",
+        "executable_code" => "executableCode",
+        "code_execution_result" => "codeExecutionResult",
+        "video_metadata" => "videoMetadata",
+        "media_resolution" => "mediaResolution",
+        "part_metadata" => "partMetadata",
+        "function_declarations" => "functionDeclarations",
+        "function_calling_config" => "functionCallingConfig",
+        "allowed_function_names" => "allowedFunctionNames",
+        "parameters_json_schema" => "parametersJsonSchema",
+        "response_json_schema" => "responseJsonSchema",
+        "response_schema" => "responseSchema",
+        "will_continue" => "willContinue",
+        "google_search" => "googleSearch",
+        "google_search_retrieval" => "googleSearchRetrieval",
+        "code_execution" => "codeExecution",
+        "url_context" => "urlContext",
+        "file_search" => "fileSearch",
+        "computer_use" => "computerUse",
+        "enterprise_web_search" => "enterpriseWebSearch",
+        "google_maps" => "googleMaps",
+        "mcp_servers" => "mcpServers",
+        "max_output_tokens" => "maxOutputTokens",
+        "top_p" => "topP",
+        "top_k" => "topK",
+        "stop_sequences" => "stopSequences",
+        "candidate_count" => "candidateCount",
+        "thinking_config" => "thinkingConfig",
+        "include_thoughts" => "includeThoughts",
+        "thinking_budget" => "thinkingBudget",
+        "thinking_level" => "thinkingLevel",
+        "image_config" => "imageConfig",
+        "image_size" => "imageSize",
+        "aspect_ratio" => "aspectRatio",
+        "response_mime_type" => "responseMimeType",
+        "response_modalities" => "responseModalities",
+        "presence_penalty" => "presencePenalty",
+        "frequency_penalty" => "frequencyPenalty",
+        "response_logprobs" => "responseLogprobs",
+        "speech_config" => "speechConfig",
+        "audio_timestamp" => "audioTimestamp",
+        "enable_enhanced_civic_answers" => "enableEnhancedCivicAnswers",
+        "routing_config" => "routingConfig",
+        "model_selection_config" => "modelSelectionConfig",
+        "retrieval_config" => "retrievalConfig",
+        _ => return None,
+    })
+}
+
 fn rewrite<'a>(
     body: &'a [u8],
     scope: Scope,
@@ -639,7 +708,15 @@ fn rewrite<'a>(
     let members: Members<'_> = serde_json::from_slice(body)?;
     let mut changed = members.repeated;
     let mut retained = Vec::with_capacity(members.fields.len());
-    for (key, raw) in members.fields {
+    let mut aliases = BTreeMap::<String, usize>::new();
+    for (mut key, raw) in members.fields {
+        if client == ClientProtocol::Gemini {
+            if let Some(canonical) = gemini_alias(&key).filter(|name| scope.fields().contains(name))
+            {
+                key = canonical.to_owned();
+                changed = true;
+            }
+        }
         let text = raw.get().trim();
         // Ignore unrecognized extension members by default, never forward them.
         // Recognized case variants remain for strict validation; do not guess.
@@ -653,6 +730,19 @@ fn rewrite<'a>(
             Cow::Borrowed(raw.get().as_bytes())
         };
         changed |= matches!(projected, Cow::Owned(_));
+        if let Some(&i) = aliases.get(&key) {
+            let (_, previous): &(String, Cow<'_, [u8]>) = &retained[i];
+            let same = unique_json::parse(previous.as_ref())
+                .ok()
+                .zip(unique_json::parse(projected.as_ref()).ok())
+                .is_some_and(|(a, b)| a == b);
+            if !same {
+                return Err(serde::de::Error::custom("conflicting Gemini field aliases"));
+            }
+            changed = true;
+            continue;
+        }
+        aliases.insert(key.clone(), retained.len());
         retained.push((key, projected));
     }
     if !changed {
@@ -861,5 +951,36 @@ mod tests {
         )
         .unwrap();
         assert!(req.upstream_to(UpstreamProtocol::Chat, "chosen").is_ok());
+    }
+
+    #[test]
+    fn gemini_documented_snake_case_is_canonical_and_conflicts_fail() {
+        let raw = br#"{"model":"models/m","system_instruction":{"parts":[{"text":"system"}]},"contents":[{"parts":[{"inline_data":{"mime_type":"image/png","data":"AQID"}}]}],"generation_config":{"max_output_tokens":32,"maxOutputTokens":32,"thinking_config":{"include_thoughts":true,"thinking_level":"low"}}}"#;
+        let mut req =
+            crate::relay::native_gemini::parse("m", false, raw, &Limits::default()).unwrap();
+        assert_eq!(req.explicit_max_output_tokens, Some(32));
+        req.set_http_passthrough_body(axum::body::Bytes::copy_from_slice(raw))
+            .unwrap();
+        let wire: serde_json::Value =
+            serde_json::from_slice(req.original_http_body.as_deref().unwrap()).unwrap();
+        assert!(wire.get("model").is_none());
+        assert_eq!(wire["generationConfig"]["maxOutputTokens"], 32);
+        assert_eq!(
+            wire["contents"][0]["parts"][0]["inlineData"]["mimeType"],
+            "image/png"
+        );
+        assert_eq!(
+            wire["generationConfig"]["thinkingConfig"]["includeThoughts"],
+            true
+        );
+        assert!(wire.get("generation_config").is_none());
+        for bad in [
+            br#"{"contents":[{"parts":[{"text":"hi"}]}],"generation_config":{"max_output_tokens":32,"maxOutputTokens":64}}"#.as_slice(),
+            br#"{"contents":[{"parts":[{"inline_data":{"mime_type":"image/png","mimeType":"image/jpeg","data":"AQID"}}]}]}"#.as_slice(),
+            br#"{"model":"models/foreign","contents":[{"parts":[{"text":"hi"}]}]}"#.as_slice(),
+            br#"{"contents":[{"parts":[{"text":"hi"}]}],"generation_config":{"response_mime_type":"application/json"}}"#.as_slice(),
+        ] {
+            assert!(crate::relay::native_gemini::parse("m", false, bad, &Limits::default()).is_err());
+        }
     }
 }
