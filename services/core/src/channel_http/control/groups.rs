@@ -7,14 +7,16 @@ use crate::routing::{MAX_MULTIPLIER, ModelGroup, valid_group_name};
 enum GroupChange {
     Create { group: String, multiplier_ppm: u32 },
     Rename { group: String, display_name: String },
+    SetEnabled { group: String, enabled: bool },
     Delete { group: String },
 }
 impl GroupChange {
     fn group(&self) -> &str {
         match self {
-            Self::Create { group, .. } | Self::Rename { group, .. } | Self::Delete { group } => {
-                group
-            }
+            Self::Create { group, .. }
+            | Self::Rename { group, .. }
+            | Self::SetEnabled { group, .. }
+            | Self::Delete { group } => group,
         }
     }
 
@@ -66,6 +68,11 @@ impl GroupChange {
                 }
                 return Ok(());
             }
+            Self::SetEnabled { enabled, .. } => {
+                let position = position.ok_or(ManagementError::RoutingGroupMissing)?;
+                document.routing.groups[position].enabled = *enabled;
+                return Ok(());
+            }
             Self::Delete { .. } => {
                 let position = position.ok_or(ManagementError::RoutingGroupMissing)?;
                 if document.routing.routes.iter().any(|r| r.group == group)
@@ -91,7 +98,7 @@ impl GroupChange {
                 document.pricing.rules.retain(|rule| rule.group != group);
             }
         }
-        // Only these new releases change effective pricing policy. Old prices,
+        // Creating or deleting a group changes its pricing policy. Old prices,
         // drafts and settlements keep their original version and values.
         document.pricing.version = document
             .pricing

@@ -13,11 +13,18 @@ import {
 export type GroupEditor =
   | { operation: 'create' }
   | { operation: 'rename' | 'delete'; group: string; displayName: string }
+  | {
+      operation: 'set_enabled'
+      group: string
+      displayName: string
+      enabled: boolean
+    }
 
 export type GroupChange =
   | { operation: 'create'; group: string; multiplier_ppm: number }
   | { operation: 'rename'; group: string; display_name: string }
   | { operation: 'delete'; group: string }
+  | { operation: 'set_enabled'; group: string; enabled: boolean }
 
 const path = `${NATIVE_ROOT}/groups`
 const previewSchema = z.object({
@@ -56,19 +63,21 @@ export async function saveRoutingGroup(
   )
   try {
     const latest = await getNativeConfiguration(scope)
-    const exists = latest.routing.groups.some(
+    const group = latest.routing.groups.find(
       ({ name }) => name === change.group
     )
     const label = routingGroupDisplayName(latest, change.group)
     const reflected =
       change.operation === 'create'
-        ? exists &&
+        ? !!group &&
           latest.bindings.official_prices?.group_multipliers_ppm[
             change.group
           ] === change.multiplier_ppm
         : change.operation === 'rename'
-          ? exists && label === change.display_name
-          : !exists
+          ? !!group && label === change.display_name
+          : change.operation === 'set_enabled'
+            ? group?.enabled === change.enabled
+            : !group
     if (
       reflected &&
       latest.version.routing >= result.version.routing &&

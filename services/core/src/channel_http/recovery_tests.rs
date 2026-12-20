@@ -1006,6 +1006,66 @@ async fn pending_models_survive_recovery_and_require_confirmed_priced_routes(poo
 mod browser_settlement_test;
 
 #[sqlx::test(migrations = false)]
+async fn routing_group_status_blocks_new_routes_and_preserves_prices(pool: PgPool) {
+    const CONFIG: &str = "/core/v1/admin/routing/configuration";
+    const GROUPS: &str = "/core/v1/admin/routing/groups";
+    const PREVIEW: &str = "/core/v1/admin/routing/groups/preview";
+    let (app, gateway, admin, ordinary) = vault_app(&pool).await;
+    let original = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    assert!(gateway.dashboard_routing().route(route_request()).is_ok());
+
+    let mut disable = json!({
+        "expected_version": original["version"],
+        "change": {"operation": "set_enabled", "group": "default", "enabled": false}
+    });
+    assert_eq!(
+        request(app.clone(), "POST", PREVIEW, &ordinary, disable.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let preview = success(&app, "POST", PREVIEW, &admin, disable.clone()).await;
+    assert_eq!(preview["saved"], false);
+    assert!(gateway.dashboard_routing().route(route_request()).is_ok());
+    disable["confirmation_digest"] = preview["confirmation_digest"].clone();
+    assert_eq!(
+        request(app.clone(), "PUT", GROUPS, &ordinary, disable.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let disabled = success(&app, "PUT", GROUPS, &admin, disable.clone()).await;
+    let after = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    assert_eq!(after["version"], disabled["version"]);
+    assert_eq!(after["version"]["pricing"], original["version"]["pricing"]);
+    assert_eq!(after["routing"]["groups"][0]["enabled"], false);
+    assert_eq!(after["routing"]["routes"], original["routing"]["routes"]);
+    assert_eq!(after["prices"], original["prices"]);
+    assert!(matches!(
+        gateway.dashboard_routing().route(route_request()),
+        Err(lmm_core::routing::RoutingError::GroupDisabled)
+    ));
+    assert_eq!(
+        request(app.clone(), "PUT", GROUPS, &admin, disable).await.0,
+        StatusCode::CONFLICT
+    );
+
+    let mut enable = json!({
+        "expected_version": disabled["version"],
+        "change": {"operation": "set_enabled", "group": "default", "enabled": true}
+    });
+    let preview = success(&app, "POST", PREVIEW, &admin, enable.clone()).await;
+    enable["confirmation_digest"] = preview["confirmation_digest"].clone();
+    let enabled = success(&app, "PUT", GROUPS, &admin, enable).await;
+    let after = success(&app, "GET", CONFIG, &admin, Value::Null).await;
+    assert_eq!(after["version"], enabled["version"]);
+    assert_eq!(after["routing"]["groups"], original["routing"]["groups"]);
+    assert_eq!(after["routing"]["routes"], original["routing"]["routes"]);
+    assert_eq!(after["prices"], original["prices"]);
+    assert!(gateway.dashboard_routing().route(route_request()).is_ok());
+}
+
+#[sqlx::test(migrations = false)]
 async fn routing_group_lifecycle_preserves_ids_prices_and_active_references(pool: PgPool) {
     const CONFIG: &str = "/core/v1/admin/routing/configuration";
     const GROUPS: &str = "/core/v1/admin/routing/groups";

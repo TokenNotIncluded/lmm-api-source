@@ -57,7 +57,11 @@ export function GroupPricingDialog({
       ? t('Add group')
       : editor.operation === 'rename'
         ? t('Rename group')
-        : t('Delete group')
+        : editor.operation === 'set_enabled'
+          ? editor.enabled
+            ? t('Enable {{name}}?', { name: editor.displayName })
+            : t('Disable {{name}}?', { name: editor.displayName })
+          : t('Delete group')
   const multiplier = usdToMicros(amount.trim().replace(/^\./, '0.'))
   const invalidMultiplier = multiplier === null || multiplier > 1_000_000_000
 
@@ -126,6 +130,12 @@ export function GroupPricingDialog({
           group: editor.group,
           display_name: value,
         })
+      } else if (editor.operation === 'set_enabled') {
+        await onSave({
+          operation: 'set_enabled',
+          group: editor.group,
+          enabled: editor.enabled,
+        })
       } else if (editor.operation === 'delete') {
         await onSave({ operation: 'delete', group: editor.group })
       }
@@ -149,9 +159,13 @@ export function GroupPricingDialog({
           ? t('Use a unique group ID with up to 64 characters and no spaces.')
           : editor.operation === 'rename'
             ? t('API keys and routing use the group ID.')
-            : t('Delete group “{{name}}”? Past charges are kept.', {
-                name: editor.displayName,
-              })
+            : editor.operation === 'set_enabled'
+              ? t(
+                  'Review these changes before they apply to new requests. Existing price snapshots remain unchanged.'
+                )
+              : t('Delete group “{{name}}”? Past charges are kept.', {
+                  name: editor.displayName,
+                })
       }
     >
       <form
@@ -167,7 +181,7 @@ export function GroupPricingDialog({
             <p className='font-mono break-all'>{editor.group}</p>
           </div>
         )}
-        {editor.operation !== 'delete' && (
+        {(editor.operation === 'create' || editor.operation === 'rename') && (
           <label className='block space-y-1 text-sm'>
             <span>
               {editor.operation === 'create'
@@ -229,10 +243,21 @@ export function GroupPricingDialog({
           </Button>
           <Button
             type='submit'
-            variant={editor.operation === 'delete' ? 'destructive' : 'default'}
+            variant={
+              editor.operation === 'delete' ||
+              (editor.operation === 'set_enabled' && !editor.enabled)
+                ? 'destructive'
+                : 'default'
+            }
             disabled={invalid || busy || readbackFailed}
           >
-            {editor.operation === 'delete' ? t('Delete') : t('Save')}
+            {editor.operation === 'delete'
+              ? t('Delete')
+              : editor.operation === 'set_enabled'
+                ? editor.enabled
+                  ? t('Enable')
+                  : t('Disable')
+                : t('Save')}
           </Button>
         </div>
       </form>

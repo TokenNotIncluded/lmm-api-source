@@ -224,13 +224,18 @@ async function mount(
       } else if (config.url === '/core/v1/admin/routing/groups') {
         assert.equal(config.method, 'put')
         assert.equal(body.confirmation_digest, 'b'.repeat(64))
-        const { operation, group, display_name, multiplier_ppm } = body.change
+        const { operation, group, display_name, multiplier_ppm, enabled } =
+          body.change
         let groups = current.routing.groups
         if (operation === 'create') {
           groups = [...groups, { name: group, enabled: true }]
           multipliers[group] = multiplier_ppm
         } else if (operation === 'rename') {
           labels[group] = display_name
+        } else if (operation === 'set_enabled') {
+          groups = groups.map((item) =>
+            item.name === group ? { ...item, enabled } : item
+          )
         } else if (operation === 'delete') {
           groups = groups.filter(({ name }) => name !== group)
           delete labels[group]
@@ -238,7 +243,9 @@ async function mount(
         } else assert.fail(`Unexpected group operation: ${operation}`)
         const version = {
           routing: current.version.routing + 1,
-          pricing: current.version.pricing + (operation === 'rename' ? 0 : 1),
+          pricing:
+            current.version.pricing +
+            (operation === 'create' || operation === 'delete' ? 1 : 0),
         }
         const bindings = {
           ...current.bindings,
@@ -428,7 +435,7 @@ test('group pricing shows one group row with old description and editable multip
   assert.equal(field.value, '1.25')
 })
 
-test('group pricing creates a group, renames its display name and deletes it with readback', async () => {
+test('group pricing creates, renames, disables, enables and deletes a group with readback', async () => {
   section = 'group-pricing'
   const { container, writes } = await mount()
   await until(() => container.textContent?.includes('Add group') === true)
@@ -475,6 +482,31 @@ test('group pricing creates a group, renames its display name and deletes it wit
       !dialog()
   )
 
+  await clickButton('Disable', groupRow())
+  await until(
+    () => dialog()?.textContent?.includes('Disable Routing team?') === true
+  )
+  const disable = dialog()
+  assert.ok(disable)
+  await clickButton('Disable', disable)
+  await until(
+    () => groupRow()?.textContent?.includes('Disabled') === true && !dialog()
+  )
+  assert.equal(groupRow()?.querySelector('input')?.value, '0.25')
+  assert.equal(groupRow()?.querySelector('td')?.textContent, 'Routing team')
+
+  await clickButton('Enable', groupRow())
+  await until(
+    () => dialog()?.textContent?.includes('Enable Routing team?') === true
+  )
+  const enable = dialog()
+  assert.ok(enable)
+  await clickButton('Enable', enable)
+  await until(
+    () => groupRow()?.textContent?.includes('Enabled') === true && !dialog()
+  )
+  assert.equal(groupRow()?.querySelector('input')?.value, '0.25')
+
   await clickButton('Delete', groupRow())
   await until(
     () => dialog()?.textContent?.includes('Past charges are kept.') === true
@@ -494,10 +526,12 @@ test('group pricing creates a group, renames its display name and deletes it wit
         group: 'routing-team',
         display_name: 'Routing team',
       },
+      { operation: 'set_enabled', group: 'routing-team', enabled: false },
+      { operation: 'set_enabled', group: 'routing-team', enabled: true },
       { operation: 'delete', group: 'routing-team' },
     ]
   )
-  assert.equal(writes.length, 6)
+  assert.equal(writes.length, 10)
 })
 
 test('unavailable native configuration does not open a price editor', async () => {

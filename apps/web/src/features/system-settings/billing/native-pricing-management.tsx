@@ -9,6 +9,7 @@ import { Dialog } from '@/components/dialog'
 import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -404,6 +405,7 @@ function PricingWorkspace({
             <TableHead>{t('Group ID')}</TableHead>
             <TableHead>{t('Original group description')}</TableHead>
             <TableHead>{t('Group multiplier')}</TableHead>
+            <TableHead>{t('Status')}</TableHead>
             <TableHead className='min-w-36 text-right'>
               {t('Actions')}
             </TableHead>
@@ -412,7 +414,7 @@ function PricingWorkspace({
         <TableBody>
           {[...configuration.routing.groups]
             .sort((left, right) => left.name.localeCompare(right.name))
-            .map(({ name }) => {
+            .map(({ name, enabled }) => {
               const displayName = routingGroupDisplayName(configuration, name)
               const values = groupedMultipliers.get(name)
               const official =
@@ -458,6 +460,11 @@ function PricingWorkspace({
                       }}
                     />
                   </TableCell>
+                  <TableCell>
+                    <Badge variant={enabled ? 'success' : 'secondary'}>
+                      {enabled ? t('Enabled') : t('Disabled')}
+                    </Badge>
+                  </TableCell>
                   <TableCell className='text-right'>
                     <div className='flex flex-wrap justify-end gap-1'>
                       {changed && (
@@ -472,6 +479,23 @@ function PricingWorkspace({
                           {t('Confirm')}
                         </Button>
                       )}
+                      <Button
+                        type='button'
+                        variant='ghost'
+                        size='sm'
+                        disabled={unavailable}
+                        aria-label={`${enabled ? t('Disable') : t('Enable')} · ${name}`}
+                        onClick={() =>
+                          setGroupEditor({
+                            operation: 'set_enabled',
+                            group: name,
+                            displayName,
+                            enabled: !enabled,
+                          })
+                        }
+                      >
+                        {enabled ? t('Disable') : t('Enable')}
+                      </Button>
                       <Button
                         type='button'
                         variant='ghost'
