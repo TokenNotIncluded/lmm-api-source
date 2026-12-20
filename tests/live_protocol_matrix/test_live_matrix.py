@@ -259,6 +259,31 @@ class MatrixTests(unittest.TestCase):
         error={"error":{"status":"INVALID_ARGUMENT","details":[{"fieldViolations":[{"field":"contents[0].parts","description":"SECRET"}]}]}}
         self.assertEqual(error_details(error),{"status":"INVALID_ARGUMENT","param":"contents[0].parts"})
 
+    def test_usage_optional_counters_and_totals_are_consistent(self):
+        fixtures = [
+            ("chat",{"prompt_tokens":10,"completion_tokens":2,"total_tokens":9},"inconsistent_usage","usage_total_mismatch"),
+            ("responses",{"input_tokens":10,"output_tokens":2,"input_tokens_details":{"cached_tokens":11}},"inconsistent_usage","cache_read_above_input"),
+            ("responses",{"input_tokens":10,"output_tokens":2,"output_tokens_details":{"reasoning_tokens":3}},"inconsistent_usage","reasoning_above_output"),
+            ("responses",{"input_tokens":10,"output_tokens":2,"cache_creation_input_tokens":4,"input_tokens_details":{"cache_write_tokens":5}},"inconsistent_usage","cache_write_alias_mismatch"),
+            ("chat",{"prompt_tokens":10,"completion_tokens":2,"prompt_cache_hit_tokens":4,"prompt_cache_miss_tokens":7},"inconsistent_usage","cache_partition_mismatch"),
+            ("gemini",{"promptTokenCount":10,"candidatesTokenCount":2,"thoughtsTokenCount":-1},"invalid_usage_fields","thoughtsTokenCount"),
+            ("gemini",{"promptTokenCount":10,"candidatesTokenCount":2,"thoughtsTokenCount":5,"totalTokenCount":14},"inconsistent_usage","usage_total_mismatch"),
+            ("anthropic",{"input_tokens":1,"output_tokens":2,"cache_read_input_tokens":True},"invalid_usage_fields","cache_read_input_tokens"),
+            ("chat",{"prompt_tokens":10,"completion_tokens":2,"prompt_tokens_details":"bad"},"invalid_usage_fields","prompt_tokens_details"),
+        ]
+        for proto,raw,reason,field in fixtures:
+            with self.subTest(proto=proto,reason=reason,field=field):
+                detail=usage_evidence(proto,raw)
+                with self.assertRaisesRegex(MatrixError,reason):
+                    ensure_usage(detail,{"tokens":128})
+                self.assertIn(field,detail["usage_invalid"]+detail["usage_inconsistent"])
+        # Anthropic cache reads are not a subset of uncached input.
+        ensure_usage(usage_evidence("anthropic",{"input_tokens":1,"output_tokens":2,"cache_read_input_tokens":100,"cache_creation_input_tokens":0}),{"cache_write":True})
+        # Gemini totals may include undisclosed tool-use prompt tokens.
+        ensure_usage(usage_evidence("gemini",{"promptTokenCount":10,"candidatesTokenCount":2,"thoughtsTokenCount":3,"totalTokenCount":20}),{})
+        # Null optional counters are unknown, not malformed evidence.
+        ensure_usage(usage_evidence("responses",{"input_tokens":1,"output_tokens":2,"input_tokens_details":None}),{})
+
     def test_usage_counter_and_bound_diagnostics(self):
         target={"tokens":32,"cache_write":True}
         missing=usage_evidence("responses",{"input_tokens":100,"output_tokens":10})

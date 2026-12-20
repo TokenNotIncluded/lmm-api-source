@@ -96,30 +96,100 @@ def parse_sse(lines):
 
 
 def usage_evidence(protocol, raw):
-    """Use Core's protocol-specific counters, not a truthy usage object."""
+    """Check wire counters (not the supplier tariff or ledger)."""
+    invalid, inconsistent = [], []
+    if raw is not None and not isinstance(raw, dict):
+        invalid.append("usage")
     raw = raw if isinstance(raw, dict) else {}
     names = {"chat": ("prompt_tokens", "completion_tokens"),
              "responses": ("input_tokens", "output_tokens"),
              "anthropic": ("input_tokens", "output_tokens"),
              "gemini": ("promptTokenCount", "candidatesTokenCount")}[protocol]
-    def counter(obj, key):
-        value = obj.get(key) if isinstance(obj, dict) else None
-        return value if type(value) is int and value >= 0 else None
+    maximum = (1 << 64) - 1
+
+    def counter(obj, key, prefix=""):
+        if obj is None:
+            return None
+        if not isinstance(obj, dict):
+            if prefix and prefix not in invalid:
+                invalid.append(prefix)
+            return None
+        value = obj.get(key)
+        if value is None:
+            return None
+        if type(value) is int and 0 <= value <= maximum:
+            return value
+        invalid.append(prefix + "." + key if prefix else key)
+        return None
+
     input_count, output_count = (counter(raw, name) for name in names)
-    if protocol == "gemini" and output_count is not None:
-        output_count += counter(raw, "thoughtsTokenCount") or 0
-    details = raw.get("input_tokens_details" if protocol == "responses" else "prompt_tokens_details")
-    cache_write = [counter(raw, "cache_creation_input_tokens"),
-                   *(counter(details, name) for name in
-                     ("cached_creation_tokens", "cache_write_tokens", "cache_creation_input_tokens"))]
+    cache_write = []
+    if protocol in ("chat", "responses"):
+        input_key, output_key = (("prompt_tokens_details", "completion_tokens_details") if protocol == "chat"
+                                 else ("input_tokens_details", "output_tokens_details"))
+        details = raw.get(input_key)
+        cached = counter(details, "cached_tokens", input_key)
+        reasoning = counter(raw.get(output_key), "reasoning_tokens", output_key)
+        canonical_write = counter(raw, "cache_creation_input_tokens")
+        aliases = [counter(details, name, input_key) for name in
+                   ("cached_creation_tokens", "cache_write_tokens", "cache_creation_input_tokens")]
+        alias_max = max((v for v in aliases if v is not None), default=None)
+        if canonical_write is not None and alias_max is not None and canonical_write != alias_max:
+            inconsistent.append("cache_write_alias_mismatch")
+        cache_write = [canonical_write, *aliases]
+        if protocol == "chat":
+            hit = counter(raw, "prompt_cache_hit_tokens")
+            missed = counter(raw, "prompt_cache_miss_tokens")
+            if cached is not None and hit is not None and cached != hit:
+                inconsistent.append("cache_read_alias_mismatch")
+            if cached is None:
+                cached = hit
+            if missed is not None and input_count is not None:
+                if missed > input_count or (cached is not None and cached + missed != input_count):
+                    inconsistent.append("cache_partition_mismatch")
+        if input_count is not None and cached is not None and cached > input_count:
+            inconsistent.append("cache_read_above_input")
+        if output_count is not None and reasoning is not None and reasoning > output_count:
+            inconsistent.append("reasoning_above_output")
+        total = counter(raw, "total_tokens")
+        if total is not None and input_count is not None and output_count is not None and total != input_count + output_count:
+            inconsistent.append("usage_total_mismatch")
+    elif protocol == "anthropic":
+        # Anthropic reports disjoint uncached input, cache read and cache write.
+        # Do not compare either cache counter to uncached input.
+        counter(raw, "cache_read_input_tokens")
+        cache_write = [counter(raw, "cache_creation_input_tokens")]
+        thinking = counter(raw.get("output_tokens_details"), "thinking_tokens", "output_tokens_details")
+        if thinking is not None and output_count is not None and thinking > output_count:
+            inconsistent.append("reasoning_above_output")
+    else:
+        thoughts = counter(raw, "thoughtsTokenCount")
+        cached = counter(raw, "cachedContentTokenCount")
+        tool_prompt = counter(raw, "toolUsePromptTokenCount")
+        total = counter(raw, "totalTokenCount")
+        if output_count is not None:
+            output_count += thoughts or 0
+            if output_count > maximum:
+                inconsistent.append("usage_overflow")
+        if input_count is not None and cached is not None and cached > input_count:
+            inconsistent.append("cache_read_above_input")
+        if total is not None and input_count is not None and output_count is not None:
+            known = input_count + output_count + (tool_prompt or 0)
+            if known > total or (tool_prompt is not None and known != total):
+                inconsistent.append("usage_total_mismatch")
     return {"usage_input_tokens":input_count,"usage_output_tokens":output_count,
             "usage_missing":[name for name,value in zip(names,(input_count,output_count)) if value is None],
+            "usage_invalid":invalid, "usage_inconsistent":inconsistent,
             "cache_write_present":any(value is not None for value in cache_write)}
 
 
 def ensure_usage(detail, target):
+    if detail.get("usage_invalid"):
+        raise MatrixError("invalid_usage_fields", **detail)
     if detail.get("usage_missing"):
         raise MatrixError("missing_usage_fields", **detail)
+    if detail.get("usage_inconsistent"):
+        raise MatrixError("inconsistent_usage", **detail)
     if target.get("cache_write") and not detail.get("cache_write_present"):
         raise MatrixError("cache_write_aggregate_missing", **detail)
     if detail.get("usage_output_tokens", 0) > target.get("tokens", 128):
