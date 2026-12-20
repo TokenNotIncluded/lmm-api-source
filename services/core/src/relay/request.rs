@@ -1937,8 +1937,7 @@ impl Request {
             .get("client_metadata")
             .filter(|value| !value.is_null())
             .map(|metadata| {
-                Self::validate_responses_client_metadata(metadata)?;
-                Ok(metadata.clone())
+                Self::validate_responses_client_metadata(metadata).map(|()| metadata.clone())
             })
             .transpose()?;
         let prompt_cache_options = v
