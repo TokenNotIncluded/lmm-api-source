@@ -387,6 +387,87 @@ impl Relay {
     }
 }
 
+/// Limit time without actual model output, even if upstream sends heartbeats.
+pub(crate) struct StreamProgress {
+    window: Duration,
+    deadline: Instant,
+}
+impl StreamProgress {
+    pub(crate) fn new(read_timeout: Duration) -> Self {
+        let window = read_timeout.saturating_mul(3);
+        Self {
+            window,
+            deadline: Instant::now() + window,
+        }
+    }
+    pub(crate) fn remaining(&self) -> Result<Duration, RelayError> {
+        self.remaining_at(Instant::now())
+    }
+    fn remaining_at(&self, now: Instant) -> Result<Duration, RelayError> {
+        let remaining = self.deadline.saturating_duration_since(now);
+        if remaining.is_zero() {
+            Err(RelayError::Timeout(Phase::Read))
+        } else {
+            Ok(remaining)
+        }
+    }
+    pub(crate) fn observe(&mut self) {
+        self.observe_at(Instant::now());
+    }
+    fn observe_at(&mut self, now: Instant) {
+        self.deadline = now + self.window;
+    }
+}
+fn stream_event_progress(event: &Event) -> bool {
+    match event {
+        Event::Delta { text, .. } | Event::ResponsesToolSnapshot { text, .. } => !text.is_empty(),
+        Event::Signature { value, .. } => !value.is_empty(),
+        Event::Images(images) => !images.is_empty(),
+        Event::Finish(_) | Event::Done => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod stream_progress_tests {
+    use super::*;
+
+    #[test]
+    fn metadata_does_not_extend_deadline_but_output_does() {
+        let mut progress = StreamProgress::new(Duration::from_secs(10));
+        let start = progress.deadline - progress.window;
+        assert!(!stream_event_progress(&Event::Usage(Usage::default())));
+        assert!(!stream_event_progress(&Event::Delta {
+            index: 0,
+            text: String::new()
+        }));
+        assert!(
+            progress
+                .remaining_at(start + Duration::from_secs(29))
+                .is_ok()
+        );
+        assert!(matches!(
+            progress.remaining_at(start + Duration::from_secs(30)),
+            Err(RelayError::Timeout(Phase::Read))
+        ));
+        assert!(stream_event_progress(&Event::Delta {
+            index: 0,
+            text: "thinking".into()
+        }));
+        progress.observe_at(start + Duration::from_secs(29));
+        assert!(
+            progress
+                .remaining_at(start + Duration::from_secs(58))
+                .is_ok()
+        );
+        assert!(
+            progress
+                .remaining_at(start + Duration::from_secs(59))
+                .is_err()
+        );
+    }
+}
+
 struct Gate {
     cancel: Cancellation,
     deadline: Instant,
@@ -635,8 +716,9 @@ impl Worker {
     async fn next_anthropic_chunk(
         &mut self,
         response: &mut reqwest::Response,
+        read_timeout: Duration,
     ) -> Result<Option<Bytes>, RelayError> {
-        let read_deadline = Instant::now() + self.inner.limits.read_timeout;
+        let read_deadline = Instant::now() + read_timeout;
         let interval = self.sse_interval().expect("called for configured SSE");
         let mut next_ping = Instant::now() + interval;
         let chunk = sse::read_chunk(response);
@@ -1350,16 +1432,15 @@ impl Worker {
             };
             let mut parser = sse::Parser::new(event_bytes);
             let mut frame_ordinal = 0u64;
+            let mut progress = StreamProgress::new(self.inner.limits.read_timeout);
             'read: loop {
+                let read_timeout = self.inner.limits.read_timeout.min(progress.remaining()?);
                 let next = if self.sse_interval().is_some() {
-                    self.next_anthropic_chunk(&mut response).await?
+                    self.next_anthropic_chunk(&mut response, read_timeout)
+                        .await?
                 } else {
                     self.gate
-                        .run(
-                            self.inner.limits.read_timeout,
-                            Phase::Read,
-                            sse::read_chunk(&mut response),
-                        )
+                        .run(read_timeout, Phase::Read, sse::read_chunk(&mut response))
                         .await?
                 };
                 let Some(chunk) = next else {
@@ -1394,6 +1475,10 @@ impl Worker {
                                 converter,
                             });
                         })?;
+                        progress.remaining()?;
+                        if events.iter().any(stream_event_progress) {
+                            progress.observe();
+                        }
                         self.events(events).await?;
                         if decoder.is_done() {
                             break 'read;

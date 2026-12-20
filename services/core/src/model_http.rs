@@ -715,6 +715,15 @@ impl ModelGateway {
         self.bridge.reconcile_completed_streams(limit).await
     }
 
+    /// Host-only fallback after the normal recovery pass; never a request API.
+    pub async fn waive_expired_wallet_holds(&self, limit: i64) -> Result<usize, RelayError> {
+        self.bridge
+            .charging
+            .waive_expired_wallet_holds(limit)
+            .await
+            .map_err(billing::error)
+    }
+
     async fn authenticate(
         &self,
         headers: &HeaderMap,

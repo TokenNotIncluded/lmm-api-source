@@ -1284,6 +1284,58 @@ async fn operator_writeoff_releases_unknown_wallet_holds_once(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn stale_wallet_waiver_obeys_deadline_and_is_idempotent(pool: PgPool) {
+    fixture(&pool).await;
+    let wallet = WalletLedger::from_pool(pool.clone());
+    wallet.open_wallet(102).await.unwrap();
+    credit_wallet(&wallet, "stale-wallet-waiver", 1000).await;
+    let engine = Charging::new(pool.clone(), Arc::new(TransactionalLedger));
+    let mut spec = request(&"ea".repeat(32), 120);
+    spec.lease_seconds = 5;
+    spec.maximum_seconds = 5;
+    let charge = engine.reserve(PERSONAL, &spec, &WORKER).await.unwrap();
+    engine.start(&spec.id, &WORKER).await.unwrap();
+    engine.mark_unknown(&spec.id, &WORKER).await.unwrap();
+    let pending = wallet.balance(102).await.unwrap();
+    assert_eq!(pending.reserved_units, 120);
+    assert_eq!(engine.waive_expired_wallet_holds(10).await.unwrap(), 0);
+    assert_eq!(wallet.balance(102).await.unwrap(), pending);
+    // Wait on the actual persisted deadline, not a fabricated database clock.
+    sqlx::query("SELECT pg_sleep(greatest(0,($1::bigint-extract(epoch FROM clock_timestamp())+0.2))::double precision)")
+        .bind(charge.hard_deadline).execute(&pool).await.unwrap();
+    assert_eq!(engine.waive_expired_wallet_holds(10).await.unwrap(), 0);
+    assert_eq!(
+        engine
+            .waive_expired_wallet_holds_with_grace(10, 0)
+            .await
+            .unwrap(),
+        1
+    );
+    let settled = engine.resolve(&spec.id).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            settled.state.as_str(),
+            settled.settled,
+            settled.outcome.as_deref()
+        ),
+        ("settled", 0, Some("failed"))
+    );
+    let after = wallet.balance(102).await.unwrap();
+    assert_eq!(
+        (after.reserved_units, after.spendable_units),
+        (0, pending.spendable_units + 120)
+    );
+    assert_eq!(
+        engine
+            .waive_expired_wallet_holds_with_grace(10, 0)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(wallet.balance(102).await.unwrap(), after);
+}
+
+#[sqlx::test(migrations = false)]
 async fn dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit(pool: PgPool) {
     use axum::{
         body::{Body, to_bytes},

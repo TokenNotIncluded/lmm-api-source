@@ -820,6 +820,7 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(5));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut next_waiver = tokio::time::Instant::now();
             loop {
                 tokio::select! {
                     _ = interval.tick() => {},
@@ -832,6 +833,23 @@ async fn run_core(inherited_listener: Option<std::net::TcpListener>) -> Result<(
                 // arrives. Partial provider evidence never releases a hold.
                 let recovered = gateway.recover_expired(64).await;
                 let reconciled = gateway.reconcile_completed_streams(64).await;
+                // Only waive after normal recovery has run successfully. Do
+                // not make valid new traffic unavailable on a waiver retry.
+                if recovered.is_ok()
+                    && reconciled.is_ok()
+                    && tokio::time::Instant::now() >= next_waiver
+                {
+                    next_waiver = tokio::time::Instant::now() + Duration::from_secs(60);
+                    match gateway.waive_expired_wallet_holds(64).await {
+                        Ok(n) if n > 0 => {
+                            eprintln!("expired wallet reservation recovery released {n} requests")
+                        }
+                        Ok(_) => {}
+                        Err(error) => {
+                            eprintln!("expired wallet reservation recovery failed: {error:?}")
+                        }
+                    }
+                }
                 let available = recovered.is_ok() && reconciled.is_ok();
                 healthy.store(available, Ordering::Release);
                 if !available {

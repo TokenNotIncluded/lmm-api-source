@@ -4,6 +4,10 @@ use serde::Deserialize;
 
 pub(crate) const KIND: &str = "operator-model-writeoff:v1";
 const MAX_BATCH: usize = 500;
+pub(crate) const SPECIAL_KIND: &str = "operator-expired-special-writeoff:v1";
+const EXPIRY_GRACE_SECONDS: i64 = 30 * 60;
+const AUTO_REASON: &str = "Expired wallet reservation after 30-minute authoritative reconciliation grace; zero-debit waiver";
+const ASSISTANT_FAILURE_NOTICE: &str = "[System notice] This request timed out without a verified settlement. All reserved credits have been returned; no charge was made. Please retry if needed.";
 
 /// Private input for the offline model write-off command.
 #[derive(Debug, Deserialize)]
@@ -36,6 +40,175 @@ pub(crate) struct Audit {
 }
 
 impl Charging {
+    /// Trusted host recovery, after the ordinary terminal-evidence pass. Never
+    /// expose a caller-selected deadline or waiver through model HTTP or RPC.
+    pub(crate) async fn waive_expired_wallet_holds(&self, limit: i64) -> Result<usize> {
+        self.reproject_audited_special_waivers(limit).await?;
+        self.waive_expired_wallet_holds_with_grace(limit, EXPIRY_GRACE_SECONDS)
+            .await
+    }
+
+    // The prior owner incident repair wrote immutable zero-capture receipts
+    // before this Core version could consume their audit. Repair only those
+    // derived rows, and only after validating the terminal and hold binding.
+    async fn reproject_audited_special_waivers(&self, limit: i64) -> Result<()> {
+        if !(1..=500).contains(&limit) {
+            return Err(Error::Invalid);
+        }
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT d.request_id FROM core_channels.projection_dirty d
+             JOIN core_charging.usage_events e ON e.request_id=d.request_id AND e.event_id=$1
+             ORDER BY d.request_id LIMIT $2",
+        )
+        .bind(SPECIAL_KIND)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        for id in ids {
+            let mut tx = self.begin().await?;
+            lock(&mut tx, &id).await?;
+            let charge = load(&mut tx, &id).await?.charge;
+            let audit: Value = sqlx::query_scalar(
+                "SELECT detail FROM core_charging.usage_events WHERE request_id=$1 AND event_id=$2",
+            )
+            .bind(&id)
+            .bind(SPECIAL_KIND)
+            .fetch_one(&mut *tx)
+            .await?;
+            if charge.state != "settled"
+                || charge.outcome.as_deref() != Some("failed")
+                || charge.settled != 0
+                || charge.refunded != 0
+                || charge.source != Source::Wallet
+                || charge.usage != Usage::default()
+                || audit["kind"] != SPECIAL_KIND
+                || audit["entry"]["request_id"].as_str() != Some(id.as_str())
+                || audit["entry"]["revision"]
+                    .as_i64()
+                    .and_then(|n| n.checked_add(1))
+                    != Some(charge.revision)
+                || audit["entry"]["held"].as_i64()
+                    != Some(writeoff_hold(&mut tx, &charge, true).await?)
+            {
+                return Err(Error::Conflict);
+            }
+            record_channel_charge(&mut tx, &charge).await?;
+            commit(tx).await?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::billing::charging) async fn waive_expired_wallet_holds_with_grace(
+        &self,
+        limit: i64,
+        grace: i64,
+    ) -> Result<usize> {
+        if !(1..=500).contains(&limit) || grace < 0 {
+            return Err(Error::Invalid);
+        }
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT r.id FROM core_charging.requests r
+             WHERE r.state='reconcile' AND r.hard_deadline <= floor(extract(epoch FROM clock_timestamp()))::bigint-$1
+               AND r.source_subscription_id IS NULL AND r.input_tokens=0 AND r.cached_tokens=0
+               AND r.output_tokens=0 AND r.image_usage IS NULL AND r.settled=0 AND r.refunded=0
+               AND NOT (r.price ?| ARRAY['audio','tool','text_request','grounding'])
+               AND EXISTS(SELECT 1 FROM core_charging.ledger_holds h WHERE h.request_id=r.id AND NOT h.closed)
+               AND NOT EXISTS(SELECT 1 FROM core_assistant.agent_rounds a WHERE a.model_request_id=r.id)
+               AND (r.image_operation_id IS NULL OR EXISTS(SELECT 1 FROM core_image.operations i
+                 WHERE i.id=r.image_operation_id AND i.state='dispatching' AND i.charge_id=r.id AND i.output IS NULL AND i.image_usage IS NULL))
+               AND (r.assistant_grant_id IS NULL OR EXISTS(SELECT 1 FROM core_assistant.operations o
+                 WHERE o.request_id=r.id AND o.grant_id=r.assistant_grant_id AND o.answer_text IS NULL AND o.gift_receipt IS NULL))
+             ORDER BY r.hard_deadline,r.id LIMIT $2",
+        ).bind(grace).bind(limit).fetch_all(&self.pool).await?;
+        let mut count = 0;
+        for id in ids {
+            let mut tx = self.begin().await?;
+            lock(&mut tx, &id).await?;
+            let charge = load(&mut tx, &id).await?.charge;
+            if charge.state != "reconcile"
+                || charge.hard_deadline > now(&mut tx).await?.saturating_sub(grace)
+                || charge.source != Source::Wallet
+                || charge.usage != Usage::default()
+                || charge.settled != 0
+                || charge.refunded != 0
+                || charge.price.audio.is_some()
+                || charge.price.tool.is_some()
+                || charge.price.text_request.is_some()
+                || charge.price.grounding.is_some()
+            {
+                continue;
+            }
+            let held = writeoff_hold(&mut tx, &charge, false).await?;
+            let actor: String = sqlx::query_scalar("SELECT session_user::text")
+                .fetch_one(&mut *tx)
+                .await?;
+            let kind = if charge.price.image.is_some() {
+                Some("image")
+            } else if charge.oauth_source.is_some() {
+                Some("oauth")
+            } else if charge.key_id.is_none() {
+                Some("assistant")
+            } else {
+                None
+            };
+            let evidence = if let Some(kind) = kind {
+                if kind == "assistant" {
+                    // A legacy assistant operation requires an explicit system
+                    // notice in the same transaction, not fabricated upstream output.
+                    let changed=sqlx::query("UPDATE core_assistant.operations o SET answer_text=$2,completed_at=floor(extract(epoch FROM clock_timestamp()))::bigint
+                       FROM core_charging.requests r WHERE r.id=$1 AND o.request_id=r.id AND o.grant_id=r.assistant_grant_id
+                       AND o.answer_text IS NULL AND o.gift_receipt IS NULL
+                       AND NOT EXISTS(SELECT 1 FROM core_assistant.agent_rounds a WHERE a.model_request_id=r.id)")
+                        .bind(&id).bind(ASSISTANT_FAILURE_NOTICE).execute(&mut *tx).await?.rows_affected();
+                    if changed != 1 {
+                        continue;
+                    }
+                }
+                event(
+                    &mut tx,
+                    &id,
+                    SPECIAL_KIND,
+                    json!({
+                        "kind":SPECIAL_KIND,"operator":actor,"reason":AUTO_REASON,
+                        "entry":{"request_id":id,"revision":charge.revision,"held":held,"kind":kind}
+                    }),
+                )
+                .await?;
+                SPECIAL_KIND
+            } else {
+                let entry = prepare(&mut tx, &charge).await?;
+                let confirmation_digest =
+                    crate::hex_codec::encode(hash(&(KIND, &actor, AUTO_REASON, &entry))?);
+                event(
+                    &mut tx,
+                    &id,
+                    KIND,
+                    json(&Audit {
+                        kind: KIND.into(),
+                        operator: actor,
+                        reason: AUTO_REASON.into(),
+                        confirmation_digest,
+                        entry,
+                    })?,
+                )
+                .await?;
+                KIND
+            };
+            self.post_settlement(
+                &mut tx,
+                charge,
+                Usage::default(),
+                Outcome::Failed,
+                Some(evidence),
+                0,
+            )
+            .await?;
+            commit(tx).await?;
+            count += 1;
+        }
+        Ok(count)
+    }
+
     /// Preview or release the listed unknown wallet holds as the database owner.
     ///
     /// # Errors

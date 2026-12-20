@@ -237,7 +237,11 @@ impl ReceiptValidation {
         )?;
         if !usage.valid()
             || (usage.image.is_some() && price.image.is_none())
-            || (state == "settled" && price.image.is_some() && usage.image.is_none())
+            || (state == "settled"
+                && price.image.is_some()
+                && usage.image.is_none()
+                && !(amounts.gross == 0
+                    && matches!(outcome.as_deref(), Some("failed" | "cancelled"))))
             || amounts.refunded > amounts.gross
             || amounts.gross > reserved
         {
@@ -432,6 +436,35 @@ impl ReceiptValidation {
                     || event.outcome != Outcome::Failed
                     || event.usage != Usage::default()
                     || amounts.refunded != 0
+                {
+                    return Err(InvalidReceipt);
+                }
+                0
+            } else if event.evidence.as_deref() == Some("operator-expired-special-writeoff:v1") {
+                let audit = writeoff_event.ok_or(InvalidReceipt)?;
+                let entry = audit.get("entry").ok_or(InvalidReceipt)?;
+                let kind = if price.image.is_some() {
+                    "image"
+                } else if request.credential_source == "oauth_grant" {
+                    "oauth"
+                } else if request.credential_source == "assistant_session" {
+                    "assistant"
+                } else {
+                    return Err(InvalidReceipt);
+                };
+                if audit["kind"] != "operator-expired-special-writeoff:v1"
+                    || entry["request_id"].as_str() != Some(id)
+                    || entry["kind"].as_str() != Some(kind)
+                    || entry["revision"].as_i64().and_then(|n| n.checked_add(1)) != Some(revision)
+                    || entry["held"].as_i64() != Some(request.held_credits)
+                    || request.source != Source::Wallet
+                    || event.outcome != Outcome::Failed
+                    || event.usage != Usage::default()
+                    || amounts.refunded != 0
+                    || price.audio.is_some()
+                    || price.tool.is_some()
+                    || price.text_request.is_some()
+                    || price.grounding.is_some()
                 {
                     return Err(InvalidReceipt);
                 }

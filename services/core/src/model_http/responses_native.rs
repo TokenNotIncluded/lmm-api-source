@@ -349,6 +349,90 @@ pub(super) async fn send_packet(
         .map_err(|_| RelayError::Cancelled)
 }
 
+/// After HTTP 200 has been committed, send a protocol error instead of
+/// silently dropping it on a full queue or aborting the HTTP transport.
+pub(super) async fn send_stream_error(
+    sender: &Sender,
+    error: &RelayError,
+    write_timeout: Duration,
+) {
+    let event = serde_json::json!({
+        "type": "error",
+        "code": error.code(),
+        "message": error.to_string(),
+        "param": null
+    });
+    if let Ok(packet) = encode_event(&event) {
+        let _ = tokio::time::timeout(write_timeout, sender.send(Ok(packet))).await;
+    }
+}
+
+fn native_event_progress(name: &str, event: &serde_json::Value) -> bool {
+    (name.ends_with(".delta")
+        && event["delta"]
+            .as_str()
+            .is_some_and(|delta| !delta.is_empty()))
+        || matches!(
+            name,
+            "response.output_item.done" | "response.completed" | "response.incomplete"
+        )
+}
+
+#[cfg(test)]
+mod stream_progress_tests {
+    use super::*;
+
+    #[test]
+    fn native_metadata_and_empty_delta_are_not_progress() {
+        for name in [
+            "response.created",
+            "response.in_progress",
+            "response.output_text.delta",
+        ] {
+            assert!(!native_event_progress(
+                name,
+                &serde_json::json!({"delta": ""})
+            ));
+        }
+        assert!(native_event_progress(
+            "response.reasoning_summary_text.delta",
+            &serde_json::json!({"delta": "x"})
+        ));
+        assert!(native_event_progress(
+            "response.function_call_arguments.delta",
+            &serde_json::json!({"delta": "{}"})
+        ));
+    }
+
+    #[tokio::test]
+    async fn native_error_is_delivered_when_a_full_queue_drains() {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        sender
+            .send(Ok(Bytes::from_static(b"queued")))
+            .await
+            .unwrap();
+        let task = tokio::spawn(async move {
+            send_stream_error(
+                &sender,
+                &RelayError::Timeout(relay::Phase::Read),
+                Duration::from_secs(2),
+            )
+            .await;
+        });
+        tokio::task::yield_now().await;
+        assert_eq!(
+            receiver.recv().await.unwrap().unwrap(),
+            Bytes::from_static(b"queued")
+        );
+        let error = receiver.recv().await.unwrap().unwrap();
+        let wire = std::str::from_utf8(&error).unwrap();
+        assert!(wire.starts_with("event: error\n"));
+        assert!(wire.contains("relay_timeout"));
+        task.await.unwrap();
+        assert!(receiver.recv().await.is_none());
+    }
+}
+
 pub(super) struct StreamSource<'a> {
     pub credential: &'a str,
     pub client_handle: Option<&'a str>,
@@ -379,10 +463,14 @@ pub(super) async fn read_stream(
     let mut response_id: Option<String> = None;
     let mut bytes = 0usize;
     let mut sequence = 1u64;
-    while let Some(chunk) = tokio::time::timeout(gateway.limits.read_timeout, response.chunk())
-        .await
-        .map_err(|_| RelayError::SettlementPending)?
-        .map_err(|_| RelayError::SettlementPending)?
+    let mut progress = relay::StreamProgress::new(gateway.limits.read_timeout);
+    while let Some(chunk) = tokio::time::timeout(
+        gateway.limits.read_timeout.min(progress.remaining()?),
+        response.chunk(),
+    )
+    .await
+    .map_err(|_| RelayError::Timeout(relay::Phase::Read))?
+    .map_err(|_| RelayError::SettlementPending)?
     {
         bytes = bytes
             .checked_add(chunk.len())
@@ -413,6 +501,10 @@ pub(super) async fn read_stream(
                     .ok_or(RelayError::Protocol("missing native SSE type"))?;
                 if frame.event.as_ref().is_some_and(|e| e != name) {
                     return Err(RelayError::Protocol("native SSE event mismatch"));
+                }
+                progress.remaining()?;
+                if native_event_progress(name, &event) {
+                    progress.observe();
                 }
                 if let Some(id) = event.get("response").and_then(|v| v["id"].as_str()) {
                     if response_id.as_ref().is_some_and(|old| old != id) {

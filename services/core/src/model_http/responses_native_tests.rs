@@ -73,6 +73,7 @@ enum Reply {
     TailAfterTerminal,
     SecondTerminal,
     NeverEof,
+    HeartbeatOnly,
 }
 #[derive(Clone)]
 struct Provider {
@@ -118,7 +119,8 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
         | Reply::PrettyJson
         | Reply::TailAfterTerminal
         | Reply::SecondTerminal
-        | Reply::NeverEof => (),
+        | Reply::NeverEof
+        | Reply::HeartbeatOnly => (),
         Reply::MissingUsage => {
             output.as_object_mut().unwrap().remove("usage");
         }
@@ -146,6 +148,20 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
     if body["stream"] == true {
         assert_eq!(body["tools"][0]["type"], "function");
         assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
+        if matches!(p.reply, Reply::HeartbeatOnly) {
+            let heartbeats = futures_util::stream::unfold((), |_| async {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                Some((
+                    Ok::<_, std::io::Error>(Bytes::from_static(b": ping\n\n")),
+                    (),
+                ))
+            });
+            return (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                Body::from_stream(heartbeats),
+            )
+                .into_response();
+        }
         output["output"] = json!([{"type":"function_call","id":"fc1","call_id":"call1","name":"lookup","arguments":"{\"q\":\"next\"}"}]);
         let first = format!(
             "event: response.created\ndata: {}\n\nevent: response.output_text.delta\ndata: {}\n\n",
@@ -648,12 +664,18 @@ async fn compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold(pool: sqlx::
         Reply::TailAfterTerminal,
         Reply::SecondTerminal,
         Reply::NeverEof,
+        Reply::HeartbeatOnly,
     ];
     for (i, mode) in cases.into_iter().enumerate() {
         let (p, task) = supplier(mode, false).await;
         let mut g = gateway(&f.pool, &p, true, Protocol::OpenAiResponses);
         g.limits.total_timeout = std::time::Duration::from_millis(700);
         g.limits.read_timeout = std::time::Duration::from_millis(300);
+        if matches!(mode, Reply::HeartbeatOnly) {
+            // Heartbeats arrive much faster than the read timeout. Only the
+            // progress deadline (3 * 300 ms), not the 5 s total, should fire.
+            g.limits.total_timeout = Duration::from_secs(5);
+        }
         let body = json!({"model":"compact-public","input":[{"type":"compaction","encrypted_content":"opaque".repeat(20000)}],"stream":true,
             "tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}],"include":["reasoning.encrypted_content"]});
         let r = g
@@ -673,19 +695,18 @@ async fn compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold(pool: sqlx::
         let id = r.headers()["x-request-id"].to_str().unwrap().to_owned();
         let mut stream = r.into_body().into_data_stream();
         let mut wire = Vec::new();
-        let mut failed = false;
         while let Some(chunk) = stream.next().await {
-            match chunk {
-                Ok(chunk) => wire.extend_from_slice(&chunk),
-                Err(_) => {
-                    failed = true;
-                    break;
-                }
-            }
+            wire.extend_from_slice(&chunk.expect("native error must close the SSE stream cleanly"));
         }
         let text = std::str::from_utf8(&wire).unwrap();
         assert!(!text.contains("event: response.completed"), "{text}");
-        assert!(failed, "missing stream failure: {text}");
+        assert!(
+            text.contains("event: error\n"),
+            "missing protocol failure: {text}"
+        );
+        if matches!(mode, Reply::HeartbeatOnly) {
+            assert!(text.contains("relay_timeout: Read"), "{text}");
+        }
         let c = g.bridge.charging.resolve(&id).await.unwrap().unwrap();
         assert_eq!(
             (c.state.as_str(), c.reserved, c.settled),

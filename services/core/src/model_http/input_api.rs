@@ -145,6 +145,7 @@ async fn handle(
         let (sender, receiver) = tokio::sync::mpsc::channel(8);
         let stream_id = id.clone();
         let timeout = gateway.limits.total_timeout;
+        let write_timeout = gateway.limits.write_timeout;
         let (start, started) = tokio::sync::oneshot::channel();
         let ready = Arc::new(Mutex::new(Some(start)));
         tokio::spawn(async move {
@@ -160,7 +161,7 @@ async fn handle(
             .await
                 && !notify_ready(&ready, Err(error.clone()))
             {
-                let _ = sender.try_send(Err(error));
+                super::responses_native::send_stream_error(&sender, &error, write_timeout).await;
             }
         });
         match tokio::time::timeout(timeout, started).await {
@@ -1025,7 +1026,7 @@ async fn execute(
                 .ok()
                 .map(|time| time.as_secs());
         }
-        let raw = received.map_err(|_| RelayError::SettlementPending)??;
+        let raw = received.map_err(|_| RelayError::Timeout(relay::Phase::Total))??;
         TerminalFinalization {
             gateway: &gateway,
             request: &request,

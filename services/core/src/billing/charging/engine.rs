@@ -1598,7 +1598,9 @@ impl Charging {
             || evidence.len() > 500
             || matches!(
                 evidence,
-                operator_writeoff::KIND | route_attempts::WALLET_ERROR_WAIVER
+                operator_writeoff::KIND
+                    | operator_writeoff::SPECIAL_KIND
+                    | route_attempts::WALLET_ERROR_WAIVER
             )
         {
             Err(Error::Invalid)
