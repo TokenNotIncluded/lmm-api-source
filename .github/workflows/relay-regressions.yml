@@ -85,6 +85,8 @@ jobs:
             nullable_id_and_completed_status_are_neutral_inline_history_metadata
             identical_sdk_limit_aliases_are_projected_once_but_conflicting_aliases_fail
             identical_reasoning_aliases_keep_one_effort_but_conflicts_fail
+            provider_field_diagnostics_allow_only_fixed_protocol_labels
+            diagnostic_metadata_never_authorizes_replay
             pure_provider_errors_remain_eligible_for_configured_failover
             ambiguous_errors_never_authorize_redispatch
             route_dispatch_retry_pg_first_rollback_sends_once

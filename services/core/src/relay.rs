@@ -516,7 +516,7 @@ struct Worker {
 }
 
 mod rejection;
-use rejection::rejection_kind;
+use rejection::{field_diagnostic, rejection_kind};
 
 pub(crate) fn has_media_type(headers: &reqwest::header::HeaderMap, expected: &str) -> bool {
     let mut values = headers.get_all(header::CONTENT_TYPE).iter();
@@ -1093,6 +1093,22 @@ impl Worker {
                 return Ok(RejectionObservation::default());
             }
         };
+        if matches!(status, 400 | 422) {
+            let diagnostic = field_diagnostic(&data);
+            eprintln!(
+                "core_model_upstream_field request_id={} upstream_id={:?} protocol={:?} upstream_status={} category={} field={} source={}",
+                self.report.request_id,
+                route
+                    .model_attempt
+                    .as_ref()
+                    .map(|attempt| attempt.upstream_id()),
+                route.protocol,
+                status,
+                diagnostic.category,
+                diagnostic.field,
+                diagnostic.source,
+            );
+        }
         let kind = rejection_kind(route.protocol, &data);
         let pure_error_sha256 = kind.map(|_| Sha256::digest(&data).into());
         let verified = rejection_status && pure_error_sha256.is_some();
