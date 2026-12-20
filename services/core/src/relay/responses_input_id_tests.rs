@@ -60,7 +60,6 @@ fn responses_input_id_requires_a_complete_message_and_never_resolves_references(
     let full = json!({"role":"user","id":"a".repeat(128),"content":"complete"});
     assert!(parsed(json!([full.clone()])).is_ok());
     for id in [
-        Value::Null,
         json!(42),
         json!(""),
         json!("a".repeat(129)),
@@ -76,9 +75,27 @@ fn responses_input_id_requires_a_complete_message_and_never_resolves_references(
         json!({"role":"developer","content":[],"id":"msg_valid"}),
         json!({"role":"system","content":"","id":"msg_valid"}),
         json!({"role":"user","content":"x","id":"msg_valid","phase":"commentary"}),
-        json!({"role":"user","content":"x","id":"msg_valid","status":"completed"}),
+        json!({"role":"user","content":"x","id":"msg_valid","status":"in_progress"}),
         json!({"role":"tool","content":"x","id":"msg_valid"}),
     ] {
         assert!(parsed(json!([bad])).is_err());
     }
+}
+
+#[test]
+fn nullable_id_and_completed_status_are_neutral_inline_history_metadata() {
+    // SDK normalization explicitly admits these forms without resolving a
+    // reference or forwarding an ID for which no identity was supplied.
+    let input = json!([
+        {"role":"user","content":"first","id":null},
+        {"role":"user","content":"second","id":"msg_valid","status":"completed"}
+    ]);
+    let request = parsed(input).unwrap();
+    let wire = request
+        .upstream_to(UpstreamProtocol::Responses, "supplier")
+        .unwrap();
+    let items = wire["input"].as_array().unwrap();
+    assert!(items[1].get("id").is_none());
+    assert_eq!(items[2]["id"], "msg_valid");
+    assert_eq!(items[2]["content"][0]["text"], "second");
 }

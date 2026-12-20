@@ -1120,7 +1120,7 @@ impl Request {
                     if reasoning.is_null() {
                         *reasoning = json!({});
                     }
-                    if !reasoning["effort"].is_null() {
+                    if !reasoning["effort"].is_null() && reasoning["effort"] != effort {
                         return Err(RelayError::Invalid("conflicting reasoning effort"));
                     }
                     reasoning
@@ -1160,12 +1160,27 @@ impl Request {
             if let Some(limit) = fields.remove(*alias) {
                 changed = true;
                 if !limit.is_null() {
-                    if fields.get(target).is_some_and(|v| !v.is_null()) {
+                    if fields
+                        .get(target)
+                        .is_some_and(|v| !v.is_null() && v != &limit)
+                    {
                         return Err(RelayError::Invalid("conflicting output limits"));
                     }
                     fields.insert(target.into(), limit);
                 }
             }
+        }
+        // Keep a lone legacy Chat limit intact for wire compatibility. If
+        // both names are supplied, normalize only identical values.
+        if !responses
+            && let Some(legacy) = fields.get("max_tokens").filter(|v| !v.is_null())
+            && let Some(current) = fields.get(target).filter(|v| !v.is_null())
+        {
+            if legacy != current {
+                return Err(RelayError::Invalid("conflicting output limits"));
+            }
+            fields.remove("max_tokens");
+            changed = true;
         }
         Ok(changed)
     }

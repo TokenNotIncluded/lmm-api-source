@@ -486,3 +486,57 @@ fn codex_plaintext_agent_message_rejects_nested_ciphertext_and_ambiguous_members
         .is_err()
     );
 }
+
+#[test]
+fn identical_sdk_limit_aliases_are_projected_once_but_conflicting_aliases_fail() {
+    for (client, upstream, mut body) in [
+        (
+            ClientProtocol::Responses,
+            UpstreamProtocol::Responses,
+            json!({"model":"m","input":"hello","max_tokens":128,
+                "max_completion_tokens":128,"max_output_tokens":128}),
+        ),
+        (
+            ClientProtocol::Chat,
+            UpstreamProtocol::Chat,
+            json!({"model":"m","messages":[{"role":"user","content":"hello"}],
+                "max_tokens":128,"max_completion_tokens":128,"max_output_tokens":128}),
+        ),
+    ] {
+        let parse = |body: &Value| {
+            Request::parse_deferred_openai(
+                client,
+                &serde_json::to_vec(body).unwrap(),
+                &Limits::default(),
+            )
+        };
+        let request = parse(&body).unwrap();
+        assert_eq!(request.max_output_tokens, 128);
+        let wire = request.upstream_to(upstream, "m").unwrap();
+        let limits: Vec<_> = ["max_tokens", "max_completion_tokens", "max_output_tokens"]
+            .iter()
+            .filter_map(|key| wire.get(*key))
+            .collect();
+        assert_eq!(limits, vec![&json!(128)]);
+        body["max_tokens"] = json!(129);
+        assert!(matches!(
+            parse(&body),
+            Err(RelayError::Invalid("conflicting output limits"))
+        ));
+    }
+}
+
+#[test]
+fn identical_reasoning_aliases_keep_one_effort_but_conflicts_fail() {
+    let mut body = json!({"model":"m","input":"hello",
+        "reasoning":{"effort":"medium"},"reasoning_effort":"medium"});
+    let request = parse(&body).unwrap();
+    let wire = request.upstream_to(UpstreamProtocol::Responses, "m").unwrap();
+    assert_eq!(wire["reasoning"]["effort"], "medium");
+    assert!(wire.get("reasoning_effort").is_none());
+    body["reasoning_effort"] = json!("high");
+    assert!(matches!(
+        parse(&body),
+        Err(RelayError::Invalid("conflicting reasoning effort"))
+    ));
+}

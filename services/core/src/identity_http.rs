@@ -84,7 +84,9 @@ async fn save_personal_budget(
     Json(input): Json<PersonalBudgetInput>,
 ) -> Result<impl IntoResponse> {
     Ok(Json(
-        store.save_personal_budget(bearer(&headers)?, &input).await?,
+        store
+            .save_personal_budget(bearer(&headers)?, &input)
+            .await?,
     ))
 }
 
