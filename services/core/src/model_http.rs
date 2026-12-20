@@ -1283,6 +1283,13 @@ async fn dispatch_authorized(
     {
         return native::error_response(client, error);
     }
+    if let Err(error) = gateway.bridge.resolve_responses_output_default(
+        &mut request,
+        &authorized,
+        gateway.limits.max_output_tokens,
+    ) {
+        return native::error_response(client, error);
+    }
     let initial = &authorized[0];
     let group = initial.group().to_owned();
     if request.stream && !gateway.local_streaming {

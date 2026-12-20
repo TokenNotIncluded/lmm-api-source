@@ -159,7 +159,19 @@ fn compatibility_gateway_with_tiers(
     protocol: Protocol,
     honor_body_tier: Option<bool>,
 ) -> ModelGateway {
+    compatibility_gateway_with_output_limit(f, base, protocol, honor_body_tier, GLOBAL_OUTPUT)
+}
+
+fn compatibility_gateway_with_output_limit(
+    f: &Fixture,
+    base: &str,
+    protocol: Protocol,
+    honor_body_tier: Option<bool>,
+    max_output_tokens: u32,
+) -> ModelGateway {
     let original = gateway(f, base, vec![]);
+    let mut limits = original.limits.clone();
+    limits.max_output_tokens = max_output_tokens;
     let mut document = original.bridge.routing.catalog_document().unwrap();
     document.routing.global_model_policy = honor_body_tier.map(|enabled| {
         serde_json::from_value(json!({
@@ -235,7 +247,7 @@ fn compatibility_gateway_with_tiers(
             secret: "synthetic-compatibility-key".into(),
         }],
         BTreeMap::from([(f.key_id, "allowed".into())]),
-        original.limits.clone(),
+        limits,
         original.bridge.policy,
         ProviderPolicy::new(vec![], GLOBAL_INPUT).unwrap(),
     )
@@ -321,6 +333,48 @@ async fn compatibility_call_path(
         String::from_utf8(bytes.to_vec()).unwrap(),
         request_id,
     )
+}
+
+#[sqlx::test(migrations = false)]
+async fn responses_implicit_output_limit_delivers_and_settles_long_stream(pool: PgPool) {
+    let f = fixture(pool, 10_000_000).await;
+    let provider = CompatibilityProvider::start_with_usage(2, 9_525, 0).await;
+    let gateway = compatibility_gateway_with_output_limit(
+        &f,
+        &provider.endpoint,
+        Protocol::OpenAiResponses,
+        None,
+        16_384,
+    );
+    for (index, explicit, expected) in [(0, None, 16_384), (1, Some(10_000), 10_000)] {
+        let mut body = json!({"model":"compat-2","input":"hello","stream":true});
+        if let Some(limit) = explicit {
+            body["max_output_tokens"] = json!(limit);
+        }
+        let (status, response, request_id) = compatibility_call(
+            &gateway,
+            &f,
+            false,
+            &format!("responses-output-{index}"),
+            body.to_string(),
+        )
+        .await;
+        assert_eq!(status, 200, "{response}");
+        assert!(response.contains("response.completed"), "{response}");
+        assert_eq!(
+            provider.bodies.lock().unwrap()[index]["max_output_tokens"],
+            expected
+        );
+        let charge: (String, Option<String>, i64) = sqlx::query_as(
+            "SELECT state,outcome,output_tokens FROM core_charging.requests WHERE id=$1",
+        )
+        .bind(&request_id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(charge, ("settled".into(), Some("completed".into()), 9_525));
+    }
+    assert_balance(&f, 10_000_000 - 4, 0).await;
 }
 
 #[sqlx::test(migrations = false)]

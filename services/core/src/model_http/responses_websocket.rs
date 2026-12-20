@@ -553,6 +553,11 @@ impl Turn {
             )
             .await?;
         }
+        gateway.bridge.resolve_responses_output_default(
+            &mut request,
+            &authorized,
+            gateway.limits.max_output_tokens,
+        )?;
         let group = authorized[0].group().to_owned();
         let actor = Sha256::digest(secret.as_bytes()).into();
         let id = crate::billing::charging::contract::hex_digest(turn_id(

@@ -345,6 +345,51 @@ pub(super) fn operation_endpoint(
 }
 
 impl Bridge {
+    /// An omitted Responses output limit is not an explicit 4096-token cap.
+    /// Resolve it from the first eligible native Responses target's reviewed
+    /// contract before admission freezes the reservation and encodes the wire.
+    /// Explicit limits remain unchanged; fallback targets must still honor the
+    /// same frozen bound through route_for_attempt.
+    pub(super) fn resolve_responses_output_default(
+        &self,
+        request: &mut Request,
+        plans: &[crate::routing::RoutePlan],
+        installation_max: u32,
+    ) -> Result<(), RelayError> {
+        if request.client != ClientProtocol::Responses
+            || request.explicit_max_output_tokens.is_some()
+        {
+            return Ok(());
+        }
+        let previous = request.max_output_tokens;
+        for plan in plans {
+            for attempt in plan.attempts_iter().filter(Attempt::is_available) {
+                let bound = if attempt.protocol() == Protocol::OpenAiResponses {
+                    match self
+                        .provider_policy
+                        .output_bound(&attempt, installation_max)
+                    {
+                        Ok(bound) => bound,
+                        Err(RelayError::RouteUnavailable) => continue,
+                        Err(error) => return Err(error),
+                    }
+                } else {
+                    previous
+                };
+                request.max_output_tokens = bound;
+                match self.route_for_attempt(Arc::new(attempt), request) {
+                    Ok(_) => return Ok(()),
+                    Err(RelayError::RouteUnavailable) => request.max_output_tokens = previous,
+                    Err(error) => {
+                        request.max_output_tokens = previous;
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        Err(RelayError::RouteUnavailable)
+    }
+
     pub(super) fn route_for_attempt(
         &self,
         attempt: Arc<Attempt>,
