@@ -541,7 +541,7 @@ pub(super) fn remove_client_fields(
 }
 
 /// The ordinary compatibility parser already validated the typed shape.
-/// Check raw members of this newly admitted inline decoration before any
+/// Check raw result members (including structured image content) before a
 /// duplicate can collapse into a different result/call association.
 pub(super) fn validate_responses_tool_result_decoration(
     body: &[u8],
@@ -553,10 +553,14 @@ pub(super) fn validate_responses_tool_result_decoration(
             let Members(fields) = serde_json::from_str(item.get()).ok()?;
             let is_result = fields.iter().any(|(key, value)| {
                 key == "type"
-                    && serde_json::from_str::<String>(value.get())
-                        .is_ok_and(|kind| kind == "function_call_output")
+                    && serde_json::from_str::<String>(value.get()).is_ok_and(|kind| {
+                        matches!(
+                            kind.as_str(),
+                            "function_call_output" | "custom_tool_call_output"
+                        )
+                    })
             });
-            if is_result && fields.iter().any(|(key, _)| key == "id" || key == "status") {
+            if is_result {
                 super::unique_json::parse(item.get().as_bytes()).ok()?;
             }
         }

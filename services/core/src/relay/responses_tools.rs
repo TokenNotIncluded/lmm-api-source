@@ -1,5 +1,7 @@
 //! Same-wire declarations for client-executed Responses tools.
-use super::{InputBlock, RelayError, arguments, boolean, keys, name, string};
+use super::{
+    ClientProtocol, ImageInput, InputBlock, RelayError, arguments, boolean, keys, name, string,
+};
 use serde::Deserialize;
 use serde_json::{Value, value::RawValue};
 use std::collections::BTreeMap;
@@ -201,23 +203,44 @@ pub(super) fn replay_tool_call(item: &Value, max_input: usize) -> Result<InputBl
     })
 }
 
-pub(super) fn replay_custom_result(item: &Value) -> Result<InputBlock, RelayError> {
+/// Responses tool outputs may contain ordered text and image parts (e.g. Codex
+/// view_image). Preserve the actual result item; never substitute image text,
+/// fetch an image URL locally or convert it into an unrelated user message.
+pub(super) fn replay_result(item: &Value, custom: bool) -> Result<InputBlock, RelayError> {
     keys(item, &["type", "call_id", "output", "id", "status"])?;
     validate_replayed_item(item)?;
     match &item["output"] {
         Value::String(_) => {}
         Value::Array(parts) => {
+            if parts.len() > 4096 {
+                return Err(RelayError::Limit("tool result part count"));
+            }
             for part in parts {
-                keys(part, &["type", "text"])?;
-                if part["type"] != "input_text" || !part["text"].is_string() {
-                    return Err(RelayError::Unsupported("non-text custom tool result"));
+                match part["type"].as_str() {
+                    Some("input_text") => {
+                        keys(part, &["type", "text"])?;
+                        string(&part["text"])?;
+                    }
+                    Some("input_image") => {
+                        ImageInput::openai(part, ClientProtocol::Responses)?;
+                    }
+                    _ => return Err(RelayError::Unsupported("unsupported tool result content")),
                 }
             }
         }
-        _ => return Err(RelayError::Invalid("invalid custom tool result")),
+        _ => return Err(RelayError::Invalid("invalid Responses tool result")),
+    }
+    let id = name(&item["call_id"])?;
+    let mut item = item.clone();
+    if !custom {
+        // Function result identity is call_id, not its optional SDK item id.
+        let fields = item.as_object_mut().expect("keys validated the item");
+        fields.remove("id");
+        fields.remove("status");
     }
     Ok(InputBlock::ResponsesToolResult {
-        id: name(&item["call_id"])?,
+        id,
+        custom,
         item: item.to_string(),
     })
 }
@@ -260,6 +283,118 @@ mod tests {
       ],
       "tool_choice":{"type":"custom","name":"format"}
     }"#;
+
+    #[test]
+    fn codex_tool_result_images_survive_native_responses() {
+        let data_url = "data:image/png;base64,AQID";
+        for custom in [false, true] {
+            let (call, result) = if custom {
+                (
+                    json!({"type":"custom_tool_call","name":"view_image","call_id":"c1","input":"image.png"}),
+                    "custom_tool_call_output",
+                )
+            } else {
+                (
+                    json!({"type":"function_call","name":"view_image","call_id":"c1","arguments":"{}"}),
+                    "function_call_output",
+                )
+            };
+            let body = json!({"model":"m","max_output_tokens":64,"stream":true,"input":[
+                {"role":"user","content":"inspect image"},
+                call,
+                {"type":result,"call_id":"c1","output":[
+                    {"type":"input_text","text":"image follows"},
+                    {"type":"input_image","image_url":data_url,"detail":"auto"},
+                    {"type":"input_text","text":"inspect it"}
+                ]}
+            ]});
+            let raw = serde_json::to_vec(&body).unwrap();
+            let mut request =
+                Request::parse_deferred_openai(ClientProtocol::Responses, &raw, &Limits::default())
+                    .unwrap();
+            let wire: Value = serde_json::from_slice(
+                &request
+                    .upstream_body_to(UpstreamProtocol::Responses, "selected")
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(wire["input"][2], body["input"][2]);
+            request
+                .set_http_passthrough_body(raw.clone().into())
+                .unwrap();
+            let route = super::super::Route::new(
+                "fixture".into(),
+                UpstreamProtocol::Responses,
+                "https://fixture.invalid/v1/responses",
+                "m".into(),
+                "synthetic",
+                1,
+            )
+            .unwrap()
+            .with_payload_policy(crate::routing::PayloadPolicy::Passthrough);
+            let raw_wire: Value =
+                serde_json::from_slice(&request.passthrough_body(&route).unwrap()).unwrap();
+            assert_eq!(raw_wire["input"][2], body["input"][2]);
+            let mut nonstream = body.clone();
+            nonstream["stream"] = json!(false);
+            let counted = Request::parse_deferred_openai(
+                ClientProtocol::Responses,
+                &serde_json::to_vec(&nonstream).unwrap(),
+                &Limits::default(),
+            )
+            .unwrap();
+            assert!(counted.validate_exact_input_count().is_err());
+            for p in [
+                UpstreamProtocol::Chat,
+                UpstreamProtocol::Anthropic,
+                UpstreamProtocol::Gemini,
+            ] {
+                assert!(request.upstream_body_to(p, "selected").is_err());
+            }
+            for image in [
+                json!({"type":"input_image","image_url":"file:///etc/passwd"}),
+                json!({"type":"input_image","image_url":"data:image/png;base64,!!!"}),
+                json!({"type":"input_image","image_url":data_url,"unknown":true}),
+            ] {
+                let mut bad = body.clone();
+                bad["input"][2]["output"][1] = image;
+                assert!(
+                    Request::parse_deferred_openai(
+                        ClientProtocol::Responses,
+                        &serde_json::to_vec(&bad).unwrap(),
+                        &Limits::default()
+                    )
+                    .is_err()
+                );
+            }
+            let mut mismatch = body.clone();
+            mismatch["input"][2]["type"] = json!(if custom {
+                "function_call_output"
+            } else {
+                "custom_tool_call_output"
+            });
+            assert!(
+                Request::parse_deferred_openai(
+                    ClientProtocol::Responses,
+                    &serde_json::to_vec(&mismatch).unwrap(),
+                    &Limits::default()
+                )
+                .is_err()
+            );
+            let duplicate = String::from_utf8(raw).unwrap().replace(
+                r#""image_url":"data:image/png;base64,AQID""#,
+                r#""image_url":"file:///etc/passwd","image_url":"data:image/png;base64,AQID""#,
+            );
+            assert!(
+                Request::parse_deferred_openai(
+                    ClientProtocol::Responses,
+                    duplicate.as_bytes(),
+                    &Limits::default()
+                )
+                .is_err()
+            );
+        }
+    }
 
     #[test]
     fn relay_admits_and_preserves_responses_client_tools() {

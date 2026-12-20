@@ -44,6 +44,7 @@ pub enum InputBlock {
     },
     ResponsesToolResult {
         id: String,
+        custom: bool,
         item: String,
     },
     ResponsesAgentMessage {
@@ -1519,6 +1520,7 @@ impl Request {
         let mut responses_assistant_phases = Vec::new();
         let mut has_display_summary = false;
         let mut strip_responses_tool_result_decoration = false;
+        let mut has_structured_responses_result = false;
         let mut has_responses_agent_message = false;
         if let Some(s) = v.get("instructions").filter(|v| !v.is_null()) {
             messages.push(Message {
@@ -1685,10 +1687,11 @@ impl Request {
                                 });
                             }
                             "custom_tool_call_output" => {
+                                has_structured_responses_result = true;
                                 messages.push(Message {
                                     responses_input_id: None,
                                     role: Role::Tool,
-                                    content: vec![responses_tools::replay_custom_result(i)?],
+                                    content: vec![responses_tools::replay_result(i, true)?],
                                 });
                             }
                             "function_call" => {
@@ -1786,13 +1789,19 @@ impl Request {
                                 // Its SDK item ID/status are not references or tool input.
                                 strip_responses_tool_result_decoration |=
                                     i.get("id").is_some() || i.get("status").is_some();
+                                let result = if i["output"].is_array() {
+                                    has_structured_responses_result = true;
+                                    responses_tools::replay_result(i, false)?
+                                } else {
+                                    InputBlock::ToolResult {
+                                        id: name(&i["call_id"])?,
+                                        content: string(&i["output"])?,
+                                    }
+                                };
                                 messages.push(Message {
                                     responses_input_id: None,
                                     role: Role::Tool,
-                                    content: vec![InputBlock::ToolResult {
-                                        id: name(&i["call_id"])?,
-                                        content: string(&i["output"])?,
-                                    }],
+                                    content: vec![result],
                                 });
                             }
                             _ => {
@@ -1805,7 +1814,7 @@ impl Request {
                 }
             }
         }
-        if strip_responses_tool_result_decoration {
+        if strip_responses_tool_result_decoration || has_structured_responses_result {
             super::schema_order::validate_responses_tool_result_decoration(body)?;
         }
         if has_responses_agent_message {
@@ -1830,7 +1839,8 @@ impl Request {
                     }
                     InputBlock::ToolResult { id, .. }
                     | InputBlock::ResponsesToolResult { id, .. } => {
-                        let custom = matches!(b, InputBlock::ResponsesToolResult { .. });
+                        let custom =
+                            matches!(b, InputBlock::ResponsesToolResult { custom: true, .. });
                         if calls.get(id).is_some_and(|call| *call != custom) {
                             return Err(RelayError::Invalid(
                                 "tool result does not match its call type",

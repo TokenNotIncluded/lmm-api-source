@@ -223,6 +223,7 @@ jobs:
           done
           require_test billing::charging::tests::legacy_wallet_tests::dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit --lib
           require_test billing::charging::tests::legacy_wallet_tests::stale_wallet_waiver_obeys_deadline_and_is_idempotent --lib
+          require_test relay::request::responses_tools::tests::codex_tool_result_images_survive_native_responses --lib
           require_test relay::stream_progress_tests::metadata_does_not_extend_deadline_but_output_does --lib
           require_test model_http::responses_native::stream_progress_tests::native_metadata_and_empty_delta_are_not_progress --lib
           require_test model_http::responses_native::stream_progress_tests::native_error_is_delivered_when_a_full_queue_drains --lib
