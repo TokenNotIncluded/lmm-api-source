@@ -154,11 +154,9 @@ impl Create {
             if !outer.is_empty() {
                 return Err(ProtocolError("mixed wrapped and flat create fields"));
             }
-            let normalized = super::request_wire::normalize(
-                ClientProtocol::Responses,
-                request.get().as_bytes(),
-            )
-            .map_err(|_| ProtocolError("ambiguous WebSocket request"))?;
+            let normalized =
+                super::request_wire::normalize(ClientProtocol::Responses, request.get().as_bytes())
+                    .map_err(|_| ProtocolError("ambiguous WebSocket request"))?;
             object(&normalized, limit)?.0
         } else {
             outer
