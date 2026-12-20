@@ -357,7 +357,7 @@ mod tests {
             for image in [
                 json!({"type":"input_image","image_url":"file:///etc/passwd"}),
                 json!({"type":"input_image","image_url":"data:image/png;base64,!!!"}),
-                json!({"type":"input_image","image_url":data_url,"unknown":true}),
+                json!({"type":"input_image","image_url":data_url,"file_id":"foreign"}),
             ] {
                 let mut bad = body.clone();
                 bad["input"][2]["output"][1] = image;
@@ -483,14 +483,14 @@ mod tests {
 
     #[test]
     fn unsupported_field_reports_only_a_bounded_field_name() {
-        let body = br#"{"model":"m","input":"hi","unknown_option":"private value"}"#;
+        let body = br#"{"model":"m","input":"hi","conversation":"private value"}"#;
         let error =
             Request::parse_deferred_openai(ClientProtocol::Responses, body, &Limits::default())
                 .err()
                 .unwrap();
         assert_eq!(
             error.to_string(),
-            "unsupported_feature: unsupported field unknown_option"
+            "unsupported_feature: unsupported field conversation"
         );
     }
 

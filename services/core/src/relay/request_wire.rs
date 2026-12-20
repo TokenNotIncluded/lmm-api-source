@@ -1,4 +1,4 @@
-//! Canonicalize only transport-level no-ops, preserving native protocol data.
+//! Ignore unrecognized request-envelope extensions and preserve known protocol data.
 //!
 //! Native requests should stay native (Magpie); compatibility projection is
 //! separate from channel policy (New API). Never apply this to receipts,
@@ -9,7 +9,7 @@ use serde::{
     de::{MapAccess, Visitor},
     ser::SerializeMap,
 };
-use serde_json::{Value, value::RawValue};
+use serde_json::value::RawValue;
 use std::{borrow::Cow, collections::BTreeMap};
 
 type Result<T> = serde_json::Result<T>;
@@ -135,6 +135,63 @@ const ROOT_FIELDS: &[&str] = &[
     "stream_id",
     "request",
     "response",
+    "audio",
+    "functions",
+    "function_call",
+    "prediction",
+    "web_search_options",
+    "prompt_cache_breakpoint",
+    "response_modalities",
+    "output_format",
+    "betas",
+    "refusal_recovery",
+    "resume_token",
+    "safetySettings",
+    "cachedContent",
+    "labels",
+    "routingConfig",
+    "modelArmorConfig",
+    "responseMimeType",
+    "responseSchema",
+    "responseJsonSchema",
+    "generation_config",
+    "system_instruction",
+    "safety_settings",
+    "cached_content",
+    "tool_config",
+    "request_options",
+    "payload_policy",
+    "allow_speed",
+    "upstream_id",
+    "channel_id",
+    "channel",
+    "api_key",
+    "apiKey",
+    "base_url",
+    "baseURL",
+    "provider",
+    "group",
+    "team_id",
+    "user_id",
+    "account_id",
+    "authorization",
+    "credential",
+    "billing",
+    "route",
+    "route_id",
+    "provider_id",
+    "request_id",
+    "priority",
+    "extra_headers",
+    "extra_query",
+    "headers",
+    "reasoning_budget",
+    "moderation",
+    "parallel_tool_use",
+    "thinking_budget",
+    "model_config",
+    "output_modalities",
+    "max_input_tokens",
 ];
 
 const RESPONSES_METADATA: &[&str] = &[
@@ -160,47 +217,438 @@ fn known(key: &str, fields: &[&str]) -> bool {
     fields.iter().any(|field| key.eq_ignore_ascii_case(field))
 }
 
+// Provider envelopes only. Never traverse user schemas, function arguments,
+// function results represented as arbitrary JSON, metadata maps, or ciphertext.
+// Recognized fields include unsupported standard controls: they must reach the
+// existing validators, rather than silently changing routing, spend or meaning.
+#[derive(Clone, Copy)]
+enum Scope {
+    Root,
+    Message,
+    Part,
+    ImageUrl,
+    Source,
+    Tool,
+    Function,
+    Config,
+    Format,
+    Stream,
+    AnthropicMetadata,
+    ClientMetadata,
+    Signature,
+}
+
+impl Scope {
+    fn fields(self) -> &'static [&'static str] {
+        match self {
+            Self::Root => ROOT_FIELDS,
+            Self::Message => &[
+                "type",
+                "role",
+                "content",
+                "parts",
+                "id",
+                "status",
+                "phase",
+                "name",
+                "tool_calls",
+                "tool_call_id",
+                "function_call",
+                "audio",
+                "refusal",
+                "reasoning_content",
+                "reasoning",
+                "content_details",
+                "provider_metadata",
+                "summary",
+                "encrypted_content",
+                "call_id",
+                "arguments",
+                "namespace",
+                "input",
+                "output",
+                "author",
+                "recipient",
+                "output_config",
+                "clear_at",
+                "prompt_cache_breakpoint",
+                "cache_control",
+                "annotations",
+                "images",
+                "item_id",
+                "server_tool_use_id",
+                "action",
+                "result",
+                "results",
+                "approval_request_id",
+                "approve",
+                "reason",
+                "error",
+                "queries",
+                "query",
+                "code",
+                "container_id",
+                "server_label",
+                "tool_name",
+                "file_id",
+                "file_ids",
+                "search_results",
+                "safety_checks",
+            ],
+            Self::Part => &[
+                "type",
+                "text",
+                "image_url",
+                "detail",
+                "file_id",
+                "file_url",
+                "file_data",
+                "filename",
+                "file",
+                "input_audio",
+                "audio",
+                "source",
+                "cache_control",
+                "prompt_cache_breakpoint",
+                "citations",
+                "annotations",
+                "refusal",
+                "thinking",
+                "signature",
+                "id",
+                "name",
+                "input",
+                "content",
+                "tool_use_id",
+                "is_error",
+                "title",
+                "context",
+                "data",
+                "media_type",
+                "thought",
+                "thoughtSignature",
+                "inlineData",
+                "fileData",
+                "functionCall",
+                "functionResponse",
+                "executableCode",
+                "codeExecutionResult",
+                "videoMetadata",
+                "mediaResolution",
+                "partMetadata",
+                "provider_metadata",
+                "output",
+                "mimeType",
+                "server_name",
+                "tool_name",
+                "tool_use",
+                "caller",
+                "clear_at",
+                "encrypted_content",
+                "status",
+                "index",
+                "start_index",
+                "end_index",
+            ],
+            Self::ImageUrl => &["url", "detail"],
+            Self::Source => &[
+                "type",
+                "url",
+                "media_type",
+                "data",
+                "mimeType",
+                "fileUri",
+                "file_id",
+                "content",
+                "displayName",
+                "filename",
+            ],
+            Self::Tool => &[
+                "type",
+                "id",
+                "name",
+                "description",
+                "function",
+                "parameters",
+                "strict",
+                "provider_metadata",
+                "input_schema",
+                "input_examples",
+                "eager_input_streaming",
+                "defer_loading",
+                "allowed_callers",
+                "cache_control",
+                "prompt_cache_breakpoint",
+                "format",
+                "tools",
+                "functionDeclarations",
+                "googleSearch",
+                "googleSearchRetrieval",
+                "codeExecution",
+                "retrieval",
+                "urlContext",
+                "fileSearch",
+                "computerUse",
+                "enterpriseWebSearch",
+                "googleMaps",
+                "mcpServers",
+                "functionCallingConfig",
+                "mode",
+                "allowedFunctionNames",
+                "disable_parallel_tool_use",
+                "tool_choice",
+                "allowed_tools",
+                "tool_types",
+                "max_uses",
+                "max_results",
+                "filters",
+                "ranking_options",
+                "vector_store_ids",
+                "search_context_size",
+                "user_location",
+                "external_web_access",
+                "server_label",
+                "server_url",
+                "connector_id",
+                "authorization",
+                "headers",
+                "require_approval",
+                "container",
+                "display_width",
+                "display_height",
+                "display_number",
+                "response",
+                "responseJsonSchema",
+                "parametersJsonSchema",
+                "behavior",
+                "responseSchema",
+            ],
+            Self::Function => &[
+                "id",
+                "name",
+                "description",
+                "arguments",
+                "args",
+                "input",
+                "response",
+                "parameters",
+                "parametersJsonSchema",
+                "strict",
+                "responseSchema",
+                "responseJsonSchema",
+                "behavior",
+                "scheduling",
+                "willContinue",
+                "parts",
+                "thoughtSignature",
+                "provider_metadata",
+                "defer_loading",
+                "allowed_callers",
+                "input_examples",
+                "cache_control",
+                "prompt_cache_breakpoint",
+            ],
+            Self::Config => &[
+                "type",
+                "mode",
+                "ttl",
+                "format",
+                "verbosity",
+                "effort",
+                "summary",
+                "enabled",
+                "exclude",
+                "max_tokens",
+                "budget_tokens",
+                "display",
+                "maxOutputTokens",
+                "temperature",
+                "topP",
+                "topK",
+                "stopSequences",
+                "candidateCount",
+                "thinkingConfig",
+                "includeThoughts",
+                "thinkingBudget",
+                "thinkingLevel",
+                "imageConfig",
+                "imageSize",
+                "aspectRatio",
+                "image_size",
+                "aspect_ratio",
+                "include",
+                "responseMimeType",
+                "responseSchema",
+                "responseJsonSchema",
+                "responseModalities",
+                "presencePenalty",
+                "frequencyPenalty",
+                "responseLogprobs",
+                "logprobs",
+                "seed",
+                "speechConfig",
+                "mediaResolution",
+                "audioTimestamp",
+                "enableEnhancedCivicAnswers",
+                "routingConfig",
+                "modelSelectionConfig",
+                "task_budget",
+                "budget",
+                "edits",
+                "clear_at",
+                "functionCallingConfig",
+                "allowedFunctionNames",
+                "retrievalConfig",
+                "json_schema",
+                "schema",
+                "name",
+                "description",
+                "strict",
+                "definition",
+                "syntax",
+                "lifetime",
+                "prompt_cache_breakpoint",
+                "negativePrompt",
+                "outputMimeType",
+            ],
+            Self::Format => &[
+                "type",
+                "name",
+                "description",
+                "schema",
+                "strict",
+                "json_schema",
+                "definition",
+                "syntax",
+            ],
+            Self::Stream => &["include_usage", "include_obfuscation"],
+            Self::AnthropicMetadata => &["user_id"],
+            Self::ClientMetadata => RESPONSES_METADATA,
+            Self::Signature => &["protocol", "signature"],
+        }
+    }
+
+    fn child(self, key: &str, client: ClientProtocol) -> Option<Self> {
+        match (self, key) {
+            (Self::Root, "messages" | "input" | "contents" | "systemInstruction") => {
+                Some(Self::Message)
+            }
+            (Self::Root, "system") => Some(Self::Part),
+            (Self::Root, "tools" | "tool_choice" | "toolConfig") => Some(Self::Tool),
+            (Self::Root, "stream_options")
+                if matches!(client, ClientProtocol::Chat | ClientProtocol::Responses) =>
+            {
+                Some(Self::Stream)
+            }
+            (Self::Root, "client_metadata") if client == ClientProtocol::Responses => {
+                Some(Self::ClientMetadata)
+            }
+            (Self::Root, "metadata") if client == ClientProtocol::Anthropic => {
+                Some(Self::AnthropicMetadata)
+            }
+            (
+                Self::Root,
+                "text"
+                | "reasoning"
+                | "thinking"
+                | "imageConfig"
+                | "image_config"
+                | "usage"
+                | "generationConfig"
+                | "output_config"
+                | "prompt_cache_options"
+                | "cache_control"
+                | "cacheControl",
+            ) => Some(Self::Config),
+            (Self::Root, "response_format") => Some(Self::Format),
+            (Self::Message, "content" | "parts" | "summary" | "output") => Some(Self::Part),
+            (Self::Message, "tool_calls" | "function_call") => Some(Self::Tool),
+            (Self::Message | Self::Part | Self::Tool | Self::Function, "provider_metadata") => {
+                Some(Self::Signature)
+            }
+            (
+                Self::Message | Self::Part | Self::Tool | Self::Function,
+                "cache_control" | "prompt_cache_breakpoint",
+            ) => Some(Self::Config),
+            (Self::Message, "output_config") => Some(Self::Config),
+            (Self::Part, "image_url") => Some(Self::ImageUrl),
+            (Self::Part, "source" | "inlineData" | "fileData") => Some(Self::Source),
+            (Self::Part, "content") => Some(Self::Part),
+            (Self::Part, "functionCall" | "functionResponse") => Some(Self::Function),
+            (Self::Tool, "function" | "functionDeclarations") => Some(Self::Function),
+            (Self::Tool, "tools" | "allowed_tools" | "functionCallingConfig") => Some(Self::Tool),
+            (Self::Tool | Self::Config, "format") | (Self::Format, "json_schema") => {
+                Some(Self::Format)
+            }
+            (Self::Config, "thinkingConfig" | "imageConfig" | "json_schema") => Some(Self::Config),
+            _ => None,
+        }
+    }
+
+    fn optional_null(self, key: &str) -> bool {
+        // SDKs serialize absent file IDs and image detail as null. A non-null
+        // file reference or cache breakpoint remains a real semantic control.
+        matches!(
+            (self, key),
+            (Self::Part, "file_id" | "detail" | "prompt_cache_breakpoint")
+                | (Self::ImageUrl, "detail")
+        )
+    }
+}
+
 fn rewrite<'a>(
     body: &'a [u8],
-    fields: &[&str],
-    diagnostic: bool,
-    client: Option<ClientProtocol>,
+    scope: Scope,
+    client: ClientProtocol,
+    depth: usize,
 ) -> Result<Cow<'a, [u8]>> {
+    if depth > 64 {
+        return Err(serde::de::Error::custom(
+            "request envelope too deeply nested",
+        ));
+    }
+    let text = std::str::from_utf8(body)
+        .map_err(serde::de::Error::custom)?
+        .trim();
+    if text.starts_with('[') && !matches!(scope, Scope::Root) {
+        let items: Vec<&RawValue> = serde_json::from_slice(body)?;
+        let mut changed = false;
+        let mut values = Vec::with_capacity(items.len());
+        for item in items {
+            let next = rewrite(item.get().as_bytes(), scope, client, depth + 1)?;
+            changed |= matches!(next, Cow::Owned(_));
+            values.push(next);
+        }
+        if !changed {
+            return Ok(Cow::Borrowed(body));
+        }
+        let mut out = Vec::with_capacity(body.len());
+        out.push(b'[');
+        for (i, value) in values.iter().enumerate() {
+            if i != 0 {
+                out.push(b',');
+            }
+            out.extend_from_slice(value);
+        }
+        out.push(b']');
+        return Ok(Cow::Owned(out));
+    }
+    if !text.starts_with('{') && !matches!(scope, Scope::Root) {
+        return Ok(Cow::Borrowed(body));
+    }
     let members: Members<'_> = serde_json::from_slice(body)?;
     let mut changed = members.repeated;
     let mut retained = Vec::with_capacity(members.fields.len());
     for (key, raw) in members.fields {
         let text = raw.get().trim();
-        // Unknown null SDK placeholders are indistinguishable from omission.
-        // Only in the expressly diagnostic client_metadata container may an
-        // unknown bounded string be ignored. Non-null controls still fail.
-        if !known(&key, fields)
-            && (text == "null"
-                || (diagnostic
-                    && serde_json::from_str::<Value>(text)
-                        .is_ok_and(|v| v.as_str().is_some_and(|s| s.len() <= 4096))))
-        {
+        // Ignore unrecognized extension members by default, never forward them.
+        // Recognized case variants remain for strict validation; do not guess.
+        if !known(&key, scope.fields()) || (text == "null" && scope.optional_null(&key)) {
             changed = true;
             continue;
         }
-        let projected = if text.starts_with('{')
-            && matches!(
-                client,
-                Some(ClientProtocol::Chat | ClientProtocol::Responses)
-            )
-            && key == "stream_options"
-        {
-            rewrite(
-                text.as_bytes(),
-                &["include_usage", "include_obfuscation"],
-                false,
-                None,
-            )?
-        } else if text.starts_with('{')
-            && client == Some(ClientProtocol::Responses)
-            && key == "client_metadata"
-        {
-            rewrite(text.as_bytes(), RESPONSES_METADATA, true, None)?
+        let projected = if let Some(child) = scope.child(&key, client) {
+            rewrite(raw.get().as_bytes(), child, client, depth + 1)?
         } else {
             Cow::Borrowed(raw.get().as_bytes())
         };
@@ -222,7 +670,7 @@ fn rewrite<'a>(
 }
 
 pub(crate) fn normalize(client: ClientProtocol, body: &[u8]) -> Result<Cow<'_, [u8]>> {
-    rewrite(body, ROOT_FIELDS, false, Some(client))
+    rewrite(body, Scope::Root, client, 0)
 }
 
 #[cfg(test)]
@@ -259,7 +707,6 @@ mod tests {
         for raw in [
             br#"{"model":"m","model":"other","input":"hi"}"#.as_slice(),
             br#"{"model":"m","MODEL":"m","input":"hi"}"#.as_slice(),
-            br#"{"model":"m","input":"hi","unknown_control":true}"#.as_slice(),
             br#"{"model":"m","input":"hi","background":true}"#.as_slice(),
             br#"{"model":"m","input":"hi","stream_options":{"include_usage":true,"include_usage":false}}"#.as_slice(),
         ] {
@@ -285,5 +732,134 @@ mod tests {
         assert!(Request::parse(ClientProtocol::Anthropic, claude, &Limits::default()).is_ok());
         let gemini = br#"{"model":"m","model":"m","contents":[{"role":"user","parts":[{"text":"hi"}]}],"new_sdk_control":null}"#;
         assert!(crate::relay::native_gemini::parse("m", false, gemini, &Limits::default()).is_ok());
+    }
+
+    #[test]
+    fn extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not() {
+        let url = "data:image/png;base64,AQID";
+        let cases = [
+            (
+                ClientProtocol::Chat,
+                UpstreamProtocol::Chat,
+                json!({
+                    "model":"m","future_root":{"x":true},
+                    "messages":[{"role":"user","future_message":42,"content":[{"type":"image_url","future_part":[1],"image_url":{"url":url,"detail":null,"future_image":true}}]}],
+                    "tools":[{"type":"function","function":{"name":"f","future_tool":true,"parameters":{"type":"object","properties":{"future_tool":{"type":"string"}}}}}]
+                }),
+            ),
+            (
+                ClientProtocol::Responses,
+                UpstreamProtocol::Responses,
+                json!({
+                    "model":"m","future_root":{"x":true},
+                    "input":[{"role":"user","future_message":42,"content":[{"type":"input_image","image_url":url,"file_id":null,"detail":null,"future_part":[1]}]}],
+                    "tools":[{"type":"function","name":"f","future_tool":true,"parameters":{"type":"object","properties":{"future_tool":{"type":"string"}}}}]
+                }),
+            ),
+            (
+                ClientProtocol::Anthropic,
+                UpstreamProtocol::Anthropic,
+                json!({
+                    "model":"m","max_tokens":32,"future_root":{"x":true},
+                    "messages":[{"role":"user","future_message":42,"content":[{"type":"image","future_part":[1],"source":{"type":"base64","media_type":"image/png","data":"AQID","future_image":true}}]}],
+                    "tools":[{"name":"f","future_tool":true,"input_schema":{"type":"object","properties":{"future_tool":{"type":"string"}}}}]
+                }),
+            ),
+            (
+                ClientProtocol::Gemini,
+                UpstreamProtocol::Gemini,
+                json!({
+                    "future_root":{"x":true},
+                    "contents":[{"role":"user","future_message":42,"parts":[{"future_part":[1],"inlineData":{"mimeType":"image/png","data":"AQID","future_image":true}}]}],
+                    "tools":[{"functionDeclarations":[{"name":"f","future_tool":true,"parametersJsonSchema":{"type":"object","properties":{"future_tool":{"type":"string"}}}}]}]
+                }),
+            ),
+        ];
+        for (client, upstream, body) in cases {
+            let raw = serde_json::to_vec(&body).unwrap();
+            let normalized = normalize(client, &raw).unwrap();
+            let normalized_text = std::str::from_utf8(&normalized).unwrap();
+            for key in [
+                "future_root",
+                "future_message",
+                "future_part",
+                "future_image",
+            ] {
+                assert!(!normalized_text.contains(key), "{client:?}: {key}");
+            }
+            assert_eq!(normalized_text.matches("future_tool").count(), 1);
+            let mut req = if client == ClientProtocol::Gemini {
+                crate::relay::native_gemini::parse("m", false, &raw, &Limits::default()).unwrap()
+            } else {
+                Request::parse_deferred_openai(client, &raw, &Limits::default()).unwrap()
+            };
+            req.set_http_passthrough_body(axum::body::Bytes::from(raw))
+                .unwrap();
+            let replay = req.original_http_body.as_deref().unwrap();
+            assert_eq!(replay, normalized.as_ref());
+            let projected = req.upstream_to(upstream, "chosen").unwrap();
+            assert!(projected.to_string().contains("AQID"));
+            assert!(projected.to_string().contains("future_tool"));
+        }
+    }
+
+    #[test]
+    fn standard_unsupported_controls_and_malformed_known_values_stay_visible() {
+        for (client, body) in [
+            (
+                ClientProtocol::Chat,
+                json!({"model":"m","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":42}}]}]}),
+            ),
+            (
+                ClientProtocol::Chat,
+                json!({"model":"m","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AQID"},"prompt_cache_breakpoint":{"mode":"explicit"}}]}]}),
+            ),
+            (
+                ClientProtocol::Responses,
+                json!({"model":"m","input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.org/image.png","file_id":"file_other_user"}]}]}),
+            ),
+            (
+                ClientProtocol::Responses,
+                json!({"model":"m","input":"hi","background":true}),
+            ),
+            (
+                ClientProtocol::Anthropic,
+                json!({"model":"m","max_tokens":32,"messages":[{"role":"user","content":"hi"}],"container":"foreign"}),
+            ),
+            (
+                ClientProtocol::Gemini,
+                json!({"contents":[{"parts":[{"text":"hi"}]}],"safetySettings":[{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"}]}),
+            ),
+            (
+                ClientProtocol::Gemini,
+                json!({"contents":[{"parts":[{"fileData":{"mimeType":"image/png","fileUri":"gs://foreign/image"}}]}]}),
+            ),
+        ] {
+            let raw = serde_json::to_vec(&body).unwrap();
+            let parsed = if client == ClientProtocol::Gemini {
+                crate::relay::native_gemini::parse("m", false, &raw, &Limits::default())
+            } else {
+                Request::parse_deferred_openai(client, &raw, &Limits::default())
+            };
+            assert!(parsed.is_err(), "{client:?}: {body}");
+        }
+    }
+
+    #[test]
+    fn arbitrary_tool_payloads_and_schema_order_are_opaque() {
+        let raw = br#"{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"f","arguments":"{\"now_unknown\":42}","unknown_transport":"omit"}}]},{"role":"tool","tool_call_id":"call_1","content":"{\"now_unknown\":true}"}],"tools":[{"type":"function","function":{"name":"f","parameters":{"type":"object","properties":{"z":{"type":"string"},"now_unknown":{"type":"boolean"},"a":{"type":"number"}}}}}],"mystery":true}"#;
+        let wire = normalize(ClientProtocol::Chat, raw).unwrap();
+        let wire = std::str::from_utf8(&wire).unwrap();
+        assert!(!wire.contains("unknown_transport"));
+        assert!(!wire.contains("mystery"));
+        assert_eq!(wire.matches("now_unknown").count(), 3);
+        assert!(wire.find(r#""z":"#).unwrap() < wire.find(r#""a":"#).unwrap());
+        let req = Request::parse_deferred_openai(
+            ClientProtocol::Chat,
+            wire.as_bytes(),
+            &Limits::default(),
+        )
+        .unwrap();
+        assert!(req.upstream_to(UpstreamProtocol::Chat, "chosen").is_ok());
     }
 }

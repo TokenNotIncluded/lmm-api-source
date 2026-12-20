@@ -444,7 +444,7 @@ fn legacy_openai_preserves_nullable_fields_and_protocol_specific_tiers() {
 }
 
 #[test]
-fn legacy_openai_admission_rejects_duplicates_unknowns_and_control_keys_before_filtering() {
+fn legacy_openai_admission_rejects_conflicting_duplicates_and_control_keys_before_filtering() {
     for (client, base) in [
         (
             ClientProtocol::Chat,
@@ -461,9 +461,7 @@ fn legacy_openai_admission_rejects_duplicates_unknowns_and_control_keys_before_f
             r#""stream_options":{"include_obfuscation":false,"include_obfuscation":true}"#,
             r#""stream_options":{"include_obfuscation":false,"Include_Obfuscation":true}"#,
             r#""stream_options":{"include_usage":true,"INCLUDE_USAGE":false,"include_obfuscation":false}"#,
-            r#""stream_options":{"include_obfuscation":false,"unknown":1}"#,
             r#""stream_options":[],"speed":"fast""#,
-            r#""unknown":1,"speed":"fast""#,
             r#""payload_policy":{"legacy_openai":{}},"speed":"fast""#,
             r#""allow_speed":true,"speed":"fast""#,
             r#""upstream_id":7,"speed":"fast""#,
@@ -641,16 +639,16 @@ fn chat_gemini_image_config_preserves_bounded_top_level_value() {
 }
 
 #[test]
-fn chat_image_config_rejects_unknown_fields_and_non_gemini_routes() {
+fn chat_image_config_rejects_known_incompatible_fields_and_non_gemini_routes() {
     let mut invalid = json!({"model":"image-model","messages":[{"role":"user","content":"draw"}]});
-    invalid["imageConfig"] = json!({"unknown":"value"});
+    invalid["imageConfig"] = json!({"image_size":"value"});
     assert!(matches!(
         Request::parse(
             ClientProtocol::Chat,
             &serde_json::to_vec(&invalid).unwrap(),
             &Limits::default(),
         ),
-        Err(RelayError::UnsupportedField(field)) if field == "unknown"
+        Err(RelayError::UnsupportedField(field)) if field == "image_size"
     ));
 
     for value in ["", " 4K", "4K\n"] {

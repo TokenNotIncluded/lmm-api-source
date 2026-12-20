@@ -1312,7 +1312,7 @@ mod tests {
             json!({"type":"json_schema"}),
             json!({"type":"json_schema","schema":[]}),
             json!({"type":"text","schema":{}}),
-            json!({"type":"json_schema","schema":{},"extra":true}),
+            json!({"type":"json_schema","schema":{},"name":"extra"}),
         ] {
             let body = request(json!({"output_config":{"effort":"high","format":format}}));
             assert!(parse(&body, &Limits::default()).is_err());
@@ -1588,10 +1588,17 @@ mod tests {
     }
 
     #[test]
-    fn native_anthropic_rejects_nested_duplicates_and_unknown_fields() {
+    fn native_anthropic_rejects_conflicting_duplicates_and_invalid_known_fields() {
         let b=br#"{"model":"claude","max_tokens":10,"messages":[{"role":"user","content":"a","content":"b"}]}"#;
         assert!(parse(b, &Limits::default()).is_err());
-        for metadata in [json!({"unknown":"x"}), json!({"user_id":42}), json!("x")] {
+        assert!(
+            parse(
+                &request(json!({"metadata":{"unknown":"x"}})),
+                &Limits::default()
+            )
+            .is_ok()
+        );
+        for metadata in [json!({"user_id":42}), json!("x")] {
             assert!(parse(&request(json!({"metadata":metadata})), &Limits::default()).is_err());
         }
         let duplicate = br#"{"model":"claude","max_tokens":10,"metadata":{"user_id":"first","user_id":"second"},"messages":[{"role":"user","content":"hi"}]}"#;

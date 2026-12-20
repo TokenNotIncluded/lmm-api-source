@@ -378,7 +378,7 @@ fn openrouter_controls_reject_bad_shapes_and_other_wire_contracts() {
         json!({"modalities":["audio"]}),
         json!({"modalities":["image","image"]}),
         json!({"usage":{"include":"yes"}}),
-        json!({"image_config":{"unknown":"x"}}),
+        json!({"image_config":{"image_size":42}}),
         json!({"reasoning":{"enabled":1}}),
     ] {
         let mut body = json!({"model":"image","messages":[{"role":"user","content":"draw"}]});

@@ -639,15 +639,11 @@ mod originator_tests {
         for (name, value) in [
             ("originator", serde_json::json!({"not":"diagnostic"})),
             ("client_metadata", serde_json::json!({"turn_id":7})),
-            (
-                "client_metadata",
-                serde_json::json!({"future_control":true}),
-            ),
             ("max_output_tokens", serde_json::json!(32)),
             ("stream", serde_json::json!(true)),
             ("tools", serde_json::json!([])),
             ("prompt_cache_options", serde_json::json!({"ttl":"12h"})),
-            ("unknown_control", serde_json::json!(true)),
+            ("conversation", serde_json::json!("foreign")),
         ] {
             let mut body = serde_json::json!({"model":"real","input":"hello"});
             body[name] = value;

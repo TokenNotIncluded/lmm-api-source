@@ -240,7 +240,7 @@ fn vision_rejects_invalid_sources_detail_roles_and_unsupported_file_references()
     ] {
         assert!(chat(json!({"type":"image_url", "image_url":{"url":url}})).is_err());
     }
-    for detail in [json!("maximum"), json!(null), json!(1)] {
+    for detail in [json!("maximum"), json!(1)] {
         assert!(chat(json!({"type":"image_url","image_url":{"url":"https://example.org/image", "detail":detail}})).is_err());
     }
     for role in ["assistant", "system", "developer", "tool"] {

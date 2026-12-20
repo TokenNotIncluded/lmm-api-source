@@ -3940,7 +3940,7 @@ mod client_context_tests {
         for raw in [
             br#"{"model":"fixture","input":"Hello","context":null,"CONTEXT":{}}"#.as_slice(),
             br#"{"model":"fixture","input":"Hello","context":{},"store":true}"#.as_slice(),
-            br#"{"model":"fixture","input":"Hello","context":{},"unknown_field":true}"#.as_slice(),
+            br#"{"model":"fixture","input":"Hello","context":{},"background":true}"#.as_slice(),
         ] {
             assert!(
                 Request::parse_deferred_openai(ClientProtocol::Responses, raw, &Limits::default())

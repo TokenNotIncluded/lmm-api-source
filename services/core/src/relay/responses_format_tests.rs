@@ -109,7 +109,7 @@ fn responses_format_text_and_json_object_convert_without_inventing_schema() {
 fn responses_format_invalid_or_unrepresentable_controls_fail_explicitly() {
     for text in [
         json!({"verbosity":true}),
-        json!({"verbosity":"low","extra":true}),
+        json!({"verbosity":"low","budget_tokens":1}),
         json!({"format":{"type":"xml"}}),
         json!({"format":{"type":"text","schema":{}}}),
         json!({"format":{"type":"json_object","name":"ignored"}}),
@@ -117,7 +117,7 @@ fn responses_format_invalid_or_unrepresentable_controls_fail_explicitly() {
         json!({"format":{"type":"json_schema","name":"bad name","schema":{}}}),
         json!({"format":{"type":"json_schema","name":"answer","schema":[]}}),
         json!({"format":{"type":"json_schema","name":"answer","schema":{},"strict":"yes"}}),
-        json!({"format":{"type":"json_schema","name":"answer","schema":{},"extra":true}}),
+        json!({"format":{"type":"json_schema","name":"answer","schema":{},"definition":"invalid"}}),
     ] {
         let body = json!({"model":"public","input":"answer","text":text});
         assert!(

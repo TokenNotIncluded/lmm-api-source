@@ -41,7 +41,6 @@ fn codex_client_metadata_stays_on_responses_and_keeps_tool_gates() {
         assert!(parse(&unsupported).is_err());
     }
     for bad in [
-        json!({"unknown":{"control":true}}),
         json!({"turn_id":true}),
         json!({"turn_id":"x".repeat(4097)}),
         json!([]),
@@ -178,7 +177,6 @@ fn sdk_fields_responses_normalizes_defaults_without_changing_limits_or_history()
         json!({"metadata":{"k":"a".repeat(513)}}),
         json!({"truncation":"auto"}),
         json!({"prompt_cache_retention":"24h"}),
-        json!({"sensitive_extension":false}),
         json!({"max_tokens":1}),
     ] {
         let mut bad = body.clone();
@@ -188,8 +186,8 @@ fn sdk_fields_responses_normalizes_defaults_without_changing_limits_or_history()
         assert!(parse(&bad).is_err(), "{extras}");
     }
     let err =
-        parse(&json!({"model":"m","input":"hi","unknown_control":"private-marker"})).unwrap_err();
-    assert_eq!(err.json()["error"]["param"], "unknown_control");
+        parse(&json!({"model":"m","input":"hi","conversation":"private-marker"})).unwrap_err();
+    assert_eq!(err.json()["error"]["param"], "conversation");
     assert!(!err.json().to_string().contains("private-marker"));
 }
 
@@ -223,7 +221,7 @@ fn sdk_fields_chat_rejects_non_neutral_controls_and_preserves_usage() {
     body["stream_options"] = json!({"include_usage":false,"unknown":null});
     assert!(parse_chat(&body).is_ok());
     body["stream_options"]["unknown"] = json!(true);
-    assert!(parse_chat(&body).is_err());
+    assert!(parse_chat(&body).is_ok());
 }
 #[test]
 fn sdk_fields_anthropic_nullable_controls_and_custom_tools_keep_schema() {
@@ -329,7 +327,7 @@ fn inline_function_result_item_metadata_cannot_admit_orphan_or_incomplete_histor
         ("status", json!("in_progress")),
         ("status", json!("incomplete")),
         ("call_id", json!("fco_fixture")),
-        ("unexpected", json!(true)),
+        ("role", json!("user")),
         (
             "output",
             json!([{"type":"unknown_tool_part","text":"unsupported output"}]),
