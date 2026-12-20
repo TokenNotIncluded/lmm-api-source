@@ -608,7 +608,7 @@ fn rewrite<'a>(
         ));
     }
     let text = std::str::from_utf8(body)
-        .map_err(serde::de::Error::custom)?
+        .map_err(<serde_json::Error as serde::de::Error>::custom)?
         .trim();
     if text.starts_with('[') && !matches!(scope, Scope::Root) {
         let items: Vec<&RawValue> = serde_json::from_slice(body)?;
@@ -793,7 +793,7 @@ mod tests {
             } else {
                 Request::parse_deferred_openai(client, &raw, &Limits::default()).unwrap()
             };
-            req.set_http_passthrough_body(axum::body::Bytes::from(raw))
+            req.set_http_passthrough_body(axum::body::Bytes::copy_from_slice(&raw))
                 .unwrap();
             let replay = req.original_http_body.as_deref().unwrap();
             assert_eq!(replay, normalized.as_ref());
