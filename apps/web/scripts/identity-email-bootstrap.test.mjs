@@ -13,7 +13,7 @@ const token = '0123456789abcdef0123456789abcdef'
 const email = 'synthetic+reset@example.test'
 const query = new URLSearchParams({ email, token }).toString()
 
-function page(path, runBootstrap = true) {
+function page(path, runBootstrap = true, ssmcpEdition = false) {
   const location = new URL(`https://console.example.test${path}`)
   const elements = []
   const history = {
@@ -26,7 +26,7 @@ function page(path, runBootstrap = true) {
   const window = { location, history, matchMedia: () => ({ matches: false }) }
   const document = {
     cookie: '',
-    documentElement: { classList: { add: () => {} } },
+    documentElement: { classList: { add: () => {} }, dataset: {} },
     body: { dataset: {}, setAttribute: () => {} },
     querySelector: () => null,
     createElement: (tag) => ({ tag, dataset: {} }),
@@ -43,9 +43,15 @@ function page(path, runBootstrap = true) {
       continue
     }
     assert.doesNotMatch(attributes, /\bsrc\b/i)
-    vm.runInContext(code, context)
+    // Vite renders this build-edition constant before the browser evaluates it.
+    // Execute every inline script without ignoring any other template errors.
+    const rendered = code.replace(
+      /<%=\s*ssmcpEdition\s*%>/g,
+      String(ssmcpEdition)
+    )
+    vm.runInContext(rendered, context)
   }
-  return { window, elements }
+  return { window, elements, documentElement: document.documentElement }
 }
 
 test('historical reset links capture once, strip query/hash and block third parties before resources', () => {
@@ -186,6 +192,23 @@ test('ordinary non-auth pages retain their URL without analytics or reset CSP', 
     assert.equal(
       elements.some((el) => el.httpEquiv === 'Content-Security-Policy'),
       false
+    )
+  }
+})
+
+test('build editions render the homepage bootstrap and preserve reset protection', () => {
+  for (const ssmcpEdition of [false, true]) {
+    const { documentElement } = page('/', true, ssmcpEdition)
+    assert.equal(
+      Object.hasOwn(documentElement.dataset, 'lmmHomeBoot'),
+      !ssmcpEdition
+    )
+    const { window, elements } = page('/reset?' + query, true, ssmcpEdition)
+    assert.equal(window.location.search, '')
+    assert.equal(window.__lmmEmailReset.token, token)
+    assert.equal(
+      elements.find((el) => el.name === 'referrer')?.content,
+      'no-referrer'
     )
   }
 })
