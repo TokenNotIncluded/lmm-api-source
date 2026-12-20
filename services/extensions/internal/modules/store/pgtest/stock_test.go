@@ -123,8 +123,19 @@ func TestPostgresLegacyStockFiniteInventory(t *testing.T) {
 		t.Fatalf("stock assigned more than once count=%d orders=%d", count, distinct)
 	}
 	received := map[string]bool{}
-	for _, orderID := range orderIDs {
+	for i, orderID := range orderIDs {
 		invoke("buyer", store.LegacyRequest{Action: "pay_order", ID: orderID, Body: json.RawMessage(`{}`)})
+		// Payment must finish delivery and settlement before the buyer ever requests pickup.
+		paid, err := repo.FindOrder(ctx, orderID)
+		must(t, err)
+		if paid.Order.State != store.Settled || !paid.Order.Delivered {
+			t.Fatalf("payment did not complete automatic delivery: state=%s delivered=%t", paid.Order.State, paid.Order.Delivered)
+		}
+		var delivered int
+		must(t, db.QueryRowContext(ctx, `SELECT count(*) FROM lmm_store.stock_items WHERE body->>'order_id'=$1 AND body->>'state'='delivered'`, orderID).Scan(&delivered))
+		if delivered != 1 || ledger.payEffects != i+1 || ledger.captureEffects != i+1 {
+			t.Fatalf("automatic payment/delivery effects: stock=%d pay=%d capture=%d", delivered, ledger.payEffects, ledger.captureEffects)
+		}
 		link := invoke("buyer", store.LegacyRequest{Action: "pickup_link", ID: orderID})["pickup_url"].(string)
 		token := strings.TrimPrefix(link, "/store/claim/")
 		pickup, err := s.Pickup(ctx, "buyer", 2, token, "", true)

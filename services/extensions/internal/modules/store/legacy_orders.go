@@ -363,7 +363,9 @@ func (s *Service) legacyOrder(ctx context.Context, token string, actor Account, 
 			}
 		}
 		row.Order = o
-		if o.Legacy != nil && o.Legacy.DeliveryTemplate == "fixed-content" && (o.State == Paid || o.State == Fulfilled || o.State == SettlementPending) {
+		// Complete both fixed-content and allocated card stock on explicit pay.
+		// The recovery worker and pickup can still replay the same settlement.
+		if deliverable(o) && o.Total.Amount > 0 && (o.State == Paid || o.State == Fulfilled || o.State == SettlementPending) {
 			o, err = s.FinalizeDelivery(ctx, row.ShopID, o.ID)
 			row.Order = o
 			if err != nil {
