@@ -604,24 +604,46 @@ async fn compact_independent_sse_eof_tools_roundtrip_and_process_restart(pool: P
             .to_str()
             .unwrap()
             .to_owned();
+        assert_eq!(response.status(), StatusCode::OK, "{nonce}");
         let mut body = response.bytes_stream();
         let mut partial = Vec::new();
-        let mut failed = false;
         s.entered.acquire().await.unwrap().forget();
         if !matches!(mode, Mode::Never) {
             s.release.add_permits(1);
         }
+        // The native Responses contract sends an SSE error after HTTP 200,
+        // then closes the body normally. A transport abort hides the error
+        // from SDK clients and is not sufficient acceptance evidence.
         while let Some(chunk) = body.next().await {
-            match chunk {
-                Ok(v) => partial.extend_from_slice(&v),
-                Err(_) => {
-                    failed = true;
-                    break;
-                }
-            }
+            partial.extend_from_slice(&chunk.expect("native SSE failure must close cleanly"));
         }
-        assert!(failed);
-        assert!(!String::from_utf8_lossy(&partial).contains("event: response.completed"));
+        let wire = std::str::from_utf8(&partial).unwrap();
+        assert!(!wire.contains("event: response.completed"), "{nonce}");
+        assert!(wire.ends_with("\n\n"), "{nonce}: incomplete SSE frame");
+        let mut errors = wire
+            .split_terminator("\n\n")
+            .filter_map(|packet| packet.strip_prefix("event: error\ndata: "));
+        let error: Value =
+            serde_json::from_str(errors.next().expect("missing native SSE error")).unwrap();
+        assert!(errors.next().is_none(), "{nonce}: duplicate error");
+        assert_eq!(error["type"], "error", "{nonce}");
+        assert_eq!(
+            error["code"],
+            if matches!(mode, Mode::Never) {
+                "relay_timeout"
+            } else {
+                "invalid_upstream_response"
+            },
+            "{nonce}"
+        );
+        assert!(error["message"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(
+            wire.split_terminator("\n\n")
+                .last()
+                .unwrap()
+                .starts_with("event: error\n"),
+            "{nonce}: failure must be the final SSE event"
+        );
         assert_eq!(row(&f.pool, &id).await, ("reconcile".into(), HOLD, 0));
         pending_ids.push((nonce, id));
     }
