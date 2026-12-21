@@ -43,7 +43,7 @@ permissions:
 
 concurrency:
   # Separate no-key stress, Windows-only, and full manual plans without allowing duplicate identical plans.
-  group: live-protocol-matrix-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}-{1}-{2}-{3}', inputs.mock_core, inputs.windows_core, inputs.stress_core, inputs.run_live) || github.ref }}
+  group: live-protocol-matrix-${{ github.event_name == 'workflow_dispatch' && (inputs.run_live && 'manual-live' || format('manual-mock-{0}-{1}-{2}', inputs.mock_core, inputs.windows_core, inputs.stress_core)) || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -183,7 +183,7 @@ jobs:
         working-directory: services/core
         run: |
           set -euo pipefail
-          cargo +1.100.0 test --locked --test relay_http -- --test-threads=1 --nocapture | tee "$RUNNER_TEMP/relay-http.log"
+          cargo +1.100.0 test --locked --test relay_http -- --test-threads=1 --show-output | tee "$RUNNER_TEMP/relay-http.log"
           grep -Fq 'test stopping_the_actual_go_extension_does_not_cut_a_rust_http_stream ... ok' "$RUNNER_TEMP/relay-http.log"
       - name: Stress relay with 11264 real loopback exchanges and unique finalization
         if: ${{ !cancelled() }}
