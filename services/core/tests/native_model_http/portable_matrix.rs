@@ -850,3 +850,284 @@ async fn public_multiturn_vision_client_summary_and_settlement(pool: PgPool) {
         ids.len()
     );
 }
+
+// Synthetic completed tool history from real client wire formats. The supplier
+// returns a normal terminal answer; no tool is executed and no vendor is used.
+fn parallel_tool_history(
+    client: Protocol,
+    stream: bool,
+    orphan: bool,
+) -> (&'static str, Value, &'static str) {
+    let (path, mut body, header) = client_input(client, stream);
+    let args_a = json!({"path":"C:\\workspace\\alpha.rs","line":12});
+    let args_b = json!({"path":"C:\\workspace\\beta.rs","line":34});
+    let result_a = json!({"output":"alpha_result_中文"});
+    let result_b = json!({"output":"beta_result_🚀"});
+    let id_b = if orphan {
+        "call_win_orphan"
+    } else {
+        "call_win_b"
+    };
+    match client {
+        Protocol::OpenAiChat => {
+            body["messages"] = json!([
+                {"role":"user","content":"Inspect both files"},
+                {"role":"assistant","content":null,"tool_calls":[
+                    {"type":"function","id":"call_win_a","function":{"name":"inspect_file","arguments":args_a.to_string()}},
+                    {"type":"function","id":"call_win_b","function":{"name":"inspect_file","arguments":args_b.to_string()}}]},
+                {"role":"tool","tool_call_id":"call_win_a","content":result_a.to_string()},
+                {"role":"tool","tool_call_id":id_b,"content":result_b.to_string()}
+            ]);
+        }
+        Protocol::OpenAiResponses => {
+            body["input"] = json!([
+                {"role":"user","content":[{"type":"input_text","text":"Inspect both files"}]},
+                {"type":"function_call","id":"fc_win_a","call_id":"call_win_a","name":"inspect_file","arguments":args_a.to_string(),"status":"completed"},
+                {"type":"function_call","id":"fc_win_b","call_id":"call_win_b","name":"inspect_file","arguments":args_b.to_string(),"status":"completed"},
+                {"type":"function_call_output","id":"out_win_a","call_id":"call_win_a","output":result_a.to_string(),"originator":"fixture_agent","status":"completed"},
+                {"type":"function_call_output","id":"out_win_b","call_id":id_b,"output":result_b.to_string(),"model":"fixture_model","status":"completed"}
+            ]);
+        }
+        Protocol::AnthropicMessages => {
+            body["messages"] = json!([
+                {"role":"user","content":[{"type":"text","text":"Inspect both files"}]},
+                {"role":"assistant","content":[
+                    {"type":"tool_use","id":"call_win_a","name":"inspect_file","input":args_a},
+                    {"type":"tool_use","id":"call_win_b","name":"inspect_file","input":args_b}]},
+                {"role":"user","content":[
+                    {"type":"tool_result","tool_use_id":"call_win_a","content":result_a.to_string()},
+                    {"type":"tool_result","tool_use_id":id_b,"content":result_b.to_string()}]}
+            ]);
+        }
+        Protocol::Gemini => {
+            body["contents"] = json!([
+                {"role":"user","parts":[{"text":"Inspect both files"}]},
+                {"role":"model","parts":[
+                    {"functionCall":{"id":"call_win_a","name":"inspect_file","args":args_a}},
+                    {"functionCall":{"id":"call_win_b","name":"inspect_file","args":args_b}}]},
+                {"role":"user","parts":[
+                    {"functionResponse":{"id":"call_win_a","name":"inspect_file","response":result_a}},
+                    {"functionResponse":{"id":id_b,"name":"inspect_file","response":result_b}}]}
+            ]);
+        }
+        _ => unreachable!(),
+    }
+    (path, body, header)
+}
+
+fn assert_parallel_tool_wire(upstream: Protocol, request: &Value) {
+    fn walk<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+        match v {
+            Value::Object(o) => {
+                out.push(v);
+                for child in o.values() {
+                    walk(child, out);
+                }
+            }
+            Value::Array(a) => {
+                for child in a {
+                    walk(child, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn json_content(v: &Value) -> Value {
+        if let Some(s) = v.as_str() {
+            serde_json::from_str(s).unwrap()
+        } else if v.is_array() {
+            let s = v
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p["text"].as_str().unwrap())
+                .collect::<String>();
+            serde_json::from_str(&s).unwrap()
+        } else {
+            v.clone()
+        }
+    }
+    let mut nodes = Vec::new();
+    walk(request, &mut nodes);
+    let mut calls = BTreeMap::new();
+    let mut results = BTreeMap::new();
+    for v in nodes {
+        let call = match upstream {
+            Protocol::OpenAiChat if v["type"] == "function" && v["id"].is_string() => Some((
+                &v["id"],
+                &v["function"]["name"],
+                &v["function"]["arguments"],
+            )),
+            Protocol::OpenAiResponses if v["type"] == "function_call" => {
+                Some((&v["call_id"], &v["name"], &v["arguments"]))
+            }
+            Protocol::AnthropicMessages if v["type"] == "tool_use" => {
+                Some((&v["id"], &v["name"], &v["input"]))
+            }
+            Protocol::Gemini if v["functionCall"].is_object() => {
+                let c = &v["functionCall"];
+                Some((&c["id"], &c["name"], &c["args"]))
+            }
+            _ => None,
+        };
+        if let Some((id, name, args)) = call {
+            assert_eq!(name, "inspect_file");
+            assert!(
+                calls
+                    .insert(id.as_str().unwrap(), json_content(args))
+                    .is_none()
+            );
+        }
+        let result = match upstream {
+            Protocol::OpenAiChat if v["role"] == "tool" => {
+                Some((&v["tool_call_id"], &v["content"]))
+            }
+            Protocol::OpenAiResponses if v["type"] == "function_call_output" => {
+                Some((&v["call_id"], &v["output"]))
+            }
+            Protocol::AnthropicMessages if v["type"] == "tool_result" => {
+                Some((&v["tool_use_id"], &v["content"]))
+            }
+            Protocol::Gemini if v["functionResponse"].is_object() => {
+                let r = &v["functionResponse"];
+                assert_eq!(r["name"], "inspect_file");
+                Some((&r["id"], &r["response"]))
+            }
+            _ => None,
+        };
+        if let Some((id, value)) = result {
+            assert!(
+                results
+                    .insert(id.as_str().unwrap(), json_content(value))
+                    .is_none()
+            );
+        }
+    }
+    assert_eq!(
+        calls,
+        BTreeMap::from([
+            (
+                "call_win_a",
+                json!({"path":"C:\\workspace\\alpha.rs","line":12})
+            ),
+            (
+                "call_win_b",
+                json!({"path":"C:\\workspace\\beta.rs","line":34})
+            ),
+        ]),
+        "{upstream:?}"
+    );
+    assert_eq!(
+        results,
+        BTreeMap::from([
+            ("call_win_a", json!({"output":"alpha_result_中文"})),
+            ("call_win_b", json!({"output":"beta_result_🚀"})),
+        ]),
+        "{upstream:?}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn public_parallel_tool_history_json_sse_and_bad_pairing_settlement(pool: PgPool) {
+    let initial = 50_000;
+    let (_, ledger, _, key, key_id, account) = fixture(&pool, initial).await;
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .unwrap();
+    let mut ids = HashSet::new();
+    let mut rejected = 0;
+    for upstream in PROTOCOLS {
+        let supplier = server(upstream, false).await;
+        let app = configured_gateway(&pool, &supplier, upstream, key_id, false, 2048).router();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let serving = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        });
+        for client in PROTOCOLS {
+            // This unrepresentable billing direction is already tested in the
+            // public text and vision matrix; do not mislabel it a tool failure.
+            if client == Protocol::AnthropicMessages && upstream == Protocol::Gemini {
+                continue;
+            }
+            for (stream, orphan) in [(false, false), (true, false), (false, true)] {
+                let (path, body, header) = parallel_tool_history(client, stream, orphan);
+                let credential = if header == "authorization" {
+                    format!("Bearer {key}")
+                } else {
+                    key.clone()
+                };
+                let mut request = http
+                    .post(format!("{origin}{path}"))
+                    .header(header, credential)
+                    .header(
+                        "idempotency-key",
+                        format!("tool-history-{upstream:?}-{client:?}-{stream}-{orphan}"),
+                    );
+                if client == Protocol::AnthropicMessages {
+                    request = request.header("anthropic-version", "2023-06-01");
+                }
+                let hits = supplier.hits.load(Ordering::SeqCst);
+                let result = request.json(&body).send().await.unwrap();
+                let status = result.status();
+                let headers = result.headers().clone();
+                let body = result.text().await.unwrap();
+                if orphan {
+                    assert_eq!(
+                        status,
+                        StatusCode::BAD_REQUEST,
+                        "{client:?} -> {upstream:?}: {body}"
+                    );
+                    assert_eq!(supplier.hits.load(Ordering::SeqCst), hits);
+                    rejected += 1;
+                    println!(
+                        "parallel_tool_case client={client:?} supplier={upstream:?} rejected=orphan supplier_hits=0"
+                    );
+                } else {
+                    assert_eq!(status, StatusCode::OK, "{client:?} -> {upstream:?}: {body}");
+                    assert_answer(client, stream, &body);
+                    assert_eq!(supplier.hits.load(Ordering::SeqCst), hits + 1);
+                    {
+                        let requests = supplier.requests.lock().unwrap();
+                        assert_parallel_tool_wire(upstream, requests.last().unwrap());
+                    }
+                    let id = headers["x-request-id"].to_str().unwrap().to_owned();
+                    assert!(ids.insert(id.clone()));
+                    let charge: (String, i64) = sqlx::query_as(
+                        "SELECT state,settled FROM core_charging.requests WHERE id=$1",
+                    )
+                    .bind(&id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+                    assert_eq!(charge, ("settled".into(), 49));
+                    assert_single_capture(&pool, &id, 49).await;
+                    println!(
+                        "parallel_tool_case client={client:?} supplier={upstream:?} stream={stream} request_id={id} settled_credits=49 captures=1"
+                    );
+                }
+                let balance = ledger.balance(account).await.unwrap();
+                assert_eq!(
+                    (balance.available_units, balance.reserved_units),
+                    (initial - 49 * ids.len() as i64, 0)
+                );
+            }
+        }
+        serving.abort();
+    }
+    assert_eq!(ids.len(), 30);
+    assert_eq!(rejected, 15);
+    println!(
+        "parallel_tool_history accepted={} invalid_pairings={} captures={} final_reserved=0",
+        ids.len(),
+        rejected,
+        ids.len()
+    );
+}

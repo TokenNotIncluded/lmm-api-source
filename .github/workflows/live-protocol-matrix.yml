@@ -179,7 +179,7 @@ jobs:
     # Use the same PostgreSQL major as production; never weaken the catalog
     # fingerprint to fit the preinstalled Windows PostgreSQL 17 service.
     runs-on: windows-2025
-    timeout-minutes: 75
+    timeout-minutes: 95
     env:
       DATABASE_URL: postgres://postgres:root@127.0.0.1:55432/postgres
       CARGO_BUILD_JOBS: '2'
@@ -240,7 +240,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP "windows-native-model-http.log"
           cargo +1.100.0 test --locked --test native_model_http -- --test-threads=1 --show-output | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($gate in @('public_four_by_four_text_json_and_sse','public_four_by_four_image_json_and_sse','public_multiturn_vision_client_summary_and_settlement','developer_guide_four_by_four_json_and_settlement','unsupported_gemini_operations_fields_and_grounding_do_not_dispatch')) {
+          foreach ($gate in @('public_four_by_four_text_json_and_sse','public_four_by_four_image_json_and_sse','public_multiturn_vision_client_summary_and_settlement','public_parallel_tool_history_json_sse_and_bad_pairing_settlement','developer_guide_four_by_four_json_and_settlement','unsupported_gemini_operations_fields_and_grounding_do_not_dispatch')) {
             if (-not (Select-String -Path $log -SimpleMatch "test portable_matrix::${gate} ... ok")) { throw "Missing verified Windows HTTP case: $gate" }
           }
       - name: Windows PostgreSQL SSMCP wallet byte accounting and replay
@@ -297,6 +297,24 @@ jobs:
             }
           }
           if ($failures.Count -gt 0) { throw "Windows stock CLI gates failed: $($failures -join ', ')" }
+      - name: Windows Core database model faults, stream recovery, request limits and billing
+        if: ${{ !cancelled() && steps.windows-pg.outcome == 'success' && steps.windows-rust.outcome == 'success' }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-model-faults.log"
+          cargo +1.100.0 test --locked --no-fail-fast --test model_http --test request_aware_http --test model_recovery_a07 --test model_recovery_paging --test tiered_token_billing --test request_limits -- --test-threads=1 --show-output | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($gate in @('streaming_output_has_committed_checkpoint_before_provider_finishes','incomplete_streams_keep_holds_and_restart_never_redispatches','downstream_drop_keeps_partial_stream_evidence_and_hold','malformed_tool_json_with_usage_and_done_remains_frozen','completed_stream_recovers_after_final_transaction_failure_without_second_dispatch','concurrent_idempotency_and_external_routes_never_duplicate_spend','runtime_models::restricted_team_owned_and_personal_team_fallback_settle_paid_quote','request_aware_tcp_connect_failure_keeps_one_hold','test_a07_concurrent_reconcile_serialized_by_recovery_cursor_mutex','invalid_first_pages_do_not_starve_later_settlement','tiered_decimal_actual_key_call_freezes_quote_settles_once_and_survives_new_prices','request_limits_logical_retry_dedup_and_atomic_rejection')) {
+            if (-not (Select-String -Path $log -SimpleMatch "test $gate ... ok")) { throw "Missing verified Windows fault case: $gate" }
+          }
+      - name: Windows Core PostgreSQL route failover, key quarantine and spending invariants
+        if: ${{ !cancelled() && steps.windows-pg.outcome == 'success' && steps.windows-rust.outcome == 'success' }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-route-failover.log"
+          cargo +1.100.0 test --locked --lib model_http::selected_bound_tests::route_failover_tests:: -- --test-threads=1 --show-output | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($gate in @('route_dispatch_retry_pg_two_rollbacks_send_once','route_failover_pg_unknown_and_partial_tool_results_never_replay','route_failover_pg_nonstream_disconnect_preserves_inflight_receipt','route_failover_pg_duplicate_503_backs_off_before_reservation','route_failover_pg_confirmed_rejection_zero_recovers_after_restart','route_failover_pg_cross_group_never_expands_grants','reliability_pg_401_quarantines_key_and_survives_restart')) {
+            if (-not (Select-String -Path $log -SimpleMatch "test model_http::selected_bound_tests::route_failover_tests::${gate} ... ok")) { throw "Missing verified Windows route fault case: $gate" }
+          }
       - name: Stop only the isolated Windows PostgreSQL cluster
         if: always()
         run: |
@@ -316,6 +334,8 @@ jobs:
             ${{ runner.temp }}/windows-pg18-server.log
             ${{ runner.temp }}/windows-native-model-http.log
             ${{ runner.temp }}/windows-wallet.log
+            ${{ runner.temp }}/windows-model-faults.log
+            ${{ runner.temp }}/windows-route-failover.log
             ${{ runner.temp }}/windows-gemini-chat.log
             ${{ runner.temp }}/windows-client-*.log
             ${{ runner.temp }}/windows-client-*-receipt.json
@@ -361,6 +381,7 @@ jobs:
           grep -Fq 'test portable_matrix::public_four_by_four_text_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_four_by_four_image_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_multiturn_vision_client_summary_and_settlement ... ok' "$RUNNER_TEMP/mock-native-http.log"
+          grep -Fq 'test portable_matrix::public_parallel_tool_history_json_sse_and_bad_pairing_settlement ... ok' "$RUNNER_TEMP/mock-native-http.log"
       - name: Run DB-dependent SSMCP wallet regression with isolated PostgreSQL
         run: |
           set -euo pipefail
