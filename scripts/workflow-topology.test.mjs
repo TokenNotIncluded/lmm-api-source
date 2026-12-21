@@ -367,6 +367,25 @@ test('Core archives require exact OpenRouter streaming and wallet tests from the
     'prepared_contract_tier_cache_maximum_and_reasoning_use_frozen_terms',
     'malformed_tool_json_with_usage_and_done_remains_frozen',
   ]) assert.ok(gate.includes(name), name);
+  // Compatibility tests must execute on the exact frozen source, not only in a
+  // separately dispatched, potentially older workflow. Both matrices drive real
+  // TCP HTTP and a disposable ledger; the image path must not be skipped.
+  for (const name of [
+    'relay::request_wire::tests::extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not',
+    'relay::request_wire::tests::standard_unsupported_controls_and_malformed_known_values_stay_visible',
+    'relay::request_wire::tests::arbitrary_tool_payloads_and_schema_order_are_opaque',
+    'relay::request_wire::tests::current_responses_controls_do_not_disappear_as_extensions',
+    'relay::request_wire::tests::gemini_documented_snake_case_is_canonical_and_conflicts_fail',
+    'model_http::input_api::contract::tests::input_only_ignores_extensions_and_retains_standard_controls',
+    'model_http::image_api::tests::image_api_ignores_extensions_without_dropping_standard_controls',
+    'model_http::audio::http::tests::audio_chat_ignores_extensions_without_dropping_audio_or_controls',
+    'relay::vision_tests::vision_inline_images_convert_to_all_four_protocols_in_order',
+    'relay::vision_tests::vision_responses_detail_survives_openai_conversion_and_rejects_loss',
+  ]) assert.ok(gate.includes('require_test ' + name + ' --lib'), name);
+  for (const name of ['text', 'image']) {
+    assert.ok(gate.includes('require_test portable_matrix::public_four_by_four_' + name +
+      '_json_and_sse --test native_model_http'), name);
+  }
   for (const boundary of [
     '      - name: Build and inspect an independent preview archive',
     '      - name: Preserve preview archives only',
