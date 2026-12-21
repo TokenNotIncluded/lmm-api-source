@@ -237,6 +237,7 @@ jobs:
           require_test relay::request_wire::tests::extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not --lib
           require_test relay::request_wire::tests::standard_unsupported_controls_and_malformed_known_values_stay_visible --lib
           require_test relay::request_wire::tests::arbitrary_tool_payloads_and_schema_order_are_opaque --lib
+          require_test relay::request_wire::tests::duplicate_schema_order_is_not_silently_selected --lib
           require_test relay::request_wire::tests::current_responses_controls_do_not_disappear_as_extensions --lib
           require_test relay::request_wire::tests::gemini_documented_snake_case_is_canonical_and_conflicts_fail --lib
           require_test model_http::input_api::contract::tests::input_only_ignores_extensions_and_retains_standard_controls --lib
@@ -282,6 +283,7 @@ jobs:
           require_test model_http::selected_bound_tests::verified_anthropic_output_limit_violation_blocks_future_dispatch_only_for_that_model --lib
           require_test portable_matrix::public_four_by_four_text_json_and_sse --test native_model_http
           require_test portable_matrix::public_four_by_four_image_json_and_sse --test native_model_http
+          require_test portable_matrix::conflicting_duplicate_schema_order_never_dispatches_or_reserves --test native_model_http
           require_test portable_matrix::unsupported_gemini_operations_fields_and_grounding_do_not_dispatch --test native_model_http
           require_test model_http::selected_bound_tests::openrouter_converts_portable_native_requests_and_settles_once --lib
           require_test malformed_tool_json_with_usage_and_done_remains_frozen --test model_http

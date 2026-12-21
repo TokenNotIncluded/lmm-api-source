@@ -380,6 +380,7 @@ jobs:
           cargo +1.100.0 test --locked --test native_model_http -- --test-threads=1 --show-output | tee "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_four_by_four_text_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_four_by_four_image_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
+          grep -Fq 'test portable_matrix::conflicting_duplicate_schema_order_never_dispatches_or_reserves ... ok' "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_multiturn_vision_client_summary_and_settlement ... ok' "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_parallel_tool_history_json_sse_and_bad_pairing_settlement ... ok' "$RUNNER_TEMP/mock-native-http.log"
       - name: Run DB-dependent SSMCP wallet regression with isolated PostgreSQL

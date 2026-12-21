@@ -379,6 +379,97 @@ async fn public_four_by_four_with_extensions(pool: PgPool, vision: bool) {
     assert_eq!(balance.reserved_units, 0);
 }
 
+// Reordered schema properties are not identical wire instructions. All four
+// public endpoints must reject before creating a reservation or supplier hit.
+#[sqlx::test(migrations = false)]
+async fn conflicting_duplicate_schema_order_never_dispatches_or_reserves(pool: PgPool) {
+    let (_, ledger, _, key, key_id, account) = fixture(&pool, 10_000).await;
+    let initial_requests: i64 = sqlx::query_scalar("SELECT count(*) FROM core_charging.requests")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(8))
+        .build()
+        .unwrap();
+    let a = r#"{"type":"object","properties":{"z":{"type":"string"},"a":{"type":"number"}}}"#;
+    let b = r#"{"type":"object","properties":{"a":{"type":"number"},"z":{"type":"string"}}}"#;
+    for client in PROTOCOLS {
+        let supplier = server(client, false).await;
+        let app = configured_gateway(&pool, &supplier, client, key_id, false, 512).router();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let serving = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        });
+        let tools = |schema: &str| match client {
+            Protocol::OpenAiChat => format!(
+                r#"[{{"type":"function","function":{{"name":"f","parameters":{schema}}}}}]"#
+            ),
+            Protocol::OpenAiResponses => {
+                format!(r#"[{{"type":"function","name":"f","parameters":{schema}}}]"#)
+            }
+            Protocol::AnthropicMessages => format!(r#"[{{"name":"f","input_schema":{schema}}}]"#),
+            Protocol::Gemini => format!(
+                r#"[{{"functionDeclarations":[{{"name":"f","parametersJsonSchema":{schema}}}]}}]"#
+            ),
+            _ => unreachable!(),
+        };
+        for stream in [false, true] {
+            let (path, input, header) = client_input(client, stream);
+            let body = input.to_string();
+            let body = format!(
+                r#"{prefix},"tools":{left},"tools":{right}}}"#,
+                prefix = body.strip_suffix('}').unwrap(),
+                left = tools(a),
+                right = tools(b)
+            );
+            let credential = if header == "authorization" {
+                format!("Bearer {key}")
+            } else {
+                key.clone()
+            };
+            let mut request = http
+                .post(format!("{origin}{path}"))
+                .header(header, credential)
+                .header("content-type", "application/json")
+                .header(
+                    "idempotency-key",
+                    format!("schema-conflict-{client:?}-{stream}"),
+                );
+            if client == Protocol::AnthropicMessages {
+                request = request.header("anthropic-version", "2023-06-01");
+            }
+            let response = request.body(body).send().await.unwrap();
+            let status = response.status();
+            let body = response.text().await.unwrap();
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "{client:?}, stream={stream}: {body}"
+            );
+            assert_eq!(supplier.hits.load(Ordering::SeqCst), 0);
+        }
+        serving.abort();
+    }
+    let requests: i64 = sqlx::query_scalar("SELECT count(*) FROM core_charging.requests")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(requests, initial_requests);
+    let balance = ledger.balance(account).await.unwrap();
+    assert_eq!(
+        (balance.available_units, balance.reserved_units),
+        (10_000, 0)
+    );
+}
+
 // The Web tests check that the real cURL, JS and Python examples emit this
 // exact path/body and a single Bearer credential. Exercise those same bytes
 // through Core, every adapted supplier wire and the synthetic ledger.

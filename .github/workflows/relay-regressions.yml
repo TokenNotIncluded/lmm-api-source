@@ -99,6 +99,7 @@ jobs:
             extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not
             standard_unsupported_controls_and_malformed_known_values_stay_visible
             arbitrary_tool_payloads_and_schema_order_are_opaque
+            duplicate_schema_order_is_not_silently_selected
             extension_mutation_stress_preserves_multiturn_vision_projection
             current_responses_controls_do_not_disappear_as_extensions
             gemini_documented_snake_case_is_canonical_and_conflicts_fail

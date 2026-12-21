@@ -14,6 +14,16 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 type Result<T> = serde_json::Result<T>;
 
+// Strict JSON equality alone sorts objects, but tool/output schema property
+// order can be observable at the provider. Check it before choosing a duplicate.
+fn same_request_member(key: &str, left: &[u8], right: &[u8]) -> bool {
+    unique_json::parse(left)
+        .ok()
+        .zip(unique_json::parse(right).ok())
+        .is_some_and(|(a, b)| a == b)
+        && super::schema_order::duplicate_schema_order_matches(key, left, right)
+}
+
 struct Members<'a> {
     fields: Vec<(String, &'a RawValue)>,
     repeated: bool,
@@ -41,10 +51,8 @@ impl<'de> Deserialize<'de> for Members<'de> {
                         let (previous, raw) = &fields[i];
                         // Never accept case aliases or contradictory values.
                         // Compare strict JSON (not a lossy last-key-wins map).
-                        let same = unique_json::parse(raw.get().as_bytes())
-                            .ok()
-                            .zip(unique_json::parse(value.get().as_bytes()).ok())
-                            .is_some_and(|(a, b)| a == b);
+                        let same =
+                            same_request_member(&key, raw.get().as_bytes(), value.get().as_bytes());
                         if previous != &key || !same {
                             return Err(serde::de::Error::custom("conflicting request key"));
                         }
@@ -829,10 +837,7 @@ fn rewrite<'a>(
         changed |= matches!(projected, Cow::Owned(_));
         if let Some(&i) = aliases.get(&key) {
             let (_, previous): &(String, Cow<'_, [u8]>) = &retained[i];
-            let same = unique_json::parse(previous.as_ref())
-                .ok()
-                .zip(unique_json::parse(projected.as_ref()).ok())
-                .is_some_and(|(a, b)| a == b);
+            let same = same_request_member(&key, previous.as_ref(), projected.as_ref());
             if !same {
                 return Err(serde::de::Error::custom("conflicting Gemini field aliases"));
             }
@@ -954,6 +959,78 @@ mod tests {
             normalize(ClientProtocol::Responses, clean).unwrap(),
             Cow::Borrowed(_)
         ));
+    }
+
+    #[test]
+    fn duplicate_schema_order_is_not_silently_selected() {
+        // The same properties in a different order may change generated output.
+        // Envelope object key order and insignificant JSON whitespace remain neutral.
+        let a = r#"{"type":"object","properties":{"z":{"type":"string"},"a":{"type":"number"}}}"#;
+        let b = r#"{"type":"object","properties":{"a":{"type":"number"},"z":{"type":"string"}}}"#;
+        for (client, left, right) in [
+            (
+                ClientProtocol::Chat,
+                format!(r#"[{{"type":"function","function":{{"name":"f","parameters":{a}}}}}]"#),
+                format!(r#"[{{"type":"function","function":{{"name":"f","parameters":{b}}}}}]"#),
+            ),
+            (
+                ClientProtocol::Responses,
+                format!(r#"[{{"type":"function","name":"f","parameters":{a}}}]"#),
+                format!(r#"[{{"type":"function","name":"f","parameters":{b}}}]"#),
+            ),
+            (
+                ClientProtocol::Anthropic,
+                format!(r#"[{{"name":"f","input_schema":{a}}}]"#),
+                format!(r#"[{{"name":"f","input_schema":{b}}}]"#),
+            ),
+            (
+                ClientProtocol::Gemini,
+                format!(
+                    r#"[{{"functionDeclarations":[{{"name":"f","parametersJsonSchema":{a}}}]}}]"#
+                ),
+                format!(
+                    r#"[{{"functionDeclarations":[{{"name":"f","parametersJsonSchema":{b}}}]}}]"#
+                ),
+            ),
+        ] {
+            let conflict = format!(r#"{{"tools":{left},"tools":{right}}}"#);
+            assert!(
+                normalize(client, conflict.as_bytes()).is_err(),
+                "{client:?}"
+            );
+            let duplicate = format!(r#"{{"tools":{left},"tools": {left}}}"#);
+            let out = normalize(client, duplicate.as_bytes()).unwrap();
+            let wire = std::str::from_utf8(&out).unwrap();
+            assert_eq!(wire.matches(r#""tools":"#).count(), 1);
+            assert!(wire.find(r#""z":"#).unwrap() < wire.find(r#""a":"#).unwrap());
+        }
+        let nested = format!(
+            r#"{{"tools":[{{"type":"function","name":"f","parameters":{a},"parameters":{b}}}]}}"#
+        );
+        assert!(normalize(ClientProtocol::Responses, nested.as_bytes()).is_err());
+        let alias = format!(
+            r#"{{"tools":[{{"functionDeclarations":[{{"name":"f","parametersJsonSchema":{a},"parameters_json_schema":{b}}}]}}]}}"#
+        );
+        assert!(normalize(ClientProtocol::Gemini, alias.as_bytes()).is_err());
+        let wrapped = format!(
+            r#"{{"type":"response.create","request":{{"tools":[{{"type":"function","name":"f","parameters":{a}}}]}},"request":{{"tools":[{{"type":"function","name":"f","parameters":{b}}}]}}}}"#
+        );
+        assert!(normalize(ClientProtocol::Responses, wrapped.as_bytes()).is_err());
+        let format = format!(
+            r#"{{"response_format":{{"type":"json_schema","json_schema":{{"name":"f","schema":{a}}}}},"response_format":{{"type":"json_schema","json_schema":{{"name":"f","schema":{b}}}}}}}"#
+        );
+        assert!(normalize(ClientProtocol::Chat, format.as_bytes()).is_err());
+        let harmless =
+            br#"{"metadata":{"z":1,"a":2},"metadata":{"a":2,"z":1},"model":"m","model":"\u006d"}"#;
+        let normalized = normalize(ClientProtocol::Responses, harmless).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&normalized).unwrap(),
+            serde_json::json!({"metadata":{"z":1,"a":2},"model":"m"})
+        );
+        let same_schema = format!(
+            r#"{{"tools":[{{"name":"f","type":"function","parameters":{a}}}],"tools":[{{"parameters": {a},"type":"function","name":"f"}}]}}"#
+        );
+        assert!(normalize(ClientProtocol::Responses, same_schema.as_bytes()).is_ok());
     }
 
     #[test]

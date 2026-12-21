@@ -14,7 +14,7 @@ use serde::{
 use serde_json::{Value, value::RawValue};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Node {
     Scalar(Value),
     Array(Vec<Node>),
@@ -665,6 +665,85 @@ pub(super) fn project_request_tier(
     }
     map.end()?;
     Ok(buffer)
+}
+
+/// A repeated request member is already checked for strict JSON equality.
+/// Only inspect paths that can contain a protocol tool or output schema, not
+/// arbitrary tool arguments, results, metadata, or encrypted history.
+pub(super) fn duplicate_schema_order_matches(key: &str, left: &[u8], right: &[u8]) -> bool {
+    fn matching(key: &str, left: &RawValue, right: &RawValue) -> Option<bool> {
+        if left.get() == right.get() {
+            return Some(true);
+        }
+        if matches!(
+            key,
+            "parameters"
+                | "parametersJsonSchema"
+                | "parameters_json_schema"
+                | "input_schema"
+                | "schema"
+                | "responseSchema"
+                | "response_schema"
+                | "responseJsonSchema"
+                | "response_json_schema"
+        ) {
+            return Some(parse_json(left.get())? == parse_json(right.get())?);
+        }
+        if !matches!(
+            key,
+            "request"
+                | "response"
+                | "tools"
+                | "function"
+                | "functionDeclarations"
+                | "function_declarations"
+                | "response_format"
+                | "json_schema"
+                | "text"
+                | "output_config"
+                | "format"
+                | "generationConfig"
+                | "generation_config"
+        ) {
+            return Some(true);
+        }
+        match left.get().as_bytes().first()? {
+            b'{' => {
+                let Members(a) = serde_json::from_str(left.get()).ok()?;
+                let Members(b) = serde_json::from_str(right.get()).ok()?;
+                let b: BTreeMap<_, _> = b.into_iter().collect();
+                for (key, a) in a {
+                    if !matching(&key, a, b.get(&key).copied()?)? {
+                        return Some(false);
+                    }
+                }
+            }
+            b'[' => {
+                let a: Vec<&RawValue> = serde_json::from_str(left.get()).ok()?;
+                let b: Vec<&RawValue> = serde_json::from_str(right.get()).ok()?;
+                if a.len() != b.len() {
+                    return Some(false);
+                }
+                for (a, b) in a.into_iter().zip(b) {
+                    if !matching(key, a, b)? {
+                        return Some(false);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Some(true)
+    }
+
+    // Byte-identical input needs no second ordered parse.
+    if left == right {
+        return true;
+    }
+    serde_json::from_slice::<&RawValue>(left)
+        .ok()
+        .zip(serde_json::from_slice::<&RawValue>(right).ok())
+        .and_then(|(a, b)| matching(key, a, b))
+        .unwrap_or(false)
 }
 
 fn parse_json(raw: &str) -> Option<Node> {
