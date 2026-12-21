@@ -42,7 +42,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: live-protocol-matrix-${{ github.event_name == 'workflow_dispatch' && 'manual' || github.ref }}
+  # Separate no-key stress, Windows-only, and full manual plans without allowing duplicate identical plans.
+  group: live-protocol-matrix-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}-{1}-{2}-{3}', inputs.mock_core, inputs.windows_core, inputs.stress_core, inputs.run_live) || github.ref }}
   cancel-in-progress: false
 
 jobs:
