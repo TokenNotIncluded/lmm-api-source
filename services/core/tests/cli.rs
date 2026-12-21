@@ -177,12 +177,17 @@ fn invalid_arguments_are_rejected_without_echoing_or_reading_configuration() {
 
 #[test]
 fn retired_checkin_commands_are_rejected_before_config_or_stdin() {
+    let missing_config = if cfg!(windows) {
+        r"C:\missing-retired-command.toml"
+    } else {
+        "/missing-retired-command.toml"
+    };
     let unknown = run(&["unknown-retired-checkin-command"], b"", &[]);
     assert!(!unknown.status.success());
     assert!(unknown.stdout.is_empty());
     let unknown_error = String::from_utf8(unknown.stderr).unwrap();
     for name in ["seed-checkin-history", "publish-checkin-policy"] {
-        let mut child = file_core(&[name, "--config", "/missing-retired-command.toml"])
+        let mut child = file_core(&[name, "--config", missing_config])
             .spawn()
             .unwrap();
         // Keep stdin open: rejection must not wait for an owner request.
@@ -941,6 +946,11 @@ async fn assembled_service_exposes_web_auth_and_explicit_capabilities_without_go
 
 #[test]
 fn usage_index_stdin_is_bounded_strict_redacted_and_precedes_configuration() {
+    let missing_config = if cfg!(windows) {
+        r"C:\missing-unused-index-config"
+    } else {
+        "/missing-unused-index-config"
+    };
     for input in [
         vec![],
         vec![b'a'; 63],
@@ -952,13 +962,9 @@ fn usage_index_stdin_is_bounded_strict_redacted_and_precedes_configuration() {
         vec![0xff; 64],
     ] {
         let output = finish(
-            file_core(&[
-                "--config",
-                "/missing-unused-index-config",
-                "install-usage-receipt-index",
-            ])
-            .spawn()
-            .unwrap(),
+            file_core(&["--config", missing_config, "install-usage-receipt-index"])
+                .spawn()
+                .unwrap(),
             &input,
         );
         assert!(!output.status.success());
