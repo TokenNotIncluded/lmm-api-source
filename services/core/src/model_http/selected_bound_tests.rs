@@ -664,8 +664,15 @@ async fn legacy_openai_gateway_forwards_selected_policy_and_settles(pool: PgPool
             for (model, allowed) in [("compat-0", false), ("compat-1", true), ("compat-2", false)] {
                 let id = format!("compat-success-{chat}-{stream}-{model}");
                 let body = compatibility_body(chat, stream, model);
+                // SDKs sometimes serialize exactly the same field twice. Both
+                // protocols must preserve the frozen policy and settle once.
+                let duplicate = body.to_string().replace(
+                    "\"service_tier\":\"default\"",
+                    "\"service_tier\":\"default\",\"service_tier\":\"default\"",
+                );
+                assert_eq!(duplicate.matches("\"service_tier\"").count(), 2);
                 let (status, response, request_id) =
-                    compatibility_call(&g, &f, chat, &id, body.to_string()).await;
+                    compatibility_call(&g, &f, chat, &id, duplicate).await;
                 assert_eq!(status, 200, "{response}");
                 assert!(!request_id.is_empty());
                 assert!(response.contains("synthetic answer"), "{response}");
@@ -794,7 +801,7 @@ async fn legacy_openai_gateway_rejects_before_reserve_or_provider(pool: PgPool) 
             ));
             let duplicate_service_tier = body.replace(
                 "\"service_tier\":\"default\"",
-                "\"service_tier\":\"default\",\"service_tier\":\"default\"",
+                "\"service_tier\":\"default\",\"service_tier\":\"priority\"",
             );
             assert_eq!(
                 duplicate_service_tier.matches("\"service_tier\"").count(),

@@ -555,6 +555,12 @@ impl Scope {
                 "definition",
                 "syntax",
                 "lifetime",
+                // Explicit cache and billing controls are not harmless extensions.
+                "prewarm",
+                "price",
+                "credits",
+                "billing",
+                "payer",
                 "prompt_cache_breakpoint",
                 "negativePrompt",
                 "outputMimeType",
@@ -850,7 +856,43 @@ fn rewrite<'a>(
     Ok(Cow::Owned(out))
 }
 
+// Bound the entire incoming envelope before dropping unknown members. RawValue
+// deliberately keeps opaque payloads, so a discarded extension must not bypass
+// the depth fence in unique_json. JSON syntax is still checked by serde.
+fn check_envelope_depth(body: &[u8]) -> Result<()> {
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut escaped = false;
+    for &byte in body {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => quoted = true,
+            b'{' | b'[' => {
+                depth += 1;
+                if depth > 128 {
+                    return Err(serde::de::Error::custom(
+                        "request envelope too deeply nested",
+                    ));
+                }
+            }
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn normalize(client: ClientProtocol, body: &[u8]) -> Result<Cow<'_, [u8]>> {
+    check_envelope_depth(body)?;
     rewrite(body, Scope::Root, client, 0)
 }
 
@@ -860,6 +902,7 @@ pub(crate) fn normalize_auxiliary<'a>(
     body: &'a [u8],
     endpoint_fields: &[&str],
 ) -> Result<Cow<'a, [u8]>> {
+    check_envelope_depth(body)?;
     let members: Members<'_> = serde_json::from_slice(body)?;
     let mut changed = members.repeated;
     let retained: Vec<_> = members
@@ -928,6 +971,18 @@ mod tests {
             normalize(ClientProtocol::Responses, raw).unwrap().as_ref(),
             raw
         );
+    }
+
+    #[test]
+    fn discarded_extensions_cannot_bypass_the_incoming_depth_limit() {
+        let deep = format!("{}null{}", "[".repeat(256), "]".repeat(256));
+        let raw = format!(r#"{{"model":"m","input":"hi","future":{deep}}}"#);
+        assert!(normalize(ClientProtocol::Responses, raw.as_bytes()).is_err());
+        assert!(normalize_auxiliary(raw.as_bytes(), &[]).is_err());
+        let quoted = json!({"model":"m","input":"hi","future":"[\"{".repeat(256)});
+        let raw = serde_json::to_vec(&quoted).unwrap();
+        assert!(normalize(ClientProtocol::Responses, &raw).is_ok());
+        assert!(normalize_auxiliary(&raw, &[]).is_ok());
     }
 
     #[test]

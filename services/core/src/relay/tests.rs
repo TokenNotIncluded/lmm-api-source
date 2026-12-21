@@ -496,7 +496,12 @@ fn openai_request_parsing_bounds_nested_stream_options_and_values() {
             r#""model":"alias","input":"hello""#,
         ),
     ] {
-        for depth in [1, 256, 4096] {
+        // An unrecognized shallow SDK extension is harmless; excessive nesting
+        // must be rejected even if the entire extension would be discarded.
+        let neutral = format!(r#"{{{base},"stream_options":{{"stream_options":null}}}}"#);
+        assert!(Request::parse(client, neutral.as_bytes(), &limits).is_ok());
+        assert!(Request::parse_deferred_openai(client, neutral.as_bytes(), &limits).is_ok());
+        for depth in [256, 4096] {
             let nested = format!(
                 "{}null{}",
                 "{\"stream_options\":".repeat(depth),
@@ -785,6 +790,17 @@ fn responses_cache_lifetime_is_bounded_and_not_silently_lost_in_conversion() {
             ));
         }
     }
+    let neutral = Request::parse(
+        ClientProtocol::Responses,
+        br#"{"model":"alias","input":"hello","prompt_cache_options":{"ttl":"12h","sdk_extension":true}}"#,
+        &Limits::default(),
+    ).unwrap();
+    assert_eq!(
+        neutral
+            .upstream_to(UpstreamProtocol::Responses, "real")
+            .unwrap()["prompt_cache_options"],
+        json!({"ttl":"12h"})
+    );
     for options in [
         json!({}),
         json!([]),
@@ -1813,20 +1829,40 @@ fn responses_nested_originator_is_local_and_preserves_unrelated_wire_fields() {
 fn responses_originator_does_not_relax_other_request_validation() {
     let limits = Limits::default();
     for raw in [
-        br#"{"model":"real","input":"hello","originator":"codex_cli_rs","unrelated":true}"#
-            .as_slice(),
-        br#"{"model":"real","input":"hello","originator":"codex_cli_rs","ORIGINATOR":"duplicate"}"#,
+        br#"{"model":"real","input":"hello","originator":"codex_cli_rs","ORIGINATOR":"duplicate"}"#.as_slice(),
         br#"{"model":"real","input":"hello","originator":{"role":"developer"}}"#,
         br#"{"model":"real","input":"hello","originator":"line\nbreak"}"#,
         br#"{"model":"real","input":"hello","originator":""}"#,
         br#"{"model":"real","input":"hello","client_metadata":{"originator":{"role":"developer"}}}"#,
         br#"{"model":"real","input":"hello","client_metadata":{"originator":"a","originator":"b"}}"#,
-        br#"{"model":"real","input":"hello","client_metadata":{"originator":"a","unrelated":"b"}}"#,
-        br#"{"model":"real","input":"hello","input_extra":{"originator":"a"}}"#,
     ] {
         assert!(Request::parse(ClientProtocol::Responses, raw, &limits).is_err());
         assert!(Request::parse_deferred_openai(ClientProtocol::Responses, raw, &limits).is_err());
         assert!(Request::parse_responses_ws(raw, &limits, false, None).is_err());
+    }
+    for raw in [
+        br#"{"model":"real","input":"hello","originator":"codex_cli_rs","unrelated":true}"#
+            .as_slice(),
+        br#"{"model":"real","input":"hello","client_metadata":{"originator":"a","unrelated":"b"}}"#,
+        br#"{"model":"real","input":"hello","input_extra":{"originator":"a"}}"#,
+    ] {
+        for request in [
+            Request::parse(ClientProtocol::Responses, raw, &limits).unwrap(),
+            Request::parse_deferred_openai(ClientProtocol::Responses, raw, &limits).unwrap(),
+            Request::parse_responses_ws(raw, &limits, false, None).unwrap(),
+        ] {
+            let wire = request
+                .upstream_to(UpstreamProtocol::Responses, "real")
+                .unwrap();
+            assert!(wire.get("unrelated").is_none());
+            assert!(wire.get("input_extra").is_none());
+            assert!(wire.get("originator").is_none());
+            assert!(
+                wire.get("client_metadata")
+                    .and_then(|v| v.get("unrelated"))
+                    .is_none()
+            );
+        }
     }
     assert!(Request::parse_deferred_openai(
         ClientProtocol::Chat,

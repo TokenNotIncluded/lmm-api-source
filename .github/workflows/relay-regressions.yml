@@ -89,6 +89,13 @@ jobs:
             equal_duplicates_and_neutral_sdk_fields_preserve_native_request
             no_op_normalization_keeps_conflicts_semantic_controls_and_user_data
             neutral_fields_apply_to_all_four_client_envelopes
+            discarded_extensions_cannot_bypass_the_incoming_depth_limit
+            openai_request_parsing_bounds_nested_stream_options_and_values
+            responses_cache_lifetime_is_bounded_and_not_silently_lost_in_conversion
+            responses_originator_does_not_relax_other_request_validation
+            native_anthropic_cache_control_rejects_invalid_and_lossy_inputs
+            legacy_openai_gateway_forwards_selected_policy_and_settles
+            legacy_openai_gateway_rejects_before_reserve_or_provider
             extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not
             standard_unsupported_controls_and_malformed_known_values_stay_visible
             arbitrary_tool_payloads_and_schema_order_are_opaque

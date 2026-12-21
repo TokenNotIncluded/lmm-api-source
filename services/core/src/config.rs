@@ -1590,6 +1590,7 @@ pub fn console_enabled() -> io::Result<bool> {
 }
 
 /// Load the same payment channel configuration used by normal runtime startup.
+#[cfg(unix)]
 pub fn configured_payment_channels() -> io::Result<Vec<crate::payments::Channel>> {
     let path = setting_os("LMM_CORE_PAYMENTS_CONFIG_FILE")
         .ok_or_else(|| invalid_config("payment channel configuration required"))?;

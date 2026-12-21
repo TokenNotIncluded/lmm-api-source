@@ -1193,7 +1193,8 @@ mod tests {
             json!({"type":"persistent"}),
             json!({"type":"ephemeral","ttl":"12h"}),
             json!({"type":"ephemeral","ttl":null}),
-            json!({"type":"ephemeral","other":true}),
+            json!({"type":"ephemeral","price":0}),
+            json!({"type":"ephemeral","prewarm":true}),
         ] {
             for extra in [
                 json!({"cache_control":control}),
@@ -1209,11 +1210,24 @@ mod tests {
         }
         for extra in [
             json!({"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"t","signature":"s","cache_control":{"type":"ephemeral"}}]}]}),
-            json!({"cache_control":{"type":"ephemeral"},"messages":[{"role":"user","content":[{"type":"text","text":"hello","secret_extension":true}]}]}),
             json!({"cache_control":{"type":"ephemeral"},"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"orphan","content":"x"}]}]}),
         ] {
             assert!(parse(&request(extra), &Limits::default()).is_err());
         }
+        let clean = request(
+            json!({"cache_control":{"type":"ephemeral"},"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}),
+        );
+        let extended = request(
+            json!({"cache_control":{"type":"ephemeral","other":true},"messages":[{"role":"user","content":[{"type":"text","text":"hello","sdk_extension":true}]}]}),
+        );
+        let clean = parse(&clean, &Limits::default()).unwrap();
+        let extended = parse(&extended, &Limits::default()).unwrap();
+        assert_eq!(
+            clean.upstream_to(UpstreamProtocol::Anthropic, "m").unwrap(),
+            extended
+                .upstream_to(UpstreamProtocol::Anthropic, "m")
+                .unwrap()
+        );
         let duplicate = br#"{"model":"claude","max_tokens":10,"cache_control":{"type":"ephemeral","ttl":"5m","ttl":"1h"},"messages":[{"role":"user","content":"a"}]}"#;
         assert!(parse(duplicate, &Limits::default()).is_err());
     }

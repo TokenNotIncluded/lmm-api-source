@@ -99,6 +99,14 @@ jobs:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
         run: |
           cargo +1.100.0 test --locked --lib relay::
+      - name: Verify non-Unix payment file storage stays unavailable
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "portable-payment-overlay.log"
+          cargo +1.100.0 test --locked --lib payments::configuration::storage::portable_payment_overlay_is_unavailable -- --exact | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "test payments::configuration::storage::portable_payment_overlay_is_unavailable ... ok")) { throw "Portable overlay test did not execute" }
 
   mock-core:
     if: github.event_name == 'workflow_dispatch' && inputs.mock_core

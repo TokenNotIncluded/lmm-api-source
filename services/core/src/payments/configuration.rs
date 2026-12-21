@@ -4,7 +4,50 @@ use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::RwLock};
 use tokio::sync::Mutex;
 pub mod http;
+#[cfg(unix)]
 mod storage;
+// Portable relay and payment domain tests can compile without exposing the
+// Unix-only secure owner/mode/key-file persistence path. No Windows writes or
+// successful overlay loads are claimed until an ACL implementation is reviewed.
+#[cfg(not(unix))]
+mod storage {
+    use super::*;
+    pub(super) struct Prepared {
+        pub(super) snapshot: Arc<Snapshot>,
+    }
+    impl Runtime {
+        pub(super) fn load(
+            _path: PathBuf,
+            _document: &[u8],
+            _base: Arc<BTreeMap<i64, Channel>>,
+        ) -> ConfigurationResult<Self> {
+            Err(ConfigurationError::Unavailable)
+        }
+        pub(super) fn prepare(
+            &self,
+            _current: &Snapshot,
+            _id: i64,
+            _input: EPayUpdate,
+        ) -> ConfigurationResult<Prepared> {
+            Err(ConfigurationError::Unavailable)
+        }
+        pub(super) fn persist(
+            &self,
+            _current: &Snapshot,
+            _prepared: &Prepared,
+        ) -> ConfigurationResult<()> {
+            Err(ConfigurationError::Unavailable)
+        }
+    }
+    #[cfg(test)]
+    #[test]
+    fn portable_payment_overlay_is_unavailable() {
+        assert!(matches!(
+            Runtime::load(PathBuf::from("unused"), b"", Arc::new(BTreeMap::new())),
+            Err(ConfigurationError::Unavailable)
+        ));
+    }
+}
 
 pub const CONTRACT: &str = "core.epay-configuration.v1";
 type ConfigurationResult<T> = std::result::Result<T, ConfigurationError>;
@@ -336,5 +379,5 @@ pub fn configured_channels(
         .cloned()
         .collect())
 }
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
