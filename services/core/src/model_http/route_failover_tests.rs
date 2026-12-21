@@ -213,7 +213,9 @@ impl FailedSupplier {
                 ).into_response(),
                 FailureReply::ToolEvidence => (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"synthetic failure after work"},"usage":{"prompt_tokens":1},"tool_calls":[{"id":"already-called"}]}))).into_response(),
                 FailureReply::NestedToolEvidence => (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"message":"failed after work","metadata":{"tool_calls":[{"id":"already-called"}]}}}))).into_response(),
-                FailureReply::Timeout => { tokio::time::sleep(Duration::from_secs(5)).await; Json(json!({"error":{"message":"late"}})).into_response() },
+                // A deliberately silent supplier must remain silent even if the fixture
+                // allows additional time for a safe connection failure and its retry.
+                FailureReply::Timeout => std::future::pending().await,
                 FailureReply::Partial => ([ ("content-type", "text/event-stream") ], "data: {\"id\":\"partial\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial content\"},\"finish_reason\":null}]}\n\n").into_response(),
             }
         }
@@ -304,7 +306,12 @@ fn failover_gateway(
         BTreeMap::from([(f.key_id, "allowed".into())]),
         Limits {
             max_output_tokens: GLOBAL_OUTPUT,
-            total_timeout: Duration::from_secs(2),
+            // Windows may retry SYNs to a closed loopback port rather than
+            // report refusal immediately. The connector must produce a typed
+            // pre-send error before the overall two-attempt ledger deadline.
+            // Match the verified request_aware_http TCP fixture budgets.
+            connect_timeout: Duration::from_millis(500),
+            total_timeout: Duration::from_secs(5),
             header_timeout: Duration::from_millis(250),
             hook_timeout: Duration::from_secs(2),
             ..Default::default()
