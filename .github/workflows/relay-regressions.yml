@@ -73,6 +73,7 @@ jobs:
             systemone_native_pg_decimal_scalar_dynamic_key_real_charge_and_no_replay
             systemone_response_diagnostics_are_fixed_and_keep_public_error
             systemone_native_pg_http_errors_remain_unknown_without_replay
+            systemone_native_pg_payment_cooldown_is_shared_before_reserve_and_expires
             systemone_native_pg_bad_usage_retains_original_hold_without_exposing_answers
             native_anthropic_output_effort_keeps_its_wire_value_and_output_limit
             native_anthropic_preserves_deferred_tool_loading

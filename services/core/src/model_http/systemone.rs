@@ -432,6 +432,11 @@ async fn execute(
         route_id,
         input_token_ceiling,
     };
+    // Reject a known provider payment outage before request admission or reserve.
+    gateway
+        .bridge
+        .check_systemone_payment_cooldown(&attempt)
+        .await?;
     crate::request_limits::admit(&gateway.bridge.pool, principal.user_id(), &group, &id)
         .await
         .map_err(routing::admission_error)?;
@@ -534,7 +539,22 @@ async fn execute(
                 native_http::cooldown_deadline(&connection, &response),
             )
             .await;
+        if response.status() == StatusCode::PAYMENT_REQUIRED
+            && connection.matches_peer(response.remote_addr())
+            && !matches!(
+                tokio::time::timeout(
+                    gateway.limits.hook_timeout,
+                    gateway.bridge.observe_systemone_payment_cooldown(&attempt),
+                )
+                .await,
+                Ok(Ok(()))
+            )
+        {
+            eprintln!("core_systemone_payment_cooldown_unavailable");
+        }
         if !response.status().is_success() {
+            // Preserve the original unknown-use record: a status alone never
+            // authorizes replay, settlement, or release of the dispatched hold.
             return Err(RelayError::SettlementPending);
         }
         failure_stage = "response_body";

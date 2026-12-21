@@ -40,6 +40,7 @@ enum Reply {
     NegativeUsage,
     BadRequest,
     Unavailable,
+    PaymentRequired,
 }
 struct Seen {
     headers: HeaderMap,
@@ -50,13 +51,14 @@ struct Seen {
 struct SupplierState {
     hits: Arc<AtomicUsize>,
     seen: Arc<Mutex<Vec<Seen>>>,
-    reply: Reply,
+    reply: Arc<Mutex<Reply>>,
 }
 struct Supplier {
     base: String,
     hits: Arc<AtomicUsize>,
     seen: Arc<Mutex<Vec<Seen>>>,
     task: JoinHandle<()>,
+    reply: Arc<Mutex<Reply>>,
 }
 impl Drop for Supplier {
     fn drop(&mut self) {
@@ -114,15 +116,16 @@ async fn supplier(State(state): State<SupplierState>, request: HttpRequest<Body>
         files,
     });
     let mut response = json!({"model":"jev-1.14.0","answers":answers});
-    match state.reply {
+    let reply = *state.reply.lock().unwrap();
+    match reply {
         Reply::Valid => response["usage"] = json!({"input_tokens":120,"output_tokens":456789}),
         Reply::MissingUsage => {}
         Reply::NegativeUsage => response["usage"] = json!({"input_tokens":-1,"output_tokens":12}),
-        Reply::BadRequest | Reply::Unavailable => {
-            let status = if matches!(state.reply, Reply::BadRequest) {
-                StatusCode::BAD_REQUEST
-            } else {
-                StatusCode::SERVICE_UNAVAILABLE
+        Reply::BadRequest | Reply::Unavailable | Reply::PaymentRequired => {
+            let status = match reply {
+                Reply::BadRequest => StatusCode::BAD_REQUEST,
+                Reply::PaymentRequired => StatusCode::PAYMENT_REQUIRED,
+                _ => StatusCode::SERVICE_UNAVAILABLE,
             };
             return (
                 status,
@@ -139,12 +142,13 @@ impl Supplier {
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         let hits = Arc::new(AtomicUsize::new(0));
         let seen = Arc::new(Mutex::new(Vec::new()));
+        let reply = Arc::new(Mutex::new(reply));
         let app = HttpRouter::new()
             .route("/v1/systemone", post(supplier))
             .with_state(SupplierState {
                 hits: hits.clone(),
                 seen: seen.clone(),
-                reply,
+                reply: reply.clone(),
             });
         let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         Self {
@@ -152,6 +156,7 @@ impl Supplier {
             hits,
             seen,
             task,
+            reply,
         }
     }
 }
@@ -804,6 +809,94 @@ async fn systemone_native_pg_http_errors_remain_unknown_without_replay(pool: PgP
         (7246, 2754)
     );
 }
+#[sqlx::test(migrations = false)]
+async fn systemone_native_pg_payment_cooldown_is_shared_before_reserve_and_expires(pool: PgPool) {
+    let f = fixture(pool).await;
+    let supplier = Supplier::start(Reply::PaymentRequired).await;
+    // Independent gateway instances, same database and credential revision.
+    let first = gateway(&f.pool, &supplier, f.key_id, 65536);
+    let second = gateway(&f.pool, &supplier, f.key_id, 65536);
+    let req = |key: &str| {
+        http_request(
+            &f.key,
+            key,
+            "/v1/systemone",
+            text_request(),
+            false,
+            false,
+            None,
+        )
+    };
+    let (status, headers, output) = call(&first, req("payment-first")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(output["error"]["code"], "settlement_pending");
+    let id = headers["x-request-id"].to_str().unwrap();
+    let charge = first.bridge.charging.resolve(id).await.unwrap().unwrap();
+    assert_eq!(
+        (charge.state.as_str(), charge.reserved, charge.settled),
+        ("reconcile", 1377, 0)
+    );
+    let recorded: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM core_channels.route_health
+         WHERE routing_version=1 AND channel_id=1 AND credential_id=7
+           AND credential_revision=1 AND status_code=402 AND disabled_scope IS NULL
+           AND next_probe_at>statement_timestamp())",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(recorded);
+    for (gateway, key) in [
+        (&first, "payment-blocked-local"),
+        (&second, "payment-blocked-peer"),
+    ] {
+        let (status, headers, output) = call(gateway, req(key)).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(output["error"]["code"], "upstream_error");
+        assert!(
+            (1..=300).contains(
+                &headers[header::RETRY_AFTER]
+                    .to_str()
+                    .unwrap()
+                    .parse::<u64>()
+                    .unwrap()
+            )
+        );
+    }
+    let (status, _, _) = call(&second, req("payment-first")).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(supplier.hits.load(Ordering::SeqCst), 1);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM core_charging.requests")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    let balance = f.ledger.balance(f.account).await.unwrap();
+    assert_eq!(
+        (balance.available_units, balance.reserved_units),
+        (8623, 1377)
+    );
+
+    // Change only the disposable upstream response and expire the soft hold;
+    // no paid probing, no changes to the original reconcile reservation.
+    *supplier.reply.lock().unwrap() = Reply::Valid;
+    sqlx::query("UPDATE core_channels.route_health SET next_probe_at=statement_timestamp()-interval '1 second' WHERE status_code=402")
+        .execute(&f.pool).await.unwrap();
+    let (status, _, output) = call(&second, req("payment-recovered")).await;
+    assert_eq!(status, StatusCode::OK, "{output}");
+    assert_eq!(supplier.hits.load(Ordering::SeqCst), 2);
+    let balance = f.ledger.balance(f.account).await.unwrap();
+    assert_eq!(
+        (balance.available_units, balance.reserved_units),
+        (8620, 1377)
+    );
+    let charge = first.bridge.charging.resolve(id).await.unwrap().unwrap();
+    assert_eq!(
+        (charge.state.as_str(), charge.reserved, charge.settled),
+        ("reconcile", 1377, 0)
+    );
+}
+
 #[sqlx::test(migrations = false)]
 async fn systemone_native_pg_current_key_model_group_and_peer_limits_precede_hold(pool: PgPool) {
     let f = fixture(pool).await;

@@ -240,6 +240,7 @@ jobs:
           require_test relay::request_wire::tests::duplicate_schema_order_is_not_silently_selected --lib
           require_test model_http::systemone::contract::tests::systemone_response_diagnostics_are_fixed_and_keep_public_error --lib
           require_test model_http::systemone::tests::systemone_native_pg_http_errors_remain_unknown_without_replay --lib
+          require_test model_http::systemone::tests::systemone_native_pg_payment_cooldown_is_shared_before_reserve_and_expires --lib
           require_test model_http::systemone::tests::systemone_native_pg_bad_usage_retains_original_hold_without_exposing_answers --lib
           require_test relay::request_wire::tests::current_responses_controls_do_not_disappear_as_extensions --lib
           require_test relay::request_wire::tests::gemini_documented_snake_case_is_canonical_and_conflicts_fail --lib

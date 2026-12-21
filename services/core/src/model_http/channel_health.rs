@@ -135,6 +135,65 @@ impl Bridge {
         self.refresh_route_health().await
     }
 
+    /// A confirmed native System One 402 is a provider-side admission failure,
+    /// not evidence that an already dispatched operation used zero tokens.
+    /// Check the shared credential revision even without optional health policy.
+    pub(super) async fn check_systemone_payment_cooldown(
+        &self,
+        attempt: &crate::routing::Attempt,
+    ) -> Result<(), RelayError> {
+        let key = attempt.credential_ref();
+        let until: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+            "SELECT next_probe_at FROM core_channels.route_health
+             WHERE routing_version=$1 AND channel_id=$2 AND credential_id=$3
+               AND credential_revision=$4 AND reason='http_status'
+               AND status_code=402 AND next_probe_at>statement_timestamp()",
+        )
+        .bind(attempt.version().routing as i64)
+        .bind(attempt.upstream_id() as i64)
+        .bind(key.id as i64)
+        .bind(key.revision as i64)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|_| RelayError::RouteUnavailable)?;
+        if let Some(until) = until {
+            return Err(RelayError::UpstreamUnavailable(Some(until.into())));
+        }
+        Ok(())
+    }
+
+    /// A five-minute soft hold expires without a paid health probe. Preserve
+    /// hard quarantines and fence observations against newer routing releases.
+    pub(super) async fn observe_systemone_payment_cooldown(
+        &self,
+        attempt: &crate::routing::Attempt,
+    ) -> Result<(), RelayError> {
+        let mut tx = self.health_writer().await?;
+        Self::lock_cooldown(&mut tx, attempt.upstream_id()).await?;
+        let key = attempt.credential_ref();
+        sqlx::query(
+            "INSERT INTO core_channels.route_health AS h
+               (routing_version,channel_id,credential_id,credential_revision,reason,status_code,next_probe_at)
+             SELECT $1,$2,$3,$4,'http_status',402,statement_timestamp()+interval '5 minutes'
+             WHERE coalesce((public.routing_control_read() #>> '{routing,version}')::bigint,$1)=$1
+             ON CONFLICT (routing_version,channel_id,credential_id,credential_revision) DO UPDATE SET
+               reason=EXCLUDED.reason,status_code=EXCLUDED.status_code,
+               next_probe_at=CASE WHEN h.reason='http_status' AND h.status_code IN (402,429)
+                                  THEN greatest(h.next_probe_at,EXCLUDED.next_probe_at)
+                                  ELSE EXCLUDED.next_probe_at END,
+               lease_until=NULL,generation=h.generation+1
+             WHERE h.disabled_scope IS NULL",
+        )
+        .bind(attempt.version().routing as i64)
+        .bind(attempt.upstream_id() as i64)
+        .bind(key.id as i64)
+        .bind(key.revision as i64)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| RelayError::RouteUnavailable)?;
+        tx.commit().await.map_err(|_| RelayError::RouteUnavailable)
+    }
+
     pub(super) async fn disable_observed(
         &self,
         route: &crate::relay::Route,
