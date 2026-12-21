@@ -303,6 +303,7 @@ password_file = "/nonexistent-email-test/smtp-password"
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn toml_email_startup_uses_selected_source_and_fails_closed() {
         const CASE: &str = "LMM_TEST_EMAIL_RUNTIME_CONFIG_CASE";

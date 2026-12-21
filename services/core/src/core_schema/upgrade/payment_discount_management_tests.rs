@@ -73,6 +73,7 @@ async fn measure(pool: &PgPool) -> serde_json::Value {
     baseline.assert_preserved(&mut c).await;
     serde_json::json!({"predecessor":{"manifest_sha256":manifest(67),"catalog_sha256":before},"successor":{"manifest_sha256":manifest(68),"catalog_sha256":after}})
 }
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 #[ignore = "explicit isolated owner and private capture output"]
 async fn app06_capture_67_to68(pool: PgPool) {

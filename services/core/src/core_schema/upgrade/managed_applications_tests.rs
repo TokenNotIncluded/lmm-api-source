@@ -212,6 +212,7 @@ fn permission_key(fact: &str) -> Option<String> {
     }
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 async fn managed70_owner_upgrade_preserves_all_other_data_acl_and_commit_recovery(pool: PgPool) {
     use super::super::payment_discounts::tests::engine_offline_boundary;

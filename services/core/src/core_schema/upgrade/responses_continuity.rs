@@ -50,7 +50,7 @@ pub(super) async fn grant_runtime(c: &mut PgConnection, runtime: &str) -> Result
     .await?;
     Ok(())
 }
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "responses_continuity_tests.rs"]
 mod tests;
 

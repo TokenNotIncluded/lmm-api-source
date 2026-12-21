@@ -1,6 +1,6 @@
 //! Exact Core92 -> Core93, including the four supported optional relay catalogs.
 use super::*;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod capture;
 pub(super) const PROCEDURE: &str = "core-git-store-v1";
 const TARGET: &str = include_str!("git_store_target.json");

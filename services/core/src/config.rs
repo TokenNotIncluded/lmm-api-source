@@ -67,7 +67,7 @@ pub fn initialize(path: Option<&Path>) -> io::Result<()> {
         .map_err(|_| invalid_config("core configuration was already initialized"))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn initialize_test_document(document: &str) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let directory = env::temp_dir().join(format!(
@@ -4486,6 +4486,7 @@ email_domain_whitelist = ["gmail.com", "outlook.com"]
         // @context-fold end explicit-email-policy-toml-cases
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn registration_email_policy_toml_startup_requires_each_explicit_field() {
         // @context-fold begin explicit-email-policy-startup-cases

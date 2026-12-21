@@ -13,7 +13,6 @@ pub mod channel_http;
 pub mod checkins;
 #[cfg(test)]
 pub mod checkins_http;
-#[cfg(unix)]
 pub mod commerce;
 pub mod community_read;
 pub mod config;
@@ -40,6 +39,11 @@ pub mod identity_http;
 pub mod image;
 #[cfg(unix)]
 pub mod internal_rpc;
+// Protobuf data and service traits are OS-neutral. The private listener is
+// deliberately unavailable without Unix socket authorization.
+#[cfg(not(unix))]
+#[path = "internal_rpc_portable.rs"]
+pub mod internal_rpc;
 pub mod legacy_auth;
 pub mod lifecycle;
 pub mod log_redact;
@@ -51,7 +55,6 @@ pub mod oauth2_balance;
 pub mod oauth2_http;
 pub mod operations;
 pub mod options_http;
-#[cfg(unix)]
 pub mod payments;
 pub mod pricing_http;
 pub mod promotions;
@@ -89,12 +92,11 @@ pub mod email_http;
 pub mod affiliate;
 
 pub mod checkin_challenge;
-#[cfg(unix)]
 pub mod checkin_ledger;
 
 #[cfg(test)]
 extern crate self as lmm_core;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "../tests/common/pg_commit_fault.rs"]
 pub(crate) mod test_pg_commit_fault;

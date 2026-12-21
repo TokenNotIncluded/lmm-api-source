@@ -34,11 +34,11 @@ pub mod pricing;
 mod provider_policy;
 mod responses_continuity;
 pub use responses_continuity::{ContinuityRecoveryCursor, RecoveryPage};
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod responses_continuity_independent;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod responses_continuity_review_independent;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod responses_continuity_review_support;
 #[cfg(test)]
 mod responses_fault_support;
@@ -46,7 +46,7 @@ mod responses_native;
 #[cfg(test)]
 mod responses_plan_observer;
 mod responses_websocket;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod responses_websocket_tests;
 mod retry_guard;
 mod routing;
@@ -1461,14 +1461,14 @@ async fn dispatch_authorized(
     )
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod compact_independent;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) async fn seed_continuity_upgrade_charges(installer: &PgPool, control: &PgPool) {
     responses_continuity::tests::seed_predecessor_charges(installer, control).await;
 }
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) async fn verify_continuity_upgrade_fixture(
     pool: PgPool,
     url: &str,

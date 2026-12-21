@@ -3,7 +3,6 @@
 pub(crate) mod agent;
 mod gift_execution;
 pub(crate) mod live;
-#[cfg(unix)]
 pub mod rpc;
 pub mod sponsor;
 pub use sponsor::SponsorPolicy;

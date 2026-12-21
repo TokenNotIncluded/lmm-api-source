@@ -397,6 +397,7 @@ async fn concurrent_distinct_keys_create_one_gift_and_runtime_cannot_publish(poo
     runtime.cleanup().await;
 }
 
+#[cfg(unix)]
 #[path = "../../tests/checkins/runtime_wiring.rs"]
 mod runtime_wiring;
 

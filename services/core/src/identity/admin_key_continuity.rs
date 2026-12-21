@@ -107,12 +107,9 @@ use super::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection, Postgres, Row, Transaction};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    io::Read,
-    os::unix::fs::MetadataExt,
-};
+use std::collections::{BTreeMap, BTreeSet};
+#[cfg(unix)]
+use std::{fs, io::Read, os::unix::fs::MetadataExt};
 
 fn hash(bytes: &[u8]) -> String {
     encode_hex_32(&Sha256::digest(bytes).into())
@@ -124,6 +121,13 @@ fn value_hash(value: &impl Serialize) -> Result<String, ApprovalError> {
     ))
 }
 
+#[cfg(not(unix))]
+fn private_file(_path: &std::path::Path) -> Result<Vec<u8>, ApprovalError> {
+    // Do not replace ownership/inode checks with a permissive Windows fallback.
+    Err(ApprovalError::Storage)
+}
+
+#[cfg(unix)]
 fn private_file(path: &std::path::Path) -> Result<Vec<u8>, ApprovalError> {
     if !path.is_absolute() {
         return Err(ApprovalError::InvalidJson);
@@ -712,6 +716,6 @@ pub(crate) async fn generation_matches(
         .bind(id).fetch_one(connection).await
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "admin_key_continuity_pg_tests.rs"]
 mod pg_tests;

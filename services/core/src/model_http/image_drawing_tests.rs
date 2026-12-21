@@ -15,6 +15,7 @@ use crate::{
     },
 };
 use std::sync::atomic::Ordering;
+#[cfg(unix)]
 #[path = "image_browser_cookie_path_tests.rs"]
 mod browser_cookie_path_tests;
 #[path = "image_usage_projection_tests.rs"]

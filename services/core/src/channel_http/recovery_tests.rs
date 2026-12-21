@@ -1001,6 +1001,7 @@ async fn pending_models_survive_recovery_and_require_confirmed_priced_routes(poo
     assert_eq!(quote.multipliers_ppm(), (1_250_000, 1_000_000));
 }
 
+#[cfg(unix)]
 #[path = "browser_settlement_test.rs"]
 mod browser_settlement_test;
 

@@ -147,6 +147,7 @@ async fn measure(pool: &PgPool) -> serde_json::Value {
         "predecessor_data_preserved":true,"predecessor_acl_preserved":true})
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 #[ignore = "explicit isolated PG18.6 owner with CREATEROLE and private capture output required"]
 async fn app05_capture_66_to67(pool: PgPool) {

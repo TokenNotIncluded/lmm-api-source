@@ -131,6 +131,7 @@ fn permission_key(fact: &str) -> Option<String> {
     }
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 async fn provider78_owner_upgrade_preserves_all_other_data_acl_and_commit_recovery(pool: PgPool) {
     use super::super::payment_discounts::tests::engine_offline_boundary;
@@ -481,5 +482,6 @@ async fn capture_provider_candidate(pool: PgPool) {
 }
 
 // Historical import stays pinned to Core77; retained rows cross the real78 upgrade.
+#[cfg(unix)]
 #[path = "community_connection_history_tests.rs"]
 mod connection_history;

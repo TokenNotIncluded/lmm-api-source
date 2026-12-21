@@ -295,6 +295,6 @@ impl ModelGateway {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "responses_continuity_tests.rs"]
 pub(super) mod tests;

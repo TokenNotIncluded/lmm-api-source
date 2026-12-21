@@ -31,6 +31,7 @@ pub mod fixed_witness_http;
 pub mod http;
 pub mod receipt_verifier;
 mod result_contract;
+#[cfg(unix)]
 pub mod server;
 #[cfg(test)]
 mod tests;

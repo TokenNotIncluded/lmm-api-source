@@ -478,6 +478,7 @@ async fn wallet_and_subscription_payment_proof_cannot_share_transaction(pool: Pg
     );
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 async fn actual_core_rpc_and_tcp_callbacks_reject_poisoning_and_recover_one_at_a_time(
     pool: PgPool,
