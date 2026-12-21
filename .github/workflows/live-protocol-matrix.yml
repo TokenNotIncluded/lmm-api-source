@@ -112,6 +112,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Select-String -Path $log -SimpleMatch "test payments::configuration::storage::portable_payment_overlay_is_unavailable ... ok")) { throw "Portable overlay test did not execute" }
 
+      - name: Verify Windows CLI refuses Unix-only offline upgrade
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-cli-offline-upgrade.log"
+          cargo +1.100.0 test --locked --bin lmm-core admin::owner_price_input_tests::portable_offline_upgrade_fails_before_reading_input -- --exact | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "test admin::owner_price_input_tests::portable_offline_upgrade_fails_before_reading_input ... ok")) { throw "Windows CLI offline upgrade guard did not execute" }
+
       - name: Real Windows TCP relay, streaming faults and parallel tools
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
@@ -140,6 +149,7 @@ jobs:
             ${{ runner.temp }}/windows-relay-*.log
             ${{ runner.temp }}/windows-tcp-load.log
             ${{ runner.temp }}/portable-payment-overlay.log
+            ${{ runner.temp }}/windows-cli-offline-upgrade.log
           if-no-files-found: warn
           retention-days: 14
 

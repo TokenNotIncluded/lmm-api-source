@@ -28,6 +28,7 @@ pub struct Bootstrap {
 }
 
 pub enum Operation {
+    #[cfg(unix)]
     UpgradeOffline(Box<lmm_core::upgrade_offline::Request>),
     UpgradeHistory(Box<lmm_core::upgrade_history::Command>),
     InitDb,
@@ -75,10 +76,19 @@ impl Operation {
             .map(|request| Self::ApplyAdminKeyContinuity(Box::new(request)))
             .map_err(approval_io)
     }
+    #[cfg(unix)]
     pub fn upgrade_offline(input: impl Read) -> io::Result<Self> {
         lmm_core::upgrade_offline::Request::read(input)
             .map(|request| Self::UpgradeOffline(Box::new(request)))
             .map_err(io::Error::other)
+    }
+
+    #[cfg(not(unix))]
+    pub fn upgrade_offline(_input: impl Read) -> io::Result<Self> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "upgrade-offline requires Unix installer file permissions",
+        ))
     }
 
     pub fn upgrade_history(input: impl Read) -> io::Result<Self> {
@@ -182,6 +192,7 @@ fn approval_io(error: ApprovalError) -> io::Error {
 }
 
 pub async fn run(operation: Operation) -> Result<(), Box<dyn Error>> {
+    #[cfg(unix)]
     if let Operation::UpgradeOffline(request) = operation {
         let url = config::database_url()?
             .ok_or_else(|| io::Error::other("offline installer database URL required"))?;
@@ -231,6 +242,7 @@ pub async fn run(operation: Operation) -> Result<(), Box<dyn Error>> {
     let pool = config::database_pool(&url).await?;
     let store = IdentityStore::from_pool(pool.clone());
     match operation {
+        #[cfg(unix)]
         Operation::UpgradeOffline(_) => unreachable!("dedicated offline command returned above"),
         Operation::UpgradeHistory(_) => unreachable!("dedicated authority command returned above"),
         Operation::UpgradeDatabase(_) => unreachable!("dedicated schema upgrade returned above"),
@@ -368,6 +380,21 @@ pub async fn run(operation: Operation) -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod owner_price_input_tests {
     use super::*;
+
+    #[cfg(not(unix))]
+    #[test]
+    fn portable_offline_upgrade_fails_before_reading_input() {
+        struct MustNotRead;
+        impl Read for MustNotRead {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                panic!("unsupported offline upgrade must not read input");
+            }
+        }
+        let Err(error) = Operation::upgrade_offline(MustNotRead) else {
+            panic!("offline upgrade unexpectedly supported");
+        };
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+    }
 
     #[test]
     fn checkin_owner_inputs_preserve_full_map_and_reject_session_authority() {
