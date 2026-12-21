@@ -176,12 +176,12 @@ jobs:
 
   windows-client-wallet:
     if: github.event_name == 'workflow_dispatch' && inputs.windows_core
-    # The hosted image ships PostgreSQL 17. This is fresh-install client
-    # compatibility, not evidence for PostgreSQL 18 production or migrations.
+    # Use the same PostgreSQL major as production; never weaken the catalog
+    # fingerprint to fit the preinstalled Windows PostgreSQL 17 service.
     runs-on: windows-2025
     timeout-minutes: 75
     env:
-      DATABASE_URL: postgres://postgres:root@127.0.0.1:5432/postgres
+      DATABASE_URL: postgres://postgres:root@127.0.0.1:55432/postgres
       CARGO_BUILD_JOBS: '2'
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
@@ -196,17 +196,35 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Start disposable Windows PostgreSQL and verify exact major
+      - name: Start verified PostgreSQL 18 in a private Windows test cluster
         id: windows-pg
         run: |
           "CARGO_TARGET_DIR=$env:RUNNER_TEMP/lmm-client-target" >> $env:GITHUB_ENV
-          Set-Service -Name postgresql-x64-17 -StartupType Manual
-          Start-Service -Name postgresql-x64-17
+          $archive = Join-Path $env:RUNNER_TEMP 'postgresql-18.7-4-windows-x64-binaries.zip'
+          # Official vendor checksum: https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64-binaries.zip.sha256
+          Invoke-WebRequest -Uri 'https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64-binaries.zip' -OutFile $archive
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $archive).Hash.ToLowerInvariant()
+          if ($actual -cne 'c9bf7cec5fc3943bd89a3212db22d23394b1b14fa021432395bd1cbd05e77347') { throw "PostgreSQL archive digest mismatch" }
+          $install = Join-Path $env:RUNNER_TEMP 'lmm-pg18'
+          Expand-Archive -Path $archive -DestinationPath $install
+          $bin = Join-Path $install 'pgsql/bin'
+          $data = Join-Path $env:RUNNER_TEMP 'lmm-pg18-data'
+          $passwordFile = Join-Path $env:RUNNER_TEMP 'lmm-pg18-fixture-password'
+          Set-Content -Path $passwordFile -Value 'root' -Encoding ascii
+          try {
+            & (Join-Path $bin 'initdb.exe') -D $data -U postgres -A scram-sha-256 --pwfile=$passwordFile --encoding=UTF8 --locale=C
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-Item -LiteralPath $passwordFile -Force
+          }
+          "LMM_WINDOWS_PGBIN=$bin" >> $env:GITHUB_ENV
+          "LMM_WINDOWS_PGDATA=$data" >> $env:GITHUB_ENV
+          & (Join-Path $bin 'pg_ctl.exe') -D $data -l (Join-Path $env:RUNNER_TEMP 'windows-pg18-server.log') -o '-h 127.0.0.1 -p 55432' -w -t 60 start
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PGPASSWORD = 'root'
-          $psql = Join-Path $env:PGBIN 'psql.exe'
-          $version = & $psql -h 127.0.0.1 -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "SHOW server_version_num"
-          if ($LASTEXITCODE -ne 0 -or [int]$version -lt 170000 -or [int]$version -ge 180000) { throw "Expected the hosted PostgreSQL 17 fixture" }
-          Write-Output "windows_postgresql_version_num=$version"
+          $version = & (Join-Path $bin 'psql.exe') -h 127.0.0.1 -p 55432 -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "SHOW server_version_num"
+          if ($LASTEXITCODE -ne 0 -or [int]$version -ne 180007) { throw "Expected PostgreSQL 18.7 fixture" }
+          Write-Output "windows_postgresql_version_num=$version sha256=$actual"
       - name: Install pinned Rust
         id: windows-rust
         run: rustup toolchain install 1.100.0 --profile minimal
@@ -272,12 +290,23 @@ jobs:
             }
           }
           if ($failures.Count -gt 0) { throw "Windows stock CLI gates failed: $($failures -join ', ')" }
+      - name: Stop only the isolated Windows PostgreSQL cluster
+        if: always()
+        run: |
+          if ($env:LMM_WINDOWS_PGBIN -and $env:LMM_WINDOWS_PGDATA) {
+            & (Join-Path $env:LMM_WINDOWS_PGBIN 'pg_ctl.exe') -D $env:LMM_WINDOWS_PGDATA status
+            if ($LASTEXITCODE -eq 0) {
+              & (Join-Path $env:LMM_WINDOWS_PGBIN 'pg_ctl.exe') -D $env:LMM_WINDOWS_PGDATA -m fast -w stop
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
       - name: Preserve Windows client and database evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: windows-client-wallet-${{ github.run_id }}
           path: |
+            ${{ runner.temp }}/windows-pg18-server.log
             ${{ runner.temp }}/windows-native-model-http.log
             ${{ runner.temp }}/windows-wallet.log
             ${{ runner.temp }}/windows-gemini-chat.log
