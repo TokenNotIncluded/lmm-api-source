@@ -509,16 +509,25 @@ async fn execute(
     let generation_timeout = gateway
         .limits
         .generation_timeout(Some(attempt.timeout_ms()));
+    // Native System One does not pass through the common Relay diagnostics.
+    // Capture only fixed local stages and the numeric HTTP status. Keep the
+    // existing unknown-usage policy and never replay or release from a status.
+    let mut failure_stage = "pre_dispatch";
+    let mut failure_reason = "none";
+    let mut upstream_status = 0;
     let observed = tokio::time::timeout(generation_timeout, async {
         // `start` awaits the ledger commit; recheck revocation before dispatch.
         if !attempt.is_available() {
             return Err(RelayError::RouteUnavailable);
         }
+        failure_stage = "dispatch";
         let response = connection
             .client()
             .execute(upstream_request)
             .await
             .map_err(|_| RelayError::SettlementPending)?;
+        upstream_status = response.status().as_u16();
+        failure_stage = "response_status";
         gateway
             .note_native_cooldown(
                 &attempt,
@@ -528,9 +537,16 @@ async fn execute(
         if !response.status().is_success() {
             return Err(RelayError::SettlementPending);
         }
+        failure_stage = "response_body";
         let bytes =
             native_http::read_response_bytes(&connection, response, &gateway.limits).await?;
-        let mut observed = contract::Response::parse(&request, &bytes)?;
+        failure_stage = "response_contract";
+        let mut observed =
+            contract::Response::parse_diagnostic(&request, &bytes).map_err(|(error, reason)| {
+                failure_reason = reason;
+                error
+            })?;
+        failure_stage = "credential_guard";
         let normalized =
             serde_json::to_vec(&observed.output).map_err(|_| RelayError::SettlementPending)?;
         if std::str::from_utf8(&bytes).is_ok_and(|v| v.contains(&credential))
@@ -538,10 +554,12 @@ async fn execute(
         {
             return Err(RelayError::SettlementPending);
         }
+        failure_stage = "provider_usage";
         gateway
             .bridge
             .provider_policy
             .validate_usage(&attempt, &observed.usage, false)?;
+        failure_stage = "input_bound";
         if observed
             .usage
             .input_tokens
@@ -551,7 +569,9 @@ async fn execute(
         }
         // The reviewed official System One usage has no discounted cache field.
         observed.usage.cached_input_tokens = Some(0);
+        failure_stage = "usage_completion";
         let usage = billing::complete_usage(observed.usage.clone(), false)?;
+        failure_stage = "terminal_checkpoint";
         gateway
             .bridge
             .persist_output(
@@ -565,6 +585,7 @@ async fn execute(
                 },
             )
             .await?;
+        failure_stage = "settlement";
         let settled = billing::retry(|| {
             gateway
                 .bridge
@@ -590,10 +611,23 @@ async fn execute(
         }
         Ok(observed.output)
     })
-    .await
-    .unwrap_or(Err(RelayError::SettlementPending));
+    .await;
+    let timed_out = observed.is_err();
+    let observed = observed.unwrap_or(Err(RelayError::SettlementPending));
     if observed.is_err() {
-        let _ = billing::retry(|| gateway.bridge.charging.mark_unknown(&id, &worker)).await;
+        let unknown_recorded =
+            billing::retry(|| gateway.bridge.charging.mark_unknown(&id, &worker))
+                .await
+                .is_ok();
+        eprintln!(
+            "core_systemone_finalize_failure upstream_id={} upstream_status={} stage={} reason={} timed_out={} unknown_recorded={}",
+            attempt.upstream_id(),
+            upstream_status,
+            failure_stage,
+            failure_reason,
+            timed_out,
+            unknown_recorded,
+        );
     }
     observed
 }

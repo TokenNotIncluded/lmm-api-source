@@ -448,7 +448,17 @@ fn same_keys(a: &Map<String, Value>, b: &Map<String, Value>) -> bool {
     a.len() == b.len() && a.keys().all(|key| b.contains_key(key))
 }
 impl Response {
+    #[cfg(test)]
     pub(crate) fn parse(request: &Request, body: &[u8]) -> Result<Self, RelayError> {
+        Self::parse_diagnostic(request, body).map_err(|(error, _)| error)
+    }
+
+    /// Fixed diagnostic categories remain local to the operator. Public error
+    /// mapping is unchanged and no response values, keys or bodies are logged.
+    pub(crate) fn parse_diagnostic(
+        request: &Request,
+        body: &[u8],
+    ) -> Result<Self, (RelayError, &'static str)> {
         fn validate(request: &Request, body: &[u8]) -> Result<Response, RelayError> {
             let output = json(body)?;
             object(&output, &["model", "answers", "usage"])?;
@@ -556,6 +566,11 @@ impl Response {
                     _ => return Err(RelayError::Protocol("unknown System One answer type")),
                 }
             }
+            if !output["usage"].is_object() {
+                return Err(RelayError::Protocol(
+                    "System One usage object missing or invalid",
+                ));
+            }
             object(&output["usage"], &["input_tokens", "output_tokens"])?;
             let input = output["usage"]["input_tokens"]
                 .as_u64()
@@ -575,9 +590,45 @@ impl Response {
             usage.validate()?;
             Ok(Response { output, usage })
         }
-        validate(request, body).map_err(|error| match error {
-            RelayError::Limit(_) => RelayError::Limit("System One response"),
-            _ => RelayError::Protocol("invalid native System One response"),
+        validate(request, body).map_err(|error| {
+            let reason = match &error {
+                RelayError::Limit(_) => "response_size",
+                RelayError::Invalid("invalid or ambiguous System One JSON")
+                | RelayError::Invalid("System One BOM is unsupported")
+                | RelayError::Invalid("System One JSON nesting exceeds implementation bound")
+                | RelayError::Invalid("nonfinite System One number") => "response_json",
+                RelayError::Unsupported("unsupported System One field") => "unexpected_field",
+                RelayError::Invalid("expected System One object") => "expected_object",
+                RelayError::Invalid("expected System One string") => "expected_string",
+                RelayError::Protocol("System One answer set mismatch")
+                | RelayError::Protocol("System One answers required") => "answer_set",
+                RelayError::Protocol("System One answer type mismatch")
+                | RelayError::Protocol("unknown System One answer type") => "answer_type",
+                RelayError::Protocol("System One usage object missing or invalid")
+                | RelayError::Protocol("System One input usage missing or invalid")
+                | RelayError::Protocol("System One output usage missing or invalid") => {
+                    "usage_invalid"
+                }
+                RelayError::Protocol("invalid System One probability")
+                | RelayError::Protocol("Choice probability set mismatch")
+                | RelayError::Protocol("missing Choice probabilities")
+                | RelayError::Protocol("missing Score probabilities")
+                | RelayError::Protocol("Choice answer is not a highest-probability option") => {
+                    "probability"
+                }
+                RelayError::Protocol("System One choice outside criteria")
+                | RelayError::Protocol("score outside original levels")
+                | RelayError::Protocol("Score legend/probability set mismatch")
+                | RelayError::Protocol("Score legend changed original criteria")
+                | RelayError::Protocol("missing Score legend") => "criteria",
+                RelayError::Protocol("inverted System One box") => "box_geometry",
+                _ => "response_contract",
+            };
+            let public = match error {
+                RelayError::Limit(_) => RelayError::Limit("System One response"),
+                _ => RelayError::Protocol("invalid native System One response"),
+            };
+            (public, reason)
         })
     }
 }
@@ -776,6 +827,38 @@ mod tests {
             2
         );
     }
+    #[test]
+    fn systemone_response_diagnostics_are_fixed_and_keep_public_error() {
+        let request = request();
+        let mut unknown = response();
+        unknown["provider_private_marker"] = json!("synthetic-private-value");
+        let mut answers = response();
+        answers["answers"].as_object_mut().unwrap().remove("n");
+        let mut usage = response();
+        usage["usage"]["input_tokens"] = json!(-1);
+        let mut missing_usage = response();
+        missing_usage.as_object_mut().unwrap().remove("usage");
+        let mut probability = response();
+        probability["answers"]["n"]["noul"] = json!(2);
+        for (body, expected) in [
+            (unknown.to_string(), "unexpected_field"),
+            (answers.to_string(), "answer_set"),
+            (usage.to_string(), "usage_invalid"),
+            (missing_usage.to_string(), "usage_invalid"),
+            (probability.to_string(), "probability"),
+            ("{not-json".to_owned(), "response_json"),
+        ] {
+            let Err((error, reason)) = Response::parse_diagnostic(&request, body.as_bytes()) else {
+                panic!("invalid fixture was admitted");
+            };
+            assert_eq!(reason, expected);
+            assert!(matches!(
+                error,
+                RelayError::Protocol("invalid native System One response")
+            ));
+        }
+    }
+
     #[test]
     fn systemone_native_box_rejects_zero_area_edges() {
         let request = request();

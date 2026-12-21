@@ -38,6 +38,8 @@ enum Reply {
     Valid,
     MissingUsage,
     NegativeUsage,
+    BadRequest,
+    Unavailable,
 }
 struct Seen {
     headers: HeaderMap,
@@ -116,6 +118,18 @@ async fn supplier(State(state): State<SupplierState>, request: HttpRequest<Body>
         Reply::Valid => response["usage"] = json!({"input_tokens":120,"output_tokens":456789}),
         Reply::MissingUsage => {}
         Reply::NegativeUsage => response["usage"] = json!({"input_tokens":-1,"output_tokens":12}),
+        Reply::BadRequest | Reply::Unavailable => {
+            let status = if matches!(state.reply, Reply::BadRequest) {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::SERVICE_UNAVAILABLE
+            };
+            return (
+                status,
+                Json(json!({"error":{"message":"synthetic-private-provider-value"}})),
+            )
+                .into_response();
+        }
     }
     Json(response).into_response()
 }
@@ -740,6 +754,55 @@ async fn systemone_native_pg_bad_usage_retains_original_hold_without_exposing_an
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(supplier.hits.load(Ordering::SeqCst), 1);
     }
+}
+#[sqlx::test(migrations = false)]
+async fn systemone_native_pg_http_errors_remain_unknown_without_replay(pool: PgPool) {
+    let f = fixture(pool).await;
+    for (index, reply) in [Reply::BadRequest, Reply::Unavailable]
+        .into_iter()
+        .enumerate()
+    {
+        let supplier = Supplier::start(reply).await;
+        let gateway = gateway(&f.pool, &supplier, f.key_id, 65536);
+        let key = format!("diagnostic-http-{index}");
+        let request = || {
+            http_request(
+                &f.key,
+                &key,
+                "/v1/systemone",
+                text_request(),
+                false,
+                false,
+                None,
+            )
+        };
+        let (status, headers, output) = call(&gateway, request()).await;
+        assert!(!status.is_success());
+        assert!(
+            !output
+                .to_string()
+                .contains("synthetic-private-provider-value")
+        );
+        let charge = gateway
+            .bridge
+            .charging
+            .resolve(headers["x-request-id"].to_str().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (charge.state.as_str(), charge.reserved, charge.settled),
+            ("reconcile", 1377, 0)
+        );
+        let (status, _, _) = call(&gateway, request()).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(supplier.hits.load(Ordering::SeqCst), 1);
+    }
+    let balance = f.ledger.balance(f.account).await.unwrap();
+    assert_eq!(
+        (balance.available_units, balance.reserved_units),
+        (7246, 2754)
+    );
 }
 #[sqlx::test(migrations = false)]
 async fn systemone_native_pg_current_key_model_group_and_peer_limits_precede_hold(pool: PgPool) {

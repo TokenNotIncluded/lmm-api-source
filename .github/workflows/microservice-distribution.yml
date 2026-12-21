@@ -238,6 +238,9 @@ jobs:
           require_test relay::request_wire::tests::standard_unsupported_controls_and_malformed_known_values_stay_visible --lib
           require_test relay::request_wire::tests::arbitrary_tool_payloads_and_schema_order_are_opaque --lib
           require_test relay::request_wire::tests::duplicate_schema_order_is_not_silently_selected --lib
+          require_test model_http::systemone::contract::tests::systemone_response_diagnostics_are_fixed_and_keep_public_error --lib
+          require_test model_http::systemone::tests::systemone_native_pg_http_errors_remain_unknown_without_replay --lib
+          require_test model_http::systemone::tests::systemone_native_pg_bad_usage_retains_original_hold_without_exposing_answers --lib
           require_test relay::request_wire::tests::current_responses_controls_do_not_disappear_as_extensions --lib
           require_test relay::request_wire::tests::gemini_documented_snake_case_is_canonical_and_conflicts_fail --lib
           require_test model_http::input_api::contract::tests::input_only_ignores_extensions_and_retains_standard_controls --lib
