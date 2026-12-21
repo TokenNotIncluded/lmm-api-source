@@ -14,24 +14,41 @@ const chat = genai.chats.create({
   model: 'native-model',
   config: { maxOutputTokens: 20 },
 })
-let visible = ''
-let last
-let stops = 0
-for await (const chunk of await chat.sendMessageStream({ message: 'hello' })) {
-  visible += chunk.text ?? ''
-  if (chunk.candidates?.[0]?.finishReason === 'STOP') stops++
-  last = chunk
+const turns = 8
+const prompts = Array.from({ length: turns }, (_, i) =>
+  i === 0 ? 'hello' : `sdk-turn-${i} 继续处理代码与上下文🚀`)
+for (const [i, message] of prompts.entries()) {
+  let visible = ''
+  let last
+  let stops = 0
+  if (i % 2 === 0) {
+    for await (const chunk of await chat.sendMessageStream({ message })) {
+      visible += chunk.text ?? ''
+      if (chunk.candidates?.[0]?.finishReason === 'STOP') stops++
+      last = chunk
+    }
+  } else {
+    last = await chat.sendMessage({ message })
+    visible = last.text ?? ''
+    if (last.candidates?.[0]?.finishReason === 'STOP') stops++
+  }
+  assert.equal(visible, 'native answer')
+  assert.equal(stops, 1)
+  assert.equal(last?.usageMetadata?.promptTokenCount, 10)
+  assert.equal(last?.usageMetadata?.totalTokenCount, 30)
+  // SDKs can represent a streamed answer as one or multiple model contents.
+  // Check the curated history after every call, not just the final answer.
+  const retained = []
+  for (const content of chat.getHistory(true)) {
+    const text = content.parts.map(part => part.text ?? '').join('')
+    if (content.role === 'user') retained.push({ user: text, answer: '' })
+    else {
+      assert.equal(content.role, 'model')
+      assert.ok(retained.length)
+      retained.at(-1).answer += text
+    }
+  }
+  assert.deepEqual(retained, prompts.slice(0, i + 1).map(user => ({
+    user, answer: 'native answer',
+  })))
 }
-assert.equal(visible, 'native answer')
-assert.equal(stops, 1)
-assert.equal(last?.candidates?.[0]?.finishReason, 'STOP')
-assert.equal(last?.usageMetadata?.promptTokenCount, 10)
-assert.equal(last?.usageMetadata?.totalTokenCount, 30)
-const history = chat.getHistory(true)
-assert.equal(history[0]?.role, 'user')
-assert.equal(history[0]?.parts?.[0]?.text, 'hello')
-const retained = history.slice(1).flatMap(content => {
-  assert.equal(content.role, 'model')
-  return content.parts.map(part => part.text)
-})
-assert.equal(retained.join(''), visible)

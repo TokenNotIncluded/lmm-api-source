@@ -498,9 +498,12 @@ async fn genuine_gemini_chat_keeps_history_after_core_settlement(pool: PgPool) {
         process::{Command, Stdio},
     };
 
-    let (_, ledger, _, key, key_id, account) = fixture(&pool, 1000).await;
+    const TURNS: usize = 8;
+    let initial = 20_000;
+    let (_, ledger, _, key, key_id, account) = fixture(&pool, initial).await;
     let supplier = server(Protocol::OpenAiChat, false).await;
-    let app = gateway(&pool, &supplier, Protocol::OpenAiChat, key_id).router();
+    let app =
+        configured_gateway(&pool, &supplier, Protocol::OpenAiChat, key_id, false, 4096).router();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let serving = tokio::spawn(async move {
@@ -529,21 +532,64 @@ async fn genuine_gemini_chat_keeps_history_after_core_settlement(pool: PgPool) {
     .unwrap();
     serving.abort();
     assert!(status.success());
-    assert_eq!(supplier.hits.load(Ordering::SeqCst), 1);
+    assert_eq!(supplier.hits.load(Ordering::SeqCst), TURNS);
+    {
+        let requests = supplier.requests.lock().unwrap();
+        assert_eq!(requests.len(), TURNS);
+        for (turn, request) in requests.iter().enumerate() {
+            assert_eq!(request["stream"] == true, turn % 2 == 0);
+            let mut dialogue: Vec<(String, String)> = Vec::new();
+            for message in request["messages"].as_array().unwrap() {
+                let content = &message["content"];
+                let text = if let Some(text) = content.as_str() {
+                    text.to_owned()
+                } else {
+                    content
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter_map(|part| part["text"].as_str())
+                        .collect::<String>()
+                };
+                match message["role"].as_str().unwrap() {
+                    "user" => dialogue.push((text, String::new())),
+                    "assistant" => dialogue.last_mut().unwrap().1.push_str(&text),
+                    role => panic!("unexpected SDK history role {role}"),
+                }
+            }
+            assert_eq!(dialogue.len(), turn + 1);
+            for (i, (user, answer)) in dialogue.iter().enumerate() {
+                let expected = if i == 0 {
+                    "hello".to_owned()
+                } else {
+                    format!("sdk-turn-{i} 继续处理代码与上下文🚀")
+                };
+                assert_eq!(user, &expected);
+                assert_eq!(answer, if i < turn { "native answer" } else { "" });
+            }
+        }
+    }
     let rows: Vec<(String, String, i64, i64, i64)> = sqlx::query_as(
         "SELECT id,state,settled,input_tokens,output_tokens FROM core_charging.requests WHERE key_id=$1",
     ).bind(key_id).fetch_all(&pool).await.unwrap();
-    assert_eq!(rows.len(), 1);
-    let (id, state, charge, input, output) = &rows[0];
-    assert_eq!(
-        (state.as_str(), *charge, *input, *output),
-        ("settled", 49, 10, 20)
-    );
+    assert_eq!(rows.len(), TURNS);
+    let mut ids = HashSet::new();
+    for (id, state, charge, input, output) in &rows {
+        assert!(ids.insert(id));
+        assert_eq!(
+            (state.as_str(), *charge, *input, *output),
+            ("settled", 49, 10, 20)
+        );
+        assert_single_capture(&pool, id, 49).await;
+    }
     let balance = ledger.balance(account).await.unwrap();
-    assert_eq!((balance.available_units, balance.reserved_units), (951, 0));
-    assert_single_capture(&pool, id, 49).await;
+    assert_eq!(
+        (balance.available_units, balance.reserved_units),
+        (initial - 49 * TURNS as i64, 0)
+    );
     println!(
-        "genuine_gemini_chat request_id={id} curated_response=true settled_credits={charge} captures=1"
+        "genuine_gemini_chat turns={TURNS} curated_history=true captures={} final_reserved=0",
+        ids.len()
     );
 }
 
