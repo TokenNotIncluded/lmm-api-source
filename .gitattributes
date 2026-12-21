@@ -4,6 +4,9 @@
 # Rust files
 *.rs text eol=lf
 
+# Embedded SQL is hashed byte-for-byte by the Core schema contract.
+*.sql text eol=lf
+
 # Config files
 *.json text eol=lf
 *.yaml text eol=lf

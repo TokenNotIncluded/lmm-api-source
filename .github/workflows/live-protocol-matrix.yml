@@ -196,6 +196,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Verify byte-exact SQL checkout for Core schema fingerprints
+        run: |
+          $files = @(git ls-files --eol -- '*.sql')
+          if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) { throw "No tracked SQL files to verify" }
+          $bad = @($files | Where-Object { $_ -notmatch '^i/(lf|none)\s+w/(lf|none)\s+attr/text eol=lf\s' })
+          if ($bad.Count -gt 0) { $bad | Write-Output; throw "Core hashes exact SQL bytes; checkout must not convert line endings" }
+          Write-Output "Verified LF checkout for $($files.Count) tracked SQL files"
       - name: Start verified PostgreSQL 18 in a private Windows test cluster
         id: windows-pg
         run: |
