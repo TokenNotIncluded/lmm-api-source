@@ -111,5 +111,9 @@ try {
   console.error(client + ' native acceptance failed during ' + stage)
   process.exitCode = 1
 } finally {
-  await rm(fixture, { recursive: true, force: true })
+  // Windows child processes may briefly retain their working directory after
+  // the stock CLI closes. Node's bounded EBUSY/EPERM retry preserves cleanup
+  // as a hard gate; no response, exit-code or ledger assertion is bypassed.
+  await rm(fixture, { recursive: true, force: true,
+    maxRetries: process.platform === 'win32' ? 12 : 0, retryDelay: 150 })
 }
