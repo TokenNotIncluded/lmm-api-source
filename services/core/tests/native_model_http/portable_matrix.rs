@@ -596,3 +596,211 @@ async fn unsupported_gemini_operations_fields_and_grounding_do_not_dispatch(pool
     let balance = ledger.balance(account).await.unwrap();
     assert_eq!((balance.available_units, balance.reserved_units), (1000, 0));
 }
+
+// Drive growing histories through the actual public TCP listener and PG ledger.
+// The synthetic provider returns a stable answer; each verified answer becomes
+// the assistant message on the next request. The caller deliberately replaces
+// older messages with a summary midway (not a provider-side compact operation).
+#[sqlx::test(migrations = false)]
+async fn public_multiturn_vision_client_summary_and_settlement(pool: PgPool) {
+    const TURNS: usize = 12;
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    let png_url = format!("data:image/png;base64,{PNG}");
+    let scenarios = [
+        "客户提交工单，记录 Windows 环境",
+        "Explain C:\\workspace\\project and src/main.rs\n```rust\nfn main() {}\n```",
+        "Compare JSON: {\"customer_defined_property\":true,\"city\":\"台北\"}",
+        "Inspect the screenshot and preserve evidence",
+        "Continue the code review; do not lose prior context",
+        "Summarize the open issues and decisions",
+        "Client summary: retain the design and the screenshot findings",
+        "Resume editing after context replacement",
+        "Inspect a new image and compare the designs",
+        "Review Unicode café 🚀 and escaped JSON",
+        "Check the remaining errors and proposed changes",
+        "Produce the final verification report with the latest screenshot",
+    ];
+    let initial = 200_000;
+    let (_, ledger, _, key, key_id, account) = fixture(&pool, initial).await;
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .unwrap();
+    let mut ids = HashSet::new();
+    for upstream in PROTOCOLS {
+        let supplier = server(upstream, false).await;
+        let app = configured_gateway(&pool, &supplier, upstream, key_id, false, 8192).router();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let serving = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        });
+        let mut supplier_expected = 0;
+        for client in PROTOCOLS {
+            // The separate public text/image matrix verifies why this direction
+            // must reject before dispatch (Gemini lacks cache creation evidence).
+            if client == Protocol::AnthropicMessages && upstream == Protocol::Gemini {
+                continue;
+            }
+            let mut history: Vec<(String, bool, &'static str)> = Vec::new();
+            for (turn, scenario) in scenarios.iter().enumerate() {
+                if turn == 6 {
+                    history.clear();
+                }
+                let stream = turn % 2 == 1;
+                let vision = matches!(turn, 3 | 8 | 11);
+                let text = format!("journey-turn-{turn:02} {scenario}");
+                let (path, mut body, header) = client_input(client, stream);
+                let mut messages = Vec::new();
+                let items = history
+                    .iter()
+                    .map(|(t, v, a)| (t.as_str(), *v, Some(*a)))
+                    .chain(std::iter::once((text.as_str(), vision, None)));
+                for (user_text, has_image, answer) in items {
+                    let mut parts = match client {
+                        Protocol::OpenAiChat | Protocol::AnthropicMessages => {
+                            vec![json!({"type":"text","text":user_text,"lmm_future_part":true})]
+                        }
+                        Protocol::OpenAiResponses => vec![
+                            json!({"type":"input_text","text":user_text,"lmm_future_part":true}),
+                        ],
+                        Protocol::Gemini => vec![json!({"text":user_text,"lmm_future_part":true})],
+                        _ => unreachable!(),
+                    };
+                    if has_image {
+                        parts.push(match client {
+                            Protocol::OpenAiChat => json!({"type":"image_url","image_url":{"url":png_url,"detail":null}}),
+                            Protocol::OpenAiResponses => json!({"type":"input_image","image_url":png_url,"file_id":null,"detail":null}),
+                            Protocol::AnthropicMessages => json!({"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}}),
+                            Protocol::Gemini => json!({"inlineData":{"mimeType":"image/png","data":PNG}}),
+                            _ => unreachable!(),
+                        });
+                    }
+                    let (part_key, assistant_role) = if client == Protocol::Gemini {
+                        ("parts", "model")
+                    } else {
+                        ("content", "assistant")
+                    };
+                    let mut user_message =
+                        json!({"role":"user","lmm_future_message":{"ignored":1}});
+                    user_message[part_key] = json!(parts);
+                    messages.push(user_message);
+                    if let Some(answer) = answer {
+                        let mut assistant = json!({"role":assistant_role});
+                        assistant[part_key] = match client {
+                            Protocol::OpenAiResponses => {
+                                json!([{"type":"output_text","text":answer}])
+                            }
+                            Protocol::Gemini => json!([{"text":answer}]),
+                            Protocol::AnthropicMessages => json!([{"type":"text","text":answer}]),
+                            _ => json!(answer),
+                        };
+                        messages.push(assistant);
+                    }
+                }
+                let message_key = match client {
+                    Protocol::OpenAiResponses => "input",
+                    Protocol::Gemini => "contents",
+                    _ => "messages",
+                };
+                body[message_key] = json!(messages);
+                body["lmm_future_root"] = json!({"nullable":null,"array":[true,42,{"more":"值"}]});
+                let credential = if header == "authorization" {
+                    format!("Bearer {key}")
+                } else {
+                    key.clone()
+                };
+                let mut request = http
+                    .post(format!("{origin}{path}"))
+                    .header(header, credential)
+                    .header(
+                        "idempotency-key",
+                        format!("journey-{upstream:?}-{client:?}-{turn}"),
+                    );
+                if client == Protocol::AnthropicMessages {
+                    request = request.header("anthropic-version", "2023-06-01");
+                }
+                let response = request.json(&body).send().await.unwrap();
+                let status = response.status();
+                let headers = response.headers().clone();
+                let output = response.text().await.unwrap();
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "{client:?} -> {upstream:?} turn {turn}: {output}"
+                );
+                assert!(
+                    headers["content-type"]
+                        .to_str()
+                        .unwrap()
+                        .starts_with(if stream {
+                            "text/event-stream"
+                        } else {
+                            "application/json"
+                        })
+                );
+                assert_answer(client, stream, &output);
+                supplier_expected += 1;
+                assert_eq!(supplier.hits.load(Ordering::SeqCst), supplier_expected);
+                {
+                    let requests = supplier.requests.lock().unwrap();
+                    let payload = requests.last().unwrap();
+                    let wire = payload.to_string();
+                    assert!(!wire.contains("lmm_future_"));
+                    let first = if turn >= 6 { 6 } else { 0 };
+                    let mut cursor = 0;
+                    for i in first..=turn {
+                        let marker = format!("journey-turn-{i:02}");
+                        assert_eq!(wire.matches(&marker).count(), 1);
+                        cursor += wire[cursor..].find(&marker).expect("history order changed")
+                            + marker.len();
+                    }
+                    if first == 6 {
+                        for i in 0..6 {
+                            assert!(!wire.contains(&format!("journey-turn-{i:02}")));
+                        }
+                    }
+                    assert_eq!(wire.matches("native answer").count(), history.len());
+                    let image_count =
+                        history.iter().filter(|(_, v, _)| *v).count() + usize::from(vision);
+                    assert_eq!(wire.matches(PNG).count(), image_count);
+                    if image_count > 0 {
+                        assert_image_supplier_wire(upstream, payload);
+                    }
+                    if (first..=turn).contains(&2) {
+                        assert!(wire.contains("customer_defined_property"));
+                    }
+                }
+                let id = headers["x-request-id"].to_str().unwrap().to_owned();
+                assert!(ids.insert(id.clone()));
+                let proof: (String, i64, i64, i64) = sqlx::query_as(
+                    "SELECT state,settled,input_tokens,output_tokens FROM core_charging.requests WHERE id=$1",
+                ).bind(&id).fetch_one(&pool).await.unwrap();
+                assert_eq!(proof, ("settled".into(), 49, 10, 20));
+                assert_single_capture(&pool, &id, 49).await;
+                let balance = ledger.balance(account).await.unwrap();
+                assert_eq!(
+                    (balance.available_units, balance.reserved_units),
+                    (initial - 49 * ids.len() as i64, 0)
+                );
+                // assert_answer independently verifies this literal in JSON or
+                // streamed output, so only verified answers re-enter history.
+                history.push((text, vision, "native answer"));
+            }
+        }
+        serving.abort();
+    }
+    assert_eq!(ids.len(), 15 * TURNS);
+    println!(
+        "multiturn_journey calls={} protocol_pairs=15 turns={} captures={} final_reserved=0",
+        ids.len(),
+        TURNS,
+        ids.len()
+    );
+}

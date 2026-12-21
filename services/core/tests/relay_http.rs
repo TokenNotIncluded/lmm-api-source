@@ -2846,3 +2846,147 @@ async fn anthropic_http_200_error_preserves_partial_usage_without_replay_or_succ
         }
     }
 }
+
+// Real TCP round-trip for IDE/agent history containing two parallel calls,
+// structured results, arbitrary argument keys, and a subsequent user prompt.
+#[tokio::test]
+async fn parallel_tool_history_and_followup_reaches_all_four_upstreams() {
+    for protocol in [
+        UpstreamProtocol::Chat,
+        UpstreamProtocol::Responses,
+        UpstreamProtocol::Anthropic,
+        UpstreamProtocol::Gemini,
+    ] {
+        let mut reply = full(protocol);
+        match protocol {
+            UpstreamProtocol::Responses => reply["output"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|item| item["type"] != "reasoning"),
+            UpstreamProtocol::Gemini => reply["candidates"][0]["content"]["parts"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|part| part["thought"] != true),
+            _ => {}
+        }
+        let upstream = Upstream::start(Script::json(reply)).await;
+        let limits = Limits::default();
+        let money = Arc::new(Money::default());
+        let relay = relay(&upstream, protocol, limits.clone(), money.clone());
+        let mut frontend = Frontend::start(relay.clone(), ClientProtocol::Chat, limits).await;
+        let args_a = json!({"city":"台北","customer_defined_property":{"literal":true}});
+        let args_b = json!({"sku":"SKU-007","customer_defined_property":42});
+        let body = json!({
+            "model":"public-model",
+            "messages":[
+                {"role":"system","content":"You are an inventory and logistics agent."},
+                {"role":"user","content":"Check the weather and available stock concurrently."},
+                {"role":"assistant","content":null,"tool_calls":[
+                    {"type":"function","id":"call_weather_1","function":{"name":"weather","arguments":args_a.to_string()}},
+                    {"type":"function","id":"call_stock_2","function":{"name":"inventory","arguments":args_b.to_string()}}
+                ]},
+                {"role":"tool","tool_call_id":"call_weather_1","content":"weather_result_marker: sunny"},
+                {"role":"tool","tool_call_id":"call_stock_2","content":"stock_result_marker: 7"},
+                {"role":"user","content":"Now combine both results. followup_marker"}
+            ],
+            "tools":[
+              {"type":"function","function":{"name":"weather","parameters":{"type":"object","properties":{"city":{"type":"string"},"customer_defined_property":{"type":"object"}}}}},
+              {"type":"function","function":{"name":"inventory","parameters":{"type":"object","properties":{"sku":{"type":"string"},"customer_defined_property":{"type":"integer"}}}}}
+            ],
+            "max_tokens":100
+        });
+        let response = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(WAIT)
+            .build()
+            .unwrap()
+            .post(&frontend.url)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let response_body = response.text().await.unwrap();
+        assert_eq!(status, 200, "{protocol:?}: {response_body}");
+        let done = timeout(WAIT, frontend.reports.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(done.error, None, "{protocol:?}: {response_body}");
+        assert_eq!(done.settlement, Settlement::Confirmed);
+        assert_eq!(done.report.usage.input_tokens, Some(10));
+        assert_eq!(done.report.usage.output_tokens, Some(5));
+        {
+            let observed = upstream.observed.requests.lock().unwrap();
+            assert_eq!(observed.len(), 1);
+            let payload = &observed[0].1;
+            let wire = payload.to_string();
+            for marker in [
+                "台北",
+                "SKU-007",
+                "customer_defined_property",
+                "weather_result_marker",
+                "stock_result_marker",
+                "followup_marker",
+            ] {
+                assert!(wire.contains(marker), "{protocol:?}: missing {marker}");
+            }
+            let weather = wire.find("weather_result_marker").unwrap();
+            let stock = wire.find("stock_result_marker").unwrap();
+            assert!(weather < stock && stock < wire.find("followup_marker").unwrap());
+            match protocol {
+                UpstreamProtocol::Chat => {
+                    assert_eq!(
+                        payload["messages"][2]["tool_calls"][0]["id"],
+                        "call_weather_1"
+                    );
+                    assert_eq!(
+                        payload["messages"][2]["tool_calls"][1]["id"],
+                        "call_stock_2"
+                    );
+                    assert_eq!(payload["messages"][3]["tool_call_id"], "call_weather_1");
+                    assert_eq!(payload["messages"][4]["tool_call_id"], "call_stock_2");
+                }
+                UpstreamProtocol::Responses => {
+                    let items = payload["input"].as_array().unwrap();
+                    let results: Vec<_> = items
+                        .iter()
+                        .filter(|item| item["type"] == "function_call_output")
+                        .collect();
+                    assert_eq!(results.len(), 2);
+                    assert_eq!(results[0]["call_id"], "call_weather_1");
+                    assert_eq!(results[1]["call_id"], "call_stock_2");
+                }
+                UpstreamProtocol::Anthropic => {
+                    let results: Vec<_> = payload["messages"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter_map(|m| m["content"].as_array())
+                        .flatten()
+                        .filter(|p| p["type"] == "tool_result")
+                        .collect();
+                    assert_eq!(results.len(), 2);
+                    assert_eq!(results[0]["tool_use_id"], "call_weather_1");
+                    assert_eq!(results[1]["tool_use_id"], "call_stock_2");
+                }
+                UpstreamProtocol::Gemini => {
+                    let results: Vec<_> = payload["contents"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter_map(|m| m["parts"].as_array())
+                        .flatten()
+                        .filter_map(|p| p.get("functionResponse"))
+                        .collect();
+                    assert_eq!(results.len(), 2);
+                    assert_eq!(results[0]["name"], "weather");
+                    assert_eq!(results[1]["name"], "inventory");
+                }
+            }
+        }
+        assert_eq!(money.reserves.load(Ordering::SeqCst), 1);
+        assert_eq!(money.finals.lock().unwrap().len(), 1);
+        assert_eq!(relay.drain(Duration::ZERO).await.remaining, 0);
+    }
+}

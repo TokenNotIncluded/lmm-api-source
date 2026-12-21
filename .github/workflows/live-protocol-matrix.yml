@@ -98,7 +98,11 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
         run: |
-          cargo +1.100.0 test --locked --lib relay::
+          # SQLx wallet fixture requires a real PostgreSQL; it is executed by mock-core below.
+          $log = Join-Path $env:RUNNER_TEMP "windows-relay-lib.log"
+          cargo +1.100.0 test --locked --lib relay:: -- --skip ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "extension_mutation_stress_preserves_multiturn_vision_projection ... ok")) { throw "Protocol mutation suite did not execute" }
       - name: Verify non-Unix payment file storage stays unavailable
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
@@ -107,6 +111,37 @@ jobs:
           cargo +1.100.0 test --locked --lib payments::configuration::storage::portable_payment_overlay_is_unavailable -- --exact | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Select-String -Path $log -SimpleMatch "test payments::configuration::storage::portable_payment_overlay_is_unavailable ... ok")) { throw "Portable overlay test did not execute" }
+
+      - name: Real Windows TCP relay, streaming faults and parallel tools
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-relay-http.log"
+          # The independent Go extension lifecycle is exercised on Linux stress-core.
+          cargo +1.100.0 test --locked --test relay_http -- --test-threads=1 --skip stopping_the_actual_go_extension_does_not_cut_a_rust_http_stream --show-output | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "test parallel_tool_history_and_followup_reaches_all_four_upstreams ... ok")) { throw "Parallel tool TCP case did not execute" }
+      - name: Windows concurrent real TCP stress (4096 exchanges)
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
+          LMM_PROTOCOL_CONCURRENCY: '64'
+          LMM_PROTOCOL_REQUESTS: '512'
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-tcp-load.log"
+          cargo +1.100.0 test --locked --test relay_http concurrent_protocol_json_sse_load -- --exact --ignored --nocapture | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "protocol_load_total completed=4096 upstream_hits=4096")) { throw "Windows TCP request count mismatch" }
+      - name: Preserve Windows native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-native-relay-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/windows-relay-*.log
+            ${{ runner.temp }}/windows-tcp-load.log
+            ${{ runner.temp }}/portable-payment-overlay.log
+          if-no-files-found: warn
+          retention-days: 14
 
   mock-core:
     if: github.event_name == 'workflow_dispatch' && inputs.mock_core
@@ -146,6 +181,12 @@ jobs:
           cargo +1.100.0 test --locked --test native_model_http -- --test-threads=1 --show-output | tee "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_four_by_four_text_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
           grep -Fq 'test portable_matrix::public_four_by_four_image_json_and_sse ... ok' "$RUNNER_TEMP/mock-native-http.log"
+          grep -Fq 'test portable_matrix::public_multiturn_vision_client_summary_and_settlement ... ok' "$RUNNER_TEMP/mock-native-http.log"
+      - name: Run DB-dependent SSMCP wallet regression with isolated PostgreSQL
+        run: |
+          set -euo pipefail
+          cargo +1.100.0 test --locked --lib ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event -- --exact | tee "$RUNNER_TEMP/mock-wallet.log"
+          grep -Fq 'test ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event ... ok' "$RUNNER_TEMP/mock-wallet.log"
       - name: Real Core OS process and funds with synthetic upstream and restricted runtime role
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: |
@@ -161,6 +202,18 @@ jobs:
           grep -Fq 'test stream_cases::independent_process_sse_paid_and_partial_disconnect_stays_reserved ... ok' "$RUNNER_TEMP/mock-process.log"
           grep -Fq 'test result: ok. 8 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/mock-process.log"
 
+
+      - name: Preserve isolated PostgreSQL evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pg-journeys-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/mock-native-http.log
+            ${{ runner.temp }}/mock-wallet.log
+            ${{ runner.temp }}/mock-process.log
+          if-no-files-found: warn
+          retention-days: 14
 
   stress-core:
     if: github.event_name == 'workflow_dispatch' && inputs.stress_core
@@ -193,12 +246,12 @@ jobs:
           set -euo pipefail
           cargo +1.100.0 test --locked --test relay_http -- --test-threads=1 --show-output | tee "$RUNNER_TEMP/relay-http.log"
           grep -Fq 'test stopping_the_actual_go_extension_does_not_cut_a_rust_http_stream ... ok' "$RUNNER_TEMP/relay-http.log"
-      - name: Stress relay with 11264 real loopback exchanges and unique finalization
+      - name: Stress relay with 78848 real loopback exchanges and unique finalization
         if: ${{ !cancelled() }}
         working-directory: services/core
         run: |
           set -euo pipefail
-          for profile in "32 256 0" "128 1024 0" "32 128 65536"; do
+          for profile in "32 256 0" "128 1024 0" "32 128 65536" "256 8192 0" "64 256 262144"; do
             read -r concurrency requests payload <<< "$profile"
             export LMM_PROTOCOL_CONCURRENCY="$concurrency" LMM_PROTOCOL_REQUESTS="$requests" LMM_PROTOCOL_PAYLOAD_BYTES="$payload"
             logfile="$RUNNER_TEMP/relay-load-${concurrency}-${requests}-${payload}.log"
