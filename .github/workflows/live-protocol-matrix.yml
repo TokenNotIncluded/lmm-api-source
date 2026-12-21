@@ -121,6 +121,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Select-String -Path $log -SimpleMatch "test admin::owner_price_input_tests::portable_offline_upgrade_fails_before_reading_input ... ok")) { throw "Windows CLI offline upgrade guard did not execute" }
 
+      - name: Run actual Windows Core executable command and stdin contracts
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-cli-process.log"
+          cargo +1.100.0 test --locked --test cli -- --test-threads=1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "test windows_offline_upgrade_rejects_before_stdin_or_config ... ok")) { throw "Actual Windows CLI regression did not execute" }
+          if (-not (Select-String -Path $log -SimpleMatch "test result: ok. 6 passed; 0 failed;")) { throw "Expected six portable CLI contracts" }
+
       - name: Real Windows TCP relay, streaming faults and parallel tools
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
@@ -130,16 +140,26 @@ jobs:
           cargo +1.100.0 test --locked --test relay_http -- --test-threads=1 --skip stopping_the_actual_go_extension_does_not_cut_a_rust_http_stream --show-output | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Select-String -Path $log -SimpleMatch "test parallel_tool_history_and_followup_reaches_all_four_upstreams ... ok")) { throw "Parallel tool TCP case did not execute" }
-      - name: Windows concurrent real TCP stress (4096 exchanges)
+      - name: Windows concurrent TCP and large-input stress (13312 exchanges)
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lmm-core-target
-          LMM_PROTOCOL_CONCURRENCY: '64'
-          LMM_PROTOCOL_REQUESTS: '512'
         run: |
-          $log = Join-Path $env:RUNNER_TEMP "windows-tcp-load.log"
-          cargo +1.100.0 test --locked --test relay_http concurrent_protocol_json_sse_load -- --exact --ignored --nocapture | Tee-Object -FilePath $log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Select-String -Path $log -SimpleMatch "protocol_load_total completed=4096 upstream_hits=4096")) { throw "Windows TCP request count mismatch" }
+          $profiles = @(
+            @{Concurrency=64; Requests=512; Payload=0},
+            @{Concurrency=128; Requests=1024; Payload=0},
+            @{Concurrency=16; Requests=128; Payload=262144}
+          )
+          foreach ($p in $profiles) {
+            $env:LMM_PROTOCOL_CONCURRENCY = "$($p.Concurrency)"
+            $env:LMM_PROTOCOL_REQUESTS = "$($p.Requests)"
+            $env:LMM_PROTOCOL_PAYLOAD_BYTES = "$($p.Payload)"
+            $log = Join-Path $env:RUNNER_TEMP "windows-tcp-load-$($p.Concurrency)-$($p.Requests)-$($p.Payload).log"
+            cargo +1.100.0 test --locked --test relay_http concurrent_protocol_json_sse_load -- --exact --ignored --nocapture | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $count = 8 * $p.Requests
+            if (-not (Select-String -Path $log -SimpleMatch "protocol_load_total completed=$count upstream_hits=$count")) { throw "Windows TCP request count mismatch" }
+            if (-not (Select-String -Path $log -SimpleMatch "test result: ok. 1 passed; 0 failed;")) { throw "Windows TCP profile did not execute" }
+          }
       - name: Preserve Windows native evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -147,9 +167,122 @@ jobs:
           name: windows-native-relay-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/windows-relay-*.log
-            ${{ runner.temp }}/windows-tcp-load.log
+            ${{ runner.temp }}/windows-tcp-load-*.log
+            ${{ runner.temp }}/windows-cli-process.log
             ${{ runner.temp }}/portable-payment-overlay.log
             ${{ runner.temp }}/windows-cli-offline-upgrade.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows-client-wallet:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_core
+    # The hosted image ships PostgreSQL 17. This is fresh-install client
+    # compatibility, not evidence for PostgreSQL 18 production or migrations.
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      DATABASE_URL: postgres://postgres:root@127.0.0.1:5432/postgres
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    defaults:
+      run:
+        working-directory: services/core
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Start disposable Windows PostgreSQL and verify exact major
+        id: windows-pg
+        run: |
+          "CARGO_TARGET_DIR=$env:RUNNER_TEMP/lmm-client-target" >> $env:GITHUB_ENV
+          Set-Service -Name postgresql-x64-17 -StartupType Manual
+          Start-Service -Name postgresql-x64-17
+          $env:PGPASSWORD = 'root'
+          $psql = Join-Path $env:PGBIN 'psql.exe'
+          $version = & $psql -h 127.0.0.1 -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "SHOW server_version_num"
+          if ($LASTEXITCODE -ne 0 -or [int]$version -lt 170000 -or [int]$version -ge 180000) { throw "Expected the hosted PostgreSQL 17 fixture" }
+          Write-Output "windows_postgresql_version_num=$version"
+      - name: Install pinned Rust
+        id: windows-rust
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Windows Core public HTTP protocols, multi-turn history, images and ledger
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-native-model-http.log"
+          cargo +1.100.0 test --locked --test native_model_http -- --test-threads=1 --show-output | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($gate in @('public_four_by_four_text_json_and_sse','public_four_by_four_image_json_and_sse','public_multiturn_vision_client_summary_and_settlement','developer_guide_four_by_four_json_and_settlement','unsupported_gemini_operations_fields_and_grounding_do_not_dispatch')) {
+            if (-not (Select-String -Path $log -SimpleMatch "test portable_matrix::${gate} ... ok")) { throw "Missing verified Windows HTTP case: $gate" }
+          }
+      - name: Windows PostgreSQL SSMCP wallet byte accounting and replay
+        if: ${{ !cancelled() && steps.windows-pg.outcome == 'success' && steps.windows-rust.outcome == 'success' }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "windows-wallet.log"
+          $gate = 'ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event'
+          cargo +1.100.0 test --locked --lib $gate -- --exact | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "test $gate ... ok")) { throw "Windows wallet gate did not execute" }
+      - name: Install checksum-pinned Google SDK and exercise eight genuine turns
+        if: ${{ !cancelled() && steps.windows-pg.outcome == 'success' && steps.windows-rust.outcome == 'success' }}
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'gemini chat sdk'
+          New-Item -ItemType Directory -Path $sdk | Out-Null
+          npm pack --pack-destination "$sdk" --ignore-scripts --silent @google/genai@3.6.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = Join-Path $sdk 'google-genai-3.6.1.tgz'
+          $hash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -Algorithm SHA512 -Path $archive).Hash))
+          if ($hash -cne 'DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==') { throw "Google SDK archive digest mismatch" }
+          npm install --prefix "$sdk" --ignore-scripts --no-audit --no-fund "$archive"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:LMM_GOOGLE_CHAT_DRIVER = Join-Path $sdk 'gemini-chat.mjs'
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'scripts/ci/gemini-chat.mjs') $env:LMM_GOOGLE_CHAT_DRIVER
+          $gate = 'portable_matrix::genuine_gemini_chat_keeps_history_after_core_settlement'
+          $log = Join-Path $env:RUNNER_TEMP 'windows-gemini-chat.log'
+          cargo +1.100.0 test --locked --test native_model_http $gate -- --exact --ignored --nocapture | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path $log -SimpleMatch "test $gate ... ok")) { throw "Windows Gemini SDK gate did not execute" }
+      - name: Stock Windows Codex and Claude Code terminal results with PostgreSQL receipts
+        if: ${{ !cancelled() && steps.windows-pg.outcome == 'success' && steps.windows-rust.outcome == 'success' }}
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'native CLI clients'
+          npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund '@openai/codex@0.166.0' '@anthropic-ai/claude-code@2.1.79'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CLAUDE_CODE_GIT_BASH_PATH = Join-Path $env:ProgramFiles 'Git/bin/bash.exe'
+          if (-not (Test-Path $env:CLAUDE_CODE_GIT_BASH_PATH -PathType Leaf)) { throw "Git for Windows bash missing" }
+          $clients = @(
+            @{Name='codex'; Entry='node_modules/@openai/codex/bin/codex.js'; Version='0.166.0'; Gate='real_cli::codex_exec_settles_one_native_responses_request'},
+            @{Name='claude'; Entry='node_modules/@anthropic-ai/claude-code/cli.js'; Version='2.1.79'; Gate='real_cli::claude_print_settles_one_native_messages_request'}
+          )
+          $failures = @()
+          foreach ($c in $clients) {
+            $env:NATIVE_CLI_NODE_ENTRY = Join-Path $prefix $c.Entry
+            if (-not (Test-Path $env:NATIVE_CLI_NODE_ENTRY -PathType Leaf)) { throw "Stock npm entry missing" }
+            $env:NATIVE_CLI_VERSION = $c.Version
+            $env:NATIVE_CLI_RECEIPT = Join-Path $env:RUNNER_TEMP "windows-client-$($c.Name)-receipt.json"
+            $log = Join-Path $env:RUNNER_TEMP "windows-client-$($c.Name).log"
+            $gate = $c.Gate
+            cargo +1.100.0 test --locked --test native_model_http $gate -- --exact --ignored --nocapture | Tee-Object -FilePath $log
+            $code = $LASTEXITCODE
+            if ($code -ne 0 -or -not (Select-String -Path $log -SimpleMatch "test $gate ... ok") -or -not (Test-Path $env:NATIVE_CLI_RECEIPT -PathType Leaf)) {
+              $failures += $c.Name
+            }
+          }
+          if ($failures.Count -gt 0) { throw "Windows stock CLI gates failed: $($failures -join ', ')" }
+      - name: Preserve Windows client and database evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-client-wallet-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/windows-native-model-http.log
+            ${{ runner.temp }}/windows-wallet.log
+            ${{ runner.temp }}/windows-gemini-chat.log
+            ${{ runner.temp }}/windows-client-*.log
+            ${{ runner.temp }}/windows-client-*-receipt.json
           if-no-files-found: warn
           retention-days: 14
 

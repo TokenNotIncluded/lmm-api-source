@@ -1,13 +1,16 @@
 #[path = "common/core_binary.rs"]
 mod core_binary_input;
 
+#[cfg(unix)]
 use lmm_core::identity::IdentityStore;
+#[cfg(unix)]
 use sqlx::PgPool;
 use std::{
     io::Write,
     process::{Child, Command, Output, Stdio},
     time::{Duration, Instant},
 };
+#[cfg(unix)]
 #[path = "common/runtime.rs"]
 mod runtime;
 
@@ -19,6 +22,12 @@ fn file_core(args: &[&str]) -> Command {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(windows)]
+    for name in ["SystemRoot", "WINDIR"] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
     command
 }
 
@@ -31,7 +40,9 @@ fn run(args: &[&str], input: &[u8], variables: &[(&str, &str)]) -> Output {
         input,
     )
 }
+#[cfg(unix)]
 struct TomlConfig(std::path::PathBuf);
+#[cfg(unix)]
 impl TomlConfig {
     fn new(url: &str, listen: &str) -> Self {
         use std::os::unix::fs::PermissionsExt;
@@ -65,6 +76,7 @@ impl TomlConfig {
         finish(self.command(args).spawn().unwrap(), input)
     }
 }
+#[cfg(unix)]
 impl Drop for TomlConfig {
     fn drop(&mut self) {
         std::fs::remove_dir_all(self.0.parent().unwrap()).unwrap();
@@ -87,6 +99,30 @@ fn finish(mut child: Child, input: &[u8]) -> Output {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_offline_upgrade_rejects_before_stdin_or_config() {
+    let mut child = file_core(&[
+        "upgrade-offline",
+        "--config",
+        r"C:\missing-unused-offline-upgrade.toml",
+    ])
+    .spawn()
+    .unwrap();
+    // Keep the write end open: unsupported platforms must not wait for input.
+    let stdin = child.stdin.take().unwrap();
+    let output = finish(child, b"");
+    drop(stdin);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("upgrade-offline requires Unix installer file permissions"),
+        "{error}"
+    );
+    assert!(!error.contains("missing-unused-offline-upgrade"));
 }
 
 #[test]
@@ -330,6 +366,7 @@ async fn toml_only_no_database_process_is_live_but_never_ready() {
     std::fs::remove_file(path).unwrap();
 }
 
+#[cfg(unix)]
 fn database_url(pool: &PgPool) -> String {
     let mut url = reqwest::Url::parse(&std::env::var("DATABASE_URL").unwrap()).unwrap();
     assert!(matches!(url.host_str(), Some("localhost" | "127.0.0.1")));
@@ -337,6 +374,7 @@ fn database_url(pool: &PgPool) -> String {
     url.to_string()
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 async fn management_commands_initialize_and_emit_one_bootstrap_credential(pool: PgPool) {
     let url = database_url(&pool);
@@ -403,6 +441,7 @@ async fn management_commands_initialize_and_emit_one_bootstrap_credential(pool: 
     store.check_schema().await.unwrap();
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 async fn ordinary_startup_never_initializes_and_init_preserves_an_occupied_database(pool: PgPool) {
     let url = database_url(&pool);
@@ -429,8 +468,10 @@ async fn ordinary_startup_never_initializes_and_init_preserves_an_occupied_datab
     assert_eq!(value, "keep");
 }
 
+#[cfg(unix)]
 struct Service(Child);
 
+#[cfg(unix)]
 impl Drop for Service {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -549,6 +590,7 @@ async fn financial_runtime_configuration_uses_independent_private_credentials(po
     role.cleanup().await;
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 async fn default_and_explicit_serve_keep_health_behavior_and_reject_contract_changes(pool: PgPool) {
     lmm_core::core_schema::init(&pool).await.unwrap();
@@ -617,6 +659,7 @@ async fn default_and_explicit_serve_keep_health_behavior_and_reject_contract_cha
     role.cleanup().await;
 }
 
+#[cfg(unix)]
 #[sqlx::test(migrations = false)]
 async fn ordinary_startup_rejects_an_identity_only_installation(pool: PgPool) {
     IdentityStore::from_pool(pool.clone())
@@ -1283,5 +1326,6 @@ WITH catalog_path AS MATERIALIZED (
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+#[cfg(unix)]
 #[path = "../src/hex_codec.rs"]
 mod hex_codec;

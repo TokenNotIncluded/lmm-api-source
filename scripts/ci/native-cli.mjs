@@ -17,13 +17,26 @@ assert.equal(origin.protocol, 'http:')
 const fixture = await mkdtemp(join(tmpdir(), 'native-cli-'))
 const home = join(fixture, 'home')
 const work = join(fixture, 'work')
-const binary = resolve(process.env.NATIVE_CLI_BIN)
+// On Windows invoke the original npm JavaScript entry with Node directly;
+// never enable shell execution or rewrite CLI arguments for .cmd wrappers.
+const nodeEntry = process.env.NATIVE_CLI_NODE_ENTRY
+const binary = nodeEntry ? process.execPath : resolve(process.env.NATIVE_CLI_BIN)
 const env = { PATH: process.env.PATH, HOME: home, LANG: 'C.UTF-8', NO_COLOR: '1',
   XDG_CONFIG_HOME: join(home, 'config'), XDG_CACHE_HOME: join(home, 'cache'),
   HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost' }
+if (process.platform === 'win32') {
+  for (const name of ['SystemRoot', 'WINDIR', 'ComSpec', 'PATHEXT']) {
+    if (process.env[name]) env[name] = process.env[name]
+  }
+  Object.assign(env, { USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: join(home, 'AppData', 'Local'), TEMP: join(fixture, 'temp'), TMP: join(fixture, 'temp') })
+  if (client === 'claude' && process.env.CLAUDE_CODE_GIT_BASH_PATH) {
+    env.CLAUDE_CODE_GIT_BASH_PATH = process.env.CLAUDE_CODE_GIT_BASH_PATH
+  }
+}
 function execute(args) {
   return new Promise((ok, fail) => {
-    const proc = spawn(binary, args, { cwd: work, env, stdio: ['ignore','pipe','ignore'], timeout: 80000, killSignal: 'SIGKILL' })
+    const proc = spawn(binary, nodeEntry ? [resolve(nodeEntry), ...args] : args, { cwd: work, env, stdio: ['ignore','pipe','ignore'], timeout: 80000, killSignal: 'SIGKILL' })
     let size = 0
     const out = []
     proc.stdout.on('data', chunk => {
@@ -38,6 +51,10 @@ function execute(args) {
 let stage = 'prepare home'
 try {
   await Promise.all([mkdir(home, { mode: 0o700 }), mkdir(work, { mode: 0o700 })])
+  if (process.platform === 'win32') {
+    await Promise.all([mkdir(env.APPDATA, { recursive: true }), mkdir(env.LOCALAPPDATA, { recursive: true }),
+      mkdir(env.TEMP, { recursive: true })])
+  }
   stage = 'verify binary version'
   const versionText = (await execute(['--version'])).trim()
   const expected = process.env.NATIVE_CLI_VERSION
