@@ -1014,6 +1014,112 @@ mod tests {
         }
     }
 
+    // Seeded, repeatable mutation of protocol envelope locations, not user payload.
+    // Compare conversion with the unmodified request for every upstream protocol.
+    #[test]
+    fn extension_mutation_stress_preserves_multiturn_vision_projection() {
+        use serde_json::Value;
+        let image = "data:image/png;base64,AQID";
+        let cases = [
+            (
+                ClientProtocol::Chat,
+                "messages",
+                "content",
+                json!({"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"first"}]},{"role":"assistant","content":"answer"},{"role":"user","content":[{"type":"text","text":"second"},{"type":"image_url","image_url":{"url":image}}]}],"max_tokens":32}),
+            ),
+            (
+                ClientProtocol::Responses,
+                "input",
+                "content",
+                json!({"model":"m","input":[{"role":"user","content":[{"type":"input_text","text":"first"}]},{"role":"assistant","content":[{"type":"output_text","text":"answer"}]},{"role":"user","content":[{"type":"input_text","text":"second"},{"type":"input_image","image_url":image}]}],"max_output_tokens":32}),
+            ),
+            (
+                ClientProtocol::Anthropic,
+                "messages",
+                "content",
+                json!({"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"first"}]},{"role":"assistant","content":"answer"},{"role":"user","content":[{"type":"text","text":"second"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AQID"}}]}],"max_tokens":32}),
+            ),
+            (
+                ClientProtocol::Gemini,
+                "contents",
+                "parts",
+                json!({"contents":[{"role":"user","parts":[{"text":"first"}]},{"role":"model","parts":[{"text":"answer"}]},{"role":"user","parts":[{"text":"second"},{"inlineData":{"mimeType":"image/png","data":"AQID"}}]}],"generationConfig":{"maxOutputTokens":32}}),
+            ),
+        ];
+        let upstreams = [
+            UpstreamProtocol::Chat,
+            UpstreamProtocol::Responses,
+            UpstreamProtocol::Anthropic,
+            UpstreamProtocol::Gemini,
+        ];
+        let mut projections = 0;
+        for (client, messages, parts, base) in cases {
+            let parse = |raw: &[u8]| {
+                if client == ClientProtocol::Gemini {
+                    crate::relay::native_gemini::parse("m", false, raw, &Limits::default())
+                } else {
+                    Request::parse_deferred_openai(client, raw, &Limits::default())
+                }
+            };
+            let raw = serde_json::to_vec(&base).unwrap();
+            let original = parse(&raw).unwrap();
+            let expected: Vec<_> = upstreams
+                .iter()
+                .map(|p| original.upstream_to(*p, "chosen"))
+                .collect();
+            assert!(
+                expected.iter().all(|result| result.is_ok()),
+                "{client:?}: {expected:?}"
+            );
+            for seed in 0..256u64 {
+                let mut changed = base.clone();
+                let mut state = seed.wrapping_add(0x9e3779b97f4a7c15);
+                for slot in 0..8 {
+                    state ^= state << 13;
+                    state ^= state >> 7;
+                    state ^= state << 17;
+                    let marker = format!("x_sdk_future_{seed}_{slot}");
+                    let value = match state % 5 {
+                        0 => Value::Null,
+                        1 => json!(state),
+                        2 => json!({"nested":[null,{"arbitrary":"值🚀"}]}),
+                        3 => json!([true, "text", state]),
+                        _ => json!("🚀\n\r quote \""),
+                    };
+                    let target = match state % 4 {
+                        0 => &mut changed,
+                        1 => &mut changed[messages][0],
+                        2 => &mut changed[messages][2][parts][0],
+                        _ => &mut changed[messages][2][parts][1],
+                    };
+                    target[marker] = value;
+                }
+                let input = serde_json::to_vec(&changed).unwrap();
+                let normalized = normalize(client, &input).unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&normalized).unwrap(),
+                    base,
+                    "{client:?} seed {seed}"
+                );
+                assert_eq!(
+                    normalize(client, &normalized).unwrap().as_ref(),
+                    normalized.as_ref()
+                );
+                let actual = parse(&input).unwrap();
+                for (p, baseline) in upstreams.iter().zip(&expected) {
+                    assert_eq!(
+                        &actual.upstream_to(*p, "chosen").unwrap(),
+                        baseline.as_ref().unwrap(),
+                        "{client:?} -> {p:?}, seed {seed}"
+                    );
+                    projections += 1;
+                }
+            }
+        }
+        assert_eq!(projections, 4096);
+        println!("extension_mutation_stress projections={projections} seeds=1024");
+    }
+
     #[test]
     fn standard_unsupported_controls_and_malformed_known_values_stay_visible() {
         for (client, body) in [

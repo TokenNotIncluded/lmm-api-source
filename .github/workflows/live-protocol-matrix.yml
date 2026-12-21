@@ -29,6 +29,10 @@ on:
         description: Run Core TCP and OS-process tests with loopback providers and an isolated PostgreSQL
         type: boolean
         default: true
+      stress_core:
+        description: Run bounded real TCP relay fault and concurrency stress tests
+        type: boolean
+        default: true
       windows_core:
         description: Build and execute native Rust relay tests on Windows
         type: boolean
@@ -147,6 +151,63 @@ jobs:
           cargo +1.100.0 test --locked --test model_process -- --test-threads=1 | tee "$RUNNER_TEMP/mock-process.log"
           grep -Fq 'test stream_cases::independent_process_sse_paid_and_partial_disconnect_stays_reserved ... ok' "$RUNNER_TEMP/mock-process.log"
           grep -Fq 'test result: ok. 8 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/mock-process.log"
+
+
+  stress-core:
+    if: github.event_name == 'workflow_dispatch' && inputs.stress_core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_BACKTRACE: '1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: services/extensions/go.sum
+      - name: Build the actual Go extension for stream isolation
+        working-directory: services/extensions
+        run: |
+          CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/lmm-extensions" ./cmd/extensions
+          echo "LMM_RELAY_EXTENSION_BIN=$RUNNER_TEMP/lmm-extensions" >> "$GITHUB_ENV"
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Execute all non-ignored real TCP relay regressions
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          cargo +1.100.0 test --locked --test relay_http -- --test-threads=1 --nocapture | tee "$RUNNER_TEMP/relay-http.log"
+          grep -Fq 'test stopping_the_actual_go_extension_does_not_cut_a_rust_http_stream ... ok' "$RUNNER_TEMP/relay-http.log"
+      - name: Stress relay with 11264 real loopback exchanges and unique finalization
+        if: ${{ !cancelled() }}
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          for profile in "32 256 0" "128 1024 0" "32 128 65536"; do
+            read -r concurrency requests payload <<< "$profile"
+            export LMM_PROTOCOL_CONCURRENCY="$concurrency" LMM_PROTOCOL_REQUESTS="$requests" LMM_PROTOCOL_PAYLOAD_BYTES="$payload"
+            logfile="$RUNNER_TEMP/relay-load-${concurrency}-${requests}-${payload}.log"
+            cargo +1.100.0 test --locked --test relay_http concurrent_protocol_json_sse_load -- --exact --ignored --nocapture | tee "$logfile"
+            total="$((8 * requests))"
+            grep -Fq "protocol_load_total completed=$total upstream_hits=$total" "$logfile"
+            grep -Fq 'test result: ok. 1 passed; 0 failed;' "$logfile"
+          done
+      - name: Preserve stress evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcp-relay-stress-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/relay-http.log
+            ${{ runner.temp }}/relay-load-*.log
+          if-no-files-found: warn
+          retention-days: 14
 
   live:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live && github.ref == 'refs/heads/main'
