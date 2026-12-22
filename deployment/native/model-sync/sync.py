@@ -153,6 +153,31 @@ def observe_features(source, value, state, status):
         known[source] = features
 
 
+def observe_catalog(rows, state, status):
+    if not rows:
+        return
+    prior = state.get("public_features", {})
+    if len(rows) < len(prior) * 0.7:
+        status["public_catalog"] = "incomplete"
+        return
+    status["public_catalog"] = len(rows)
+    if prior:
+        changes = {
+            "new": sorted(rows.keys() - prior.keys()),
+            "missing": sorted(prior.keys() - rows.keys()),
+            "changed": {
+                mid: {key: {"added": sorted(set(values) - set(prior[mid].get(key, []))),
+                            "removed": sorted(set(prior[mid].get(key, [])) - set(values))}
+                      for key, values in current.items() if values != prior[mid].get(key)}
+                for mid, current in rows.items() if mid in prior and current != prior[mid]
+            },
+        }
+        if any(changes.values()):
+            status["public_changes"] = changes
+            state["last_public_change"] = dict(observed_at=int(time.time()), **changes)
+    state["public_features"] = rows
+
+
 def discover(pair, cfg, model_file, limits, state, status):
     policies = cfg["channel"]
     changes = []
@@ -196,7 +221,9 @@ def discover(pair, cfg, model_file, limits, state, status):
     status["backlog"] = len(raw) - len(batch)
     ids = sorted({source for _, _, source, _ in batch})
     try:
-        quotes = fetch({"quotes": ids}) if ids else {}
+        quotes = fetch({"quotes": ids, "watch": True})
+        observe_catalog(quotes.pop("_public", None), state, status)
+        status["community_catalog_matches"] = quotes.pop("_community", None)
     except (Hold, subprocess.TimeoutExpired, ValueError):
         quotes = {}
     status["community_matches"] = sum(bool(v and v.get("community")) for v in quotes.values())

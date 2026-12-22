@@ -114,6 +114,30 @@ class TestQuotes(unittest.TestCase):
         ):
             self.assertEqual(feeds.main({"quotes": ["org/new"]}), {"org/new": provider()})
 
+    def test_public_catalog_outside_quote_batch(self):
+        from provider import public_features
+        from sync import observe_catalog
+        state, status = {}, {}
+        old = public_features([dict(provider()["summary"], id=mid) for mid in ("org/a", "org/b")])
+        observe_catalog(old, state, status)
+        self.assertNotIn("public_changes", status)
+        observe_catalog({"org/a": old["org/a"]}, state, status)
+        self.assertEqual(status["public_catalog"], "incomplete")
+        self.assertEqual(state["public_features"], old)
+        new = deepcopy(old)
+        new["org/c"] = new.pop("org/b")
+        new["org/a"]["input"].append("video")
+        observe_catalog(new, state, status)
+        event = status["public_changes"]
+        self.assertEqual(event["new"], ["org/c"])
+        self.assertEqual(event["missing"], ["org/b"])
+        self.assertEqual(event["changed"]["org/a"]["input"]["added"], ["video"])
+        status = {}
+        observe_catalog(new, state, status)
+        self.assertNotIn("public_changes", status)
+        self.assertEqual(state["last_public_change"]["new"], ["org/c"])
+        self.assertNotIn("owned", state)
+
     def test_native_tool_observations_are_non_authoritative(self):
         from sync import observe_features
         state, status, q = {}, {}, provider()

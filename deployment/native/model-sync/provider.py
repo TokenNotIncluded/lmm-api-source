@@ -110,7 +110,29 @@ def community_models(ids):
     return result
 
 
-def prices(ids):
+def public_features(catalog):
+    # Retain bounded declarations only. Never promote this snapshot to a quote.
+    def fields(values):
+        if not isinstance(values, list) or len(values) > 128:
+            return []
+        return sorted({v for v in values if isinstance(v, str) and 0 < len(v) <= 96
+                       and v.isascii() and v.isprintable()})
+
+    rows = {}
+    for model in catalog:
+        mid = model.get("id")
+        arch = model.get("architecture")
+        if not (isinstance(mid, str) and 0 < len(mid) <= 160 and mid.isascii()
+                and mid.isprintable() and isinstance(arch, dict)):
+            continue
+        rows[mid] = dict(input=fields(arch.get("input_modalities")),
+                         output=fields(arch.get("output_modalities")),
+                         parameters=fields(model.get("supported_parameters")),
+                         endpoints=fields(model.get("endpoints")))
+    return rows
+
+
+def prices(ids, watch=False):
     found = {}
     catalog = get("/models")
     require(isinstance(catalog, list) and 0 < len(catalog) <= 10000, "bad_catalog")
@@ -132,20 +154,28 @@ def prices(ids):
             return None
 
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        return dict(zip(found, pool.map(endpoint, found)))
+        result = dict(zip(found, pool.map(endpoint, found)))
+    if watch:
+        result["_public"] = public_features(catalog)
+    return result
 
 
 def main(request):
     if request == {"inventory": True}:
         return get("/models")
     if "quotes" in request:
-        result = prices(set(request["quotes"]))
+        watch = request.get("watch") is True
+        result = prices(set(request["quotes"]), watch)
+        public = result.get("_public", {})
         try:
-            for mid, metadata in community_models(result).items():
-                if result[mid]:
-                    result[mid]["community"] = metadata
+            community = community_models(public or result)
         except Exception:
-            pass  # Optional evidence cannot grant capabilities or block official discovery.
+            community = None
+        if watch:
+            result["_community"] = None if community is None else len(community)
+        for mid, metadata in (community or {}).items():
+            if mid in result and mid not in ("_public", "_community") and result[mid]:
+                result[mid]["community"] = metadata
         return result
     cfg = tomllib.loads(Path(request["model_file"]).read_text())
 
