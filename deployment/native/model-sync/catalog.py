@@ -215,10 +215,20 @@ def quote(mid, summary, endpoints, limits):
             if e.get("max_prompt_tokens") is not None
         ]
     )
-    params = set(summary["supported_parameters"])
+    inputs = arch["input_modalities"]
+    parameters = summary["supported_parameters"]
+    require(isinstance(inputs, list) and isinstance(parameters, list), "invalid_capabilities")
+    params = set(parameters)
+    available = set(inputs)
+    for endpoint in active:
+        for field, common in (("supported_parameters", params), ("input_modalities", available)):
+            if field in endpoint:
+                require(isinstance(endpoint[field], list), "invalid_endpoint_capabilities")
+                common.intersection_update(endpoint[field])
+    require("text" in available, "not_text")
     metadata = dict(
         context_window=window,
-        input_modalities=[m for m in ("text", "image") if m in arch["input_modalities"]],
+        input_modalities=[m for m in ("text", "image", "video") if m in available],
         output_modalities=["text"],
         reasoning=bool(params & {"reasoning", "include_reasoning", "reasoning_effort"}),
         tool_call="tools" in params,
@@ -341,6 +351,15 @@ def candidates(pair, policies, state, observations):
     return active
 
 
+CAPABILITIES = ("input_modalities", "tool_call", "reasoning")
+
+
+def capability_context(contexts, policy, mid):
+    matches = [x for x in contexts if x["upstream_id"] == policy["id"] and x["upstream_model"] == mid]
+    if len(matches) == 1 and matches[0].get("contract_revision", "").startswith("auto-"):
+        return matches[0]
+
+
 def proposal(pair, items, observations, now):
     doc, b = deepcopy(pair)
     routing, prices = doc["routing"], doc["pricing"]
@@ -366,6 +385,10 @@ def proposal(pair, items, observations, now):
         else:
             official[mid] = price
         if item["refresh"]:
+            if item.get("capabilities"):
+                ctx = capability_context(b["contexts"], p, mid)
+                require(ctx is not None, "missing_auto_context")
+                ctx["metadata"].update(item["capabilities"])
             continue
         cid = p["id"]
         _, route, ctx = deepcopy(channel(pair, p))
@@ -425,10 +448,19 @@ def choose(pair, state, p, model, refresh, offered, limits, table):
             ),
             "preconfigured_rule",
         )
+    capabilities = None
     if refresh:
         require(state["owned"].get(model) == ownership(pair, model), "operator_change")
+        if p["kind"] in ("paid", "free") and limits:
+            ctx = capability_context(b["contexts"], p, model)
+            if ctx and ctx.get("metadata"):
+                update = {k: limits["metadata"][k] for k in CAPABILITIES}
+                if any(ctx["metadata"].get(k) != v for k, v in update.items()):
+                    capabilities = update
         if table(current) == table(offered):
-            return
+            if not capabilities:
+                return
+            offered = current
         previous, updated = table(current), table(offered)
         require(previous.keys() == updated.keys(), "tier_change")
         for start, row in previous.items():
@@ -471,6 +503,7 @@ def choose(pair, state, p, model, refresh, offered, limits, table):
         model=model,
         price=offered,
         limits=limits,
+        capabilities=capabilities,
         refresh=refresh,
         managed=refresh or current is None or state["owned"].get(model) == ownership(pair, model),
     )

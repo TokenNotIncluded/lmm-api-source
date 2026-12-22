@@ -1,4 +1,4 @@
-//! Validated image inputs. Core forwards references without fetching image URLs.
+//! Validated visual inputs. Core never downloads media URLs.
 use super::{ClientProtocol, RelayError, UpstreamProtocol};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 #[derive(Clone, Debug)]
 enum Source {
     Url(String),
+    Video(String),
     Base64 { media_type: String, data: String },
 }
 
@@ -127,19 +128,76 @@ impl ImageInput {
         }
     }
 
+    pub(super) fn video(value: &Value) -> Result<Self, RelayError> {
+        keys(value, &["type", "video_url"])?;
+        let video = &value["video_url"];
+        keys(video, &["url"])?;
+        let url = string(&video["url"])?;
+        if let Some(data) = url.strip_prefix("data:") {
+            let (mime, bytes) = data
+                .split_once(";base64,")
+                .ok_or(RelayError::Invalid("invalid video data URL"))?;
+            Self::validate_video(mime, bytes)?;
+        } else if !url.starts_with("https://") || !matches!(Self::url(url)?.source, Source::Url(_))
+        {
+            return Err(RelayError::Invalid("expected HTTPS video URL"));
+        }
+        Ok(Self {
+            source: Source::Video(url.into()),
+            detail: None,
+        })
+    }
+
+    fn validate_video(mime: &str, data: &str) -> Result<(), RelayError> {
+        if !matches!(
+            mime,
+            "video/mp4" | "video/webm" | "video/quicktime" | "video/mpeg"
+        ) {
+            return Err(RelayError::Unsupported("unsupported video MIME type"));
+        }
+        if data.is_empty() || STANDARD.decode(data).is_err() {
+            return Err(RelayError::Invalid("invalid base64 video"));
+        }
+        Ok(())
+    }
+
     pub(super) fn gemini_inline(value: &Value) -> Result<Self, RelayError> {
         keys(value, &["mimeType", "data"])?;
-        Self::base64(string(&value["mimeType"])?, string(&value["data"])?)
+        let mime = string(&value["mimeType"])?;
+        let data = string(&value["data"])?;
+        if mime.starts_with("video/") {
+            Self::validate_video(mime, data)?;
+            return Ok(Self {
+                source: Source::Video(format!("data:{mime};base64,{data}")),
+                detail: None,
+            });
+        }
+        Self::base64(mime, data)
     }
 
     pub(crate) fn encoded_len(&self) -> usize {
         match &self.source {
-            Source::Url(url) => url.len(),
+            Source::Url(url) | Source::Video(url) => url.len(),
             Source::Base64 { media_type, data } => media_type.len() + data.len(),
         }
     }
 
     pub(super) fn wire(&self, protocol: UpstreamProtocol) -> Result<Value, RelayError> {
+        if let Source::Video(url) = &self.source {
+            return match protocol {
+                UpstreamProtocol::Chat => Ok(json!({"type":"video_url","video_url":{"url":url}})),
+                UpstreamProtocol::Gemini => {
+                    let (mime, data) = url
+                        .strip_prefix("data:")
+                        .and_then(|s| s.split_once(";base64,"))
+                        .ok_or(RelayError::Unsupported(
+                            "Gemini video conversion requires inline data",
+                        ))?;
+                    Ok(json!({"inlineData":{"mimeType":mime,"data":data}}))
+                }
+                _ => Err(RelayError::Unsupported("video requires Chat or Gemini")),
+            };
+        }
         let detail = self.detail.as_deref().unwrap_or("auto");
         if !matches!(
             protocol,
@@ -153,6 +211,7 @@ impl ImageInput {
         match protocol {
             UpstreamProtocol::Chat | UpstreamProtocol::Responses => {
                 let url = match &self.source {
+                    Source::Video(_) => unreachable!(),
                     Source::Url(url) => url.clone(),
                     Source::Base64 { media_type, data } => {
                         format!("data:{media_type};base64,{data}")
@@ -166,6 +225,7 @@ impl ImageInput {
                 Ok(image)
             }
             UpstreamProtocol::Anthropic => Ok(json!({"type":"image", "source":match &self.source {
+                Source::Video(_) => unreachable!(),
                 Source::Url(url) => json!({"type":"url", "url":url}),
                 Source::Base64 { media_type, data } => json!({"type":"base64", "media_type":media_type, "data":data}),
             }})),
@@ -173,6 +233,7 @@ impl ImageInput {
                 Source::Base64 { media_type, data } => {
                     Ok(json!({"inlineData":{"mimeType":media_type,"data":data}}))
                 }
+                Source::Video(_) => unreachable!(),
                 Source::Url(_) => Err(RelayError::Unsupported(
                     "Gemini image conversion requires inline data",
                 )),

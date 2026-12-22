@@ -210,10 +210,15 @@ pub(super) fn encode(
                     signature: present(signature.as_ref().map(|(_, s)| s.as_str())),
                 },
                 InputBlock::Image(_) => {
-                    let image = &images[ordinal].as_ref().expect("prepared image")["image_url"];
+                    let part = images[ordinal].as_ref().expect("prepared image");
+                    let (kind, image) = if let Some(video) = part.get("video_url") {
+                        (MediaKind::Video, video)
+                    } else {
+                        (MediaKind::Image, &part["image_url"])
+                    };
                     let url = image["url"].as_str().expect("validated image URL");
                     Content::Media(Media {
-                        kind: MediaKind::Image,
+                        kind,
                         mime_type: Presence::Missing,
                         source: if url.starts_with("data:") {
                             MediaSource::DataUrl(text(url))

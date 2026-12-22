@@ -165,6 +165,7 @@ def discover(pair, cfg, model_file, limits, state, status):
         quotes = fetch({"quotes": ids}) if ids else {}
     except (Hold, subprocess.TimeoutExpired, ValueError):
         quotes = {}
+    status["community_matches"] = sum(bool(v and v.get("community")) for v in quotes.values())
     status["checked_prices"] = len(ids)
     status["tracked_prices"] = len(state["owned"])
     for p, mid, source, refresh in batch:
@@ -172,6 +173,17 @@ def discover(pair, cfg, model_file, limits, state, status):
             value = quotes.get(source)
             require(value, "quote_unavailable")
             price, meta = quote(source, value["summary"], value["endpoints"], limits)
+            if p["kind"] not in ("free", "paid"):
+                meta["metadata"]["input_modalities"] = [
+                    x for x in meta["metadata"]["input_modalities"] if x != "video"
+                ]
+            reference = value.get("community")
+            if reference:
+                differences = sorted(
+                    k for k, v in reference.items() if v != meta["metadata"].get(k)
+                )
+                if differences:
+                    status.setdefault("capability_drift", []).append([source, differences])
             direct = official is not None and p["kind"] in ("gpt", "claude")
             if direct:
                 require(not refresh and mid in official["prices"], "no_official_quote")
@@ -347,7 +359,9 @@ def reconcile(args, site, cfg, base, status):
     status.update(
         preview=proof,
         changes=[
-            [i["policy"]["group"], i["model"], "price" if i["refresh"] else "new"] for i in items
+            [i["policy"]["group"], i["model"],
+             "capabilities" if i.get("capabilities") else "price" if i["refresh"] else "new"]
+            for i in items
         ],
     )
     if not args.apply:

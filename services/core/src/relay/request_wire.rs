@@ -635,7 +635,7 @@ impl Scope {
                 "cache_control" | "prompt_cache_breakpoint",
             ) => Some(Self::Config),
             (Self::Message, "output_config") => Some(Self::Config),
-            (Self::Part, "image_url") => Some(Self::ImageUrl),
+            (Self::Part, "image_url" | "video_url") => Some(Self::ImageUrl),
             (Self::Part, "source" | "inlineData" | "fileData") => Some(Self::Source),
             (Self::Part, "content") => Some(Self::Part),
             (Self::Part, "functionCall" | "functionResponse") => Some(Self::Function),

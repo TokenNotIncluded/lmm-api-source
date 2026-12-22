@@ -86,6 +86,34 @@ LIMITS = {"max_output_tokens": 128000, "input_token_ceiling": 1050000}
 
 
 class TestQuotes(unittest.TestCase):
+    def test_community_reference_is_optional_and_exact(self):
+        import provider as feeds
+        from unittest.mock import MagicMock
+        import json
+        opener = MagicMock()
+        reply = opener.open.return_value.__enter__.return_value
+        reply.status = 200
+        reply.read.return_value = json.dumps({"openrouter": {"models": {
+            "org/new": {"id": "org/new", "tool_call": False, "modalities": {"input": ["video"]}},
+            "org/alias": {"id": "org/new", "tool_call": True},
+        }}}).encode()
+        with patch("provider.urllib.request.build_opener", return_value=opener):
+            self.assertEqual(feeds.community_models(["org/new", "org/alias"]), {
+                "org/new": {"tool_call": False, "input_modalities": ["video"]}
+            })
+            opener.open.assert_called_once_with("https://models.dev/api.json", timeout=6)
+        with patch("provider.prices", return_value={"org/new": provider()}), patch(
+            "provider.community_models", side_effect=TimeoutError
+        ):
+            self.assertEqual(feeds.main({"quotes": ["org/new"]}), {"org/new": provider()})
+
+    def test_video_surcharge_requires_review(self):
+        q = provider()
+        q["summary"]["architecture"]["input_modalities"].append("video")
+        q["endpoints"][0]["pricing"]["video"] = "0.00001"
+        with self.assertRaises(Hold):
+            quote("org/new", **q, limits=LIMITS)
+
     def test_identity(self):
         for mid in (
             "a/../b",
@@ -219,6 +247,34 @@ class TestReconcile(unittest.TestCase):
             transaction(before, before)
         with self.assertRaises(Hold):
             proposal(before, items, obs, 700)
+
+    def test_same_price_capability_drift(self):
+        q = provider()
+        tariff, limits = quote("org/new", **q, limits=LIMITS)
+        item = choose(self.pair, self.state, self.p, "org/new", False, tariff, limits, table)
+        req = proposal(self.pair, [item], self.obs, 30)
+        after = [dict(routing=req["routing"], pricing=req["prices"]), req["bindings"]]
+        record_success(self.state, self.pair, after, [item])
+        q["summary"]["architecture"]["input_modalities"].append("video")
+        q["summary"]["supported_parameters"] = ["reasoning"]
+        q["community"] = {"tool_call": True}
+        status = dict(channels={}, held=[])
+        after[0]["pricing"]["rules"].append(dict(model="org/new", group="Example"))
+        self.state["owned"]["org/new"] = ownership(after, "org/new")
+        with patch("sync.fetch", side_effect=[{"1": self.obs[1]}, {"org/new": q}]):
+            obs, changes = discover(after, self.cfg, "unused", LIMITS, self.state, status)
+        self.assertEqual(status["capability_drift"], [["org/new", ["tool_call"]]])
+        updated = proposal(after, changes, obs, 30)
+        meta = updated["bindings"]["contexts"][-1]["metadata"]
+        self.assertEqual(meta["input_modalities"], ["text", "image", "video"])
+        self.assertTrue(meta["reasoning"])
+        self.assertFalse(meta["tool_call"])
+        self.assertEqual(updated["bindings"]["official_prices"], after[1]["official_prices"])
+        self.assertEqual(updated["routing"]["routes"], after[0]["routing"]["routes"])
+        q["endpoints"][0].update(input_modalities=["text"], supported_parameters=[])
+        _, narrow = quote("org/new", q["summary"], q["endpoints"], LIMITS)
+        self.assertEqual(narrow["metadata"]["input_modalities"], ["text"])
+        self.assertFalse(narrow["metadata"]["reasoning"])
 
     def test_manual_tariff_and_spikes(self):
         tariff, limits = quote("org/new", **provider(), limits=LIMITS)

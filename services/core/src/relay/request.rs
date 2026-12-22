@@ -771,6 +771,9 @@ fn text_blocks(
                 }
                 out.push(InputBlock::Text(string(&p["text"])?));
             }
+            Some("video_url") if role == Role::User && client == ClientProtocol::Chat => {
+                out.push(InputBlock::Image(ImageInput::video(p)?));
+            }
             Some("image_url") if role == Role::User && client == ClientProtocol::Chat => {
                 out.push(InputBlock::Image(ImageInput::openai(p, client)?));
             }
@@ -3438,6 +3441,59 @@ mod zconv_tests {
             }
         }
     }
+    #[test]
+    fn video_roundtrip_and_protocol_boundaries() {
+        let part = json!({"type":"video_url","video_url":{"url":"data:video/mp4;base64,AQID"}});
+        let mut body =
+            json!({"model":"provider","messages":[{"role":"user","content":[part.clone()]}]});
+        let request = parse(UpstreamProtocol::Chat, &body, false);
+        let gemini = request
+            .upstream_to(UpstreamProtocol::Gemini, "provider")
+            .unwrap();
+        assert_eq!(
+            gemini["contents"][0]["parts"][0]["inlineData"],
+            json!({"mimeType":"video/mp4","data":"AQID"})
+        );
+        let native = json!({"contents":[{"role":"user","parts":[{"inlineData":{"mimeType":"video/mp4","data":"AQID"}}]}]});
+        let chat = parse(UpstreamProtocol::Gemini, &native, false)
+            .upstream_to(UpstreamProtocol::Chat, "provider")
+            .unwrap();
+        assert_eq!(chat["messages"][0]["content"][0], part);
+        for target in [UpstreamProtocol::Responses, UpstreamProtocol::Anthropic] {
+            assert!(request.upstream_to(target, "provider").is_err());
+        }
+        for url in [
+            "http://example.org/v",
+            "https://user@example.org/v",
+            "data:image/png;base64,AQID",
+            "data:video/mp4;base64,!",
+        ] {
+            body["messages"][0]["content"][0]["video_url"]["url"] = json!(url);
+            assert!(
+                Request::parse(
+                    ClientProtocol::Chat,
+                    &serde_json::to_vec(&body).unwrap(),
+                    &Limits::default()
+                )
+                .is_err()
+            );
+        }
+        body["messages"][0]["content"][0]["video_url"]["url"] = json!("https://example.org/v.mp4");
+        let remote = parse(UpstreamProtocol::Chat, &body, false);
+        assert!(
+            remote
+                .upstream_to(UpstreamProtocol::Gemini, "provider")
+                .is_err()
+        );
+        let chat = remote
+            .upstream_to(UpstreamProtocol::Chat, "provider")
+            .unwrap();
+        assert_eq!(
+            chat["messages"][0]["content"],
+            body["messages"][0]["content"]
+        );
+    }
+
     #[test]
     fn direct_ir_covers_every_source_and_target() {
         let protocols = [

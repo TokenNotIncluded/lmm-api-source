@@ -78,6 +78,28 @@ def inventory(upstream, cfg):
     return {"models": sorted(models), "observed_at": int(time.time())}
 
 
+def community_models(ids):
+    # This endpoint is public. Never send channel identifiers, credentials or model lists.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open("https://models.dev/api.json", timeout=6) as reply:
+        require(reply.status == 200, "community_http")
+        raw = reply.read(24 * 1024 * 1024 + 1)
+    require(len(raw) <= 24 * 1024 * 1024, "community_oversize")
+    models = json.loads(raw)["openrouter"]["models"]
+    result = {}
+    for mid in ids:
+        row = models.get(mid)
+        if not isinstance(row, dict) or row.get("id") != mid:
+            continue
+        result[mid] = {k: row[k] for k in ("reasoning", "tool_call") if type(row.get(k)) is bool}
+        modalities = row.get("modalities")
+        if isinstance(modalities, dict) and isinstance(modalities.get("input"), list):
+            result[mid]["input_modalities"] = [
+                m for m in ("text", "image", "video") if m in modalities["input"]
+            ]
+    return result
+
+
 def prices(ids):
     found = {}
     catalog = get("/models")
@@ -100,14 +122,22 @@ def prices(ids):
             return None
 
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        return dict(zip(found, pool.map(endpoint, found)))
+        result = dict(zip(found, pool.map(endpoint, found)))
+    return result
 
 
 def main(request):
     if request == {"inventory": True}:
         return get("/models")
     if "quotes" in request:
-        return prices(set(request["quotes"]))
+        result = prices(set(request["quotes"]))
+        try:
+            for mid, metadata in community_models(result).items():
+                if result[mid]:
+                    result[mid]["community"] = metadata
+        except Exception:
+            pass  # Optional evidence cannot grant capabilities or block official discovery.
+        return result
     cfg = tomllib.loads(Path(request["model_file"]).read_text())
 
     def observe(u):

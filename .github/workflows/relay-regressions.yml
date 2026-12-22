@@ -33,6 +33,9 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
+      - name: Check automatic model capability updates offline
+        working-directory: deployment/native/model-sync
+        run: python3 -B -m unittest discover
       - name: Build the Core library test executable
         id: build_relay
         run: |
@@ -57,6 +60,7 @@ jobs:
           LMM_WS_ARTIFACTS="$(mktemp -d "$RUNNER_TEMP/relay-ws-XXXXXXXX")"
           export LMM_WS_ARTIFACTS
           cases=(
+            video_roundtrip_and_protocol_boundaries
             anthropic_agent_stream_assembles_native_tools_and_original_usage
             image_provider_response_format_omission_and_url_are_bound_before_dispatch
             image_provider_rejects_ambiguous_malformed_secret_and_unknown_payloads

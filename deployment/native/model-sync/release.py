@@ -5,7 +5,7 @@ from fractions import Fraction
 import subprocess
 from copy import deepcopy
 
-from catalog import require
+from catalog import CAPABILITIES, capability_context, require
 from check_model_costs import compare, table
 
 
@@ -154,8 +154,20 @@ def check_diff(before, request, after, items):
         },
         "unexpected_bindings",
     )
+    expected_contexts = deepcopy(b["contexts"])
+    for item in items:
+        update = item.get("capabilities")
+        if update:
+            ctx = capability_context(expected_contexts, item["policy"], item["model"])
+            require(
+                item["refresh"] and item["policy"]["kind"] in ("paid", "free")
+                and ctx is not None and set(update) == set(CAPABILITIES)
+                and all(update[k] == item["limits"]["metadata"][k] for k in CAPABILITIES),
+                "unexpected_capabilities",
+            )
+            ctx["metadata"].update(update)
     require(
-        newb["contexts"][: len(b["contexts"])] == b["contexts"]
+        newb["contexts"][: len(b["contexts"])] == expected_contexts
         and len(newb["contexts"]) == len(b["contexts"]) + len(added),
         "unexpected_context",
     )
@@ -268,14 +280,16 @@ def validate(web, sql, before, request, items):
             continue
         key = (i["policy"]["group"], i["model"])
         if i["refresh"]:
-            # Repricing cannot change which protocols and capabilities are available.
+            # Preserve every projected field except the explicitly reviewed metadata delta.
             if key not in prior:
                 require(
                     not i.get("expect_projection", True) and key not in visible,
                     "hidden_price_projection",
                 )
                 continue
-            old, m = prior[key], visible[key]
+            old, m = deepcopy(prior[key]), visible[key]
+            if i.get("capabilities"):
+                old["metadata"].update(i["capabilities"])
             require(
                 all(
                     old.get(k) == m.get(k)
