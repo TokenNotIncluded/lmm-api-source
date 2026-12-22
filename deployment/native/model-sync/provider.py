@@ -81,9 +81,19 @@ def inventory(upstream, cfg):
 def community_models(ids):
     # This endpoint is public. Never send channel identifiers, credentials or model lists.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    with opener.open("https://models.dev/api.json", timeout=6) as reply:
+    request = urllib.request.Request(
+        "https://models.dev/api.json",
+        headers={"User-Agent": "LMM-Core/ModelCatalog (+https://api.lmm.best)",
+                 "Accept": "application/json", "Accept-Encoding": "gzip"},
+    )
+    with opener.open(request, timeout=6) as reply:
         require(reply.status == 200, "community_http")
         raw = reply.read(24 * 1024 * 1024 + 1)
+        if reply.headers.get("Content-Encoding") == "gzip":
+            import gzip
+            import io
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw = stream.read(24 * 1024 * 1024 + 1)
     require(len(raw) <= 24 * 1024 * 1024, "community_oversize")
     models = json.loads(raw)["openrouter"]["models"]
     result = {}
@@ -122,8 +132,7 @@ def prices(ids):
             return None
 
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        result = dict(zip(found, pool.map(endpoint, found)))
-    return result
+        return dict(zip(found, pool.map(endpoint, found)))
 
 
 def main(request):

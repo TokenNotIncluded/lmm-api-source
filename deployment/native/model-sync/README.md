@@ -8,6 +8,8 @@
 
 OpenRouter 的模型清单和活跃标准端点决定可用能力。仅更新自动生成且所有权指纹一致的渠道上下文中的输入类型、推理和工具调用，保留上下文额度和手工配置。原生 GPT 和 Claude 不通过该目录声明视频。独立计价的非零视频费用需复核。目录只声明协议能力，不意味着所有账号或供应商已开通。
 
+每轮报价把活跃标准端点声明的原生工具名称并集、参数和输入输出类型记入 state.json 的 observed_features。last.json 的 feature_changes 显示本轮新增和移除项，首次观察按新增记录。观察记录包括待审报价，不会自行开通收费工具。
+
 每轮报价使用固定公开地址 [models.dev](https://github.com/anomalyco/models.dev) 的 api.json，按 openrouter 的精确 ID 交叉核对。last.json 中 community_matches 为匹配数，capability_drift 列出差异。零匹配也可能是参考源不可用。参考源不接收本站模型清单，无法修改任何费率或路由。上游公布延时、轮转限额、暂停和预检都会影响生效时间。
 
 ## 参考价与实际计费

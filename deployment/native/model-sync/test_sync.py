@@ -101,11 +101,32 @@ class TestQuotes(unittest.TestCase):
             self.assertEqual(feeds.community_models(["org/new", "org/alias"]), {
                 "org/new": {"tool_call": False, "input_modalities": ["video"]}
             })
-            opener.open.assert_called_once_with("https://models.dev/api.json", timeout=6)
+            request = opener.open.call_args.args[0]
+            self.assertEqual(request.full_url, "https://models.dev/api.json")
+            self.assertTrue(request.get_header("User-agent").startswith("LMM-Core/"))
+            self.assertFalse(request.has_header("Authorization"))
+            import gzip
+            reply.headers = {"Content-Encoding": "gzip"}
+            reply.read.return_value = gzip.compress(reply.read.return_value)
+            self.assertIn("org/new", feeds.community_models(["org/new"]))
         with patch("provider.prices", return_value={"org/new": provider()}), patch(
             "provider.community_models", side_effect=TimeoutError
         ):
             self.assertEqual(feeds.main({"quotes": ["org/new"]}), {"org/new": provider()})
+
+    def test_native_tool_observations_are_non_authoritative(self):
+        from sync import observe_features
+        state, status, q = {}, {}, provider()
+        q["endpoints"][0]["native_tools"] = {"vendor:search": {"type": "search"}}
+        observe_features("org/new", q, state, status)
+        self.assertEqual(status["feature_changes"]["org/new"]["native_tools"]["added"], ["vendor:search"])
+        status = {}
+        observe_features("org/new", q, state, status)
+        self.assertFalse(status)
+        q["endpoints"][0]["native_tools"] = {}
+        observe_features("org/new", q, state, status)
+        self.assertEqual(status["feature_changes"]["org/new"]["native_tools"]["removed"], ["vendor:search"])
+        self.assertNotIn("owned", state)
 
     def test_video_surcharge_requires_review(self):
         q = provider()
@@ -271,6 +292,16 @@ class TestReconcile(unittest.TestCase):
         self.assertFalse(meta["tool_call"])
         self.assertEqual(updated["bindings"]["official_prices"], after[1]["official_prices"])
         self.assertEqual(updated["routing"]["routes"], after[0]["routing"]["routes"])
+        from release import check_diff
+        target = [dict(routing=updated["routing"], pricing=updated["prices"]), updated["bindings"]]
+        target[1]["contexts"][-1]["max_input_tokens"] += 1
+        with self.assertRaisesRegex(Hold, "unexpected_context"):
+            check_diff(after, updated, target, changes)
+        target[1]["contexts"][-1]["max_input_tokens"] -= 1
+        record_success(self.state, after, target, changes)
+        with patch("sync.fetch", side_effect=[{"1": self.obs[1]}, {"org/new": q}]):
+            _, repeated = discover(target, self.cfg, "unused", LIMITS, self.state, dict(channels={}, held=[]))
+        self.assertEqual(repeated, [])
         q["endpoints"][0].update(input_modalities=["text"], supported_parameters=[])
         _, narrow = quote("org/new", q["summary"], q["endpoints"], LIMITS)
         self.assertEqual(narrow["metadata"]["input_modalities"], ["text"])

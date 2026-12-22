@@ -119,6 +119,40 @@ def openai_channel_tariff(mid, official, quote, multiplier):
     return price
 
 
+def observe_features(source, value, state, status):
+    # Record upstream declarations even when billing rules prevent publication.
+    # Never forward unknown tools or persist their bodies.
+    summary = value["summary"]
+    if summary.get("id") != source:
+        return
+    active = [e for e in value["endpoints"] if e.get("model_id") == source
+              and e.get("status") == 0 and e.get("service_tier") in (None, "standard")]
+    if not active:
+        return
+
+    def names(values):
+        return sorted({v for v in values if isinstance(v, str) and v.isascii()
+                       and v.isprintable() and 0 < len(v) <= 96})[:128]
+
+    arch = summary["architecture"]
+    features = {
+        "input": names(arch["input_modalities"]),
+        "output": names(arch["output_modalities"]),
+        "parameters": names(summary["supported_parameters"]),
+        "native_tools": names(k for e in active if isinstance(e.get("native_tools"), dict)
+                              for k in e["native_tools"]),
+    }
+    known = state.setdefault("observed_features", {})
+    previous = known.get(source, {})
+    if previous != features:
+        status.setdefault("feature_changes", {})[source] = {
+            k: {"added": sorted(set(v) - set(previous.get(k, []))),
+                "removed": sorted(set(previous.get(k, [])) - set(v))}
+            for k, v in features.items() if previous.get(k) != v
+        }
+        known[source] = features
+
+
 def discover(pair, cfg, model_file, limits, state, status):
     policies = cfg["channel"]
     changes = []
@@ -172,6 +206,10 @@ def discover(pair, cfg, model_file, limits, state, status):
         try:
             value = quotes.get(source)
             require(value, "quote_unavailable")
+            try:
+                observe_features(source, value, state, status)
+            except (KeyError, TypeError, AttributeError):
+                status.setdefault("invalid_feature_data", []).append(source)
             price, meta = quote(source, value["summary"], value["endpoints"], limits)
             if p["kind"] not in ("free", "paid"):
                 meta["metadata"]["input_modalities"] = [
@@ -360,7 +398,8 @@ def reconcile(args, site, cfg, base, status):
         preview=proof,
         changes=[
             [i["policy"]["group"], i["model"],
-             "capabilities" if i.get("capabilities") else "price" if i["refresh"] else "new"]
+             ("capabilities" if i["price"] == pair[1]["official_prices"]["models"].get(i["model"])
+              else "price+capabilities") if i.get("capabilities") else "price" if i["refresh"] else "new"]
             for i in items
         ],
     )
