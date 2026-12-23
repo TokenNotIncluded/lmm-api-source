@@ -374,6 +374,7 @@ impl Decoder {
         &mut self,
         raw: &[u8],
         value: &Value,
+        full: bool,
     ) -> Result<(), RelayError> {
         if self.protocol != UpstreamProtocol::Responses {
             return Ok(());
@@ -381,17 +382,21 @@ impl Decoder {
         let response = value.get("response").unwrap_or(value);
         let encrypted =
             |item: &Value| item["type"] == "reasoning" && item["encrypted_content"].is_string();
-        if !value.get("item").is_some_and(encrypted)
+        // A full response always separates its usage and serializes content.
+        // SSE needs the original-wire check whenever projection serializes it.
+        if !full
+            && !value.get("item").is_some_and(encrypted)
             && !response
                 .get("output")
                 .and_then(Value::as_array)
                 .is_some_and(|items| items.iter().any(encrypted))
             && !response.get("usage").is_some_and(|usage| {
-                ["attribution", "linapi_cache_billing"].iter().any(|key| {
-                    usage
-                        .get(key)
-                        .is_some_and(|value| value.is_object() || value.is_null())
-                })
+                usage.get("cost_details").is_some()
+                    || ["attribution", "linapi_cache_billing"].iter().any(|key| {
+                        usage
+                            .get(key)
+                            .is_some_and(|value| value.is_object() || value.is_null())
+                    })
             })
         {
             return Ok(());

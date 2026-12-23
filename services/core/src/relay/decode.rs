@@ -908,7 +908,7 @@ impl Decoder {
             }
             _ => {}
         }
-        self.validate_responses_projection(frame.data.as_bytes(), &value)?;
+        self.validate_responses_projection(frame.data.as_bytes(), &value, false)?;
         if self.protocol == UpstreamProtocol::Responses
             && remove_responses_reasoning_ciphertext(&mut value)
         {
@@ -933,7 +933,7 @@ impl Decoder {
     pub fn json_bytes(&mut self, data: &[u8]) -> Result<Vec<Event>, RelayError> {
         let value: Value = serde_json::from_slice(data)
             .map_err(|_| RelayError::Protocol("invalid upstream JSON"))?;
-        self.validate_responses_projection(data, &value)?;
+        self.validate_responses_projection(data, &value, true)?;
         self.json_owned(value)
     }
 
