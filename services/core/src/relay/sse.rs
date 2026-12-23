@@ -106,7 +106,10 @@ impl Parser {
         let (field, value) = line.split_once(':').unwrap_or((line, ""));
         let value = value.strip_prefix(' ').unwrap_or(value);
         match field {
-            "event" => self.event = Some(value.to_owned()),
+            // An empty event-type buffer dispatches a default message.
+            // An explicit blank field also clears an earlier named field.
+            // https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation
+            "event" => self.event = (!value.is_empty()).then(|| value.to_owned()),
             "data" => {
                 if self.has_data {
                     self.data.push('\n');

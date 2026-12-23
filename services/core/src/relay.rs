@@ -37,6 +37,8 @@ mod vision;
 mod vision_tests;
 #[cfg(test)]
 mod zconv_compatibility_tests;
+#[cfg(test)]
+mod protocol_matrix_tests;
 mod zconv_request;
 pub(crate) use decode::Decoder as AssistantDecoder;
 #[cfg(test)]
