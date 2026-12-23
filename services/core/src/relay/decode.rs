@@ -1403,6 +1403,120 @@ mod tests {
     }
 
     #[test]
+    fn responses_cost_details_projection_rejects_original_wire_duplicates() {
+        // Cost details are supplemental. Only the exact cost and counters
+        // in the original unambiguous receipt may contribute to usage.
+        let valid = r#"{"id":"audit-response","status":"completed","output":[],"usage":{"input_tokens":30,"output_tokens":5,"total_tokens":35,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0},"cost":0.000002000000000001,"cost_details":{"upstream_inference_cost":99}}}"#;
+        for envelope in [None, Some("message"), Some("response.completed")] {
+            let frame = |response: &str| Frame {
+                event: envelope.map(str::to_owned),
+                data: format!(r#"{{"type":"response.completed","response":{response}}}"#),
+            };
+            let mut decoder = responses_audit_decoder();
+            let events = decoder.frame(frame(valid)).unwrap();
+            assert!(decoder.is_done());
+            assert!(decoder.eof().is_ok());
+            let receipts: Vec<_> = events
+                .iter()
+                .filter_map(|event| match event {
+                    Event::Usage(usage) => Some(usage),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(receipts.len(), 1);
+            assert_eq!(receipts[0].input_tokens, Some(30));
+            assert_eq!(receipts[0].output_tokens, Some(5));
+            assert_eq!(receipts[0].upstream_cost_atto_usd, Some(2_000_000_000_001));
+
+            for (label, field, duplicate) in [
+                (
+                    "identity",
+                    r#""id":"audit-response""#,
+                    r#""id":"other","id":"audit-response""#,
+                ),
+                (
+                    "usage counter",
+                    r#""input_tokens":30"#,
+                    r#""input_tokens":900,"input_tokens":30"#,
+                ),
+                (
+                    "cost",
+                    r#""cost":0.000002000000000001"#,
+                    r#""cost":0,"cost":0.000002000000000001"#,
+                ),
+                (
+                    "nested supplemental detail",
+                    r#""upstream_inference_cost":99"#,
+                    r#""upstream_inference_cost":1,"upstream_inference_cost":99"#,
+                ),
+            ] {
+                let response = valid.replacen(field, duplicate, 1);
+                assert_ne!(response, valid);
+                let mut decoder = responses_audit_decoder();
+                assert!(
+                    matches!(decoder.frame(frame(&response)), Err(RelayError::Protocol(_) | RelayError::Limit(_))),
+                    "ambiguous cost_details projection accepted: {label}"
+                );
+                assert!(!decoder.is_done());
+                assert_eq!(decoder.eof().unwrap_err(), RelayError::Truncated);
+            }
+        }
+    }
+
+    #[test]
+    fn responses_nonstream_projection_rejects_original_wire_duplicates() {
+        // The real non-stream ingress is json_bytes; decode_response separates
+        // the receipt and serializes the content before conversion.
+        let valid = r#"{"id":"audit-response","object":"response","model":"m","status":"completed","output":[],"usage":{"input_tokens":30,"output_tokens":5,"total_tokens":35,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}"#;
+        let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+        let events = decoder.json_bytes(valid.as_bytes()).unwrap();
+        assert!(decoder.is_done());
+        let receipts: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Usage(usage) => Some(usage),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(receipts.len(), 1);
+        assert_eq!(receipts[0].input_tokens, Some(30));
+        assert_eq!(receipts[0].output_tokens, Some(5));
+
+        for (label, field, duplicate) in [
+            (
+                "identity",
+                r#""id":"audit-response""#,
+                r#""id":"other","id":"audit-response""#,
+            ),
+            (
+                "status",
+                r#""status":"completed""#,
+                r#""status":"failed","status":"completed""#,
+            ),
+            (
+                "usage counter",
+                r#""input_tokens":30"#,
+                r#""input_tokens":900,"input_tokens":30"#,
+            ),
+            (
+                "identical counter",
+                r#""input_tokens":30"#,
+                r#""input_tokens":30,"input_tokens":30"#,
+            ),
+        ] {
+            let response = valid.replacen(field, duplicate, 1);
+            assert_ne!(response, valid);
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            assert!(
+                matches!(decoder.json_bytes(response.as_bytes()), Err(RelayError::Protocol(_) | RelayError::Limit(_))),
+                "ambiguous nonstream projection accepted: {label}"
+            );
+            assert!(!decoder.is_done());
+            assert_eq!(decoder.eof().unwrap_err(), RelayError::Truncated);
+        }
+    }
+
+    #[test]
     fn anthropic_stream_accepts_inactive_stop_details_and_reports_usage() {
         let mut decoder = Decoder::new(UpstreamProtocol::Anthropic, &Limits::default());
         let frame = |body: Value| Frame {

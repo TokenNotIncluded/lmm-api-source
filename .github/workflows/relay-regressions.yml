@@ -160,6 +160,8 @@ jobs:
             audio_stream_pg_checkpoints_before_delivery_then_settles_once
             key_pool_affinity_honors_health_and_preserves_the_round_robin_cursor
             prompt_cache_affinity_pg_keeps_a_warm_upstream_credential
+            responses_cost_details_projection_rejects_original_wire_duplicates
+            responses_nonstream_projection_rejects_original_wire_duplicates
           )
           for name in "${cases[@]}"; do
             grep -Fq "::${name}: test" "$RUNNER_TEMP/relay-test-list" || { echo "::error::Missing test $name"; exit 1; }
