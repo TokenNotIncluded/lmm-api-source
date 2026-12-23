@@ -868,21 +868,36 @@ impl Decoder {
         match value["type"].as_str() {
             // Responses providers can send a separate metadata event before
             // completion. The terminal response remains the source of usage.
-            Some("response.metadata")
-                if self.protocol == UpstreamProtocol::Responses
-                    && self.started
-                    && matches!(
+            Some("response.metadata") if self.protocol == UpstreamProtocol::Responses => {
+                // This branch does not enter the converter. Validate the original
+                // bytes before ignoring the metadata, so conflicting keys cannot
+                // hide a different event, identity, or receipt.
+                let invalid = || RelayError::Protocol("invalid Responses metadata event");
+                let metadata = super::unique_json::parse(frame.data.as_bytes())
+                    .map_err(|_| invalid())?;
+                if !self.started
+                    || !matches!(
                         frame.event.as_deref(),
                         None | Some("message" | "response.metadata")
                     )
-                    && value.get("metadata").is_some_and(Value::is_object)
-                    && value.as_object().unwrap().keys().all(|key| {
-                        matches!(
-                            key.as_str(),
-                            "type" | "metadata" | "response_id" | "sequence_number"
-                        )
-                    }) =>
-            {
+                    || metadata["type"] != "response.metadata"
+                    || !metadata.get("metadata").is_some_and(Value::is_object)
+                    || !metadata.as_object().is_some_and(|fields| {
+                        fields.keys().all(|key| {
+                            matches!(
+                                key.as_str(),
+                                "type" | "metadata" | "response_id" | "sequence_number"
+                            )
+                        })
+                    })
+                    || !metadata.get("response_id").is_none_or(|id| {
+                        id.as_str()
+                            .is_some_and(|id| self.source_id.as_deref() == Some(id))
+                    })
+                    || !metadata.get("sequence_number").is_none_or(|n| n.as_u64().is_some())
+                {
+                    return Err(invalid());
+                }
                 return Ok(out);
             }
             Some("message_start") if self.started => {
