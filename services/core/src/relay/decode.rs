@@ -1165,6 +1165,56 @@ mod tests {
         );
     }
 
+    #[test]
+    fn responses_metadata_envelopes_reject_conflicts_before_ignoring() {
+        let frame = |event: Option<&str>, data: &str| Frame {
+            event: event.map(str::to_owned),
+            data: data.to_owned(),
+        };
+        let created = r#"{"type":"response.created","response":{"id":"audit-response"}}"#;
+        let terminal = r#"{"type":"response.completed","response":{"id":"audit-response","status":"completed","output":[],"usage":{"input_tokens":30,"output_tokens":5,"total_tokens":35,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}}"#;
+        for envelope in [None, Some("message"), Some("response.metadata")] {
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder.frame(frame(Some("response.created"), created)).unwrap();
+            for data in [
+                r#"{"type":"response.metadata","metadata":{"opaque":{"a":1}}}"#,
+                r#"{"type":"response.metadata","type":"response.metadata","response_id":"audit-response","sequence_number":1,"metadata":{}}"#,
+            ] {
+                assert!(decoder.frame(frame(envelope, data)).unwrap().is_empty());
+                assert!(!decoder.is_done());
+            }
+            let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+            assert!(decoder.is_done());
+            assert!(events.iter().any(|event| matches!(
+                event, Event::Usage(usage)
+                    if usage.input_tokens == Some(30) && usage.output_tokens == Some(5)
+            )));
+        }
+
+        for (envelope, data) in [
+            (Some("response.completed"), r#"{"type":"response.metadata","metadata":{}}"#),
+            (None, r#"{"type":"response.completed","type":"response.metadata","metadata":{}}"#),
+            (Some("message"), r#"{"type":"response.metadata","response_id":"other","metadata":{}}"#),
+            (Some("message"), r#"{"type":"response.metadata","response_id":null,"metadata":{}}"#),
+            (Some("message"), r#"{"type":"response.metadata","response_id":"audit-response","response_id":"other","metadata":{}}"#),
+            (Some("message"), r#"{"type":"response.metadata","sequence_number":"1","metadata":{}}"#),
+            (Some("message"), r#"{"type":"response.metadata","sequence_number":-1,"metadata":{}}"#),
+            (Some("message"), r#"{"type":"response.metadata","metadata":{"opaque":1,"opaque":2}}"#),
+            (Some("message"), r#"{"type":"response.metadata","metadata":{},"usage":{"input_tokens":30,"output_tokens":5}}"#),
+            (Some("message"), r#"{"type":"response.metadata","metadata":{},"item":{"type":"function_call","name":"fixture"}}"#),
+            (Some("message"), r#"{"type":"response.metadata","metadata":null}"#),
+        ] {
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder.frame(frame(Some("response.created"), created)).unwrap();
+            assert!(decoder.frame(frame(envelope, data)).is_err(), "invalid metadata accepted: {data}");
+            assert!(!decoder.is_done());
+            assert_eq!(decoder.eof().unwrap_err(), RelayError::Truncated);
+        }
+        let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+        assert!(decoder.frame(frame(Some("message"), r#"{"type":"response.metadata","metadata":{}}"#)).is_err());
+        assert!(!decoder.is_done());
+    }
+
     fn responses_audit_decoder() -> Decoder {
         let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
         decoder

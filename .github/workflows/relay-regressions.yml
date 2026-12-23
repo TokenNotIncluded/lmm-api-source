@@ -140,6 +140,14 @@ jobs:
             gemini_complete_response_preserves_signed_parts_on_both_sides_of_a_tool
             gemini_stream_separates_signed_parts_and_resumes_the_last_text_across_frames
             responses_metadata_keeps_terminal_usage
+            responses_metadata_envelopes_reject_conflicts_before_ignoring
+            responses_native_tools_round_trip_through_core_with_terminal_usage
+            native_anthropic_stream_preserves_direct_tool_and_final_usage
+            split_utf8_crlf_multiline_comments_and_bom
+            unterminated_and_invalid_utf8_are_rejected
+            route_failover_pg_nonstream_disconnect_preserves_inflight_receipt
+            openrouter_fragmented_tool_and_repeated_finish_capture_once
+            cancel_errors_and_ambiguous_errors_cannot_borrow_turn_usage
             responses_shape_never_exposes_provider_controlled_strings
             anthropic_stream_accepts_inactive_stop_details_and_reports_usage
             native_responses_require_unambiguous_items_and_tool_arguments

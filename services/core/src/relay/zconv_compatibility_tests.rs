@@ -515,7 +515,12 @@ fn responses_native_tools_round_trip_through_core_with_terminal_usage() {
                  "input_tokens_details":{"cached_tokens":0},
                  "output_tokens_details":{"reasoning_tokens":0}}
     });
-    for stream in [true, false] {
+    for (stream, envelope) in [
+        (true, "typed"),
+        (true, "message"),
+        (true, "implicit"),
+        (false, "json"),
+    ] {
         let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
         let events = if stream {
             let mut events = Vec::new();
@@ -535,7 +540,13 @@ fn responses_native_tools_round_trip_through_core_with_terminal_usage() {
                 json!({"type":"response.output_item.done","output_index":1,"item":output[1]}),
                 json!({"type":"response.completed","response":response}),
             ] {
-                events.extend(frame(&mut decoder, value).unwrap());
+                let event = match envelope {
+                    "typed" => value["type"].as_str().map(str::to_owned),
+                    "message" => Some("message".to_owned()),
+                    "implicit" => None,
+                    _ => unreachable!(),
+                };
+                events.extend(decoder.frame(Frame { event, data: value.to_string() }).unwrap());
             }
             events
         } else {
