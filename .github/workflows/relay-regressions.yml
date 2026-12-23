@@ -59,6 +59,8 @@ jobs:
           "$binary" --list > "$RUNNER_TEMP/relay-test-list"
           LMM_WS_ARTIFACTS="$(mktemp -d "$RUNNER_TEMP/relay-ws-XXXXXXXX")"
           export LMM_WS_ARTIFACTS
+          LMM_CONTINUITY_DEV_ARTIFACTS="$(mktemp -d "$RUNNER_TEMP/relay-continuity-dev-XXXXXXXX")"
+          export LMM_CONTINUITY_DEV_ARTIFACTS
           cases=(
             video_roundtrip_and_protocol_boundaries
             protocol_matrix_text_json_and_sse_all_client_supplier_pairs

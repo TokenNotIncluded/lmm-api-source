@@ -30,11 +30,11 @@ fn receipt(protocol: UpstreamProtocol) -> Value {
     match protocol {
         UpstreamProtocol::Chat => {
             json!({"prompt_tokens":13,"completion_tokens":7,"total_tokens":20,
-            "prompt_tokens_details":{"cached_tokens":2},"completion_tokens_details":{"reasoning_tokens":0}})
+            "prompt_tokens_details":{"cached_tokens":2,"cache_write_tokens":0},"completion_tokens_details":{"reasoning_tokens":0}})
         }
         UpstreamProtocol::Responses => {
             json!({"input_tokens":13,"output_tokens":7,"total_tokens":20,
-            "input_tokens_details":{"cached_tokens":2},"output_tokens_details":{"reasoning_tokens":0}})
+            "input_tokens_details":{"cached_tokens":2,"cache_write_tokens":0},"output_tokens_details":{"reasoning_tokens":0}})
         }
         UpstreamProtocol::Anthropic => json!({"input_tokens":11,"output_tokens":7,
             "cache_read_input_tokens":2,"cache_creation_input_tokens":0}),
@@ -168,21 +168,28 @@ fn encoder(client: ClientProtocol, stream: bool) -> Encoder {
     request.stream = stream;
     Encoder::new(&request, "matrix-fixture", &limits)
 }
-fn render(client: ClientProtocol, stream: bool, frames: &[Vec<Event>]) -> (String, Usage) {
+fn try_render(
+    client: ClientProtocol,
+    stream: bool,
+    frames: &[Vec<Event>],
+) -> Result<(String, Usage), RelayError> {
     let mut enc = encoder(client, stream);
     let mut bytes = Vec::new();
     for events in frames {
-        enc.prepare_frame(events).unwrap();
+        enc.prepare_frame(events)?;
         for event in events.iter().cloned() {
-            bytes.extend(enc.consume(event).unwrap().concat());
+            bytes.extend(enc.consume(event)?.concat());
         }
     }
-    bytes.extend(enc.terminal().unwrap().concat());
+    bytes.extend(enc.terminal()?.concat());
     assert!(
         enc.terminal().is_err(),
         "duplicate client terminal accepted"
     );
-    (String::from_utf8(bytes).unwrap(), enc.usage())
+    Ok((String::from_utf8(bytes).unwrap(), enc.usage()))
+}
+fn render(client: ClientProtocol, stream: bool, frames: &[Vec<Event>]) -> (String, Usage) {
+    try_render(client, stream, frames).unwrap_or_else(|e| panic!("{client:?} stream={stream}: {e}"))
 }
 fn values(body: &str) -> Vec<Value> {
     body.lines()
@@ -248,6 +255,27 @@ fn assert_receipt(usage: &Usage) {
     usage.validate().unwrap();
 }
 
+fn check_text_projection(
+    upstream: UpstreamProtocol,
+    client: ClientProtocol,
+    stream: bool,
+    frames: &[Vec<Event>],
+) {
+    // Gemini reports inclusive input and cache-read but no independent cache-write
+    // counter. Anthropic needs an uncached input projection and may not invent it.
+    if upstream == UpstreamProtocol::Gemini && client == ClientProtocol::Anthropic {
+        assert_eq!(
+            try_render(client, stream, frames).unwrap_err(),
+            RelayError::Protocol("missing cache creation usage"),
+            "{upstream:?}->{client:?} stream={stream}"
+        );
+    } else {
+        let (body, usage) = render(client, stream, frames);
+        assert_text(client, stream, &body);
+        assert_receipt(&usage);
+    }
+}
+
 #[test]
 fn protocol_matrix_text_json_and_sse_all_client_supplier_pairs() {
     let mut cases = 0;
@@ -256,9 +284,7 @@ fn protocol_matrix_text_json_and_sse_all_client_supplier_pairs() {
         let frames = vec![d.json(&full(upstream)).unwrap()];
         assert!(d.is_done());
         for client in CLIENTS {
-            let (body, usage) = render(client, false, &frames);
-            assert_text(client, false, &body);
-            assert_receipt(&usage);
+            check_text_projection(upstream, client, false, &frames);
             cases += 1;
         }
         let envelopes: &[&str] = if matches!(
@@ -283,9 +309,7 @@ fn protocol_matrix_text_json_and_sse_all_client_supplier_pairs() {
                 1
             );
             for client in CLIENTS {
-                let (body, usage) = render(client, true, &frames);
-                assert_text(client, true, &body);
-                assert_receipt(&usage);
+                check_text_projection(upstream, client, true, &frames);
                 cases += 1;
             }
         }
@@ -572,20 +596,45 @@ fn protocol_matrix_usage_mutations_do_not_invent_or_double_count() {
 
 #[test]
 fn protocol_matrix_blank_event_resets_to_default_message() {
-    let raw=b"event: response.created\nevent:\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"fixture\"}}\n\n";
+    let raw = concat!(
+        "event: response.created\nevent:\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"fixture\"}}\n\n",
+        "event: response.metadata\ndata: {\"type\":\"response.metadata\",\"metadata\":{}}\n\n",
+        "data: {\"type\":\"response.metadata\",\"metadata\":{}}\n\n",
+        "event: message\ndata: {\"type\":\"response.metadata\",\"metadata\":{}}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.metadata\",\"metadata\":{}}\n\n",
+    );
     let mut parser = Parser::new(512);
     let mut frames = Vec::new();
-    for byte in raw {
-        if let Some(frame) = parser.feed(*byte).unwrap() {
+    for byte in raw.bytes() {
+        if let Some(frame) = parser.feed(byte).unwrap() {
             frames.push(frame);
         }
     }
     parser.finish().unwrap();
-    assert_eq!(frames.len(), 1);
     assert_eq!(
-        frames[0].event, None,
-        "empty event type must use the default message"
+        frames
+            .iter()
+            .map(|f| f.event.as_deref())
+            .collect::<Vec<_>>(),
+        [
+            None,
+            Some("response.metadata"),
+            None,
+            Some("message"),
+            Some("response.completed")
+        ]
     );
     let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
-    assert!(decoder.frame(frames.remove(0)).is_ok());
+    for frame in frames.drain(..4) {
+        assert!(decoder.frame(frame).is_ok());
+    }
+    assert!(
+        decoder.frame(frames.remove(0)).is_err(),
+        "explicit named mismatch"
+    );
+    // A default event envelope is not permission to ignore ambiguous JSON.
+    let malformed = r#"{"type":"response.completed","type":"response.metadata","metadata":{}}"#;
+    assert!(decoder.frame(packet(malformed, "implicit")).is_err());
+    assert!(!decoder.is_done());
+    assert!(decoder.eof().is_err());
 }
