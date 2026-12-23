@@ -94,6 +94,20 @@ pub(crate) struct ResponsesPayloadShape {
     event: &'static str,
     item: &'static str,
     part: &'static str,
+    // fixed field-presence labels only; never copy provider-controlled keys,
+    // values, hashes, identifiers, code, or text into operator diagnostics.
+    metadata: bool,
+    delta: bool,
+    response: bool,
+    usage: bool,
+    output: bool,
+    arguments: bool,
+    error: bool,
+    item_id: bool,
+    output_index: bool,
+    content_index: bool,
+    sequence_number: bool,
+    other_fields: bool,
 }
 
 impl ResponsesPayloadShape {
@@ -102,6 +116,74 @@ impl ResponsesPayloadShape {
             match value {
                 Some("response.queued") => "response.queued",
                 Some("response.metadata") => "response.metadata",
+                Some("response.compaction.compacting") => "response.compaction.compacting",
+                Some("response.refusal.delta") => "response.refusal.delta",
+                Some("response.refusal.done") => "response.refusal.done",
+                Some("response.audio.delta") => "response.audio.delta",
+                Some("response.audio.done") => "response.audio.done",
+                Some("response.audio.transcript.delta") => "response.audio.transcript.delta",
+                Some("response.audio.transcript.done") => "response.audio.transcript.done",
+                Some("response.mcp_call_arguments.delta") => "response.mcp_call_arguments.delta",
+                Some("response.mcp_call_arguments.done") => "response.mcp_call_arguments.done",
+                Some("response.mcp_call.in_progress") => "response.mcp_call.in_progress",
+                Some("response.mcp_call.completed") => "response.mcp_call.completed",
+                Some("response.mcp_call.failed") => "response.mcp_call.failed",
+                Some("response.mcp_list_tools.in_progress") => {
+                    "response.mcp_list_tools.in_progress"
+                }
+                Some("response.mcp_list_tools.completed") => "response.mcp_list_tools.completed",
+                Some("response.mcp_list_tools.failed") => "response.mcp_list_tools.failed",
+                Some("response.custom_tool_call_input.delta") => {
+                    "response.custom_tool_call_input.delta"
+                }
+                Some("response.custom_tool_call_input.done") => {
+                    "response.custom_tool_call_input.done"
+                }
+                Some("response.file_search_call.in_progress") => {
+                    "response.file_search_call.in_progress"
+                }
+                Some("response.file_search_call.searching") => {
+                    "response.file_search_call.searching"
+                }
+                Some("response.file_search_call.completed") => {
+                    "response.file_search_call.completed"
+                }
+                Some("response.code_interpreter_call.in_progress") => {
+                    "response.code_interpreter_call.in_progress"
+                }
+                Some("response.code_interpreter_call.interpreting") => {
+                    "response.code_interpreter_call.interpreting"
+                }
+                Some("response.code_interpreter_call.completed") => {
+                    "response.code_interpreter_call.completed"
+                }
+                Some("response.code_interpreter_call_code.delta") => {
+                    "response.code_interpreter_call_code.delta"
+                }
+                Some("response.code_interpreter_call_code.done") => {
+                    "response.code_interpreter_call_code.done"
+                }
+                Some("response.image_generation_call.in_progress") => {
+                    "response.image_generation_call.in_progress"
+                }
+                Some("response.image_generation_call.generating") => {
+                    "response.image_generation_call.generating"
+                }
+                Some("response.image_generation_call.completed") => {
+                    "response.image_generation_call.completed"
+                }
+                Some("response.image_generation_call.partial_image") => {
+                    "response.image_generation_call.partial_image"
+                }
+                Some("response.shell_call_command.added") => "response.shell_call_command.added",
+                Some("response.shell_call_command.delta") => "response.shell_call_command.delta",
+                Some("response.shell_call_command.done") => "response.shell_call_command.done",
+                Some("response.shell_call_output_content.delta") => {
+                    "response.shell_call_output_content.delta"
+                }
+                Some("response.shell_call_output_content.done") => {
+                    "response.shell_call_output_content.done"
+                }
                 Some("response.output_text.annotation.added") => {
                     "response.output_text.annotation.added"
                 }
@@ -169,6 +251,39 @@ impl ResponsesPayloadShape {
                     .pointer("/part/type")
                     .and_then(serde_json::Value::as_str),
             ),
+            metadata: value.get("metadata").is_some(),
+            delta: value.get("delta").is_some(),
+            response: value.get("response").is_some(),
+            usage: value.get("usage").is_some(),
+            output: value.get("output").is_some(),
+            arguments: value.get("arguments").is_some(),
+            error: value.get("error").is_some(),
+            item_id: value.get("item_id").is_some(),
+            output_index: value.get("output_index").is_some(),
+            content_index: value.get("content_index").is_some(),
+            sequence_number: value.get("sequence_number").is_some(),
+            other_fields: value.as_object().is_some_and(|fields| {
+                fields.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "type"
+                            | "item"
+                            | "part"
+                            | "metadata"
+                            | "delta"
+                            | "response"
+                            | "usage"
+                            | "output"
+                            | "arguments"
+                            | "error"
+                            | "item_id"
+                            | "output_index"
+                            | "content_index"
+                            | "sequence_number"
+                            | "response_id"
+                    )
+                })
+            }),
         }
     }
 }
@@ -428,6 +543,22 @@ mod stream_reason_tests {
         assert_eq!(shape.item, "missing");
         assert_eq!(shape.part, "other");
         assert!(!format!("{shape:?}").contains("arbitrary-private-"));
+
+        let shape = ResponsesPayloadShape::classify(&serde_json::json!({
+            "type": "response.compaction.compacting",
+            "item_id": "secret-item",
+            "output_index": 0,
+            "sequence_number": 9
+        }));
+        assert_eq!(shape.event, "response.compaction.compacting");
+        assert!(shape.item_id && shape.output_index && shape.sequence_number);
+        assert!(!shape.metadata && !shape.delta && !shape.usage && !shape.other_fields);
+        let shape = ResponsesPayloadShape::classify(&serde_json::json!({
+            "type": "private-type", "metadata": {"private-data": true},
+            "delta": "private-content", "private-key": "private-value"
+        }));
+        assert!(shape.metadata && shape.delta && shape.other_fields);
+        assert!(!format!("{shape:?}").contains("private-"));
     }
 
     #[test]

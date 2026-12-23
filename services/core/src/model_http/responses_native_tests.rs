@@ -65,6 +65,9 @@ fn native_responses_require_unambiguous_items_and_tool_arguments() {
 #[derive(Clone, Copy)]
 enum Reply {
     Valid,
+    GenericEvent,
+    UnknownGenericEvent,
+    ConflictingNamedEvent,
     PrettyJson,
     DuplicateUsage,
     MissingUsage,
@@ -115,6 +118,9 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
     };
     match p.reply {
         Reply::Valid
+        | Reply::GenericEvent
+        | Reply::UnknownGenericEvent
+        | Reply::ConflictingNamedEvent
         | Reply::DuplicateUsage
         | Reply::PrettyJson
         | Reply::TailAfterTerminal
@@ -163,13 +169,30 @@ async fn reply(State(p): State<Provider>, headers: HeaderMap, Json(body): Json<V
                 .into_response();
         }
         output["output"] = json!([{"type":"function_call","id":"fc1","call_id":"call1","name":"lookup","arguments":"{\"q\":\"next\"}"}]);
-        let first = format!(
-            "event: response.created\ndata: {}\n\nevent: response.output_text.delta\ndata: {}\n\n",
+        let envelope = |name: &'static str| {
+            if matches!(p.reply, Reply::GenericEvent) {
+                "message"
+            } else {
+                name
+            }
+        };
+        let mut first = format!(
+            "event: {}\ndata: {}\n\nevent: {}\ndata: {}\n\n",
+            envelope("response.created"),
             json!({"type":"response.created","response":{"id":"resp_synthetic","status":"in_progress"}}),
+            envelope("response.output_text.delta"),
             json!({"type":"response.output_text.delta","delta":"live delta"})
         );
+        if matches!(p.reply, Reply::UnknownGenericEvent) {
+            first.push_str("event: message\ndata: {\"type\":\"response.unknown_fixture\",\"delta\":\"must not escape\"}\n\n");
+        } else if matches!(p.reply, Reply::ConflictingNamedEvent) {
+            first.push_str(
+                "event: response.output_text.delta\ndata: {\"type\":\"response.completed\"}\n\n",
+            );
+        }
         let terminal = format!(
-            "event: response.completed\ndata: {}\n\n",
+            "event: {}\ndata: {}\n\n",
+            envelope("response.completed"),
             encode(&json!({"type":"response.completed","response":output}))
         );
         let tail = match p.reply {
@@ -557,7 +580,7 @@ async fn compact_pg_sse_tools_stream_live_and_terminal_waits_for_real_settlement
     let (status, _, compact) = call(&g, &f.key, "compact-for-sse", true, json!("history")).await;
     assert_eq!(status, StatusCode::OK, "{compact}");
     task.abort();
-    let (p, task) = supplier(Reply::Valid, true).await;
+    let (p, task) = supplier(Reply::GenericEvent, true).await;
     let g = gateway(&f.pool, &p, true, Protocol::OpenAiResponses);
     let body = json!({"model":"compact-public","input":compact["output"],"stream":true,
         "tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"q":{"type":"string"}},"required":["q"],"additionalProperties":false}}],
@@ -665,6 +688,8 @@ async fn compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold(pool: sqlx::
         Reply::SecondTerminal,
         Reply::NeverEof,
         Reply::HeartbeatOnly,
+        Reply::UnknownGenericEvent,
+        Reply::ConflictingNamedEvent,
     ];
     for (i, mode) in cases.into_iter().enumerate() {
         let (p, task) = supplier(mode, false).await;

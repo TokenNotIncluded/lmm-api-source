@@ -512,7 +512,15 @@ pub(super) async fn read_stream(
                 let name = event["type"]
                     .as_str()
                     .ok_or(RelayError::Protocol("missing native SSE type"))?;
-                if frame.event.as_ref().is_some_and(|e| e != name) {
+                // SSE's generic message envelope delegates the event name to the
+                // typed JSON object. The native allowlist and terminal/tool/usage
+                // validation below remain authoritative; explicit named envelopes
+                // must agree with the JSON type.
+                if frame
+                    .event
+                    .as_deref()
+                    .is_some_and(|e| e != "message" && e != name)
+                {
                     return Err(RelayError::Protocol("native SSE event mismatch"));
                 }
                 progress.remaining()?;
