@@ -1193,7 +1193,7 @@ mod tests {
             decoder.frame(frame(Some("response.created"), created)).unwrap();
             for data in [
                 r#"{"type":"response.metadata","metadata":{"opaque":{"a":1}}}"#,
-                r#"{"type":"response.metadata","type":"response.metadata","response_id":"audit-response","sequence_number":1,"metadata":{}}"#,
+                r#"{"type":"response.metadata","response_id":"audit-response","sequence_number":1,"metadata":{}}"#,
             ] {
                 assert!(decoder.frame(frame(envelope, data)).unwrap().is_empty());
                 assert!(!decoder.is_done());
@@ -1209,6 +1209,7 @@ mod tests {
         for (envelope, data) in [
             (Some("response.completed"), r#"{"type":"response.metadata","metadata":{}}"#),
             (None, r#"{"type":"response.completed","type":"response.metadata","metadata":{}}"#),
+            (Some("message"), r#"{"type":"response.metadata","type":"response.metadata","metadata":{}}"#),
             (Some("message"), r#"{"type":"response.metadata","response_id":"other","metadata":{}}"#),
             (Some("message"), r#"{"type":"response.metadata","response_id":null,"metadata":{}}"#),
             (Some("message"), r#"{"type":"response.metadata","response_id":"audit-response","response_id":"other","metadata":{}}"#),
