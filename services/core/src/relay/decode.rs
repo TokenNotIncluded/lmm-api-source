@@ -900,6 +900,73 @@ impl Decoder {
                 }
                 return Ok(out);
             }
+            // Responses providers can emit response.queued before or during
+            // stream startup. Treat it like response.created/in_progress while
+            // rejecting duplicate keys, mismatched IDs, or embedded receipts.
+            Some("response.queued") if self.protocol == UpstreamProtocol::Responses => {
+                let invalid = || RelayError::Protocol("invalid Responses queued event");
+                let queued = super::unique_json::parse(frame.data.as_bytes())
+                    .map_err(|_| invalid())?;
+                if !matches!(
+                    frame.event.as_deref(),
+                    None | Some("message" | "response.queued")
+                ) || queued["type"] != "response.queued"
+                    || !queued.as_object().is_some_and(|fields| {
+                        fields.keys().all(|key| {
+                            matches!(key.as_str(), "type" | "response" | "sequence_number")
+                        })
+                    })
+                    || !queued
+                        .get("sequence_number")
+                        .is_none_or(|n| n.as_u64().is_some())
+                {
+                    return Err(invalid());
+                }
+                let response = queued
+                    .get("response")
+                    .and_then(Value::as_object)
+                    .ok_or_else(invalid)?;
+                if !response.get("status").is_none_or(|status| {
+                    matches!(status.as_str(), Some("queued" | "in_progress"))
+                }) || !response.get("usage").is_none_or(Value::is_null)
+                    || !response
+                        .get("id")
+                        .is_none_or(|id| id.is_null() || id.is_string())
+                {
+                    return Err(invalid());
+                }
+                self.admit(&queued, false)?;
+                let id = response.get("id").and_then(Value::as_str);
+                self.start(id, &mut out)?;
+                return Ok(out);
+            }
+            // Responses relays can emit a bare keepalive/ping JSON object on
+            // the default SSE message channel while upstream reasoning stalls.
+            Some(
+                "keepalive"
+                | "keep_alive"
+                | "heartbeat"
+                | "ping"
+                | "response.keepalive"
+                | "response.ping",
+            ) if self.protocol == UpstreamProtocol::Responses => {
+                let invalid = || RelayError::Protocol("invalid Responses keepalive event");
+                let keepalive = super::unique_json::parse(frame.data.as_bytes())
+                    .map_err(|_| invalid())?;
+                let event_type = keepalive["type"].as_str().ok_or_else(invalid)?;
+                let valid_event = match frame.event.as_deref() {
+                    None | Some("message") => true,
+                    Some(name) => name == event_type,
+                };
+                if !valid_event
+                    || !keepalive
+                        .as_object()
+                        .is_some_and(|fields| fields.len() == 1 && fields.contains_key("type"))
+                {
+                    return Err(invalid());
+                }
+                return Ok(out);
+            }
             Some("message_start") if self.started => {
                 return Err(RelayError::Protocol("duplicate message start"));
             }
@@ -1229,6 +1296,105 @@ mod tests {
         let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
         assert!(decoder.frame(frame(Some("message"), r#"{"type":"response.metadata","metadata":{}}"#)).is_err());
         assert!(!decoder.is_done());
+    }
+
+    #[test]
+    fn responses_queued_events_start_or_preserve_identity_and_reject_smuggling() {
+        let frame = |event: Option<&str>, data: &str| Frame {
+            event: event.map(str::to_owned),
+            data: data.to_owned(),
+        };
+        let created = r#"{"type":"response.created","response":{"id":"audit-response"}}"#;
+        let queued = r#"{"type":"response.queued","response":{"id":"audit-response","status":"queued"},"sequence_number":2}"#;
+        let terminal = r#"{"type":"response.completed","response":{"id":"audit-response","status":"completed","output":[],"usage":{"input_tokens":30,"output_tokens":5,"total_tokens":35,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}}"#;
+
+        for envelope in [None, Some("message"), Some("response.queued")] {
+            // Queued after response.created
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder.frame(frame(Some("response.created"), created)).unwrap();
+            assert!(decoder.frame(frame(envelope, queued)).unwrap().is_empty());
+            assert!(!decoder.is_done());
+            let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+            assert!(decoder.is_done());
+            assert!(events.iter().any(|event| matches!(
+                event, Event::Usage(usage)
+                    if usage.input_tokens == Some(30) && usage.output_tokens == Some(5)
+            )));
+
+            // Queued as the first lifecycle frame
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            let start_events = decoder.frame(frame(envelope, queued)).unwrap();
+            assert!(matches!(start_events.as_slice(), [Event::Start(id)] if id == "audit-response"));
+            assert!(decoder.frame(frame(Some("response.created"), created)).unwrap().is_empty());
+            let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+            assert!(decoder.is_done());
+            assert!(events.iter().any(|event| matches!(
+                event, Event::Usage(usage)
+                    if usage.input_tokens == Some(30) && usage.output_tokens == Some(5)
+            )));
+        }
+
+        for (envelope, data) in [
+            (Some("response.completed"), queued),
+            (None, r#"{"type":"response.completed","type":"response.queued","response":{"id":"audit-response"}}"#),
+            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"other","status":"queued"}}"#),
+            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response","status":"completed"}}"#),
+            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response","usage":{"input_tokens":1}}}"#),
+            (Some("response.queued"), r#"{"type":"response.queued","response":null}"#),
+            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response"},"sequence_number":"2"}"#),
+            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response"},"item":{"type":"function_call"}}"#),
+        ] {
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder.frame(frame(Some("response.created"), created)).unwrap();
+            assert!(decoder.frame(frame(envelope, data)).is_err(), "invalid queued accepted: {data}");
+            assert!(!decoder.is_done());
+        }
+    }
+
+    #[test]
+    fn responses_keepalive_events_ignore_bare_frames_and_reject_extra_fields() {
+        let frame = |event: Option<&str>, data: &str| Frame {
+            event: event.map(str::to_owned),
+            data: data.to_owned(),
+        };
+        let created = r#"{"type":"response.created","response":{"id":"audit-response"}}"#;
+        let terminal = r#"{"type":"response.completed","response":{"id":"audit-response","status":"completed","output":[],"usage":{"input_tokens":30,"output_tokens":5,"total_tokens":35,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}}"#;
+
+        for kind in [
+            "keepalive",
+            "keep_alive",
+            "heartbeat",
+            "ping",
+            "response.keepalive",
+            "response.ping",
+        ] {
+            let payload = format!(r#"{{"type":"{kind}"}}"#);
+            for envelope in [None, Some("message"), Some(kind)] {
+                let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+                assert!(decoder.frame(frame(envelope, &payload)).unwrap().is_empty());
+                decoder.frame(frame(Some("response.created"), created)).unwrap();
+                assert!(decoder.frame(frame(envelope, &payload)).unwrap().is_empty());
+                let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+                assert!(decoder.is_done());
+                assert!(events.iter().any(|event| matches!(
+                    event, Event::Usage(usage)
+                        if usage.input_tokens == Some(30) && usage.output_tokens == Some(5)
+                )));
+            }
+        }
+
+        for (envelope, data) in [
+            (Some("response.completed"), r#"{"type":"keepalive"}"#),
+            (Some("message"), r#"{"type":"response.completed","type":"keepalive"}"#),
+            (Some("message"), r#"{"type":"keepalive","usage":{"input_tokens":1}}"#),
+            (Some("message"), r#"{"type":"keepalive","response":{"id":"audit-response"}}"#),
+            (Some("message"), r#"{"type":"keepalive","extra":true}"#),
+        ] {
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder.frame(frame(Some("response.created"), created)).unwrap();
+            assert!(decoder.frame(frame(envelope, data)).is_err(), "invalid keepalive accepted: {data}");
+            assert!(!decoder.is_done());
+        }
     }
 
     fn responses_audit_decoder() -> Decoder {
