@@ -26,8 +26,10 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 
 import './overview-dashboard.css'
+import { useRuntimeCapabilities } from '@/context/runtime-capabilities-context'
 import { LatestRequestCard } from '@/features/onboarding/latest-request-card'
 import { ROLE } from '@/lib/roles'
+import { moduleNavigationState } from '@/lib/runtime-capabilities'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -37,6 +39,7 @@ import { AnnouncementsPanel } from './announcements-panel'
 import { ApiInfoPanel } from './api-info-panel'
 import { FAQPanel } from './faq-panel'
 import { OverviewGreeting } from './overview-greeting'
+import { OverviewSupportAction } from './overview-support-action'
 import { OverviewUsageCharts } from './overview-usage-charts'
 import { PerformanceHealthPanel } from './performance-health-panel'
 import { SummaryCards } from './summary-cards'
@@ -45,6 +48,10 @@ import { UptimePanel } from './uptime-panel'
 export function OverviewDashboard() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
+  const runtime = useRuntimeCapabilities()
+  const supportState = runtime?.hasPluginInventoryAccess
+    ? moduleNavigationState('/support', runtime.plugins)
+    : 'unaffected'
   const {
     greetingPreferences,
     apiInfo: showApiInfoPanel,
@@ -87,6 +94,7 @@ export function OverviewDashboard() {
             <ScrollText aria-hidden='true' />
             {t('Usage Logs')}
           </Button>
+          <OverviewSupportAction state={supportState} />
         </nav>
       </div>
       <SummaryCards />
