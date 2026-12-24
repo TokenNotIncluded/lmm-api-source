@@ -866,3 +866,30 @@ test('missing FX cannot turn site balances into zero or alter cash payments', as
     /9,277,415,232,383,220,730/
   )
 })
+
+test('overview exposes the existing customer support route and respects capability evidence', async () => {
+  const { OverviewSupportAction } = await import('./overview-support-action')
+  for (const state of ['unaffected', 'reported_enabled'] as const) {
+    const view = await mount(() => <OverviewSupportAction state={state} />)
+    const link = view.querySelector('a[href="/support"]')
+    assert.ok(link)
+    assert.equal(link.textContent?.trim(), 'Customer Support')
+    assert.doesNotMatch(link.textContent ?? '', /AI assistant/)
+    await dispose?.()
+    dispose = undefined
+    view.remove()
+  }
+  for (const state of ['unknown', 'unavailable'] as const) {
+    const view = await mount(() => <OverviewSupportAction state={state} />)
+    assert.equal(view.querySelector('a[href="/support"]'), null)
+    const button = view.querySelector<HTMLButtonElement>('button')
+    assert.ok(button?.disabled)
+    assert.match(
+      button.getAttribute('aria-label') ?? '',
+      /Capability (unknown|unavailable)/
+    )
+    await dispose?.()
+    dispose = undefined
+    view.remove()
+  }
+})

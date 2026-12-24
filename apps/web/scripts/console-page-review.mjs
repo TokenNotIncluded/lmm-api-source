@@ -485,6 +485,16 @@ try {
         await settle(page)
         if (destination === '/dashboard/overview' && persona === 'l1') {
           await checkOverviewMotion(page, width)
+          const support = page.locator(
+            '.overview-quick-actions a[href="/support"]'
+          )
+          await support.waitFor({ state: 'visible' })
+          assert.equal(await support.count(), 1)
+          assert.ok((await support.innerText()).trim())
+          assert.ok(
+            (await support.boundingBox())?.height >= 44,
+            'Customer support must be a visible touch target'
+          )
         }
         if (populatedPricing) {
           for (const model of [
