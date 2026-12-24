@@ -896,7 +896,7 @@ for (const [name, error, expectedErrors] of [
       code: 'AUTH_ORIGIN_FORBIDDEN',
       message: 'private origin diagnostic',
     }),
-    ['Request failed'],
+    ['Access denied'],
   ],
   [
     '403 with unrelated session code',
@@ -904,7 +904,30 @@ for (const [name, error, expectedErrors] of [
       code: 'AUTH_ROTATION_INVALID',
       message: 'private diagnostic',
     }),
-    ['Request failed'],
+    ['Access denied'],
+  ],
+  [
+    'access denied with unknown detail',
+    loginHttpError(403, {
+      code: 'AUTH_FORBIDDEN',
+      message: 'private synthetic credential fixture-only',
+    }),
+    ['Access denied'],
+  ],
+  [
+    '403 without a known error code',
+    loginHttpError(403, {
+      message: 'private synthetic policy diagnostic',
+    }),
+    ['Access denied'],
+  ],
+  [
+    'region restricted',
+    loginHttpError(403, {
+      code: 'IP_ACCESS_ROUTE_REJECTED',
+      message: 'private region diagnostic',
+    }),
+    ['Region restricted'],
   ],
   [
     'disabled account',
