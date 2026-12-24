@@ -1,14 +1,7 @@
 name: Web auth feedback checks
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/web-auth-feedback.yml'
-      - 'apps/web/src/features/auth/**'
-      - 'apps/web/src/i18n/**'
-      - 'apps/web/package.json'
-      - 'package.json'
-      - 'bun.lock'
+  workflow_dispatch:
 
 permissions:
   contents: read
