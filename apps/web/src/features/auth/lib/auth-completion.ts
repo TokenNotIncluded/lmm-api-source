@@ -191,7 +191,7 @@ export function reportAuthError(
       : safeKey
         ? t(safeKey)
         : mode === 'password' && status === 403
-          ? t('Request failed')
+          ? t('Access denied')
           : mode === 'password' && status === 503
             ? t(
                 'The service is temporarily unavailable. Please try again later.'
