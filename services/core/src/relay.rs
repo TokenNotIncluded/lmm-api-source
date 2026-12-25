@@ -1608,8 +1608,12 @@ impl Worker {
                 RelayError::Protocol(reason) => Some(*reason),
                 _ => None,
             };
+            let unsupported_reason = match failure {
+                RelayError::Unsupported(reason) => Some(*reason),
+                _ => None,
+            };
             eprintln!(
-                "core_model_failure code={} protocol_reason={protocol_reason:?} limit={limit:?} timeout_phase={timeout_phase:?} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
+                "core_model_failure code={} protocol_reason={protocol_reason:?} unsupported_reason={unsupported_reason:?} limit={limit:?} timeout_phase={timeout_phase:?} upstream_status={} upstream_attempted={} provider_complete={} settlement={settlement:?} request_id={} upstream_bytes={} emitted_bytes={}",
                 failure.code(),
                 self.report.upstream_status.unwrap_or(0),
                 self.report.upstream_attempted,
