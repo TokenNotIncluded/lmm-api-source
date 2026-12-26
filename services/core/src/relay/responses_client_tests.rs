@@ -128,6 +128,31 @@ fn pi_responses_replays_completed_assistant_and_tool_items_in_order() {
 }
 
 #[test]
+fn codex_responses_replays_display_only_reasoning_without_item_id() {
+    for reasoning in [
+        json!({"type":"reasoning","summary":[{"type":"summary_text","text":"checking"}],"content":null,"encrypted_content":null}),
+        json!({"id":null,"type":"reasoning","summary":[{"type":"summary_text","text":"checking"}]}),
+    ] {
+        let mut body = first_turn();
+        let items = body["input"].as_array_mut().unwrap();
+        items.extend([
+            reasoning,
+            json!({"id":"fc_public","type":"function_call","status":"completed","call_id":"call_a","name":"read","arguments":"{\"path\":\"hello\"}"}),
+            json!({"type":"function_call_output","call_id":"call_a","output":"hello"}),
+        ]);
+        let request = parse(&body).unwrap();
+        let wire = request
+            .upstream_to(UpstreamProtocol::Responses, "supplier-model")
+            .unwrap();
+        let wire_items = wire["input"].as_array().unwrap();
+        assert_eq!(wire_items.len(), 3);
+        assert_eq!(wire_items[1]["call_id"], "call_a");
+        assert_eq!(wire_items[2]["output"], "hello");
+        assert!(!wire.to_string().contains("checking"));
+    }
+}
+
+#[test]
 fn pi_responses_keeps_provider_state_status_and_tool_validation() {
     for extra in [
         json!({"previous_response_id":"resp_other"}),
@@ -135,6 +160,8 @@ fn pi_responses_keeps_provider_state_status_and_tool_validation() {
         json!({"include":["other.contract"]}),
         json!({"reasoning":{"effort":"medium","summary":true}}),
         json!({"input":[{"type":"reasoning","id":"rs_provider","summary":[]}]}),
+        json!({"input":[{"type":"reasoning","summary":[],"encrypted_content":"opaque"}]}),
+        json!({"input":[{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"private"}]}]}),
         json!({"input":[{"type":"reasoning","id":format!("rs_resp_{}_0", "c".repeat(64)),"summary":[], "encrypted_content":"opaque"}]}),
         json!({"input":[{"type":"reasoning","id":format!("rs_resp_{}_0", "c".repeat(64)),"summary":[], "content":[{"type":"reasoning_text","text":"private"}]}]}),
         json!({"input":[{"type":"message","role":"assistant","status":"in_progress","content":"unfinished"}]}),

@@ -1808,18 +1808,21 @@ impl Request {
                                     ],
                                 )?;
                                 validate_replayed_output(i)?;
-                                let local_id = i["id"]
-                                    .as_str()
-                                    .and_then(|id| id.strip_prefix("rs_resp_"))
-                                    .and_then(|id| id.rsplit_once('_'))
-                                    .is_some_and(|(request, block)| {
-                                        request.len() == 64
-                                            && request.bytes().all(|c| {
-                                                c.is_ascii_hexdigit() && !c.is_ascii_uppercase()
-                                            })
-                                            && block.parse::<usize>().is_ok()
-                                    });
-                                if !local_id
+                                let allowed_id = match i.get("id") {
+                                    None | Some(Value::Null) => true,
+                                    Some(Value::String(id)) => id
+                                        .strip_prefix("rs_resp_")
+                                        .and_then(|id| id.rsplit_once('_'))
+                                        .is_some_and(|(request, block)| {
+                                            request.len() == 64
+                                                && request.bytes().all(|c| {
+                                                    c.is_ascii_hexdigit() && !c.is_ascii_uppercase()
+                                                })
+                                                && block.parse::<usize>().is_ok()
+                                        }),
+                                    Some(_) => false,
+                                };
+                                if !allowed_id
                                     || !i["encrypted_content"].is_null()
                                     || !(i["content"].is_null()
                                         || i["content"].as_array().is_some_and(Vec::is_empty))
