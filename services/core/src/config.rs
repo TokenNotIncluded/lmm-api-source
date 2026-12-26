@@ -3769,7 +3769,7 @@ fn model_gateway_with_origins(
             .generation_target_default_timeout_seconds
             .map(Duration::from_secs),
         header_timeout: Duration::from_secs(config.timeout_seconds.min(30)),
-        read_timeout: Duration::from_secs(config.timeout_seconds.min(30)),
+        read_timeout: Duration::from_secs(config.timeout_seconds),
         hook_timeout: Duration::from_secs(5),
         max_output_tokens: config.max_output_tokens,
         ..crate::relay::Limits::default()

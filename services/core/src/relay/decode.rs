@@ -957,11 +957,24 @@ impl Decoder {
                     None | Some("message") => true,
                     Some(name) => name == event_type,
                 };
-                if !valid_event
-                    || !keepalive
-                        .as_object()
-                        .is_some_and(|fields| fields.len() == 1 && fields.contains_key("type"))
-                {
+                let valid_fields = keepalive.as_object().is_some_and(|fields| {
+                    fields.contains_key("type")
+                        && fields.iter().all(|(key, value)| match key.as_str() {
+                            "type" => true,
+                            "sequence_number" | "elapsed_ms" | "interval_ms" => {
+                                value.is_null() || value.as_u64().is_some()
+                            }
+                            "timestamp" | "ts" | "created_at" => {
+                                value.is_null() || value.is_number() || value.is_string()
+                            }
+                            "id" | "response_id" | "status" | "message" => {
+                                value.is_null() || value.is_string()
+                            }
+                            "ok" => value.is_null() || value.is_boolean(),
+                            _ => false,
+                        })
+                });
+                if !valid_event || !valid_fields {
                     return Err(invalid());
                 }
                 return Ok(out);
@@ -1475,6 +1488,31 @@ mod tests {
                         if usage.input_tokens == Some(30) && usage.output_tokens == Some(5)
                 )));
             }
+        }
+
+        for (envelope, data) in [
+            (
+                Some("message"),
+                r#"{"type":"keepalive","sequence_number":20}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.keepalive","sequence_number":20,"timestamp":1766745600}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"heartbeat","id":"hb_1","status":"in_progress","ok":true}"#,
+            ),
+        ] {
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
+            assert!(
+                decoder.frame(frame(envelope, data)).unwrap().is_empty(),
+                "valid keepalive rejected: {data}"
+            );
+            assert!(!decoder.is_done());
         }
 
         for (envelope, data) in [
