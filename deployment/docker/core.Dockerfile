@@ -7,7 +7,8 @@ COPY services/core/schema ./schema
 COPY services/extensions/internal/modules/toolmarket/builtin_catalog.json /src/services/extensions/internal/modules/toolmarket/builtin_catalog.json
 COPY deployment/postgres/grant-core-runtime.sql /src/deployment/postgres/grant-core-runtime.sql
 # Bound formal image compilation independently of runtime container limits.
-RUN AWS_LC_SYS_USE_SYSTEM=0 cargo build --locked --release --jobs 2 --bin lmm-core
+ARG CARGO_BUILD_JOBS=2
+RUN AWS_LC_SYS_USE_SYSTEM=0 cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" --bin lmm-core
 
 FROM scratch AS binaries
 COPY --from=build /src/services/core/target/release/lmm-core /lmm-core

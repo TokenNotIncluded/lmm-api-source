@@ -192,113 +192,123 @@ jobs:
             cargo +1.100.0 test --locked --test payments --test waffo_refunds --test git_store --test route_affinity_capacity_upgrade --test git_store_upgrade -- --color=never
           fi
 
-          require_test() {
-            local name=$1
+          require_batch() {
+            local label=$1
             shift
-            local log="$RUNNER_TEMP/openrouter-wallet-$name.log"
-            cargo +1.100.0 test --locked "$@" "$name" -- --exact --format=pretty --color=never 2>&1 | tee "$log"
-            grep -Fx -- "test $name ... ok" "$log"
+            local log="$RUNNER_TEMP/openrouter-wallet-$label.log"
+            local args=()
+            while [[ $# -gt 0 && "$1" != "--" ]]; do
+              args+=("$1")
+              shift
+            done
+            shift
+            local names=("$@")
+            cargo +1.100.0 test --locked "${args[@]}" -- --exact --format=pretty --color=never "${names[@]}" 2>&1 | tee "$log"
+            for name in "${names[@]}"; do
+              grep -Fx -- "test $name ... ok" "$log"
+            done
           }
 
-          for name in \
-            relay::tests::anthropic_thinking_usage_preserves_the_terminal_receipt \
-            relay::tests::opaque_reasoning_does_not_interrupt_responses_usage \
-            relay::native_anthropic::tests::native_anthropic_preserves_eager_tool_streaming \
-            relay::native_anthropic::tests::native_anthropic_preserves_deferred_tool_loading \
-            relay::native_anthropic::tests::native_anthropic_preserves_failed_tool_results \
-            relay::native_gemini::tests::native_gemini_preserves_validated_thinking_configuration \
-            relay::native_anthropic::tests::native_anthropic_keeps_inline_system_messages_at_their_original_position \
-            relay::native_anthropic::tests::native_anthropic_preserves_thinking_and_context_controls \
-            relay::native_anthropic::tests::native_anthropic_negotiates_thinking_progress_updates \
-            relay::openrouter_tests::openrouter_stream_images_arrive_before_finish_and_keep_usage_only_tail \
-            relay::openrouter_tests::openrouter_repeated_finish_carries_authoritative_usage_once \
-            relay::openrouter_tests::openrouter_tool_stream_rejects_malformed_arguments_usage_and_conflicting_finish \
-            relay::openrouter_tests::openrouter_image_content_after_finish_is_not_silently_accepted \
-            model_http::selected_bound_tests::openrouter_stream_usage_tail_settles_once_through_chat_gateway \
-            model_http::selected_bound_tests::openrouter_fragmented_tool_and_repeated_finish_capture_once \
-            model_http::selected_bound_tests::prepared_financial_tests::prepared_contract_tier_cache_maximum_and_reasoning_use_frozen_terms \
-            routing::tiered::tests::openai_v4_frozen_tariff_restores_exact_price_and_rejects_anthropic_or_new_mode \
-            routing::tiered::tests::frozen_tariff_keeps_exact_rates_and_rejects_unknown_fields; do
-            require_test "$name" --lib
-          done
-          require_test billing::charging::tests::legacy_wallet_tests::dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit --lib
-          require_test billing::charging::tests::legacy_wallet_tests::stale_wallet_waiver_obeys_deadline_and_is_idempotent --lib
-          require_test relay::request::responses_tools::tests::codex_tool_result_images_survive_native_responses --lib
-          require_test relay::request_wire::tests::equal_duplicates_and_neutral_sdk_fields_preserve_native_request --lib
-          require_test relay::request_wire::tests::no_op_normalization_keeps_conflicts_semantic_controls_and_user_data --lib
-          require_test relay::request_wire::tests::neutral_fields_apply_to_all_four_client_envelopes --lib
-          require_test relay::request_wire::tests::discarded_extensions_cannot_bypass_the_incoming_depth_limit --lib
-          require_test relay::tests::openai_request_parsing_bounds_nested_stream_options_and_values --lib
-          require_test relay::tests::responses_cache_lifetime_is_bounded_and_not_silently_lost_in_conversion --lib
-          require_test relay::tests::responses_originator_does_not_relax_other_request_validation --lib
-          require_test relay::native_anthropic::tests::native_anthropic_cache_control_rejects_invalid_and_lossy_inputs --lib
-          require_test model_http::selected_bound_tests::legacy_openai_gateway_forwards_selected_policy_and_settles --lib
-          require_test model_http::selected_bound_tests::legacy_openai_gateway_rejects_before_reserve_or_provider --lib
-          require_test relay::request_wire::tests::extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not --lib
-          require_test relay::request_wire::tests::standard_unsupported_controls_and_malformed_known_values_stay_visible --lib
-          require_test relay::request_wire::tests::arbitrary_tool_payloads_and_schema_order_are_opaque --lib
-          require_test relay::request_wire::tests::duplicate_schema_order_is_not_silently_selected --lib
-          require_test model_http::systemone::contract::tests::systemone_response_diagnostics_are_fixed_and_keep_public_error --lib
-          require_test model_http::systemone::tests::systemone_native_pg_http_errors_remain_unknown_without_replay --lib
-          require_test model_http::systemone::tests::systemone_native_pg_payment_cooldown_is_shared_before_reserve_and_expires --lib
-          require_test model_http::systemone::tests::systemone_native_pg_bad_usage_retains_original_hold_without_exposing_answers --lib
-          require_test relay::request_wire::tests::current_responses_controls_do_not_disappear_as_extensions --lib
-          require_test relay::request_wire::tests::gemini_documented_snake_case_is_canonical_and_conflicts_fail --lib
-          require_test model_http::input_api::contract::tests::input_only_ignores_extensions_and_retains_standard_controls --lib
-          require_test model_http::image_api::tests::image_api_ignores_extensions_without_dropping_standard_controls --lib
-          require_test model_http::audio::http::tests::audio_chat_ignores_extensions_without_dropping_audio_or_controls --lib
-          require_test relay::vision_tests::vision_inline_images_convert_to_all_four_protocols_in_order --lib
-          require_test relay::vision_tests::vision_responses_detail_survives_openai_conversion_and_rejects_loss --lib
-          require_test relay::responses_ws::tests::create_uses_http_compatibility_without_losing_state_or_schema_order --lib
-          require_test model_http::responses_native::originator_tests::opaque_responses_originator_is_not_sent_to_the_provider --lib
-          require_test model_http::responses_native::originator_tests::compact_admits_only_neutral_sdk_diagnostics_without_changing_controls --lib
-          require_test model_http::legacy_precharge::tests::source_authorization_rejects_multimodal_tool_result_estimates --lib
-          require_test relay::stream_progress_tests::metadata_does_not_extend_deadline_but_output_does --lib
-          require_test model_http::selected_bound_tests::responses_implicit_output_limit_delivers_and_settles_long_stream --lib
-          require_test model_http::selected_bound_tests::responses_explicit_output_caps_and_overshoot_are_not_rewritten --lib
-          require_test relay::rejection::tests::provider_field_diagnostics_allow_only_fixed_protocol_labels --lib
-          require_test relay::rejection::tests::nested_validation_diagnostics_are_fixed_and_do_not_authorize_replay --lib
-          require_test model_http::responses_native::stream_progress_tests::native_metadata_and_empty_delta_are_not_progress --lib
-          require_test model_http::responses_native::stream_progress_tests::native_error_is_delivered_when_a_full_queue_drains --lib
-          require_test model_http::responses_native::tests::compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold --lib
-          require_test ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event --lib
-          require_test standard_store_sku_credits_relay_at_settlement_and_refunds_unused_units --test commerce
-          require_test identity::handle::tests::first_choice_and_rename_limit_are_bound_to_the_account --lib
-          require_test registered_client_profile_scope_shares_the_lmm_handle --test oauth2_lmm_author
-          require_test channel_http::recovery_tests::routing_group_lifecycle_preserves_ids_prices_and_active_references --lib
-          require_test channel_http::recovery_tests::vault_keys_persist_encrypt_rotate_retire_and_recover_into_real_transport --lib
-          require_test channel_http::control::observations::tests::catalogue_loopback_failure_binding_copy_retirement_and_no_publication --lib
-          require_test relay::tests::anthropic_stream_start_forwards_observed_usage --lib
-          require_test relay::zconv_compatibility_tests::native_anthropic_stream_preserves_direct_tool_and_final_usage --lib
-          require_test model_http::image_execution::drawing_tests::image_drawing_real_cookie_confirmation_dispatch_and_context_receipt --lib
+          lib_tests=(
+            relay::tests::anthropic_thinking_usage_preserves_the_terminal_receipt
+            relay::tests::opaque_reasoning_does_not_interrupt_responses_usage
+            relay::native_anthropic::tests::native_anthropic_preserves_eager_tool_streaming
+            relay::native_anthropic::tests::native_anthropic_preserves_deferred_tool_loading
+            relay::native_anthropic::tests::native_anthropic_preserves_failed_tool_results
+            relay::native_gemini::tests::native_gemini_preserves_validated_thinking_configuration
+            relay::native_anthropic::tests::native_anthropic_keeps_inline_system_messages_at_their_original_position
+            relay::native_anthropic::tests::native_anthropic_preserves_thinking_and_context_controls
+            relay::native_anthropic::tests::native_anthropic_negotiates_thinking_progress_updates
+            relay::openrouter_tests::openrouter_stream_images_arrive_before_finish_and_keep_usage_only_tail
+            relay::openrouter_tests::openrouter_repeated_finish_carries_authoritative_usage_once
+            relay::openrouter_tests::openrouter_tool_stream_rejects_malformed_arguments_usage_and_conflicting_finish
+            relay::openrouter_tests::openrouter_image_content_after_finish_is_not_silently_accepted
+            model_http::selected_bound_tests::openrouter_stream_usage_tail_settles_once_through_chat_gateway
+            model_http::selected_bound_tests::openrouter_fragmented_tool_and_repeated_finish_capture_once
+            model_http::selected_bound_tests::prepared_financial_tests::prepared_contract_tier_cache_maximum_and_reasoning_use_frozen_terms
+            routing::tiered::tests::openai_v4_frozen_tariff_restores_exact_price_and_rejects_anthropic_or_new_mode
+            routing::tiered::tests::frozen_tariff_keeps_exact_rates_and_rejects_unknown_fields
+            billing::charging::tests::legacy_wallet_tests::dashboard_accepts_audited_writeoffs_and_rejects_a_mismatched_audit
+            billing::charging::tests::legacy_wallet_tests::stale_wallet_waiver_obeys_deadline_and_is_idempotent
+            relay::request::responses_tools::tests::codex_tool_result_images_survive_native_responses
+            relay::request_wire::tests::equal_duplicates_and_neutral_sdk_fields_preserve_native_request
+            relay::request_wire::tests::no_op_normalization_keeps_conflicts_semantic_controls_and_user_data
+            relay::request_wire::tests::neutral_fields_apply_to_all_four_client_envelopes
+            relay::request_wire::tests::discarded_extensions_cannot_bypass_the_incoming_depth_limit
+            relay::tests::openai_request_parsing_bounds_nested_stream_options_and_values
+            relay::tests::responses_cache_lifetime_is_bounded_and_not_silently_lost_in_conversion
+            relay::tests::responses_originator_does_not_relax_other_request_validation
+            relay::native_anthropic::tests::native_anthropic_cache_control_rejects_invalid_and_lossy_inputs
+            model_http::selected_bound_tests::legacy_openai_gateway_forwards_selected_policy_and_settles
+            model_http::selected_bound_tests::legacy_openai_gateway_rejects_before_reserve_or_provider
+            relay::request_wire::tests::extensions_are_removed_from_all_four_wire_envelopes_but_payloads_are_not
+            relay::request_wire::tests::standard_unsupported_controls_and_malformed_known_values_stay_visible
+            relay::request_wire::tests::arbitrary_tool_payloads_and_schema_order_are_opaque
+            relay::request_wire::tests::duplicate_schema_order_is_not_silently_selected
+            model_http::systemone::contract::tests::systemone_response_diagnostics_are_fixed_and_keep_public_error
+            model_http::systemone::tests::systemone_native_pg_http_errors_remain_unknown_without_replay
+            model_http::systemone::tests::systemone_native_pg_payment_cooldown_is_shared_before_reserve_and_expires
+            model_http::systemone::tests::systemone_native_pg_bad_usage_retains_original_hold_without_exposing_answers
+            relay::request_wire::tests::current_responses_controls_do_not_disappear_as_extensions
+            relay::request_wire::tests::gemini_documented_snake_case_is_canonical_and_conflicts_fail
+            model_http::input_api::contract::tests::input_only_ignores_extensions_and_retains_standard_controls
+            model_http::image_api::tests::image_api_ignores_extensions_without_dropping_standard_controls
+            model_http::audio::http::tests::audio_chat_ignores_extensions_without_dropping_audio_or_controls
+            relay::vision_tests::vision_inline_images_convert_to_all_four_protocols_in_order
+            relay::vision_tests::vision_responses_detail_survives_openai_conversion_and_rejects_loss
+            relay::responses_ws::tests::create_uses_http_compatibility_without_losing_state_or_schema_order
+            model_http::responses_native::originator_tests::opaque_responses_originator_is_not_sent_to_the_provider
+            model_http::responses_native::originator_tests::compact_admits_only_neutral_sdk_diagnostics_without_changing_controls
+            model_http::legacy_precharge::tests::source_authorization_rejects_multimodal_tool_result_estimates
+            relay::stream_progress_tests::metadata_does_not_extend_deadline_but_output_does
+            model_http::selected_bound_tests::responses_implicit_output_limit_delivers_and_settles_long_stream
+            model_http::selected_bound_tests::responses_explicit_output_caps_and_overshoot_are_not_rewritten
+            relay::rejection::tests::provider_field_diagnostics_allow_only_fixed_protocol_labels
+            relay::rejection::tests::nested_validation_diagnostics_are_fixed_and_do_not_authorize_replay
+            model_http::responses_native::stream_progress_tests::native_metadata_and_empty_delta_are_not_progress
+            model_http::responses_native::stream_progress_tests::native_error_is_delivered_when_a_full_queue_drains
+            model_http::responses_native::tests::compact_pg_sse_terminal_is_not_eof_and_bad_tail_keeps_hold
+            ssmcp_relay::tests::relay_wallet_uses_actual_bytes_and_replays_the_original_event
+            identity::handle::tests::first_choice_and_rename_limit_are_bound_to_the_account
+            channel_http::recovery_tests::routing_group_lifecycle_preserves_ids_prices_and_active_references
+            channel_http::recovery_tests::vault_keys_persist_encrypt_rotate_retire_and_recover_into_real_transport
+            channel_http::control::observations::tests::catalogue_loopback_failure_binding_copy_retirement_and_no_publication
+            relay::tests::anthropic_stream_start_forwards_observed_usage
+            relay::zconv_compatibility_tests::native_anthropic_stream_preserves_direct_tool_and_final_usage
+            model_http::image_execution::drawing_tests::image_drawing_real_cookie_confirmation_dispatch_and_context_receipt
+            relay::tests::complete_native_terminal_usage_can_correct_the_provisional_input
+            relay::encode::writer_contract_tests::gemini_projects_visible_text_without_private_thinking_or_signature
+            routing::tests::route_edit_order_is_canonical_after_recovery
+            channel_http::control::official_prices::tests::official_follow_uses_one_tariff_at_each_group_multiplier_and_freezes_old_requests
+            channel_http::control::official_prices::tests::official_follow_rejects_invalid_graphs_and_matches_exact_ids
+            channel_http::control::official_prices::tests::phased_and_strict_coverage_protect_paid_activations_and_free_routes_stay_free
+            channel_http::control::official_prices::tests::strict_official_coverage_rejects_a_paid_dynamic_upstream_quote
+            routing::calendar::tests::calendar_date_window_matches_inclusive_local_dates_and_freezes_the_quote
+            routing::tests::observed_output_limit_violation_is_scoped_and_rechecks_pinned_plans
+            model_http::provider_policy::tests::output_limit_contract_only_blocks_the_exact_anthropic_destination
+            model_http::selected_bound_tests::verified_anthropic_output_limit_violation_blocks_future_dispatch_only_for_that_model
+            model_http::selected_bound_tests::openrouter_converts_portable_native_requests_and_settles_once
+          )
           if [[ -f src/billing/charging/operator_writeoff.rs ]]; then
-            require_test billing::charging::tests::legacy_wallet_tests::operator_writeoff_releases_unknown_wallet_holds_once --lib
+            lib_tests+=(billing::charging::tests::legacy_wallet_tests::operator_writeoff_releases_unknown_wallet_holds_once)
           fi
-          require_test relay::tests::complete_native_terminal_usage_can_correct_the_provisional_input --lib
-          require_test relay::encode::writer_contract_tests::gemini_projects_visible_text_without_private_thinking_or_signature --lib
-          require_test routing::tests::route_edit_order_is_canonical_after_recovery --lib
-          require_test channel_http::control::official_prices::tests::official_follow_uses_one_tariff_at_each_group_multiplier_and_freezes_old_requests --lib
-          require_test channel_http::control::official_prices::tests::official_follow_rejects_invalid_graphs_and_matches_exact_ids --lib
-          require_test channel_http::control::official_prices::tests::phased_and_strict_coverage_protect_paid_activations_and_free_routes_stay_free --lib
-          require_test channel_http::control::official_prices::tests::strict_official_coverage_rejects_a_paid_dynamic_upstream_quote --lib
-          require_test routing::calendar::tests::calendar_date_window_matches_inclusive_local_dates_and_freezes_the_quote --lib
-          require_test routing::tests::observed_output_limit_violation_is_scoped_and_rechecks_pinned_plans --lib
-          require_test model_http::provider_policy::tests::output_limit_contract_only_blocks_the_exact_anthropic_destination --lib
-          require_test model_http::selected_bound_tests::verified_anthropic_output_limit_violation_blocks_future_dispatch_only_for_that_model --lib
-          require_test portable_matrix::public_four_by_four_text_json_and_sse --test native_model_http
-          require_test portable_matrix::public_four_by_four_image_json_and_sse --test native_model_http
-          require_test portable_matrix::conflicting_duplicate_schema_order_never_dispatches_or_reserves --test native_model_http
-          require_test portable_matrix::unsupported_gemini_operations_fields_and_grounding_do_not_dispatch --test native_model_http
-          require_test model_http::selected_bound_tests::openrouter_converts_portable_native_requests_and_settles_once --lib
-          require_test malformed_tool_json_with_usage_and_done_remains_frozen --test model_http
           if grep -Fq "fn context_preserves_exact_text_at_the_byte_limit" src/assistant_model.rs; then
-            require_test assistant_model::context_preserves_exact_text_at_the_byte_limit --lib
+            lib_tests+=(assistant_model::context_preserves_exact_text_at_the_byte_limit)
           fi
+          require_batch lib --lib -- "${lib_tests[@]}"
+          require_batch commerce --test commerce -- standard_store_sku_credits_relay_at_settlement_and_refunds_unused_units
+          require_batch oauth2_lmm_author --test oauth2_lmm_author -- registered_client_profile_scope_shares_the_lmm_handle
+          require_batch native_model_http --test native_model_http --             portable_matrix::public_four_by_four_text_json_and_sse             portable_matrix::public_four_by_four_image_json_and_sse             portable_matrix::conflicting_duplicate_schema_order_never_dispatches_or_reserves             portable_matrix::unsupported_gemini_operations_fields_and_grounding_do_not_dispatch
+          require_batch model_http --test model_http -- malformed_tool_json_with_usage_and_done_remains_frozen
+          admin_tests=()
           if grep -Fq "fn overwrite_requires_a_current_preview_and_replays_the_same_receipt" tests/admin_management.rs; then
-            require_test overwrite_requires_a_current_preview_and_replays_the_same_receipt --test admin_management
+            admin_tests+=(overwrite_requires_a_current_preview_and_replays_the_same_receipt)
           fi
           if grep -Fq "fn admin_password_reset_revokes_sessions_and_replaces_the_login_password" tests/admin_management.rs; then
-            require_test admin_password_reset_revokes_sessions_and_replaces_the_login_password --test admin_management
+            admin_tests+=(admin_password_reset_revokes_sessions_and_replaces_the_login_password)
+          fi
+          if [[ ${#admin_tests[@]} -gt 0 ]]; then
+            require_batch admin_management --test admin_management -- "${admin_tests[@]}"
           fi
           cargo +1.100.0 clean -p lmm-core
       - name: Save Core regression dependencies
@@ -327,11 +337,11 @@ jobs:
       - name: Build core or extension binaries using their Docker compiler stage
         if: (matrix.component == 'core' && steps.qualified.outputs.reused != 'true') || matrix.component == 'extensions'
         run: |
-          docker buildx build -f "deployment/docker/${COMPONENT}.Dockerfile"             --target binaries --output "type=local,dest=out/${COMPONENT}" .
+          docker buildx build -f "deployment/docker/${COMPONENT}.Dockerfile" --build-arg "CARGO_BUILD_JOBS=$(nproc)" --target binaries --output "type=local,dest=out/${COMPONENT}" .
       - name: Build runtime image and inspect shipped resources
         if: (matrix.component == 'core' && steps.qualified.outputs.reused != 'true') || matrix.component == 'extensions'
         run: |
-          docker buildx build -f "deployment/docker/${COMPONENT}.Dockerfile" --load -t "lmm-preview-${COMPONENT}" .
+          docker buildx build -f "deployment/docker/${COMPONENT}.Dockerfile" --build-arg "CARGO_BUILD_JOBS=$(nproc)" --load -t "lmm-preview-${COMPONENT}" .
           docker run --rm --entrypoint /bin/sh "lmm-preview-${COMPONENT}" -ec '
             test -s /usr/share/licenses/lmm/LICENSE
             test -s /usr/share/licenses/lmm/NOTICE
