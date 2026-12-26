@@ -968,6 +968,60 @@ impl Decoder {
             Some("content_block_start" | "response.output_item.added") if !self.started => {
                 return Err(RelayError::Protocol("content before response start"));
             }
+            Some(event_name)
+                if self.protocol == UpstreamProtocol::Responses
+                    && !matches!(
+                        event_name,
+                        "error"
+                            | "response.created"
+                            | "response.in_progress"
+                            | "response.completed"
+                            | "response.done"
+                            | "response.failed"
+                            | "response.incomplete"
+                            | "response.cancelled"
+                    )
+                    && !event_name.starts_with("response.output_")
+                    && !event_name.starts_with("response.content_")
+                    && !event_name.starts_with("response.reasoning_")
+                    && !event_name.starts_with("response.function_")
+                    && !event_name.starts_with("response.custom_")
+                    && !event_name.starts_with("response.file_")
+                    && !event_name.starts_with("response.web_")
+                    && !event_name.starts_with("response.mcp_")
+                    && !event_name.starts_with("response.image_")
+                    && !event_name.starts_with("response.code_") =>
+            {
+                // Ignore unknown bare/scalar-only Responses notification events
+                // (e.g. relay pings/telemetry) when they carry no content,
+                // response, usage, error, or duplicate keys.
+                if let Ok(parsed) = super::unique_json::parse(frame.data.as_bytes()) {
+                    let valid_event = match frame.event.as_deref() {
+                        None | Some("message") => true,
+                        Some(name) => name == event_name,
+                    };
+                    let benign_only = parsed.as_object().is_some_and(|fields| {
+                        fields.get("type").and_then(Value::as_str) == Some(event_name)
+                            && fields.iter().all(|(key, value)| match key.as_str() {
+                                "type" => true,
+                                "sequence_number" | "elapsed_ms" | "interval_ms" => {
+                                    value.is_null() || value.as_u64().is_some()
+                                }
+                                "timestamp" | "ts" | "created_at" => {
+                                    value.is_null() || value.is_number() || value.is_string()
+                                }
+                                "id" | "response_id" | "status" | "message" => {
+                                    value.is_null() || value.is_string()
+                                }
+                                "ok" => value.is_null() || value.is_boolean(),
+                                _ => false,
+                            })
+                    });
+                    if valid_event && benign_only {
+                        return Ok(out);
+                    }
+                }
+            }
             _ => {}
         }
         self.validate_responses_projection(frame.data.as_bytes(), &value, false)?;
@@ -1521,6 +1575,41 @@ mod tests {
             assert!(
                 decoder.frame(frame(envelope, data)).is_err(),
                 "invalid keepalive accepted: {data}"
+            );
+            assert!(!decoder.is_done());
+        }
+
+        // Unknown bare/scalar-only Responses notifications are ignored safely,
+        // while unknown events carrying semantic/billing fields remain rejected.
+        for data in [
+            r#"{"type":"relay.noop"}"#,
+            r#"{"type":"provider.status","sequence_number":20,"ok":true}"#,
+        ] {
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
+            assert!(
+                decoder
+                    .frame(frame(Some("message"), data))
+                    .unwrap()
+                    .is_empty(),
+                "benign unknown event rejected: {data}"
+            );
+            assert!(!decoder.is_done());
+        }
+        for data in [
+            r#"{"type":"relay.noop","usage":{"input_tokens":1}}"#,
+            r#"{"type":"relay.noop","delta":"oops"}"#,
+            r#"{"type":"relay.noop","error":{"message":"bad"}}"#,
+        ] {
+            let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
+            assert!(
+                decoder.frame(frame(Some("message"), data)).is_err(),
+                "semantic unknown event accepted: {data}"
             );
             assert!(!decoder.is_done());
         }
