@@ -941,10 +941,7 @@ impl Usage {
         }
         fn field(old: &mut Option<u64>, next: Option<u64>) -> Result<(), RelayError> {
             if let Some(n) = next {
-                if old.is_some_and(|o| n < o) {
-                    return Err(RelayError::Protocol("usage counter decreased"));
-                }
-                *old = Some(n);
+                *old = Some(old.map_or(n, |o| o.max(n)));
             }
             Ok(())
         }
@@ -1069,10 +1066,7 @@ impl Usage {
         }
         fn field(old: &mut Option<u64>, next: Option<u64>) -> Result<(), RelayError> {
             if let Some(value) = next {
-                if old.is_some_and(|old| value < old) {
-                    return Err(RelayError::Protocol("usage counter decreased"));
-                }
-                *old = Some(value);
+                *old = Some(old.map_or(value, |old| old.max(value)));
             }
             Ok(())
         }
@@ -1218,10 +1212,7 @@ impl Usage {
             (&mut combined.ttl_12h_tokens, current.ttl_12h_tokens),
         ] {
             if let Some(value) = new {
-                if old.is_some_and(|old| value < old) {
-                    return Err(RelayError::Protocol("usage counter decreased"));
-                }
-                *old = Some(value);
+                *old = Some(old.map_or(value, |old| old.max(value)));
             }
         }
         // A known aggregate and 12h count also bound ordinary creation. Do not

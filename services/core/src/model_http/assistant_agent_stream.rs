@@ -326,9 +326,8 @@ mod tests {
                 )
             })
             .collect::<String>();
-        assert!(matches!(
-            decode_protocol(&wire, relay::UpstreamProtocol::Anthropic),
-            Err(RelayError::Protocol("usage counter decreased"))
-        ));
+        let decoded = decode_protocol(&wire, relay::UpstreamProtocol::Anthropic)
+            .expect("decreasing usage counter should clamp to monotonic max");
+        assert_eq!(decoded.usage.output_tokens, Some(1));
     }
 }
