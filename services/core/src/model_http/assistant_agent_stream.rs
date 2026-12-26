@@ -328,6 +328,6 @@ mod tests {
             .collect::<String>();
         let decoded = decode_protocol(&wire, relay::UpstreamProtocol::Anthropic)
             .expect("decreasing usage counter should clamp to monotonic max");
-        assert_eq!(decoded.usage.output_tokens, Some(1));
+        assert_eq!(decoded.2.output_tokens, Some(1));
     }
 }
