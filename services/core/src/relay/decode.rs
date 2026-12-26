@@ -957,24 +957,7 @@ impl Decoder {
                     None | Some("message") => true,
                     Some(name) => name == event_type,
                 };
-                let valid_fields = keepalive.as_object().is_some_and(|fields| {
-                    fields.contains_key("type")
-                        && fields.iter().all(|(key, value)| match key.as_str() {
-                            "type" => true,
-                            "sequence_number" | "elapsed_ms" | "interval_ms" => {
-                                value.is_null() || value.as_u64().is_some()
-                            }
-                            "timestamp" | "ts" | "created_at" => {
-                                value.is_null() || value.is_number() || value.is_string()
-                            }
-                            "id" | "response_id" | "status" | "message" => {
-                                value.is_null() || value.is_string()
-                            }
-                            "ok" => value.is_null() || value.is_boolean(),
-                            _ => false,
-                        })
-                });
-                if !valid_event || !valid_fields {
+                if !valid_event || !keepalive.is_object() {
                     return Err(invalid());
                 }
                 return Ok(out);
