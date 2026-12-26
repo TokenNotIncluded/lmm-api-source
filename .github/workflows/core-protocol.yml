@@ -160,8 +160,10 @@ jobs:
           sudo apt-get install --no-install-recommends --yes protobuf-compiler curl ca-certificates
           bash scripts/install-ci-postgresql18.sh
       - name: Lint workflows
+        if: ${{ matrix.targets == 'unit' || matrix.targets == 'all' }}
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
       - name: Workflow and source boundaries
+        if: ${{ matrix.targets == 'unit' || matrix.targets == 'all' }}
         run: |
           node --test scripts/workflow-topology.test.mjs
           python3 -B scripts/test-verify-deployment-ci.py
@@ -174,6 +176,7 @@ jobs:
           python3 -B scripts/test-distribution.py
           python3 -B scripts/test-docs-microservices.py
       - name: Check generated Go bindings
+        if: ${{ matrix.targets == 'unit' || matrix.targets == 'all' }}
         run: bash scripts/generate-core-protocol.sh --check
       - name: Build actual Go host for Rust stream isolation
         if: ${{ !cancelled() }}
@@ -182,12 +185,15 @@ jobs:
           CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/lmm-extensions" ./cmd/extensions
           echo "LMM_RELAY_EXTENSION_BIN=$RUNNER_TEMP/lmm-extensions" >> "$GITHUB_ENV"
       - name: Public legal reads with the actual Go host
+        if: ${{ matrix.targets == 'unit' || matrix.targets == 'all' }}
         run: LMM_EXTENSION_TEST_BIN="$RUNNER_TEMP/lmm-extensions" python3 -B scripts/test-legal-process.py
       - name: File-only Compose and private RPC fixture contracts
+        if: ${{ matrix.targets == 'unit' || matrix.targets == 'all' }}
         run: |
           python3 -B scripts/test_core_rpc_fixture.py -v
           python3 -B tests/payments/test_verify_live_discovery.py -v
       - name: Rust formatting
+        if: ${{ matrix.targets == 'unit' || matrix.targets == 'all' }}
         working-directory: services/core
         run: cargo fmt --all --check 2>&1 | tee "$RUNNER_TEMP/core-format.log"
       - name: Build the preserved migration executors
@@ -416,7 +422,7 @@ jobs:
           (cd contracts/proto/tests/go && go vet -mod=readonly ./... && go build -mod=readonly -o "$RUNNER_TEMP/mk06-go-fixture" .)
           MK06_GO_FIXTURE="$RUNNER_TEMP/mk06-go-fixture" python3 contracts/proto/tests/process_recovery.py 2>&1 | tee "$RUNNER_TEMP/events-process.log"
       - name: Service boundary contracts
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (matrix.targets == 'unit' || matrix.targets == 'all') }}
         run: python3 -B scripts/test-core-boundaries.py
       - name: Preserve implementation test evidence
         if: ${{ always() }}

@@ -22,6 +22,8 @@ mod request;
 pub(crate) mod request_wire;
 pub(crate) use reported_tier::warn_openai_reported_tier;
 #[cfg(test)]
+mod protocol_matrix_tests;
+#[cfg(test)]
 mod responses_client_tests;
 pub(crate) mod responses_ws;
 mod schema_order;
@@ -37,8 +39,6 @@ mod vision;
 mod vision_tests;
 #[cfg(test)]
 mod zconv_compatibility_tests;
-#[cfg(test)]
-mod protocol_matrix_tests;
 mod zconv_request;
 pub(crate) use decode::Decoder as AssistantDecoder;
 #[cfg(test)]

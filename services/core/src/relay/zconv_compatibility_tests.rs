@@ -546,7 +546,14 @@ fn responses_native_tools_round_trip_through_core_with_terminal_usage() {
                     "implicit" => None,
                     _ => unreachable!(),
                 };
-                events.extend(decoder.frame(Frame { event, data: value.to_string() }).unwrap());
+                events.extend(
+                    decoder
+                        .frame(Frame {
+                            event,
+                            data: value.to_string(),
+                        })
+                        .unwrap(),
+                );
             }
             events
         } else {

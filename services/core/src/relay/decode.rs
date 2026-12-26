@@ -873,8 +873,8 @@ impl Decoder {
                 // bytes before ignoring the metadata, so conflicting keys cannot
                 // hide a different event, identity, or receipt.
                 let invalid = || RelayError::Protocol("invalid Responses metadata event");
-                let metadata = super::unique_json::parse(frame.data.as_bytes())
-                    .map_err(|_| invalid())?;
+                let metadata =
+                    super::unique_json::parse(frame.data.as_bytes()).map_err(|_| invalid())?;
                 if !self.started
                     || !matches!(
                         frame.event.as_deref(),
@@ -894,7 +894,9 @@ impl Decoder {
                         id.as_str()
                             .is_some_and(|id| self.source_id.as_deref() == Some(id))
                     })
-                    || !metadata.get("sequence_number").is_none_or(|n| n.as_u64().is_some())
+                    || !metadata
+                        .get("sequence_number")
+                        .is_none_or(|n| n.as_u64().is_some())
                 {
                     return Err(invalid());
                 }
@@ -905,8 +907,8 @@ impl Decoder {
             // rejecting duplicate keys, mismatched IDs, or embedded receipts.
             Some("response.queued") if self.protocol == UpstreamProtocol::Responses => {
                 let invalid = || RelayError::Protocol("invalid Responses queued event");
-                let queued = super::unique_json::parse(frame.data.as_bytes())
-                    .map_err(|_| invalid())?;
+                let queued =
+                    super::unique_json::parse(frame.data.as_bytes()).map_err(|_| invalid())?;
                 if !matches!(
                     frame.event.as_deref(),
                     None | Some("message" | "response.queued")
@@ -926,9 +928,10 @@ impl Decoder {
                     .get("response")
                     .and_then(Value::as_object)
                     .ok_or_else(invalid)?;
-                if !response.get("status").is_none_or(|status| {
-                    matches!(status.as_str(), Some("queued" | "in_progress"))
-                }) || !response.get("usage").is_none_or(Value::is_null)
+                if !response
+                    .get("status")
+                    .is_none_or(|status| matches!(status.as_str(), Some("queued" | "in_progress")))
+                    || !response.get("usage").is_none_or(Value::is_null)
                     || !response
                         .get("id")
                         .is_none_or(|id| id.is_null() || id.is_string())
@@ -943,16 +946,12 @@ impl Decoder {
             // Responses relays can emit a bare keepalive/ping JSON object on
             // the default SSE message channel while upstream reasoning stalls.
             Some(
-                "keepalive"
-                | "keep_alive"
-                | "heartbeat"
-                | "ping"
-                | "response.keepalive"
+                "keepalive" | "keep_alive" | "heartbeat" | "ping" | "response.keepalive"
                 | "response.ping",
             ) if self.protocol == UpstreamProtocol::Responses => {
                 let invalid = || RelayError::Protocol("invalid Responses keepalive event");
-                let keepalive = super::unique_json::parse(frame.data.as_bytes())
-                    .map_err(|_| invalid())?;
+                let keepalive =
+                    super::unique_json::parse(frame.data.as_bytes()).map_err(|_| invalid())?;
                 let event_type = keepalive["type"].as_str().ok_or_else(invalid)?;
                 let valid_event = match frame.event.as_deref() {
                     None | Some("message") => true,
@@ -1257,7 +1256,9 @@ mod tests {
         let terminal = r#"{"type":"response.completed","response":{"id":"audit-response","status":"completed","output":[],"usage":{"input_tokens":30,"output_tokens":5,"total_tokens":35,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}}"#;
         for envelope in [None, Some("message"), Some("response.metadata")] {
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
-            decoder.frame(frame(Some("response.created"), created)).unwrap();
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
             for data in [
                 r#"{"type":"response.metadata","metadata":{"opaque":{"a":1}}}"#,
                 r#"{"type":"response.metadata","response_id":"audit-response","sequence_number":1,"metadata":{}}"#,
@@ -1265,7 +1266,9 @@ mod tests {
                 assert!(decoder.frame(frame(envelope, data)).unwrap().is_empty());
                 assert!(!decoder.is_done());
             }
-            let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+            let events = decoder
+                .frame(frame(Some("response.completed"), terminal))
+                .unwrap();
             assert!(decoder.is_done());
             assert!(events.iter().any(|event| matches!(
                 event, Event::Usage(usage)
@@ -1274,27 +1277,75 @@ mod tests {
         }
 
         for (envelope, data) in [
-            (Some("response.completed"), r#"{"type":"response.metadata","metadata":{}}"#),
-            (None, r#"{"type":"response.completed","type":"response.metadata","metadata":{}}"#),
-            (Some("message"), r#"{"type":"response.metadata","type":"response.metadata","metadata":{}}"#),
-            (Some("message"), r#"{"type":"response.metadata","response_id":"other","metadata":{}}"#),
-            (Some("message"), r#"{"type":"response.metadata","response_id":null,"metadata":{}}"#),
-            (Some("message"), r#"{"type":"response.metadata","response_id":"audit-response","response_id":"other","metadata":{}}"#),
-            (Some("message"), r#"{"type":"response.metadata","sequence_number":"1","metadata":{}}"#),
-            (Some("message"), r#"{"type":"response.metadata","sequence_number":-1,"metadata":{}}"#),
-            (Some("message"), r#"{"type":"response.metadata","metadata":{"opaque":1,"opaque":2}}"#),
-            (Some("message"), r#"{"type":"response.metadata","metadata":{},"usage":{"input_tokens":30,"output_tokens":5}}"#),
-            (Some("message"), r#"{"type":"response.metadata","metadata":{},"item":{"type":"function_call","name":"fixture"}}"#),
-            (Some("message"), r#"{"type":"response.metadata","metadata":null}"#),
+            (
+                Some("response.completed"),
+                r#"{"type":"response.metadata","metadata":{}}"#,
+            ),
+            (
+                None,
+                r#"{"type":"response.completed","type":"response.metadata","metadata":{}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","type":"response.metadata","metadata":{}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","response_id":"other","metadata":{}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","response_id":null,"metadata":{}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","response_id":"audit-response","response_id":"other","metadata":{}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","sequence_number":"1","metadata":{}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","sequence_number":-1,"metadata":{}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","metadata":{"opaque":1,"opaque":2}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","metadata":{},"usage":{"input_tokens":30,"output_tokens":5}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","metadata":{},"item":{"type":"function_call","name":"fixture"}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"response.metadata","metadata":null}"#,
+            ),
         ] {
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
-            decoder.frame(frame(Some("response.created"), created)).unwrap();
-            assert!(decoder.frame(frame(envelope, data)).is_err(), "invalid metadata accepted: {data}");
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
+            assert!(
+                decoder.frame(frame(envelope, data)).is_err(),
+                "invalid metadata accepted: {data}"
+            );
             assert!(!decoder.is_done());
             assert_eq!(decoder.eof().unwrap_err(), RelayError::Truncated);
         }
         let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
-        assert!(decoder.frame(frame(Some("message"), r#"{"type":"response.metadata","metadata":{}}"#)).is_err());
+        assert!(
+            decoder
+                .frame(frame(
+                    Some("message"),
+                    r#"{"type":"response.metadata","metadata":{}}"#
+                ))
+                .is_err()
+        );
         assert!(!decoder.is_done());
     }
 
@@ -1311,10 +1362,14 @@ mod tests {
         for envelope in [None, Some("message"), Some("response.queued")] {
             // Queued after response.created
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
-            decoder.frame(frame(Some("response.created"), created)).unwrap();
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
             assert!(decoder.frame(frame(envelope, queued)).unwrap().is_empty());
             assert!(!decoder.is_done());
-            let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+            let events = decoder
+                .frame(frame(Some("response.completed"), terminal))
+                .unwrap();
             assert!(decoder.is_done());
             assert!(events.iter().any(|event| matches!(
                 event, Event::Usage(usage)
@@ -1324,9 +1379,18 @@ mod tests {
             // Queued as the first lifecycle frame
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
             let start_events = decoder.frame(frame(envelope, queued)).unwrap();
-            assert!(matches!(start_events.as_slice(), [Event::Start(id)] if id == "audit-response"));
-            assert!(decoder.frame(frame(Some("response.created"), created)).unwrap().is_empty());
-            let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+            assert!(
+                matches!(start_events.as_slice(), [Event::Start(id)] if id == "audit-response")
+            );
+            assert!(
+                decoder
+                    .frame(frame(Some("response.created"), created))
+                    .unwrap()
+                    .is_empty()
+            );
+            let events = decoder
+                .frame(frame(Some("response.completed"), terminal))
+                .unwrap();
             assert!(decoder.is_done());
             assert!(events.iter().any(|event| matches!(
                 event, Event::Usage(usage)
@@ -1336,17 +1400,43 @@ mod tests {
 
         for (envelope, data) in [
             (Some("response.completed"), queued),
-            (None, r#"{"type":"response.completed","type":"response.queued","response":{"id":"audit-response"}}"#),
-            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"other","status":"queued"}}"#),
-            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response","status":"completed"}}"#),
-            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response","usage":{"input_tokens":1}}}"#),
-            (Some("response.queued"), r#"{"type":"response.queued","response":null}"#),
-            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response"},"sequence_number":"2"}"#),
-            (Some("response.queued"), r#"{"type":"response.queued","response":{"id":"audit-response"},"item":{"type":"function_call"}}"#),
+            (
+                None,
+                r#"{"type":"response.completed","type":"response.queued","response":{"id":"audit-response"}}"#,
+            ),
+            (
+                Some("response.queued"),
+                r#"{"type":"response.queued","response":{"id":"other","status":"queued"}}"#,
+            ),
+            (
+                Some("response.queued"),
+                r#"{"type":"response.queued","response":{"id":"audit-response","status":"completed"}}"#,
+            ),
+            (
+                Some("response.queued"),
+                r#"{"type":"response.queued","response":{"id":"audit-response","usage":{"input_tokens":1}}}"#,
+            ),
+            (
+                Some("response.queued"),
+                r#"{"type":"response.queued","response":null}"#,
+            ),
+            (
+                Some("response.queued"),
+                r#"{"type":"response.queued","response":{"id":"audit-response"},"sequence_number":"2"}"#,
+            ),
+            (
+                Some("response.queued"),
+                r#"{"type":"response.queued","response":{"id":"audit-response"},"item":{"type":"function_call"}}"#,
+            ),
         ] {
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
-            decoder.frame(frame(Some("response.created"), created)).unwrap();
-            assert!(decoder.frame(frame(envelope, data)).is_err(), "invalid queued accepted: {data}");
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
+            assert!(
+                decoder.frame(frame(envelope, data)).is_err(),
+                "invalid queued accepted: {data}"
+            );
             assert!(!decoder.is_done());
         }
     }
@@ -1372,9 +1462,13 @@ mod tests {
             for envelope in [None, Some("message"), Some(kind)] {
                 let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
                 assert!(decoder.frame(frame(envelope, &payload)).unwrap().is_empty());
-                decoder.frame(frame(Some("response.created"), created)).unwrap();
+                decoder
+                    .frame(frame(Some("response.created"), created))
+                    .unwrap();
                 assert!(decoder.frame(frame(envelope, &payload)).unwrap().is_empty());
-                let events = decoder.frame(frame(Some("response.completed"), terminal)).unwrap();
+                let events = decoder
+                    .frame(frame(Some("response.completed"), terminal))
+                    .unwrap();
                 assert!(decoder.is_done());
                 assert!(events.iter().any(|event| matches!(
                     event, Event::Usage(usage)
@@ -1385,14 +1479,28 @@ mod tests {
 
         for (envelope, data) in [
             (Some("response.completed"), r#"{"type":"keepalive"}"#),
-            (Some("message"), r#"{"type":"response.completed","type":"keepalive"}"#),
-            (Some("message"), r#"{"type":"keepalive","usage":{"input_tokens":1}}"#),
-            (Some("message"), r#"{"type":"keepalive","response":{"id":"audit-response"}}"#),
+            (
+                Some("message"),
+                r#"{"type":"response.completed","type":"keepalive"}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"keepalive","usage":{"input_tokens":1}}"#,
+            ),
+            (
+                Some("message"),
+                r#"{"type":"keepalive","response":{"id":"audit-response"}}"#,
+            ),
             (Some("message"), r#"{"type":"keepalive","extra":true}"#),
         ] {
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
-            decoder.frame(frame(Some("response.created"), created)).unwrap();
-            assert!(decoder.frame(frame(envelope, data)).is_err(), "invalid keepalive accepted: {data}");
+            decoder
+                .frame(frame(Some("response.created"), created))
+                .unwrap();
+            assert!(
+                decoder.frame(frame(envelope, data)).is_err(),
+                "invalid keepalive accepted: {data}"
+            );
             assert!(!decoder.is_done());
         }
     }
@@ -1620,7 +1728,10 @@ mod tests {
                 assert_ne!(response, valid);
                 let mut decoder = responses_audit_decoder();
                 assert!(
-                    matches!(decoder.frame(frame(&response)), Err(RelayError::Protocol(_) | RelayError::Limit(_))),
+                    matches!(
+                        decoder.frame(frame(&response)),
+                        Err(RelayError::Protocol(_) | RelayError::Limit(_))
+                    ),
                     "ambiguous cost_details projection accepted: {label}"
                 );
                 assert!(!decoder.is_done());
@@ -1674,7 +1785,10 @@ mod tests {
             assert_ne!(response, valid);
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
             assert!(
-                matches!(decoder.json_bytes(response.as_bytes()), Err(RelayError::Protocol(_) | RelayError::Limit(_))),
+                matches!(
+                    decoder.json_bytes(response.as_bytes()),
+                    Err(RelayError::Protocol(_) | RelayError::Limit(_))
+                ),
                 "ambiguous nonstream projection accepted: {label}"
             );
             assert!(!decoder.is_done());
