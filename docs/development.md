@@ -123,11 +123,9 @@ Core-only 工作直接调用核心工具链，不运行同时构建 Core、Go、
 | 文件 | 职责 |
 | --- | --- |
 | [main-checks.yml](../.github/workflows/main-checks.yml) | main 提交的轻量检查及相关回归 |
-| [web-scoped-preview.yml](../.github/workflows/web-scoped-preview.yml) | 按安装基线和选定提交构建、校验 Web 或 Core 预览归档 |
 | [core-protocol.yml](../.github/workflows/core-protocol.yml) | Rust/Go、协议及一次性数据库检查 |
 | [microservice-distribution.yml](../.github/workflows/microservice-distribution.yml) | 三个程序与静态 Web 的独立预览归档 |
 | [microservice-images.yml](../.github/workflows/microservice-images.yml) | Core/Go 构建、冒烟与 GHCR 预览镜像 |
-| [s11-source-snapshot.yml](../.github/workflows/s11-source-snapshot.yml) | 固定源码及 CLI，保存可恢复的 Git bundle 和来源记录 |
 | [linux-packages.yml](../.github/workflows/linux-packages.yml) | 原生预览包及隔离安装、升级、运行、卸载 |
 
 记录源码、输入、命令、退出码和日志，区分成功、失败、取消与未运行；复用

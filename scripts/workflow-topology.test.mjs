@@ -381,10 +381,11 @@ test('Core archives require exact OpenRouter streaming and wallet tests from the
     'model_http::audio::http::tests::audio_chat_ignores_extensions_without_dropping_audio_or_controls',
     'relay::vision_tests::vision_inline_images_convert_to_all_four_protocols_in_order',
     'relay::vision_tests::vision_responses_detail_survives_openai_conversion_and_rejects_loss',
-  ]) assert.ok(gate.includes('require_test ' + name + ' --lib'), name);
+  ]) assert.ok(gate.includes(name), name);
+  assert.ok(gate.includes('require_batch lib --lib -- "${lib_tests[@]}"'), 'batched lib test invocation');
+  assert.ok(gate.includes('require_batch native_model_http --test native_model_http --'), 'batched native_model_http invocation');
   for (const name of ['text', 'image']) {
-    assert.ok(gate.includes('require_test portable_matrix::public_four_by_four_' + name +
-      '_json_and_sse --test native_model_http'), name);
+    assert.ok(gate.includes('portable_matrix::public_four_by_four_' + name + '_json_and_sse'), name);
   }
   for (const boundary of [
     '      - name: Build and inspect an independent preview archive',
@@ -430,71 +431,6 @@ test('obsolete database upgrade tooling is not an alternate installation path', 
     assert.doesNotMatch(text, /Startup applies schema migrations by default|服务启动时默认执行数据库迁移/);
     assert.match(text, /init-db/);
   }
-});
-
-test('S11 snapshots are manual read-only sources, not automatic Git writers', () => {
-  const source = workflow('s11-source-snapshot');
-  assert.match(source, /on:\n  workflow_dispatch:/);
-  assert.match(source, /permissions:\n  contents: read/);
-  assert.match(source, /persist-credentials: false/);
-  assert.match(source, /github\.repository == 'TokenNotIncluded\/lmm-api-source' && github\.ref == 'refs\/heads\/main'/);
-  assert.match(source, /ref: \$\{\{ github\.sha \}\}/);
-  assert.match(source, /git bundle create/);
-  assert.match(source, /git submodule update --init -- apps\/cli/);
-  assert.doesNotMatch(source, /contents: write|GH_TOKEN|github\.token|s11-rebase\.py|git push|refs\/pull\//);
-});
-
-test('S11 bundles restore the selected source and pinned CLI after main advances', (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'lmm-snapshot-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const env = {
-    ...gitFixtureEnvironment, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: 'file',
-    GIT_AUTHOR_NAME: 'Snapshot test', GIT_AUTHOR_EMAIL: 'snapshot@example.test',
-    GIT_COMMITTER_NAME: 'Snapshot test', GIT_COMMITTER_EMAIL: 'snapshot@example.test',
-  };
-  const run = (cwd, command, args, extraEnv = {}) => execFileSync(command, args, {
-    cwd, env: { ...env, ...extraEnv }, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
-  }).trim();
-  const git = (cwd, ...args) => run(cwd, 'git', args);
-  const commit = (cwd, text) => {
-    writeFileSync(join(cwd, 'README.md'), text);
-    git(cwd, 'add', '.');
-    git(cwd, 'commit', '-qm', text);
-    return git(cwd, 'rev-parse', 'HEAD');
-  };
-  const cli = join(directory, 'cli');
-  const source = join(directory, 'source');
-  for (const repo of [cli, source]) {
-    mkdirSync(repo);
-    git(repo, 'init', '-q', '-b', 'main');
-  }
-  const cliRevision = commit(cli, 'pinned CLI');
-  git(source, 'submodule', 'add', cli, 'apps/cli');
-  const revision = commit(source, 'selected source');
-  commit(cli, 'later CLI');
-  const laterRevision = commit(source, 'later source');
-  const checkout = join(directory, 'checkout');
-  git(directory, 'clone', '-q', '--no-hardlinks', source, checkout);
-  git(checkout, 'checkout', '-q', '--detach', revision);
-  const snapshot = workflow('s11-source-snapshot');
-  const init = snapshot.match(/        run: (git submodule update[^\n]+)/)[1];
-  const script = snapshot.match(/        run: \|\n([\s\S]*?)(?=      - uses:)/)[1]
-    .replace(/^          /gm, '');
-  run(checkout, 'bash', ['-e', '-c', init]);
-  const workflowEnv = { GITHUB_SHA: revision, GITHUB_REPOSITORY: 'TokenNotIncluded/lmm-api-source', RUNNER_TEMP: directory };
-  run(checkout, 'bash', ['-e', '-c', script], workflowEnv);
-  const output = join(directory, 's11-sources');
-  run(output, 'sha256sum', ['--check', 'SHA256SUMS']);
-  for (const [bundle, expected] of [['source', revision], ['cli', cliRevision]]) {
-    const restored = join(directory, `restored-${bundle}`);
-    git(directory, 'clone', '-q', join(output, `${bundle}.bundle`), restored);
-    assert.equal(git(restored, 'rev-parse', 'HEAD'), expected);
-  }
-  assert.equal(readFileSync(join(output, 'refs.txt'), 'utf8'),
-    `TokenNotIncluded/lmm-api-source ${revision}\n${cli} ${cliRevision}\n`);
-  assert.throws(() => run(checkout, 'bash', ['-e', '-c', script], { ...workflowEnv, GITHUB_SHA: laterRevision }));
-  git(join(checkout, 'apps/cli'), 'checkout', '-q', 'main');
-  assert.throws(() => run(checkout, 'bash', ['-e', '-c', script], workflowEnv));
 });
 
 test('independent check failures do not skip the Go host required by Rust tests', () => {
