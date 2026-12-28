@@ -126,6 +126,7 @@ struct Bridge {
     policy: ChargePolicy,
     provider_policy: ProviderPolicy,
     legacy_precharge: std::sync::OnceLock<Vec<legacy_precharge::SourceContract>>,
+    #[allow(dead_code)]
     total_timeout: Duration,
 }
 

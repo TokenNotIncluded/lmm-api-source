@@ -561,6 +561,19 @@ pub(super) async fn read_stream(
                     terminal = Some((raw, encode_event(&event)?, sequence));
                     continue;
                 }
+                if matches!(
+                    name,
+                    "keepalive"
+                        | "keep_alive"
+                        | "heartbeat"
+                        | "ping"
+                        | "response.keepalive"
+                        | "response.ping"
+                        | "response.queued"
+                        | "response.metadata"
+                ) {
+                    continue;
+                }
                 if !matches!(
                     name,
                     "response.created"

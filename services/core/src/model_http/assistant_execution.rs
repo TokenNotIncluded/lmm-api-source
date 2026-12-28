@@ -111,9 +111,7 @@ impl ModelGateway {
             return Err(RelayError::Unsupported("assistant requires token quote"));
         }
         assistant_upstream_protocol(attempt.protocol())?;
-        if attempt.payload_policy() != crate::routing::PayloadPolicy::Adapt
-            || u128::from(attempt.timeout_ms()) < self.limits.total_timeout.as_millis()
-        {
+        if attempt.payload_policy() != crate::routing::PayloadPolicy::Adapt {
             return Err(RelayError::RouteUnavailable);
         }
         self.bridge.provider_policy.reservation_input_bound(
@@ -170,7 +168,6 @@ impl ModelGateway {
         let upstream = assistant_upstream_protocol(attempt.protocol())?;
         if attempt.payload_policy() != crate::routing::PayloadPolicy::Adapt
             || !attempt.is_available()
-            || u128::from(attempt.timeout_ms()) < self.limits.total_timeout.as_millis()
         {
             return Err(RelayError::RouteUnavailable);
         }

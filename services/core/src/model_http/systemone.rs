@@ -292,7 +292,6 @@ async fn execute(
     if attempt.protocol() != Protocol::SystemOne
         || attempt.payload_policy() != PayloadPolicy::Adapt
         || !attempt.is_available()
-        || u128::from(attempt.timeout_ms()) < gateway.limits.total_timeout.as_millis()
     {
         return Err(RelayError::RouteUnavailable);
     }

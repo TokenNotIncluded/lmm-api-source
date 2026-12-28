@@ -845,7 +845,10 @@ impl Decoder {
             Ok(value) => value,
             Err(_)
                 if self.protocol == UpstreamProtocol::Responses
-                    && frame.event.as_deref().is_some_and(is_keepalive_name) =>
+                    && (frame.event.as_deref().is_some_and(is_keepalive_name)
+                        || (matches!(frame.event.as_deref(), None | Some("message"))
+                            && (frame.data.trim().is_empty()
+                                || is_keepalive_name(frame.data.trim())))) =>
             {
                 return Ok(out);
             }
@@ -998,7 +1001,26 @@ impl Decoder {
                 return Ok(out);
             }
             None if self.protocol == UpstreamProtocol::Responses
-                && frame.event.as_deref().is_some_and(is_keepalive_name) =>
+                && (frame.event.as_deref().is_some_and(is_keepalive_name)
+                    || (matches!(frame.event.as_deref(), None | Some("message"))
+                        && value.as_object().is_some_and(|fields| {
+                            fields.is_empty()
+                                || fields.keys().all(|key| {
+                                    matches!(
+                                        key.as_str(),
+                                        "keepalive"
+                                            | "keep_alive"
+                                            | "heartbeat"
+                                            | "ping"
+                                            | "status"
+                                            | "ts"
+                                            | "timestamp"
+                                            | "time"
+                                            | "sequence_number"
+                                            | "response_id"
+                                    )
+                                })
+                        }))) =>
             {
                 let invalid = || RelayError::Protocol("invalid Responses keepalive event");
                 let keepalive =
@@ -1064,7 +1086,7 @@ impl Decoder {
                     };
                     let benign_only = parsed.as_object().is_some_and(|fields| {
                         fields.get("type").and_then(Value::as_str) == Some(event_name)
-                            && fields.iter().all(|(key, value)| {
+                            && fields.iter().all(|(key, _value)| {
                                 !matches!(
                                     key.as_str(),
                                     "usage"
@@ -1078,10 +1100,7 @@ impl Decoder {
                                         | "choices"
                                         | "candidates"
                                         | "message_delta"
-                                ) && (value.is_null()
-                                    || value.is_boolean()
-                                    || value.is_number()
-                                    || value.is_string())
+                                )
                             })
                     });
                     if valid_event && benign_only {

@@ -210,9 +210,7 @@ impl PricingSurface {
                 else {
                     continue;
                 };
-                if u128::from(target.timeout_ms) < gateway.bridge.total_timeout.as_millis()
-                    || secret.is_empty()
-                {
+                if secret.is_empty() {
                     continue;
                 }
                 if gateway

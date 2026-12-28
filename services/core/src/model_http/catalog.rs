@@ -732,8 +732,8 @@ fn api_supported(
             {
                 return false;
             }
+            let _ = total_timeout;
             t.payload.adapts(client, u.protocol)
-                && u128::from(t.timeout_ms) >= total_timeout.as_millis()
                 && (t.upstream_model == name || client.input_only() || tool.is_some())
                 && (quote.billing_mode() != BillingMode::UpstreamCost
                     || t.upstream_model == route.model)

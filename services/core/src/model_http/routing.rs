@@ -446,11 +446,10 @@ impl Bridge {
         }
         let model_policy = attempt.model_policy.as_deref();
         let passthrough = attempt.raw_http_model(protocol) == Some(request.model.as_str());
-        if (!passthrough
+        if !passthrough
             && !attempt
                 .payload_policy()
-                .adapts(protocol, attempt.protocol()))
-            || u128::from(attempt.timeout_ms()) < self.total_timeout.as_millis()
+                .adapts(protocol, attempt.protocol())
         {
             return Err(RelayError::RouteUnavailable);
         }
