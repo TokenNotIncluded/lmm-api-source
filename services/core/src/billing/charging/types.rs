@@ -865,7 +865,7 @@ impl Request {
         if !valid_id(&self.id)
             || self.fingerprint == [0; 32]
             || self.reserve < 0
-            || !(1..=300).contains(&self.lease_seconds)
+            || !(1..=3600).contains(&self.lease_seconds)
             || !(self.lease_seconds..=86_400).contains(&self.maximum_seconds)
         {
             return Err(Error::Invalid);

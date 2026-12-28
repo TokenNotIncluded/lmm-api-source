@@ -167,23 +167,11 @@ async fn enforce(State(state): State<NetworkAccess>, request: Request, next: Nex
             }
             Ok(action) if full_edition_probe(&request) => {
                 return match action {
-                    Action::Direct => StatusCode::NO_CONTENT.into_response(),
-                    Action::SsmcpOnly => {
-                        let mut response = edition_feature_unavailable(&request);
-                        response.headers_mut().insert(
-                            "x-lmm-site-edition",
-                            axum::http::HeaderValue::from_static("ssmcp"),
-                        );
-                        response
-                    }
+                    Action::Direct | Action::SsmcpOnly => StatusCode::NO_CONTENT.into_response(),
                     Action::Reject => network_rejected(&request),
                 };
             }
-            Ok(Action::Direct) => (),
-            Ok(Action::SsmcpOnly) if relay_edition_path(&request) => (),
-            Ok(Action::SsmcpOnly) => {
-                return edition_feature_unavailable(&request);
-            }
+            Ok(Action::Direct | Action::SsmcpOnly) => (),
             Ok(Action::Reject) => {
                 return network_rejected(&request);
             }
@@ -224,6 +212,7 @@ fn public_read(request: &Request) -> bool {
     )
 }
 
+#[allow(dead_code)]
 fn edition_feature_unavailable(request: &Request) -> Response {
     rejected(
         request,
@@ -233,6 +222,7 @@ fn edition_feature_unavailable(request: &Request) -> Response {
     )
 }
 
+#[allow(dead_code)]
 fn relay_edition_path(request: &Request) -> bool {
     let path = request.uri().path();
     if path == "/api/user/self" {

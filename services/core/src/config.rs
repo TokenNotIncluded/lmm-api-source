@@ -3635,7 +3635,7 @@ fn model_gateway_with_origins(
     if config.version != 1
         || config.routing.routes.is_empty()
         || config.credentials.is_empty()
-        || !(1..=240).contains(&config.timeout_seconds)
+        || !(1..=1800).contains(&config.timeout_seconds)
         || config.max_output_tokens == 0
     {
         return Err(invalid_config(
@@ -3768,7 +3768,7 @@ fn model_gateway_with_origins(
         generation_target_default_timeout: config
             .generation_target_default_timeout_seconds
             .map(Duration::from_secs),
-        header_timeout: Duration::from_secs(config.timeout_seconds.min(30)),
+        header_timeout: Duration::from_secs(config.timeout_seconds.min(180)),
         read_timeout: Duration::from_secs(config.timeout_seconds),
         hook_timeout: Duration::from_secs(5),
         max_output_tokens: config.max_output_tokens,

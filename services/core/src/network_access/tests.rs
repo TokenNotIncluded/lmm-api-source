@@ -83,38 +83,31 @@ async fn relay_edition_keeps_login_and_relay_but_blocks_other_features(pool: PgP
         .await
         .unwrap();
     assert_eq!(response.headers()["x-lmm-site-edition"], "ssmcp");
+    // SSMCP edition hides full-site entries on the frontend (/api/site/edition),
+    // while keeping backend APIs reachable.
     let response = app
         .clone()
         .oneshot(from("/v1/models", Some("CN")))
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.status(), StatusCode::OK);
     let response = app
         .clone()
         .oneshot(from("/api/site/edition/full-access", Some("CN")))
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(response.headers()["x-lmm-site-edition"], "ssmcp");
-    for (country, status) in [("CN", StatusCode::FORBIDDEN), ("TW", StatusCode::OK)] {
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    for country in ["CN", "TW"] {
         let mut request = from("/v1/responses?trace=private", Some(country));
         *request.method_mut() = axum::http::Method::POST;
         let response = app.clone().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), status);
-        if status == StatusCode::FORBIDDEN {
-            assert_eq!(response.headers()["x-lmm-access-policy"], "denied");
-            let body = axum::body::to_bytes(response.into_body(), 1024)
-                .await
-                .unwrap();
-            let error: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            assert_eq!(error["error"]["code"], "WEB_EDITION_FEATURE_UNAVAILABLE");
-        }
+        assert_eq!(response.status(), StatusCode::OK);
     }
     let mut close_account = from("/api/user/self", Some("CN"));
     *close_account.method_mut() = axum::http::Method::DELETE;
     assert_eq!(
         app.clone().oneshot(close_account).await.unwrap().status(),
-        StatusCode::FORBIDDEN
+        StatusCode::NO_CONTENT
     );
     for country in [Some("JP"), Some("HK"), Some("TW"), None] {
         let response = app

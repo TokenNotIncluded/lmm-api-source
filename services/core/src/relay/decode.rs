@@ -830,8 +830,27 @@ impl Decoder {
             self.decode_frame(&frame, &Value::Null, &mut out)?;
             return Ok(out);
         }
-        let mut value: Value = serde_json::from_str(&frame.data)
-            .map_err(|_| RelayError::Protocol("invalid SSE JSON"))?;
+        let is_keepalive_name = |name: &str| {
+            matches!(
+                name,
+                "keepalive"
+                    | "keep_alive"
+                    | "heartbeat"
+                    | "ping"
+                    | "response.keepalive"
+                    | "response.ping"
+            )
+        };
+        let mut value: Value = match serde_json::from_str(&frame.data) {
+            Ok(value) => value,
+            Err(_)
+                if self.protocol == UpstreamProtocol::Responses
+                    && frame.event.as_deref().is_some_and(is_keepalive_name) =>
+            {
+                return Ok(out);
+            }
+            Err(_) => return Err(RelayError::Protocol("invalid SSE JSON")),
+        };
         if self.openrouter_stream
             && let Some(error) = value.get("error")
             && error["code"]
@@ -943,8 +962,9 @@ impl Decoder {
                 self.start(id, &mut out)?;
                 return Ok(out);
             }
-            // Responses relays can emit a bare keepalive/ping JSON object on
-            // the default SSE message channel while upstream reasoning stalls.
+            // Responses relays can emit keepalive/ping frames while upstream
+            // reasoning stalls. Ignore benign keepalives while still rejecting
+            // duplicate keys, mismatched semantic envelopes, or billing/content fields.
             Some(
                 "keepalive" | "keep_alive" | "heartbeat" | "ping" | "response.keepalive"
                 | "response.ping",
@@ -952,12 +972,54 @@ impl Decoder {
                 let invalid = || RelayError::Protocol("invalid Responses keepalive event");
                 let keepalive =
                     super::unique_json::parse(frame.data.as_bytes()).map_err(|_| invalid())?;
-                let event_type = keepalive["type"].as_str().ok_or_else(invalid)?;
+                let fields = keepalive.as_object().ok_or_else(invalid)?;
                 let valid_event = match frame.event.as_deref() {
                     None | Some("message") => true,
-                    Some(name) => name == event_type,
+                    Some(name) => is_keepalive_name(name),
                 };
-                if !valid_event || !keepalive.is_object() {
+                let has_semantic_field = fields.keys().any(|key| {
+                    matches!(
+                        key.as_str(),
+                        "usage"
+                            | "response"
+                            | "delta"
+                            | "error"
+                            | "output"
+                            | "item"
+                            | "content"
+                            | "part"
+                            | "choices"
+                            | "candidates"
+                    )
+                });
+                if !valid_event || has_semantic_field {
+                    return Err(invalid());
+                }
+                return Ok(out);
+            }
+            None if self.protocol == UpstreamProtocol::Responses
+                && frame.event.as_deref().is_some_and(is_keepalive_name) =>
+            {
+                let invalid = || RelayError::Protocol("invalid Responses keepalive event");
+                let keepalive =
+                    super::unique_json::parse(frame.data.as_bytes()).map_err(|_| invalid())?;
+                let fields = keepalive.as_object().ok_or_else(invalid)?;
+                let has_semantic_field = fields.keys().any(|key| {
+                    matches!(
+                        key.as_str(),
+                        "usage"
+                            | "response"
+                            | "delta"
+                            | "error"
+                            | "output"
+                            | "item"
+                            | "content"
+                            | "part"
+                            | "choices"
+                            | "candidates"
+                    )
+                });
+                if has_semantic_field {
                     return Err(invalid());
                 }
                 return Ok(out);
@@ -1002,19 +1064,24 @@ impl Decoder {
                     };
                     let benign_only = parsed.as_object().is_some_and(|fields| {
                         fields.get("type").and_then(Value::as_str) == Some(event_name)
-                            && fields.iter().all(|(key, value)| match key.as_str() {
-                                "type" => true,
-                                "sequence_number" | "elapsed_ms" | "interval_ms" => {
-                                    value.is_null() || value.as_u64().is_some()
-                                }
-                                "timestamp" | "ts" | "created_at" => {
-                                    value.is_null() || value.is_number() || value.is_string()
-                                }
-                                "id" | "response_id" | "status" | "message" => {
-                                    value.is_null() || value.is_string()
-                                }
-                                "ok" => value.is_null() || value.is_boolean(),
-                                _ => false,
+                            && fields.iter().all(|(key, value)| {
+                                !matches!(
+                                    key.as_str(),
+                                    "usage"
+                                        | "response"
+                                        | "delta"
+                                        | "error"
+                                        | "output"
+                                        | "item"
+                                        | "content"
+                                        | "part"
+                                        | "choices"
+                                        | "candidates"
+                                        | "message_delta"
+                                ) && (value.is_null()
+                                    || value.is_boolean()
+                                    || value.is_number()
+                                    || value.is_string())
                             })
                     });
                     if valid_event && benign_only {
@@ -1540,6 +1607,9 @@ mod tests {
                 Some("message"),
                 r#"{"type":"heartbeat","id":"hb_1","status":"in_progress","ok":true}"#,
             ),
+            (Some("message"), r#"{"type":"keepalive","extra":true}"#),
+            (Some("keepalive"), r#"{}"#),
+            (Some("ping"), "ok"),
         ] {
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
             decoder
@@ -1566,7 +1636,6 @@ mod tests {
                 Some("message"),
                 r#"{"type":"keepalive","response":{"id":"audit-response"}}"#,
             ),
-            (Some("message"), r#"{"type":"keepalive","extra":true}"#),
         ] {
             let mut decoder = Decoder::new(UpstreamProtocol::Responses, &Limits::default());
             decoder
