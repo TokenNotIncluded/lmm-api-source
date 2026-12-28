@@ -329,28 +329,9 @@ impl ManagedChannels {
             },
         )?;
         if let Some(gateway) = &self.gateway {
-            let required_min_timeout_ms = gateway.channel_total_timeout_ms();
-            let enabled_upstreams: BTreeSet<_> = document
-                .routing
-                .upstreams
-                .iter()
-                .filter(|upstream| upstream.enabled)
-                .map(|upstream| upstream.id)
-                .collect();
-            if document
-                .routing
-                .routes
-                .iter()
-                .flat_map(|route| &route.targets)
-                .any(|target| {
-                    enabled_upstreams.contains(&target.upstream_id)
-                        && u64::from(target.timeout_ms) < required_min_timeout_ms
-                })
-            {
-                return Err(ManagementError::TargetTimeoutTooShort {
-                    required_min_timeout_ms,
-                });
-            }
+            // Limits::generation_timeout already clamps target timeout_ms up to
+            // total_timeout at runtime, so historical DB releases with shorter
+            // target timeout_ms remain loadable when operators raise timeout_seconds.
             return gateway
                 .validate_channel_release(document, bindings.contexts.clone(), new_keys)
                 .map_err(|_| ManagementError::BindingChanged);
