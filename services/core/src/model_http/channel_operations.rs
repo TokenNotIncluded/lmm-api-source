@@ -380,9 +380,8 @@ impl ModelGateway {
                         1
                     },
                 )?;
-                if u128::from(target.timeout_ms) < self.limits.total_timeout.as_millis() {
-                    return Err(RelayError::RouteUnavailable);
-                }
+                // Limits::generation_timeout clamps shorter target timeouts up to
+                // total_timeout at runtime, so historical DB releases remain valid.
             }
         }
         Ok(())
