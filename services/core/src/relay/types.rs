@@ -389,9 +389,9 @@ impl Limits {
         ];
         if sizes.contains(&0)
             || times.iter().any(Duration::is_zero)
-            || self
-                .generation_target_timeout_limit
-                .is_some_and(|limit| limit < self.total_timeout || limit > Duration::from_secs(1800))
+            || self.generation_target_timeout_limit.is_some_and(|limit| {
+                limit < self.total_timeout || limit > Duration::from_secs(1800)
+            })
             || self
                 .generation_target_default_timeout
                 .is_some_and(|default| {
