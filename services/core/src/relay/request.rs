@@ -763,11 +763,18 @@ fn text_blocks(
     for p in parts {
         match p["type"].as_str() {
             Some("text" | "input_text" | "output_text") => {
-                keys(p, &["type", "text", "annotations"])?;
+                keys(p, &["type", "text", "annotations", "logprobs"])?;
                 if p.get("annotations")
+                    .filter(|a| !a.is_null())
                     .is_some_and(|a| a.as_array().is_none_or(|a| !a.is_empty()))
                 {
                     return Err(RelayError::Unsupported("annotated input content"));
+                }
+                if p.get("logprobs")
+                    .filter(|l| !l.is_null())
+                    .is_some_and(|l| l.as_array().is_none_or(|l| !l.is_empty()))
+                {
+                    return Err(RelayError::Unsupported("logprobs input content"));
                 }
                 out.push(InputBlock::Text(string(&p["text"])?));
             }
@@ -1699,7 +1706,9 @@ impl Request {
                             .as_array()
                             .ok_or(RelayError::Invalid("input must be a string or array"))?
                     };
-                    if items.len() > 1024 {
+                    // Allow display-only reasoning items beyond the 1024 message budget,
+                    // while keeping a bounded ceiling on raw input items.
+                    if items.len() > 4096 {
                         return Err(RelayError::Limit("message count"));
                     }
                     for i in items {

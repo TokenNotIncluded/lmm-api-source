@@ -590,3 +590,70 @@ fn identical_reasoning_aliases_keep_one_effort_but_conflicts_fail() {
         Err(RelayError::Invalid("conflicting reasoning effort"))
     ));
 }
+
+#[test]
+fn responses_replays_output_text_with_empty_annotations_and_logprobs() {
+    for part in [
+        json!({"type":"output_text","text":"OK","annotations":[]}),
+        json!({"type":"output_text","text":"OK","annotations":null}),
+        json!({"type":"output_text","text":"OK","annotations":[],"logprobs":[]}),
+        json!({"type":"output_text","text":"OK","annotations":null,"logprobs":null}),
+    ] {
+        let mut body = first_turn();
+        body["input"].as_array_mut().unwrap().push(json!({
+            "type":"message",
+            "role":"assistant",
+            "status":"completed",
+            "content":[part],
+        }));
+        let request = parse(&body).unwrap_or_else(|e| panic!("rejected {body}: {e:?}"));
+        let wire = request
+            .upstream_to(UpstreamProtocol::Responses, "supplier-model")
+            .unwrap();
+        assert_eq!(wire["input"][1]["content"][0]["text"], "OK");
+    }
+    for bad in [
+        json!({"type":"output_text","text":"OK","annotations":[{"type":"url_citation"}]}),
+        json!({"type":"output_text","text":"OK","annotations":"bad"}),
+    ] {
+        let mut body = first_turn();
+        body["input"].as_array_mut().unwrap().push(json!({
+            "type":"message",
+            "role":"assistant",
+            "status":"completed",
+            "content":[bad],
+        }));
+        assert!(parse(&body).is_err(), "expected rejection for {body}");
+    }
+}
+
+#[test]
+fn display_only_reasoning_items_do_not_consume_message_count_limit() {
+    let mut items = Vec::with_capacity(1101);
+    for idx in 0..550 {
+        items.push(json!({
+            "type":"reasoning",
+            "id":format!("rs_{idx}"),
+            "summary":[{"type":"summary_text","text":"thinking"}],
+            "content":[{"type":"reasoning_text","text":"raw"}],
+        }));
+        items.push(json!({
+            "type":"message",
+            "role":if idx % 2 == 0 { "user" } else { "assistant" },
+            "status":"completed",
+            "content":format!("turn {idx}"),
+        }));
+    }
+    items.push(json!({
+        "type":"message",
+        "role":"user",
+        "content":"final",
+    }));
+    let body = json!({"model":"m","input":items});
+    let request =
+        parse(&body).unwrap_or_else(|e| panic!("rejected 551 messages + 550 reasoning: {e:?}"));
+    let wire = request
+        .upstream_to(UpstreamProtocol::Responses, "supplier-model")
+        .unwrap();
+    assert_eq!(wire["input"].as_array().unwrap().len(), 551);
+}
