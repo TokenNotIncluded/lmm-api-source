@@ -132,6 +132,10 @@ fn codex_responses_replays_display_only_reasoning_without_item_id() {
     for reasoning in [
         json!({"type":"reasoning","summary":[{"type":"summary_text","text":"checking"}],"content":null,"encrypted_content":null}),
         json!({"id":null,"type":"reasoning","summary":[{"type":"summary_text","text":"checking"}]}),
+        json!({"id":"rs_provider","type":"reasoning","summary":[{"type":"summary_text","text":"checking"}]}),
+        json!({"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"checking"}]}),
+        json!({"id":format!("rs_resp_{}_0", "c".repeat(64)),"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"checking"}]}),
+        json!({"type":"reasoning","content":[{"type":"text","text":"checking"}]}),
     ] {
         let mut body = first_turn();
         let items = body["input"].as_array_mut().unwrap();
@@ -159,11 +163,10 @@ fn pi_responses_keeps_provider_state_status_and_tool_validation() {
         json!({"store":true}),
         json!({"include":["other.contract"]}),
         json!({"reasoning":{"effort":"medium","summary":true}}),
-        json!({"input":[{"type":"reasoning","id":"rs_provider","summary":[]}]}),
         json!({"input":[{"type":"reasoning","summary":[],"encrypted_content":"opaque"}]}),
-        json!({"input":[{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"private"}]}]}),
         json!({"input":[{"type":"reasoning","id":format!("rs_resp_{}_0", "c".repeat(64)),"summary":[], "encrypted_content":"opaque"}]}),
-        json!({"input":[{"type":"reasoning","id":format!("rs_resp_{}_0", "c".repeat(64)),"summary":[], "content":[{"type":"reasoning_text","text":"private"}]}]}),
+        json!({"input":[{"type":"reasoning","summary":[],"content":[{"type":"encrypted_content","text":"private"}]}]}),
+        json!({"input":[{"type":"reasoning","id":123,"summary":[]}]}),
         json!({"input":[{"type":"message","role":"assistant","status":"in_progress","content":"unfinished"}]}),
         json!({"input":[{"type":"function_call","name":"f","call_id":"a","arguments":"not-json","status":"completed"}]}),
         json!({"input":[{"type":"function_call_output","call_id":"unpaired","output":"no"}]}),

@@ -1793,9 +1793,10 @@ impl Request {
                                 });
                             }
                             "reasoning" => {
-                                // A stateless client may echo the visible summary from our
-                                // last response. It is display metadata, never model input
-                                // or a reference to stored or encrypted provider state.
+                                // A stateless client may echo visible reasoning items
+                                // (summary or plaintext reasoning_text) from prior turns.
+                                // They are display metadata, never model input or a
+                                // reference to stored or encrypted provider state.
                                 keys(
                                     i,
                                     &[
@@ -1808,39 +1809,42 @@ impl Request {
                                     ],
                                 )?;
                                 validate_replayed_output(i)?;
-                                let allowed_id = match i.get("id") {
-                                    None | Some(Value::Null) => true,
-                                    Some(Value::String(id)) => id
-                                        .strip_prefix("rs_resp_")
-                                        .and_then(|id| id.rsplit_once('_'))
-                                        .is_some_and(|(request, block)| {
-                                            request.len() == 64
-                                                && request.bytes().all(|c| {
-                                                    c.is_ascii_hexdigit() && !c.is_ascii_uppercase()
-                                                })
-                                                && block.parse::<usize>().is_ok()
-                                        }),
-                                    Some(_) => false,
-                                };
-                                if !allowed_id
-                                    || !i["encrypted_content"].is_null()
-                                    || !(i["content"].is_null()
-                                        || i["content"].as_array().is_some_and(Vec::is_empty))
-                                {
+                                if !i["encrypted_content"].is_null() {
                                     return Err(RelayError::Unsupported(
                                         "provider reasoning history requires native Responses context",
                                     ));
                                 }
                                 has_display_summary = true;
-                                let parts = i["summary"].as_array().ok_or(RelayError::Invalid(
-                                    "expected a Responses reasoning summary array",
-                                ))?;
-                                for part in parts {
-                                    keys(part, &["type", "text"])?;
-                                    if part["type"] != "summary_text" || !part["text"].is_string() {
-                                        return Err(RelayError::Invalid(
-                                            "invalid Responses reasoning summary",
-                                        ));
+                                if let Some(parts) = i.get("summary").filter(|v| !v.is_null()) {
+                                    let parts = parts.as_array().ok_or(RelayError::Invalid(
+                                        "expected a Responses reasoning summary array",
+                                    ))?;
+                                    for part in parts {
+                                        keys(part, &["type", "text"])?;
+                                        if part["type"] != "summary_text"
+                                            || !part["text"].is_string()
+                                        {
+                                            return Err(RelayError::Invalid(
+                                                "invalid Responses reasoning summary",
+                                            ));
+                                        }
+                                    }
+                                }
+                                if let Some(parts) = i.get("content").filter(|v| !v.is_null()) {
+                                    let parts = parts.as_array().ok_or(RelayError::Invalid(
+                                        "expected a Responses reasoning content array",
+                                    ))?;
+                                    for part in parts {
+                                        keys(part, &["type", "text"])?;
+                                        if !matches!(
+                                            part["type"].as_str(),
+                                            Some("reasoning_text" | "text")
+                                        ) || !part["text"].is_string()
+                                        {
+                                            return Err(RelayError::Invalid(
+                                                "invalid Responses reasoning content",
+                                            ));
+                                        }
                                     }
                                 }
                             }
