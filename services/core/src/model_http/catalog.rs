@@ -1867,11 +1867,17 @@ mod tests {
             }
             let (_, s) = surface(r, p);
             let catalog = view(&s);
-            assert!(catalog.models.is_empty(), "mode {mode}");
-            assert!(
-                catalog.groups.is_empty(),
-                "group without live model, mode {mode}"
-            );
+            if mode == 2 {
+                // 08ea5cd allows targets with timeout_ms < total_timeout in the catalog.
+                assert_eq!(catalog.models.len(), 1, "mode {mode}");
+                assert_eq!(catalog.groups.len(), 1, "mode {mode}");
+            } else {
+                assert!(catalog.models.is_empty(), "mode {mode}");
+                assert!(
+                    catalog.groups.is_empty(),
+                    "group without live model, mode {mode}"
+                );
+            }
         }
     }
     #[test]
@@ -1977,8 +1983,8 @@ mod tests {
                     catalog.models[0].apis,
                     ["openai-responses", "anthropic-messages"]
                 );
-            } else if mode == 4 {
-                // A disabled raw target cannot be selected; the adapted route serves both APIs.
+            } else if mode == 1 || mode == 4 {
+                // mode 1: 08ea5cd allows timeout_ms < total_timeout; mode 4: disabled raw target.
                 assert_eq!(catalog.models.len(), 1);
                 assert_eq!(
                     catalog.models[0].apis,
