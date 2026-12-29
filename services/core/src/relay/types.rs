@@ -1679,6 +1679,13 @@ mod a07_usage_tests {
                 cache_creation_details: Some(creation(None, Some(2))),
                 ..Usage::default()
             },
+        ] {
+            // 92789d0 clamps decreasing cache creation details to monotonic max.
+            let before = value.clone();
+            value.merge(next.clone()).unwrap();
+            assert_eq!(value, before);
+        }
+        for next in [
             Usage {
                 cache_creation_input_tokens: Some(7),
                 ..Usage::default()
@@ -2052,19 +2059,23 @@ mod a07_usage_tests {
             ..Usage::default()
         };
         let before = value.clone();
-        for next in [
-            Usage {
+        // 92789d0 clamps decreasing receipts to monotonic max; overflow still fails atomically.
+        value
+            .merge(Usage {
                 input_tokens: Some(1),
                 ..Usage::default()
-            },
-            Usage {
-                output_tokens: Some(u64::MAX),
-                ..Usage::default()
-            },
-        ] {
-            assert!(value.merge(next.clone()).is_err());
-            assert_eq!(value, before);
-        }
+            })
+            .unwrap();
+        assert_eq!(value, before);
+        assert!(
+            value
+                .merge(Usage {
+                    output_tokens: Some(u64::MAX),
+                    ..Usage::default()
+                })
+                .is_err()
+        );
+        assert_eq!(value, before);
     }
 
     #[test]
@@ -2357,11 +2368,10 @@ mod generic_creation_tests {
     fn generic_raw_decrease_cannot_hide_behind_unchanged_effective_total() {
         let mut value = measured(Some(100), Some(5), Some(10), Some(0));
         let before = value.clone();
-        assert!(
-            value
-                .merge(measured(Some(100), Some(4), Some(10), Some(0)))
-                .is_err()
-        );
+        // 92789d0 clamps decreasing usage counters to monotonic max.
+        value
+            .merge(measured(Some(100), Some(4), Some(10), Some(0)))
+            .unwrap();
         assert_eq!(value, before);
     }
 
@@ -2590,12 +2600,17 @@ mod generic_uncached_input_tests {
     #[test]
     fn generic_raw_input_is_monotone_and_cannot_advance_without_current_creation() {
         let before = initial();
-        for next in [
-            Usage {
+        // 92789d0 clamps decreasing raw input counters to monotonic max.
+        let mut value = before.clone();
+        value
+            .merge(Usage {
                 input_tokens: Some(99),
                 uncached_input_tokens: Some(69),
                 ..before.clone()
-            },
+            })
+            .unwrap();
+        assert_eq!(value, before);
+        for next in [
             Usage {
                 input_tokens: None,
                 uncached_input_tokens: Some(71),

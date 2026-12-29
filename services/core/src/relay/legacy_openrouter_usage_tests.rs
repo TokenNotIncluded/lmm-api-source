@@ -180,14 +180,14 @@ fn last_usage_sse_snapshot_reprojects_without_relaxing_native_merge() {
         input_tokens: Some(100),
         ..Default::default()
     };
-    assert!(
-        native
-            .merge(Usage {
-                input_tokens: Some(99),
-                ..Default::default()
-            })
-            .is_err()
-    );
+    // 92789d0 clamps decreasing usage counters to monotonic max.
+    native
+        .merge(Usage {
+            input_tokens: Some(99),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(native.input_tokens, Some(100));
     assert!(u.merge(native).is_err());
 }
 #[test]

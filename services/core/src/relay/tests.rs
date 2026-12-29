@@ -1490,14 +1490,14 @@ fn cumulative_usage_cannot_decrease_or_overflow() {
         output_tokens: Some(3),
         ..Usage::default()
     };
-    assert!(
-        usage
-            .merge(Usage {
-                input_tokens: Some(6),
-                ..Usage::default()
-            })
-            .is_err()
-    );
+    // 92789d0 clamps decreasing usage counters to monotonic max.
+    usage
+        .merge(Usage {
+            input_tokens: Some(6),
+            ..Usage::default()
+        })
+        .unwrap();
+    assert_eq!(usage.input_tokens, Some(7));
     let mut usage = Usage {
         input_tokens: Some(u64::MAX),
         ..Usage::default()
@@ -1520,16 +1520,16 @@ fn invalid_usage_does_not_partially_replace_the_last_valid_snapshot() {
         ..Usage::default()
     };
     let mut current = before.clone();
-    assert!(
-        current
-            .merge(Usage {
-                input_tokens: Some(8),
-                output_tokens: Some(2),
-                ..Usage::default()
-            })
-            .is_err()
-    );
-    assert_eq!(current, before);
+    // 92789d0 clamps decreasing output_tokens to monotonic max while accepting input_tokens growth.
+    current
+        .merge(Usage {
+            input_tokens: Some(8),
+            output_tokens: Some(2),
+            ..Usage::default()
+        })
+        .unwrap();
+    assert_eq!(current.input_tokens, Some(8));
+    assert_eq!(current.output_tokens, before.output_tokens);
     let before = Usage {
         input_tokens: Some(u64::MAX),
         ..Usage::default()

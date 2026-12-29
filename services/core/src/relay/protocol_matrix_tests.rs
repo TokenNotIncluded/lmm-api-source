@@ -586,7 +586,8 @@ fn protocol_matrix_usage_mutations_do_not_invent_or_double_count() {
         // Providers that explicitly supply a total reject inconsistent totals;
         // providers without a total still cannot replace a larger observed count.
         if let Ok(decrease) = decrease {
-            assert!(merged.merge(decrease).is_err());
+            // 92789d0 clamps decreasing usage counters to monotonic max.
+            merged.merge(decrease).unwrap();
             assert_eq!(merged, exact);
         }
         cases += 4;
